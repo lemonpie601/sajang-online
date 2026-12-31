@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>화면 크기 점검</title>
 <style>body{margin:0;background:#777;display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-items:flex-start}iframe{border:0;background:#fff}</style>
 <!-- 개발용: 여러 크기로 게임 화면의 단추 배치를 본다. 예: phone.html?s=412x915,360x640&do=talk -->
-<script>
+<body><script>
 const q = new URLSearchParams(location.search), sizes = (q.get('s') || '412x915').split(','), act = q.get('do') || 'hud';
 const profile = { id: 'me', name: '버튼', handle: '', dept: 'creative', gen: '5기', rank: 'staff', motto: '', look: {}, sp: {}, no: 'SC-05-002' };
 localStorage.setItem('sajang-online', JSON.stringify(act === 'entry' ? {} : { profile, view: 3 }));
