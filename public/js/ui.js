@@ -246,7 +246,7 @@ export function settings(G) {
   open('설정', [
     h('section', { className: 'group' }, h('h3', { textContent: '소리' }), range('master', '전체', 0, 1, 0.05, pct), range('sfx', '효과음', 0, 1, 0.05, pct), range('ambient', '주변 소리', 0, 1, 0.05, pct), range('music', '음악', 0, 1, 0.05, pct)),
     h('section', { className: 'group' }, h('h3', { textContent: '조작' }), range('sens', '마우스 감도', 0.2, 2.5, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertDrag', '드래그 방향 반대로', '끌었을 때 시점이 반대로 돌면 켜 보세요.'), check('shake', '카메라 흔들림', '걸을 때 화면이 살짝 흔들려요. 어지러우면 꺼 주세요.')),
-    h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
+    h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['lite', '아주 낮음'], ['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
     h('div', { className: 'row' }, h('button', { textContent: '조작법 보기', onclick: () => keys(G) }), G.hidden?.size ? h('button', { textContent: `가린 사원 ${G.hidden.size}명 다시 보이기`, onclick: () => { G.unhideAll(); close(); } }) : null)]);
 }
 

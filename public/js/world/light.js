@@ -1,5 +1,6 @@
 // 조명과 반사용 환경. 실내는 천장 조명, 옥상은 하늘.
 import * as THREE from 'three';
+import { MODE } from './materials.js';
 export function envScene(night, outdoor) {
   const s = new THREE.Scene(), add = (c, k, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); };
   if (outdoor) { const g = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color(night ? '#1a2a5c' : '#6fa3dc') }, b: { value: new THREE.Color(night ? '#6f7698' : '#e8edf2') }, c: { value: new THREE.Color(night ? '#3a3b44' : '#87888b') } }, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;uniform vec3 a,b,c;void main(){gl_FragColor=vec4(p.y>0.?mix(b,a,pow(p.y,.5)):mix(b,c,min(1.,-p.y*6.)),1.);}' })); s.add(g); return s; }
@@ -22,7 +23,7 @@ export class Lighting {
     const c = this.sun.shadow.camera; c.left = -w / 2 - 2; c.right = w / 2 + 2; c.top = d / 2 + 4; c.bottom = -d / 2 - 4; c.near = 1; c.far = 60; c.updateProjectionMatrix();
     if (outdoor) { this.sun.position.set(night ? -9 : 12, 22, night ? -8 : 9); this.sun.color.set(night ? '#b4c4ee' : '#fff3e0'); this.sun.intensity = night ? 1.5 : 3; this.hemi.color.set(night ? '#7c8cbc' : '#d3e2f5'); this.hemi.groundColor.set(night ? '#4a4a55' : '#85868a'); this.hemi.intensity = night ? 1.5 : 1; this.lampGain = night ? 6.5 : 0.9; }
     else { this.sun.position.set(3.2, 24, 4.6); this.sun.color.set(basement ? '#eef3ff' : night ? '#fff2e4' : '#fffaf3'); this.sun.intensity = night ? 0.9 : 1.1; this.lampGain = night ? 2.4 : 1.85; this.hemi.color.set(basement ? '#e8eef5' : night ? '#fff6ea' : '#fbfcff'); this.hemi.groundColor.set('#8f9094'); this.hemi.intensity = night ? 0.34 : 0.5; }
-    this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = true;
+    if (MODE.lite) { this.scene.environment = null; this.hemi.intensity += outdoor ? 1.1 : 0.75; } this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = true;
   }
   refresh() { this.sun.shadow.needsUpdate = true; }
 }

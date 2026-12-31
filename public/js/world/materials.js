@@ -52,10 +52,17 @@ const texCache = new Map(), matCache = new Map();
 const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) texCache.set(k, (leaf ? LEAF : TEX)[name]()); return texCache.get(k); };
 
 export const parseMat = (name) => { const i = name.indexOf(':'); return i < 0 ? [name, null] : [name.slice(0, i), name.slice(i + 1)]; };
+// 그래픽 장치가 없거나 약한 컴퓨터용. 요철과 반사를 빼고 가장 단순한 재질로 그린다. 방을 짓기 전에 정해야 한다.
+export const MODE = { lite: false };
 export function material(kind) {
   if (matCache.has(kind)) return matCache.get(kind);
   const s = KINDS[kind]; if (!s) throw new Error('없는 재질: ' + kind); let m;
   if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; }
+  else if (MODE.lite) {
+    const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : {}, o = { vertexColors: true, map: t.map || null };
+    if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }
+    m = new THREE.MeshLambertMaterial(o); if (!s.glass) patchLight(m, Boolean(s.leaf)); if (s.leaf) m.userData.even = true;
+  }
   else if (s.leaf) { const t = tex(kind, true); m = new THREE.MeshStandardMaterial({ map: t.map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.5 }); m.userData.even = true; patchLight(m, true); }
   else if (s.glass) { m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: s.glass, roughness: kind === 'frost' ? 0.6 : 0.04, metalness: 0, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); }
   else {

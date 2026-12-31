@@ -26,6 +26,18 @@
     td { border: 0; border-bottom: 1px solid #000; }
     td:last-child { border-bottom: 0; }
   }
+/* 스크롤바: 은색 선 레일 위의 먹색 막대. 마우스에서는 잡기 쉽게, 손가락 화면에서는 가늘게 */
+::-webkit-scrollbar{width:16px;height:16px}
+::-webkit-scrollbar-track{background:linear-gradient(#85858b,#85858b) center/1px 100% no-repeat}
+::-webkit-scrollbar-track:horizontal{background:linear-gradient(#85858b,#85858b) center/100% 1px no-repeat}
+::-webkit-scrollbar-thumb{background:#111;background-clip:padding-box;border:solid transparent;border-width:2px 5px;min-height:44px;min-width:44px}
+::-webkit-scrollbar-thumb:horizontal{border-width:5px 2px}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:2px 3px}
+::-webkit-scrollbar-thumb:horizontal:hover,::-webkit-scrollbar-thumb:horizontal:active{border-width:3px 2px}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-corner{background:none}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#111 #cfcfd3}}
+@media (pointer:coarse){::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track,::-webkit-scrollbar-track:horizontal{background:none}::-webkit-scrollbar-thumb,::-webkit-scrollbar-thumb:horizontal{border:0;background:#85858b}}
 </style>
 </head>
 <body>

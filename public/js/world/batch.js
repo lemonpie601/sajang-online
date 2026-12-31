@@ -1,10 +1,12 @@
 // 물건을 쌓아 두었다가 재질별로 한 덩어리로 합친다. 물건 코드는 전부 이 도구만 쓴다.
 // 단위 m. y는 "바닥에서 물건 밑면까지" 높이. 앞쪽은 +Z.
 import * as THREE from 'three';
-import { material, parseMat, isGlass, isGlow, patchLight } from './materials.js';
+import { material, parseMat, isGlass, isGlow, patchLight, MODE } from './materials.js';
 import { makeCanvas } from './textures.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
+// 가벼운 모드에서는 둥근 것의 면 수를 줄인다
+const cap = (n, max) => (MODE.lite ? Math.min(n, max) : n);
 const mat4 = (x, y, z, o = {}) => new M().compose(new V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new V(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1));
 
 // 모서리가 둥근 상자. 실제 가구는 모서리에 빛이 맺혀야 진짜처럼 보인다.
@@ -34,16 +36,16 @@ export class Batch {
   // 아무 도형. m은 지역 변환
   geo(name, g, m, tint) { const [kind, col] = parseMat(name); material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: tint || col }); return this; }
   // 상자: 밑면 가운데가 (x,y,z). o = {r 모서리 둥글기, seg, rx, ry, rz}
-  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
+  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 원기둥: 밑면 가운데가 (x,y,z). 눕히려면 o.rz/rx = PI/2 (가운데 기준 회전)
-  cyl(name, rTop, rBot, h, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.CylinderGeometry(rTop, rBot, h, o.seg || 20, 1, o.open || false, o.from || 0, o.arc || Math.PI * 2).toNonIndexed(), Math.max(rTop, rBot) * 6.28, h); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
+  cyl(name, rTop, rBot, h, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.CylinderGeometry(rTop, rBot, h, cap(o.seg || 20, 9), 1, o.open || false, o.from || 0, o.arc || Math.PI * 2).toNonIndexed(), Math.max(rTop, rBot) * 6.28, h); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 공: 가운데가 (x,y,z). o = {sx,sy,sz}
-  ball(name, r, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.SphereGeometry(r, o.seg || 18, o.segV || 12, 0, Math.PI * 2, 0, o.cut || Math.PI).toNonIndexed(), r * 6, r * 3); return this.geo(name, g, mat4(x, y, z, o)); }
-  ring(name, r, tube, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.TorusGeometry(r, tube, o.segT || 8, o.seg || 28, o.arc || Math.PI * 2).toNonIndexed(), mat4(x, y, z, o)); }
+  ball(name, r, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.SphereGeometry(r, cap(o.seg || 18, 9), cap(o.segV || 12, 6), 0, Math.PI * 2, 0, o.cut || Math.PI).toNonIndexed(), r * 6, r * 3); return this.geo(name, g, mat4(x, y, z, o)); }
+  ring(name, r, tube, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.TorusGeometry(r, tube, cap(o.segT || 8, 4), cap(o.seg || 28, 14), o.arc || Math.PI * 2).toNonIndexed(), mat4(x, y, z, o)); }
   // 회전체: pts = [[반지름, 높이]...]
-  lathe(name, pts, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), o.seg || 24).toNonIndexed(), mat4(x, y, z, o)); }
+  lathe(name, pts, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), cap(o.seg || 24, 10)).toNonIndexed(), mat4(x, y, z, o)); }
   // 관: pts = [[x,y,z]...]
-  tube(name, pts, r, o = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V(...p)), o.closed || false, 'catmullrom', o.tension ?? 0.3); return this.geo(name, new THREE.TubeGeometry(c, o.n || pts.length * 5, r, o.seg || 8, o.closed || false).toNonIndexed(), null); }
+  tube(name, pts, r, o = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V(...p)), o.closed || false, 'catmullrom', o.tension ?? 0.3); return this.geo(name, new THREE.TubeGeometry(c, o.n || pts.length * 5, r, cap(o.seg || 8, 4), o.closed || false).toNonIndexed(), null); }
   // 눌러 뽑은 도형: pts=[[x,y]...] 를 z로 depth 만큼 (z 가운데)
   extrude(name, pts, depth, x = 0, y = 0, z = 0, o = {}) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth, bevelEnabled: Boolean(o.bevel), bevelSize: o.bevel || 0, bevelThickness: o.bevel || 0, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -depth / 2); return this.geo(name, g.index ? g.toNonIndexed() : g, mat4(x, y, z, o)); }
   // 판: 가운데가 (x,y,z), 앞이 +Z
@@ -74,7 +76,7 @@ export class Batch {
   *steps() {
     const group = new THREE.Group();
     for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1), material(kind)); mesh.name = kind; const solid = !isGlass(kind) && !isGlow(kind); mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
-    for (const p of this.pages) { yield; const t = new THREE.CanvasTexture(p.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = -1; for (const list of split(p.geos)) { const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; group.add(mesh); } }
+    for (const p of this.pages) { yield; const t = new THREE.CanvasTexture(p.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : MODE.lite ? new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.35 }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = -1; for (const list of split(p.geos)) { const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; group.add(mesh); } }
     for (const d of this.dynamic) group.add(d);
     return group;
   }
