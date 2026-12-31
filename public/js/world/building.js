@@ -166,7 +166,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   if (F.out) outside(b, X, Z, F, d, sk); if (F.roof) roofTops(b, F, RX);
 
   /* 할 일 */
-  const acts = [...b.acts, ...F.acts.map((a) => ({ r: 1.3, ...a, x: X(a.x), z: Z(a.y) }))].map((a) => (a.type === 'vending' ? { sfx: 'register_beep', ...a, label: '자판기에서 뽑기', type: 'vend', items: ['water', 'cola', 'juice', 'milk'] } : a));
+  const acts = [...b.acts, ...F.acts.map((a) => ({ r: 1.3, ...a, x: X(a.x), z: Z(a.y), ...(a.tree ? { tree: { x: X(a.tree[0]), y: 0.42, z: Z(a.tree[1]) } } : {}) }))].map((a) => (a.type === 'vending' ? { sfx: 'register_beep', ...a, label: '자판기에서 뽑기', type: 'vend', items: ['water', 'cola', 'juice', 'milk'] } : a));
   const switches = wallSwitches(b, F, X, Z, roomAt);
 
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);

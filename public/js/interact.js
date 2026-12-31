@@ -101,7 +101,7 @@ export function createInteract(c) {
   }
   const tell = (a) => { const n = c.floor().acts.indexOf(a); play(a); if (n >= 0) net.send({ t: 'do', k: 'act', n }); };
   function tv(k, on) { const fl = c.floor(); tvs.set(`${fl.f}:${k}`, on); fl.setScreen?.(k, on); }
-  function did({ id, k, n }) { const e = people.get(id); if (!e || c.hidden.has(id)) return; const fl = c.floor(); if (k === 'use') return useFx(e); if (k === 'act' && fl.acts[n]) return play(fl.acts[n]); if (k === 'tvon' || k === 'tvoff') { tv(n, k === 'tvon'); const a = fl.acts.find((q) => q.type === 'tv' && q.tv === n); if (a) snd('switch', a); } }
+  function did({ id, k, n }) { const e = people.get(id); if (!e || c.hidden.has(id)) return; const fl = c.floor(); if (k === 'use') return useFx(e); if (k === 'hooray') return c.hooray?.(e); if (k === 'act' && fl.acts[n]) return play(fl.acts[n]); if (k === 'tvon' || k === 'tvoff') { tv(n, k === 'tvon'); const a = fl.acts.find((q) => q.type === 'tv' && q.tv === n); if (a) snd('switch', a); } }
   function flip(s) { const off = (offs[me.f] ||= new Set()), on = off.has(s.n) ? 1 : 0; fired('light'); net.solo ? sw({ f: me.f, n: s.n, on }) : net.send({ t: 'sw', n: s.n, on }); }
   function sw({ f, n, on }) { const o = (offs[f] ||= new Set()), was = o.has(n); on ? o.delete(n) : o.add(n); if (f !== me.f || was === !on) return; const fl = c.floor(); fl.setLight?.(n, !!on); const s = fl.switches?.find((q) => q.n === n); if (s) snd('switch', { x: s.px, z: s.pz }); }
 
@@ -116,7 +116,7 @@ export function createInteract(c) {
   function doing(a, open) { // 처리했으면 true
     switch (a.type) { case 'trash': if (!me.i) return true; tell(a); hud.toast(`${eul(name(me.i))} 버렸다.`, 2200); hold(null); fired('trash'); return true;
       case 'tv': { const on = tvs.get(`${me.f}:${a.tv}`) === false; tv(a.tv, on); snd('switch', a); net.send({ t: 'do', k: on ? 'tvon' : 'tvoff', n: a.tv }); hud.toast(on ? '화면을 켰다.' : '화면을 껐다. 전기를 아꼈다.', 2200); return true; }
-      case 'plant': tell(a); hud.toast(rand(['잎이 조금 고개를 들었다.', '흙이 물을 꿀꺽 마셨다.', '나무꾼이 보면 좋아할 것이다.']), 2600); fired('plant'); return true; case 'printer': tell(a); hud.toast('따끈한 종이가 나온다.', 2600); setTimeout(() => hold('doc'), 2300); return true; case 'coffee': case 'vend': case 'items': source = a; open(); return true;
+      case 'plant': tell(a); hud.toast(rand(['잎이 조금 고개를 들었다.', '흙이 물을 꿀꺽 마셨다.', '나무꾼이 보면 좋아할 것이다.']), 2600); fired('plant'); return true; case 'printer': tell(a); hud.toast('따끈한 종이가 나온다.', 2600); setTimeout(() => hold('doc'), 2300); return true; case 'coffee': case 'vend': case 'items': if (a.take) { if (l.some((e) => e?.i === a.items[0])) { hud.toast('주머니에 이미 하나 있어요. 꺼내서 들어 보세요.', 2600); return true; } snd(a.sfx, a); hold(a.items[0]); return true; } source = a; open(); return true;
     } return false;
   }
   return {

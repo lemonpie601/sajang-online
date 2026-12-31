@@ -1968,7 +1968,8 @@ async function run() {
 
   await check('설정 조회와 보안 헤더', async () => {
     const r = await api('/api/config');
-    assert.deepEqual(r.data, { needCode: true, online: 0 });
+    assert.deepEqual({ ...r.data, now: 0 }, { needCode: true, online: 0, now: 0 });
+    assert.ok(Math.abs(r.data.now - Date.now()) < 5000);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   });
   await check('입사 코드 없이 정식 사원 가입 거부', async () => {
@@ -2206,6 +2207,25 @@ async function run() {
     const { list } = await cb.wait('notes');
     assert.equal(list.length, 1);
     assert.equal(list[0].id, n.id);
+  });
+  await check('새해 다짐: 한 사람에 하나, 고쳐 쓰기, 옥상에서만, 관리자 삭제', async () => {
+    ca.send({ t: 'wish', m: '3층에서는 못 쓴다' });
+    await ca.none('wish');
+    for (const c of [ca, cb]) c.send({ t: 'floor', f: 'RF', x: 1, y: 1 });
+    await sleep(100);
+    ca.send({ t: 'wish', m: '마감 지키기' });
+    assert.equal((await cb.wait('wish')).n.m, '마감 지키기');
+    ca.send({ t: 'wish', m: '마감 하루 전에 끝내기' });
+    await cb.wait('wish');
+    cb.send({ t: 'wishes' });
+    const { list } = await cb.wait('wishes');
+    assert.deepEqual(list.map((n) => [n.by, n.m]), [[a.profile.id, '마감 하루 전에 끝내기']]);
+    const row = (await api('/api/admin/notes', { admin: ADMIN })).data.list.find((n) => n.wish);
+    await api('/api/admin/delete-note', { method: 'POST', admin: ADMIN, body: { id: row.id } });
+    assert.equal((await cb.wait('unwish')).by, a.profile.id);
+    assert.ok((await api('/api/config')).data.now > 1.7e12);
+    for (const c of [ca, cb]) { c.send({ t: 'floor', f: '3F', x: 1, y: 1 }); c.inbox.length = 0; }
+    await sleep(100);
   });
   await check('중복 접속 kick (leave 방송 없음)', async () => {
     cb.inbox.length = 0;

@@ -772,6 +772,20 @@ def('firework_burst', 3.9, -15, (k) => {
   return o;
 }, { v: 3, j: 0.08 });
 
+// 새해: 초를 세는 소리, 자정의 종, 여럿이 지르는 와아
+def('count_tick', 0.9, -17, (k) => { const o = k.buf(); wood(k, o, 0.004, 76, 0.9, 0.3); chime(k, o, 0.004, mtof(88), 0.22, 0.8); return o; }, { v: 1, j: 0.001 });
+def('count_zero', 4.6, -15, (k) => { const o = k.buf(); [60, 67, 72, 76, 79, 84].forEach((n, i) => chime(k, o, 0.004 + i * 0.045, mtof(n), 0.42, 4)); return o; }, { v: 1, j: 0.001 });
+def('hooray', 2.3, -20, (k) => {
+  const o = k.buf(), F = [[780, 130, 1], [1180, 160, 0.7], [2700, 260, 0.22]];
+  for (let q = 0; q < 11; q++) {
+    const f0 = q % 3 ? k.rnd(230, 390) : k.rnd(140, 210), t0 = k.rnd(0.005, 0.16), d = k.rnd(1.3, 2.05), w = k.rnd(4.5, 6.5), p = k.rnd(0, 6), harm = [];
+    for (let n = 1; n * f0 < 3400; n++) { let a = 0; for (const [c, b, g] of F) a += g / (1 + ((n * f0 - c) / b) ** 2); harm.push([n, a / n ** 0.35]); }
+    k.tone(o, t0, d, (t) => f0 * (0.84 + 0.2 * smooth(t / 0.28) - 0.12 * smooth((t - d * 0.55) / (d * 0.45))) * (1 + 0.012 * Math.sin(w * 6.28 * t + p)), [[0, 0], [0.07, 0.09], [d * 0.5, 0.075], [d, 0]], harm);
+  }
+  k.puff(o, 0.02, 2.1, 0.06, 'bp', 1500, 0.6, [[0, 0], [0.12, 1], [1.1, 0.6], [2.1, 0]]);
+  return o;
+}, { v: 3, j: 0.05 });
+
 /* ---- 계속 도는 소리 (배음 주파수는 길이에 딱 맞게) ---- */
 const LOOP = { loop: true, v: 1, j: 0 };
 const fit = (k, f) => Math.max(1, Math.round(f * k.sec)) / k.sec; // 버퍼 안에 정수 번 들어가게

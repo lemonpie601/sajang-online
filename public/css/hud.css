@@ -491,3 +491,14 @@ body.grab,body.grab #view{cursor:grabbing}
 .kbOpen #hud.touch.talking #say :is(button,#msg){min-height:44px;height:44px}
 .kbOpen #hud.touch.talking:not(.chatting) #say{left:0;right:0;bottom:0;border-width:1px 0 0;border-radius:0;box-shadow:none}
 .kbOpen #hud.touch.talking:not(.chatting) #chatlog{bottom:52px}
+
+/* ── 새해 숫자판 ── 엘리베이터 층 표시기처럼 검은 판에 은색 테. 창이 떠 있어도 위에 보이고 누름을 막지 않는다 */
+#count{position:fixed;inset:calc(14% + var(--vt)) auto auto 50%;transform:translateX(-50%);margin:0;padding:.04em .12em .08em;display:grid;justify-items:center;border:2px solid var(--silver);outline:1px solid rgba(13,13,16,.9);border-radius:var(--R);background:rgba(13,13,16,.8);color:#fff;font:700 clamp(112px,27vmin,220px)/1.12 var(--caps);font-variant-numeric:lining-nums;pointer-events:none;z-index:45;overflow:hidden;box-shadow:var(--lift)}
+#count[hidden]{display:none}
+#countN{min-width:1.1em;text-align:center;animation:tock .22s ease-out}
+#count.year{padding:.18em .5em .3em;font-size:clamp(64px,17vmin,150px)}
+#count.year #countN{animation:none}
+#countT{font:700 clamp(16px,4.2vmin,26px)/1.4 var(--sans);white-space:nowrap}
+#countT:empty{display:none}
+@media (max-height:520px){#count{top:calc(10% + var(--vt))}}
+@keyframes tock{from{transform:translateY(-.16em);opacity:.25}}

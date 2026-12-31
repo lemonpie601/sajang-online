@@ -44,6 +44,7 @@ const SHARES_KEPT = 30;
 const SHARES_ALL = 2200; // 220명이 열 장씩
 const NOTES_KEPT = 100;
 const NOTE_GAP = 30_000;
+const WISHES_KEPT = 300; // 새해 다짐
 const REACH = 300; // 물건을 내려놓고 집을 수 있는 거리(cm)
 const CHEER_REACH = 400;
 const SWITCHES = 40; // 한 층의 전등 스위치 수
@@ -55,6 +56,7 @@ const SLOTS = { ...SPRITES, ...PAPERS, ...Object.fromEntries(THINGS.map((k) => [
 const RATES = {
   move: [12, 1000], pose: [4, 1000], lift: [3, 1000], chat: [5, 10_000], emote: [3, 1000],
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
+  wishes: [3, 10_000], wish: [3, 5000],
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
   cam: [6, 5000],
   ...BOARD_RATES,
@@ -309,6 +311,7 @@ export class Office extends DurableObject {
     // 처음 쓸 때 저장소에서 읽는 것들. null 이면 아직 안 읽었다.
     this.drops = null; // {번호: 저장된 행}
     this.notes = null;
+    this.wishes = null;
     this.boards = new Boards(this);
     this.posts = new Posts(this);
     this.texts = new Texts(this, clean);
@@ -346,6 +349,7 @@ export class Office extends DurableObject {
         sid TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL,
         img BLOB NOT NULL, at INTEGER NOT NULL)`,
       'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, m TEXT NOT NULL, at INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS wishes (user_id TEXT PRIMARY KEY, m TEXT NOT NULL, at INTEGER NOT NULL)', // 새해 다짐. 한 사람에 하나
       'CREATE TABLE IF NOT EXISTS tries (h TEXT NOT NULL, at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
       // 내려놓은 물건. i 는 든 물건 값(JSON), owner 는 올린 물건 그림의 주인. 번호를 다시 쓰지 않아야 늦은 pick 이 다른 물건을 집지 않는다.
@@ -483,7 +487,7 @@ export class Office extends DurableObject {
 
     if (path === '/ws') return this.upgrade(request, url);
     if (path === '/api/config' && method === 'GET') {
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size });
+      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now() }); // now: 모두의 시계를 맞춘다
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
@@ -916,7 +920,9 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (path === '/api/admin/usage' && method === 'GET') {
       return json({ online: this.online.size, written: WRITES_MAX - this.writesLeft(WRITES_MAX), read: this.spent.r, stored: this.sql.databaseSize });
     }
-    if (path === '/api/admin/notes' && method === 'GET') return json({ list: this.noteList() });
+    if (path === '/api/admin/notes' && method === 'GET') {
+      return json({ list: [...this.noteList(), ...this.allWishes().map(({ by, ...n }) => ({ ...n, id: `wish:${by}`, wish: true }))].sort((a, b) => a.at - b.at) });
+    }
     if (path === '/api/admin/action' && method === 'POST') {
       const body = await readJson(request);
       this.adminAction(body.id, body.action);
@@ -956,9 +962,14 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     }
     if (path === '/api/admin/delete-note' && method === 'POST') {
       const body = await readJson(request);
+      if (typeof body.id === 'string' && body.id.startsWith('wish:')) {
+        this.dropWish(body.id.slice(5));
+        return json({ ok: true });
+      }
       if (!Number.isInteger(body.id)) throw new Fail('bad_request');
       this.rows('DELETE FROM notes WHERE id = ?', body.id);
       this.notes = null;
+      this.wishes = null;
       this.broadcast({ t: 'notes', list: this.noteList() }, { floor: '3F' });
       return json({ ok: true });
     }
@@ -1008,12 +1019,14 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.rows('DELETE FROM shares WHERE user_id = ?', id);
     this.rows('DELETE FROM sprites WHERE user_id = ?', id);
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
+    this.rows('DELETE FROM wishes WHERE user_id = ?', id);
     this.rows('DELETE FROM users WHERE id = ?', id);
     this.profiles.delete(id);
     this.pockets.delete(id);
     this.bagDirty.delete(id);
     this.packs.delete(id);
     this.notes = null;
+    this.wishes = null;
   }
 
   // ---------- WebSocket ----------
@@ -1218,6 +1231,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   publishProfile(profile) {
     this.profiles.set(profile.id, profile);
     this.notes = null; // 기록 목록에 이름과 부서가 들어 있다
+    this.wishes = null;
     const p = this.online.get(profile.id);
     if (p) {
       const { ws, a } = p;
@@ -1484,6 +1498,19 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     return this.notes;
   }
 
+  allWishes() {
+    this.wishes ??= this.rows(
+      'SELECT w.user_id AS by, u.name, u.dept, u.gen, w.m, w.at FROM wishes w JOIN users u ON u.id = w.user_id ORDER BY w.at DESC LIMIT ?', WISHES_KEPT,
+    );
+    return this.wishes;
+  }
+
+  dropWish(id) {
+    this.rows('DELETE FROM wishes WHERE user_id = ?', id);
+    this.wishes = null;
+    this.broadcast({ t: 'unwish', by: id }, { floor: 'RF' });
+  }
+
   noteList() {
     return this.allNotes().map(({ by_id, ...n }) => n);
   }
@@ -1741,6 +1768,29 @@ const HANDLERS = {
 
   notes(ws, a) {
     if (canEnter(a.rank, '3F')) this.send(ws, { t: 'notes', list: this.noteList() });
+  },
+
+  wishes(ws, a) {
+    if (a.f === 'RF') this.send(ws, { t: 'wishes', list: this.allWishes() });
+  },
+
+  // 새해 다짐. 다시 쓰면 바뀌고, 빈 글이면 내려간다
+  wish(ws, a, msg) {
+    if (a.f !== 'RF') return;
+    const m = clean(msg.m, LIMITS.wish);
+    const user = this.profile(a.id);
+    if (!user) return;
+    if (this.tooMany(`wish:${a.id}`, 6)) {
+      this.send(ws, { t: 'error', code: 'note_rate', message: '조금 뒤에 다시 써 주세요.' });
+      return;
+    }
+    if (!m) return this.dropWish(a.id);
+    if (!this.canSave(ws, a)) return;
+    const at = Date.now();
+    this.rows('INSERT INTO wishes (user_id, m, at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET m = excluded.m, at = excluded.at', a.id, m, at);
+    this.rows('DELETE FROM wishes WHERE user_id NOT IN (SELECT user_id FROM wishes ORDER BY at DESC LIMIT ?)', WISHES_KEPT);
+    this.wishes = null;
+    this.broadcast({ t: 'wish', n: { by: a.id, name: user.name, dept: user.dept, gen: user.gen, m, at } }, { floor: 'RF' });
   },
 
   note(ws, a, msg) {

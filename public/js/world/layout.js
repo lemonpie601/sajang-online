@@ -267,10 +267,12 @@ export const FLOORS = {
       ['bollardLight', 526, 303, 0], ['bollardLight', 975, 492, 0], ['bollardLight', 525, 660, 0], ['bollardLight', 1132, 677, 0], ['bollardLight', 700, 640, 0], ['bollardLight', 1090, 560, 0],
       ['hedge', 1455, 510, 90, { w: 6, d: 1.2, h: 0.8, seed: 9 }], ['tree', 1455, 590, 0, { h: 4, r: 1.6, seed: 9 }], ['hedge', 612, 912, 0, { w: 7.4, d: 1.5, h: 0.75, seed: 10 }], ['tree', 536, 902, 0, { h: 4.2, r: 1.6, seed: 11 }], ['hedge', 1190, 912, 0, { w: 8, d: 1.5, h: 0.75, seed: 12 }], ['tree', 1286, 902, 0, { h: 4.2, r: 1.6, seed: 13 }], ['plantPot', 730, 760, 0, { h: 1.9, kind: 3, water: 1 }], ['plantPot', 1060, 760, 0, { h: 1.9, kind: 3, water: 1 }],
       ['trashBins', 1090, 700, 0], ['stringLights', 1050, 330, 0, { l: 9, y: 2.9, post: 2.9 }], ['stringLights', 617, 800, 0, { l: 8.43, y: 2.8 }], ['acUnit', 800, 932, 0], ['acUnit', 850, 932, 0], ['acUnit', 950, 932, 0], ['ventCap', 1000, 932, 0], ['antenna', 420, 830, 0, { y: 3.16 }], ['waterTank', 1410, 850, 0, { y: 3.16 }], ['ventCap', 1400, 230, 0, { y: 3.16 }], ['acUnit', 900, 850, 0, { y: 3.16 }], ['acUnit', 960, 850, 0, { y: 3.16 }],
-      ['metalShelf', 1395, 173, 0, { w: 3, d: 0.45, h: 2, seed: 31, load: 'box', top: false }], ['boxPile', 1460, 255, -90, { seed: 13 }], ['mopSet', 1345, 285, 90], ['crate', 1450, 200, 10, { s: 0.7 }], ['vending', 1015, 725, -90, { kind: 0, seed: 8 }],
+      ['metalShelf', 1395, 173, 0, { w: 3, d: 0.45, h: 2, seed: 31, load: 'box', top: false }], ['boxPile', 1460, 255, -90, { seed: 13 }], ['crate', 988, 648, 0, { s: 0.62 }], ['mopSet', 1345, 285, 90], ['crate', 1450, 200, 10, { s: 0.7 }], ['vending', 1015, 725, -90, { kind: 0, seed: 8 }],
     ],
     acts: [
       { x: 764, y: 588, label: '꽃 한 송이 꺾기', type: 'items', items: ['flower', 'sparkler'], sfx: 'step_grass', r: 1.6 }, { x: 1396, y: 198, label: '창고 물건 꺼내기', type: 'items', items: ['sparkler', 'umbrella', 'box'], sfx: 'plastic_rustle', r: 1.2 },
+      { x: 988, y: 648, label: '스파클러 받기', type: 'items', take: 1, top: 0.62, items: ['sparkler'], sfx: 'plastic_rustle', r: 1.2 },
+      { x: 884, y: 598, label: '새해 다짐 걸기', type: 'wish', tree: [764, 462], r: 1.5 },
     ],
   },
 };
