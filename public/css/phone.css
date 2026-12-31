@@ -97,6 +97,7 @@
 }
 /* 눕힌 폰: 오른쪽 판 */
 @media (max-height:520px){
+  .phoning #say{visibility:hidden}
   #phone{top:0;right:0;bottom:0;width:calc(min(400px,56vw) + var(--sr));height:auto;padding:0 var(--sr) 0 0;border-width:0 0 0 1px;border-radius:0;box-shadow:-14px 0 34px -10px rgba(0,0,0,.6);z-index:8;animation-name:drawer}
   .phScreen{border-radius:0}
   .phBar{height:36px}.phOff{min-height:36px}
