@@ -1,4 +1,4 @@
-// 사진첩: 카메라로 찍은 사진의 목록과 한 장 보기(arg { id }). 올리기와 저장은 ui.js 의 것을 그대로 쓴다
+// 사진첩: 카메라로 찍은 사진의 목록과 한 장 보기(arg { id }). 올리기와 저장은 tweet.js 를 그대로 쓴다
 import { h, signed } from '../ui.js';
 import { tweetRow } from '../tweet.js';
 import { icon } from '../icons.js';
