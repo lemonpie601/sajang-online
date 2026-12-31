@@ -19,3 +19,4 @@
 .hideBlind .hideN{font:900 clamp(96px,38vmin,220px)/1 var(--serif);font-variant-numeric:tabular-nums}
 .hideBlind .plNote{max-width:32em;font-size:14.5px}
 #hud .hideBlind .plBtns button{min-width:120px}
+#hud.touch>.hideBlind{z-index:20}

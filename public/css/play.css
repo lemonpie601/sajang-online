@@ -17,6 +17,7 @@
 
 .plPane{position:absolute;right:calc(var(--gap) + var(--sr));bottom:calc(var(--gap) + var(--sb));width:min(360px,calc(100% - var(--gap)*2));max-height:calc(100% - 84px - var(--st));display:flex;flex-direction:column;background:#101013;border:1px solid var(--silver);border-radius:var(--R);box-shadow:var(--lift);pointer-events:auto;z-index:4;overflow:hidden;animation:rise .18s var(--ease)}
 .plPane.wide{width:min(460px,calc(100% - var(--gap)*2))}
+#hud.touch>.plPane{z-index:5}
 #plMenu{left:calc(var(--gap) + var(--sl));right:auto;top:calc(116px + var(--st));bottom:auto;max-height:calc(100% - 190px - var(--st));z-index:5}
 .plPane>header{flex:none;display:flex;align-items:center;gap:4px;min-height:48px;padding:0 4px 0 16px;border-bottom:1px solid var(--rim)}
 .plPane>header b{flex:1;min-width:0;font:900 17px/1.3 var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
