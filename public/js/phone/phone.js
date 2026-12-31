@@ -6,7 +6,12 @@ import { badge } from '../ui.js';
 import { APPS, PHONE } from './apps.js';
 import { createShell } from './shell.js';
 import { createInbox } from './inbox.js';
+import { inApp } from '../inapp.js';
 const $ = (s) => document.querySelector(s);
+// 트위터 앱은 자판이 뜨면 제 위쪽 줄을 숨기면서도 안전 영역(--st)은 그 줄까지 친 값으로 둔다. 기기의 화면 높이로 본래 값을 알아내,
+// 그 줄이 들어 있으면 비는 자리에 폰의 맨 윗줄(42px)을 올린다. 그 줄이 안 숨는 앱이라도 가려지는 것은 시계 줄뿐이다
+const NOTCH = { 568: [20], 667: [20], 736: [20], 812: [44, 50], 896: [44, 48], 844: [47], 926: [47], 852: [59], 932: [59], 874: [62], 956: [62], 912: [68] };
+export function spare(st, tall) { const own = NOTCH[tall]; return own && st >= 42 && (st < own[0] - 4 || st > own[own.length - 1] + 4) ? 42 : 0; }
 
 export function createPhone(G) {
   const btn = $('#hPhoneBtn'), box = $('#phone'), counts = new Map(); let on = false, clock = 0;
@@ -14,6 +19,8 @@ export function createPhone(G) {
   const shell = createShell(G, { home: homeScreen, exit: () => close(), change: (id) => { box.classList.toggle('atHome', id === null); } });
   const foot = h('button', { type: 'button', className: 'phHome', 'aria-label': '첫 화면으로', onclick: () => { G.sfx?.('ui_click'); if (shell.app === null) close(); else shell.home(); } });
   box.append(h('div', { className: 'phScreen' }, bar, shell.el, foot));
+
+  if (inApp) box.addEventListener('focusin', () => { const p = h('i', { style: 'position:absolute;visibility:hidden;padding-top:var(--st)' }); box.append(p); box.style.setProperty('--spare', `${spare(parseFloat(getComputedStyle(p).paddingTop) || 0, Math.max(screen.width, screen.height))}px`); p.remove(); });
 
   /* 첫 화면: 큰 시계, 내 이름, 앱 */
   let big = null, day = null;
