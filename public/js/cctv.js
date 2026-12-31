@@ -51,7 +51,7 @@ export function createCctv(host) {
 
   /* ── 한 프레임을 시작할 때마다 부른다. 때가 되었으면 한 장 그린다 ── */
   function tick() {
-    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); if (host.shut()) { if (state !== 'shut') { clear(); ready = null; on.g.fillRect(0, 0, ...PIC); say('shut'); } return; } if (state === 'shut') say(renderer ? 'wait' : 'off'); set.watch(f === me.f ? null : f); if (!renderer) return;
+    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); if (host.shut()) { if (state !== 'shut') { clear(); on.g.fillRect(0, 0, ...PIC); say('shut'); } return; } if (state === 'shut') say(renderer ? 'wait' : 'off'); set.watch(f === me.f ? null : f); if (!renderer) return;
     if (!on.canvas.isConnected) { if (on.seen) { on = null; clear(); } return; } on.seen = true; let x = built.get(f);
     if (!x) { say('wait'); ready = null; if (!lifts.riding) host.prepare(f); return; } // 엘리베이터가 움직이는 동안에는 그 층이 먼저다
     const gap = Math.max(MODE.lite ? 480 : 205, cost * 7), age = Math.min(0.6, (now - last) / 1000); if (now - last < gap) return;
