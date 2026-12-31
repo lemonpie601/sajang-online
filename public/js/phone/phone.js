@@ -20,7 +20,7 @@ export function createPhone(G) {
   const foot = h('button', { type: 'button', className: 'phHome', 'aria-label': '첫 화면으로', onclick: () => { G.sfx?.('ui_click'); if (shell.app === null) close(); else shell.home(); } });
   box.append(h('div', { className: 'phScreen' }, bar, shell.el, foot));
 
-  if (inApp) box.addEventListener('focusin', () => { const p = h('i', { style: 'position:absolute;visibility:hidden;padding-top:var(--st)' }); box.append(p); box.style.setProperty('--spare', `${spare(parseFloat(getComputedStyle(p).paddingTop) || 0, Math.max(screen.width, screen.height))}px`); p.remove(); });
+  if (inApp) box.addEventListener('focusin', () => { const p = h('i', { style: 'position:absolute;visibility:hidden;padding-top:var(--st)' }); box.append(p); box.style.setProperty('--spare', `${spare(parseFloat(getComputedStyle(p).paddingTop) || 0, screen.height)}px`); p.remove(); });
 
   /* 첫 화면: 큰 시계, 내 이름, 앱 */
   let big = null, day = null;
