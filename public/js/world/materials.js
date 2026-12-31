@@ -1,6 +1,6 @@
 // 재질 창고. 이름은 '종류' 또는 '종류:#색'. 색은 꼭짓점 색으로 들어가서 같은 종류끼리는 한 번에 그려진다.
 import * as THREE from 'three';
-import { TEX, LEAF } from './textures.js';
+import { TEX, LEAF, makeCanvas } from './textures.js';
 
 // tex: textures.js 의 그림, r 거칠기, m 금속성, n 요철 세기, env 반사 세기
 const KINDS = {
@@ -48,6 +48,12 @@ export function patchLight(m, even) {
   };
   m.customProgramCacheKey = () => (even ? 'lfe' : 'lf'); return m;
 }
+// 저사양에는 비침이 없어서 거울이 회색 판으로 보인다. 방이 흐릿하게 비친 듯한 작은 그림을 대신 쓴다
+const sheen = () => {
+  const n = 128, c = makeCanvas(n), g = c.getContext('2d'), v = g.createLinearGradient(0, 0, 0, n); for (const [a, k] of [[0, '#f2f5f6'], [0.22, '#d5dbde'], [0.6, '#b9c1c5'], [0.62, '#8e979b'], [1, '#7b8488']]) v.addColorStop(a, k); g.fillStyle = v; g.fillRect(0, 0, n, n);
+  for (const [x, w, a] of [[20, 15, 0.34], [42, 5, 0.26], [88, 9, 0.2]]) for (const o of [-n, 0, n]) { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.moveTo(x + o + 34, 0); g.lineTo(x + o + 34 + w, 0); g.lineTo(x + o - 34 + w, n); g.lineTo(x + o - 34, n); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return { map: t };
+};
 const texCache = new Map(), matCache = new Map();
 const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) texCache.set(k, (leaf ? LEAF : TEX)[name]()); return texCache.get(k); };
 
@@ -59,7 +65,7 @@ export function material(kind) {
   const s = KINDS[kind]; if (!s) throw new Error('없는 재질: ' + kind); let m;
   if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; }
   else if (MODE.lite) {
-    const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : {}, o = { vertexColors: true, map: t.map || null };
+    const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : kind === 'mirror' ? sheen() : {}, o = { vertexColors: true, map: t.map || null };
     if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }
     m = new THREE.MeshLambertMaterial(o); if (!s.glass || kind === 'frost') patchLight(m, Boolean(s.leaf)); if (s.leaf) m.userData.even = true;
   }
