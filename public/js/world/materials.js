@@ -43,7 +43,7 @@ Object.defineProperty(LF, 'none', { value: blank });
 // 창으로 드는 햇빛이 이 자리에 닿는 만큼 (world/shade.js). 여러 군데를 재서 가장자리를 부드럽게 한다
 export const SUN = `uniform sampler2D uSunD; uniform mat4 uSunM; uniform vec3 uSunC; uniform vec3 uSunV;
 float sunAt(vec3 w) { vec3 p = (uSunM * vec4(w, 1.)).xyz * .5 + .5; if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || p.z > 1.) return 0.; p.z -= .0016; float t = 1. / float(textureSize(uSunD, 0).x), s = 0., a = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
-  for (int i = 0; i < SUNTAPS; i++) { float r = sqrt((float(i) + .5) / float(SUNTAPS)) * SUNBLUR * t, q = a + float(i) * 2.39996; s += step(p.z, texture2D(uSunD, p.xy + r * vec2(cos(q), sin(q))).r); } return s / float(SUNTAPS); }
+  for (int i = 0; i < SUNTAPS; i++) { float r = sqrt((float(i) + .5) / float(SUNTAPS)) * SUNBLUR * t, q = a + float(i) * 2.39996; s += step(p.z, textureLod(uSunD, p.xy + r * vec2(cos(q), sin(q)), 0.).r); } return s / float(SUNTAPS); }
 `, sunTaps = () => (MODE.lite ? '#define SUNTAPS 2\n#define SUNBLUR 1.1\n' : '#define SUNTAPS 7\n#define SUNBLUR 3.4\n');
 export function patchLight(m, even, floor) {
   m.onBeforeCompile = (s) => {
