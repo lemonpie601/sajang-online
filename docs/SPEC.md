@@ -7,10 +7,10 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 양쪽이 함께 쓰는 상수는 `public/js/shared.js`에 있다(서버는 `../public/js/shared.js`로 import).
 
 ## 파일
-- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/posts.js`(사내게시판), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 3분쯤. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
+- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/tv.js`(벽 화면), `src/tube.js`(유튜브에 묻기), `src/posts.js`(사내게시판), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 7분쯤. 한 묶음만 보려면 `SMOKE_ONLY=tvs`. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
 - 관리자 화면: `public/admin.html`
 - 화면: 나머지 `public/`
-- 시크릿: `ADMIN_KEY`(없으면 관리자 기능 전체 503), `STAFF_CODE`(없으면 코드 없이 정식 사원 가입). 로컬은 `.dev.vars`
+- 시크릿: `ADMIN_KEY`(없으면 관리자 기능 전체 503), `STAFF_CODE`(없으면 코드 없이 정식 사원 가입), `YOUTUBE_KEY`(YouTube Data API 열쇠. 없으면 유튜브 검색만 안 나오고 링크를 붙이는 것은 된다). 로컬은 `.dev.vars`
 
 ## 프로필
 `{id, name, handle, dept, gen, rank, motto, no, look, things, sp}`
@@ -30,7 +30,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 
 | 요청 | 내용 |
 |---|---|
-| `GET /api/config` | `{needCode, online}` |
+| `GET /api/config` | `{needCode, online, now, tube}`. `tube`는 유튜브 검색이 되는지 |
 | `POST /api/join` | multipart: name, handle, dept, gen, rank, motto, code, no(선택), look, things(JSON 문자열, 선택) → `{token, profile}`. IP당 시간당 20회(틀린 코드 포함) |
 | `GET /api/me` | `{profile}` |
 | `PUT /api/me` | join과 같은 필드, 전부 선택 → `{profile}`, 접속자에게 방송. 분당 30회 |
@@ -39,10 +39,14 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `DELETE /api/sprite/:state` | `{profile}`, 방송. 없는 그림이어도 200 |
 | `GET /api/sprite/:id/:state?v=N` | 그림. `v`가 현재 버전이면 7일 캐시, 아니면 no-cache. 가려졌거나 없으면 404 |
 | `GET /api/pack/:id?v=<packKey(sp)>` | 걷는 데 쓰는 그림(`SPRITES`)을 한 번에. `application/octet-stream` = 4바이트 LE 길이 + JSON 머리 `[[상태, mime, 길이], …]`(`SPRITES` 순서) + 그림들. `v`가 맞으면 7일 캐시, 아니면 no-cache. 가려졌거나 차단됐거나 그림이 없으면 404 |
-| `POST /api/report` | `{id, reason, board, post, pic}`. `pic`은 그 사원에게서 받은 문자 사진의 번호로, 사유 앞에 "[문자 사진]"이 붙고 관리자가 그 사진을 볼 수 있게 된다. 같은 사람은 1건. `board`(화이트보드 id)나 `post`(그 사원이 쓴 게시판 글 번호)가 있으면 사유 앞에 어느 판, 어느 글인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
+| `POST /api/report` | `{id, reason, board, post, pic, tv, tvs, tvk}`. `pic`은 그 사원에게서 받은 문자 사진의 번호로, 사유 앞에 "[문자 사진]"이 붙고 관리자가 그 사진을 볼 수 있게 된다. 같은 사람은 1건. `board`(화이트보드 id)나 `post`(그 사원이 쓴 게시판 글 번호)가 있으면 사유 앞에 어느 판, 어느 글인지 적고, 벽 화면이면 `tv`(그 사원이 올린 사진 번호)에 "[TV 사진]", `tvs`(화면)와 `tvk`(`led` 또는 `tube`)에 "[TV 전광판 "글"]"이나 "[TV 유튜브 "제목"]"을 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
 | `POST /api/share?kind=pass\|log\|photo` | 본문 image/jpeg 또는 png(`LIMITS.shareBytes` 이하) → `{url:'/s/<sid>'}`. 사람당 최근 10개 보관, 분당 20회 |
 | `POST /api/pic` | 문자 사진. multipart: to, m(선택, 문자와 같은 규칙), w, h, img(image/jpeg, `LIMITS.picBytes` 이하) → `{m, x:[번호, w, h], at}`. 받는 사람에게만 `dm`이 간다(보낸 쪽은 이 답이 확인이다). 문자의 제한에 더해 분당 6장, 하루 40장. 못 보내면 409 `dm`, 가려진 사원은 못 보낸다 |
 | `GET /api/pic/:번호` | 보낸 사원과 받은 사원만(`Authorization`). 10분 `private` 캐시. 지워졌으면 404 `pic_old`, 보낸 사원이 가려지거나 차단됐으면 403 `pic_off`, 남이면 404 |
+| `POST /api/tv` | 벽 화면에 사진 올리기. multipart: s(화면), w, h, img(문자 사진과 같은 검사) → `{p:사진 번호}`. 그 화면은 켜지면서 `photos` 채널의 이 사진으로 바뀌고 `tv`를 방송한다. 정식 사원, 안 가려진 사원, 화면 앞(같은 층, `TV.reach`)에 있는 사원만. 분당 4장, 하루 20장(`TV`). 못 올리면 409 `tv` |
+| `GET /api/tv/:번호` | 로그인한 사원이면 누구나(`Authorization`). 10분 `private` 캐시. 내려갔거나 사흘이 지났으면 404 `pic_old`, 올린 사원이 가려지거나 차단됐으면 403 `pic_off`(본인은 보인다) |
+| `POST /api/tube` | `{s, url}` → `{ok:true}`. 유튜브 주소(`tubeId`)의 제목과 채널을 서버가 oEmbed로 물어 그 화면에 튼다. 올릴 수 있는 사원은 사진과 같다. 20초에 하나, 하루 40개(`TUBE`). 못 튼 것은 세지 않지만 묻는 것은 분당 10번까지. 못 틀면 까닭과 함께 409 `tv` |
+| `GET /api/tube/find?q=` | 유튜브 검색 → `{list:[{v, k:제목, a:채널}]}` 12개. 정식 사원만, 두 글자 이상. 한 사원 하루 8번, 사옥 전체 90번. 하루 안에 찾은 말은 저장해 둔 것을 주고 세지 않는다. 다 썼거나 구글이 403이면 429 `tv`. `YOUTUBE_KEY`가 없으면 404 |
 | `GET /s/:sid` | 트위터 카드가 있는 HTML. 제목 "○○ 님의 출입증 / 근무일지 / 사옥 사진" |
 | `GET /api/share/:sid.jpg` | 공유 그림 |
 
@@ -52,7 +56,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 그림 올리기와 지우기는 한 사람 하루 400회까지.
 - 그림이 가려진 사람이 새로 올린 그림도 관리자가 복구할 때까지 보이지 않는다.
 - 저장소가 900MB를 넘으면(무료 플랜은 객체 하나에 1GB) 그림과 공유를 받지 않는다(507 `storage`).
-- 오류 코드: pic_old, pic_off, bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
+- 오류 코드: tv(벽 화면. 까닭은 `message`에), pic_old, pic_off, bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
 
 ### 관리자 (헤더 `x-admin-key`, 틀린 시도는 IP당 분당 10회)
 - `GET /api/admin/list?filter=reported|all` → `{users:[{...프로필, sprites:[상태…], hidden, banned, reports:[{reason, at}], created}]}`. `sprites`와 `things`는 가려져도 전부.
@@ -65,6 +69,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `GET /api/admin/posts` → `{list:[{...게시판 글, hidden}]}` 새 글부터 전부. `hidden`은 쓴 사원이 가려졌거나 차단돼서 남에게 안 보이는 글
 - `POST /api/admin/delete-post {id}`
 - `GET /api/admin/pics` → 받은 사원이 신고한 문자 사진의 목록, `GET /api/admin/pic/:번호` 그 그림. 신고하지 않은 사진은 관리자도 볼 수 없다. `POST /api/admin/delete-pic {id}` 그림만 지운다(두 사원에게는 기간이 지난 사진으로 보인다)
+- `GET /api/admin/tv` → `{list:[{id, by, name, s, at, reason, hidden}], says:[{s, k:'led'|'tube', by, name, m, at, hidden}]}` 벽 화면의 사진 전부(새것부터)와 전광판 글, 영상. `reason`은 신고한 이유(없으면 빈 글), `m`은 글이나 제목. 모두에게 보이는 것이라 신고되지 않은 것도 나온다
+- `GET /api/admin/tv/:번호` 그 사진. `POST /api/admin/delete-tv {id}` 사진 지우기, `{s, k}` 글이나 영상 내리기
 
 ## WebSocket `/ws`
 같은 출처만. 한 메시지 = JSON 하나, 4KB까지. 문자열 `ping`에는 `pong` 자동응답. 모르는 메시지와 깨진 JSON은 무시.
@@ -113,6 +119,10 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `{t:'dmo', id}` | `id`와 나눈 문자. 열면 읽은 것이 된다 | 10/5초 |
 | `{t:'dmr', id}` | 열어 둔 대화에 온 새 말을 읽었다 | 10/5초 |
 | `{t:'dmx', id}` | 내 목록에서만 지운다. 뒤에 온 말부터 다시 보인다 | 5/5초 |
+| `{t:'tv', s, c, p, m}` | 벽 화면 `s`의 채널을 `c`(`CHANNELS` 키)로. 같은 층, 5m(`TV.reach`) 안. 꺼져 있으면 켜진다. `p`는 `photos`일 때 먼저 볼 사진(없는 번호면 null). `m`은 `led`일 때 전광판 글 30자(`TV.led`)이고 정식 사원만, 안 주면 있던 글 그대로, 빈 글이면 비운다. 틀어 둔 영상이 없는 `tube`는 무시 | 8/5초, 바꾸기는 분당 30, 글은 10초에 한 번 하루 60번. 못 하면 `error` `tv` |
+| `{t:'tv', s, on}` | 켜고(1) 끄기(0). 채널과 바꾼 때는 그대로다 | 위와 함께 |
+| `{t:'tvx', p}` `{t:'tvx', s, k:'led'\|'tube'}` | 내가 올린 사진, 내가 쓴 글이나 튼 영상 내리기. 멀리서도 된다. 나오던 글이나 영상이면 채널은 `auto`로 돌아간다 | 5/5초 |
+| `{t:'tvlen', s, v, n}` | 틀어 둔 영상 `v`의 길이(초, 1~43200). 같은 층에서 먼저 온 것 하나만 | 3/5초 |
 | `{t:'board'}` `{t:'draw', c, w, p}` | 예전 화면용(2F 크리에이티브팀 판만, 1000×600). 새 화면은 쓰지 않는다 | 3/10초, 15/초 |
 
 넘친 메시지는 조용히 버린다. 종류와 상관없이 5초에 250개, 하루 15만 개를 넘으면 `error` `rate` 뒤 끊는다. 인증 전 접속은 IP당 10개까지.
@@ -121,7 +131,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `hello`에 `b:1`을 보낸 화면은 한 프레임에 메시지 하나(객체) 또는 여러 개(배열)를 받는다. 배열이면 순서대로 처리한다. 방송은 120ms 동안 모으고, 나에게만 오는 것은 모아 둔 방송과 함께 바로 온다. `b`가 없으면 늘 하나씩 바로 온다. 서버가 쓰는 CPU는 거의 보내는 횟수에 달려 있어서, `b` 없이 400명이 한 층에 모이면 서버가 멈춘다.
 - `{t:'lifts', n, l:[칸, 칸]}` 엘리베이터 두 대의 상태가 바뀔 때마다 전원에게. `n` 서버의 지금 시각, 칸은 `liftcore.js`의 `KEYS` 순서. `welcome`의 `lifts`도 같다(`{n, l}`)
 - `{t:'ride', id, f, x, y, z, h, a, lc}` 타거나 내렸다(내리면 `lc`가 없다). 탄 사람은 `floor`, 사람 정보에도 `lc`(호기)가 붙는다. `{t:'lift', k:'no', c, why}` 못 탔다(full 만원, away 떠났다, rank 예비사원), `{t:'lift', k:'go', id, c, f}` 같이 탄 사원이 f층을 눌렀다
-- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}, dm, post}` `people`은 본인 제외. `dm`은 안 읽은 문자 수(0이면 없다). `bag`은 `g:1`일 때만. `post`는 게시판에서 보이는 가장 새 글의 번호(없으면 0). `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
+- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}, dm, post, tv:[화면…]}` `people`은 본인 제외. `tv`는 모든 벽 화면(아래). `dm`은 안 읽은 문자 수(0이면 없다). `bag`은 `g:1`일 때만. `post`는 게시판에서 보이는 가장 새 글의 번호(없으면 0). `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
 - 사람 = `{...프로필, f, x, y, z, h, a, i, u}`. **여기와 `floor`의 `a`는 자세(`POSES` 키 또는 null), `moves`의 `a`는 움직임(0~3)이다.**
 - `{t:'join', p:사람}` `{t:'leave', id}` `{t:'floor', id, f, x, y, z, h, a}`
 - `{t:'moves', l:[[id, x, y, z, h, a], …]}` 층마다 120ms 동안 움직인 사람만, 사람마다 마지막 값. 본인 것도 들어 있으니 화면이 건너뛴다. (예전 `move` 방송은 없앴다)
@@ -144,6 +154,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'dm', id:상대, me, m, at, q, x, p}` `me:1`은 내가 보낸 것이 저장됐다는 답(`q` 포함), `me:0`은 `id`가 나에게 보낸 것(`p`는 보낸 사원 프로필). 못 보내면 `{t:'error', code:'dm', message, to, q}`
 - `{t:'dms', l:[{p:상대 프로필, me, m:마지막 말, at, x, n:안 읽은 수}]}` `{t:'dmo', id, p, l:[[me, m, at, x]…], r}` 최근 60개, 오래된 것부터. `r`은 상대가 읽은 때(없으면 0). `x`는 사진이 붙은 말에만 있는 `[번호, 가로, 세로]`이고 이때 `m`은 비어 있을 수 있다
 - `{t:'dmr', id:읽은 사원, at}` 이때까지 보낸 말을 읽었다. 안 읽은 말이 있었을 때만 온다. `{t:'dmx', id}` 내 목록에서 지웠다
+- `{t:'tv', s, on, c, at, by, name, p, m, mb, mn, l, y}` 벽 화면 하나의 지금 상태 전부. 바뀔 때마다 온다. `at` `by` `name`은 채널을 바꾼 때와 사원, `m` `mb` `mn`은 전광판 글과 쓴 사원. `l`은 사진 `[[번호, 올린 사원 id, 이름, 부서, w, h, at]…]` 오래된 것부터, `p`는 그 가운데 먼저 볼 것. `y`는 `{v:영상 번호, k:제목, a:채널, by, name, at:튼 때, n:길이(초, 모르면 0)}` 또는 null
 - `{t:'profile', p}` `{t:'error', code, message}`(게시판의 `post`에는 `q`도) `{t:'kick', message}`
 
 ### 놀거리 (`src/play/`, `public/js/play/`)
@@ -167,7 +178,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - wbs, wbat: 같은 층의 다른 사람. wbd, wbc, wbn: 본인 포함 같은 층. wbs, wbd, wbc 는 그 층을 CCTV로 보는 사람에게도. wbq: 같은 층에서 판 12m 안에 있거나 그 판에 그린 사원
 - floor: 다른 사람 전원. 옮긴 사람은 새 층에 있던 사람마다 `floor` 하나씩을 받아 위치와 자세를 맞춘다.
 - join, leave: 다른 사람 전원
-- put, gone, sw, note, post, unpost, profile: 본인 포함 전원. hold도 같지만 주머니가 있는 본인은 빼고 `bag`을 받는다
+- put, gone, sw, note, post, unpost, tv, profile: 본인 포함 전원. hold도 같지만 주머니가 있는 본인은 빼고 `bag`을 받는다
 - dm, dmr: 상대 한 사람(접속해 있을 때만). 다른 사원에게는 가지 않는다
 - offer, give: 받는 사람. refused: 준 사람. gave: 둘 다
 
@@ -198,6 +209,16 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 탄 사람(`a.lc`)은 층이 아니라 칸에 속한다. 화면이 층을 바꿀 준비가 되면 `floor`를 `c`와 함께 보낸다. 그 사이 화면마다 층이 달라도 같은 칸에서는 서로 보이고 들린다. 밖에서는 그 층에 문이 열렸을 때만 보이고, CCTV에는 나오지 않는다.
 - 칸이 떠날 때 태우지 못한 사람(늦음, 만원, 예비사원)은 화면이 문 앞에 세운다. 서버가 3초 동안 답이 없거나 연결이 끊기면 화면이 같은 규칙으로 혼자 움직이고, 다시 이어지면 서버의 칸을 따라간다.
 
+### 벽 화면(TV)
+- 화면의 목록과 자리는 도면(`world/layout.js`에서 `id`가 붙은 `wallScreen`)에서 나오고, 채널과 숫자(`CHANNELS`, `TV`, `TUBE`)는 서버와 화면이 `public/js/tv/core.js`를 함께 쓴다. 무엇이 나오는지는 상태와 서버 시각만으로 정해져서, 서버는 상태가 바뀔 때만 말한다.
+- 다른 사원이 손댄 지 3초가 안 된 화면은 바뀌지 않는다. 늦은 사원에게는 까닭 없이 지금 상태만 다시 보낸다. 사진과 유튜브는 기다리지 않는다.
+- 사진은 한 화면에 한 사원 3장, 모두 12장까지. 넘으면 내 것부터, 그다음 화면에서 오래된 것부터 지운다. 사흘이 지난 사진은 누가 들어오거나 화면을 만질 때 지우고 알린다. 이것 때문에 서버를 깨우지 않는다.
+- 전광판 글과 유튜브는 화면마다 하나씩이고, 다른 채널로 돌려도 남아 있다. 기간은 없다.
+- 가려지거나 차단된 사원의 사진, 글, 영상은 보내는 것에서만 빠지고(`l`에서 빠짐, `m` 빈 글, `y` null) 채널은 그대로다. 되돌리면 다시 나온다. 어느 쪽이든 방송한다. 퇴사하면 지운다.
+- 유튜브에는 서버만 묻는다. 검색 주소에 열쇠가 들어 있어서 실패해도 주소나 구글의 답은 기록하지 않고 상태 번호만 남긴다. 시험에서만 `TUBE_TEST`(예: `http://127.0.0.1:9999`)로 물어볼 곳을 바꾼다.
+- 화면 쪽 파일(`public/js/tv/`): `tv.js`가 상태를 받아 두고 눈에 보이는 벽 화면에만 그린다(한 프레임에 하나, 품질마다 폭 768~1280, 초당 8~15장). 채널 그림은 `work.js`, `fun.js`, `calm.js`에 `{fps|every, draw(g, t, c)}`로 하나씩 있고, 가로 960 세로 540으로 생각하고 그린다. 모두가 같은 장면을 보도록 서버 시각 `t`와 `c`만 써서 그린다(`Math.random`, `Date.now` 금지). 새 채널은 `core.js`의 `CHANNELS`에 한 줄, 그림 파일에 하나를 넣으면 리모컨에 저절로 나온다.
+- `remote.js`는 리모컨 창, `watch.js`는 유튜브 창이다. 유튜브 규칙에 따라 재생기 위에는 아무것도 겹치지 않고, 벽 화면에는 영상 대신 우리가 그린 안내만 나온다. 창을 닫으면 재생기를 없앤다. 창들의 모습은 `test/phone.html?do=tv:이름`(`test/tv-samples.js`)으로 본다.
+
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)
 - 가구를 만드는 `Batch`는 모두 한 덩어리로 합쳐져 움직일 수 없다. 움직일 부분만 `b.moving(make, run, {r, toy, hum})`으로 뺀다. `make(q)`는 작은 Batch에 그 부품을 제 회전축 둘레로 만들고, 돌려받는 것은 그 덩어리(Group)다. `run`이 null이면 다른 부품의 `run`이 함께 움직인다.
 - `moving.js`는 카메라에서 `r`m 안의 부품만 프레임마다 `run(g, s)`를 부른다. `s`는 하나를 고쳐 쓰므로 담아 두면 안 된다: `t` 한국 시각으로 자정부터 지난 초, `dt`, `hit` 만진 뒤 지난 초(없으면 Infinity), `fresh` 방금 만진 첫 프레임, `n`, `d` 카메라까지, `x z`, `by` 만진 사원이 서 있던 곳, `act`, `audio`, `marks`.
@@ -211,19 +232,22 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 접속 상태(id, 층, 위치, 방향, 자세, 의자, 주머니와 든 물건, 남은 횟수, 걸어 둔 건네기)는 `serializeAttachment`에 두어 잠들었다 깨도 남는다. 깨어 있는 동안은 메모리 사본(`online`)을 읽는다. 고칠 때는 `save()`를 쓴다.
   그리고 있는 판(`d`), 물어본 전부 지우기(`w`), CCTV로 보는 층(`v`), 탄 엘리베이터(`lc`)도 여기에 있다. 엘리베이터 두 대의 상태(`L`)는 탄 사람과 다른 접속 몇 개에 5초마다 적어 두고, 깨면 가장 새것으로 잇는다.
   위치만은 `dirty`에 표시해 두고 5초마다 적는다. 속도 제한 횟수는 메모리에만 둔다.
-- 타이머는 둘뿐이고 보낼 것이나 적을 것이 있을 때만 건다: 120ms(`tickLater`, 움직임과 방송 묶음), 5초(`tidyLater`, 위치, 화이트보드, 문자, 쓴 행 수. 저장할 주머니가 있으면 30초가 될 때까지 다시 건다). 타이머가 있는 동안은 잠들지 않으므로 잃는 것이 없고, 갑자기 꺼지면 마지막 5초를 잃는다.
+- 타이머는 둘뿐이고 보낼 것이나 적을 것이 있을 때만 건다: 120ms(`tickLater`, 움직임과 방송 묶음), 5초(`tidyLater`, 위치, 화이트보드, 벽 화면, 문자, 쓴 행 수. 저장할 주머니가 있으면 30초가 될 때까지 다시 건다). 타이머가 있는 동안은 잠들지 않으므로 잃는 것이 없고, 갑자기 꺼지면 마지막 5초를 잃는다.
 - 나머지는 SQLite. 그림은 `sprites(user_id, state, ver, mime, img)`에 있고, 지우면 `img`만 NULL로 바꿔 버전을 잇는다.
   프로필의 `sp`는 `users.sp`에 적어 둔 사본이며 `refreshSprites()`만 고친다.
-- 프로필, 내려놓은 물건, 기록, 게시판, 화이트보드는 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
+- 프로필, 내려놓은 물건, 기록, 게시판, 화이트보드, 벽 화면은 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
 - 화이트보드는 판마다 `boards` 한 행이다. 바뀐 판만 5초에 한 번 통째로 다시 쓴다(가득 차면 70KB쯤). 판이 하나이던 때의 `board`, `strokes` 표는 켜질 때 크리에이티브팀 판으로 옮기고 지운다. 내려놓은 물건은 `drops`에 한 행씩 쓰고 번호는 다시 쓰지 않는다.
 - 게시판은 `posts(id, user_id, k, m, at)`에 글 하나가 한 행이다. 번호는 다시 쓰지 않는다. 이름과 부서는 적지 않고 보낼 때 프로필에서 붙인다. 한 번 쓰는 데 2행쯤, 넘쳐서 지우면 지운 만큼 더 든다.
 - 문자는 두 사원의 대화가 `texts(a, b, v, at)` 한 행이다(a < b). `v`는 `{l:[[말한 쪽 0|1, 말, 때, 사진]…최근 60개], r:[읽은 때], x:[지운 때], y:[말한 적 있나]}`. 바뀐 쌍만 5초에 한 번 쓰고, 메모리에는 1500쌍까지 둔다. 60일 동안 새 말이 없는 쌍은 하루에 한 번 서버가 켜질 때 지운다(`meta`의 `texts`에 치운 날짜). 둘 다 지운 말은 저장소에서도 없앤다. 한쪽이 퇴사하면 그 사원의 쌍은 모두 지운다. 내용은 관리자 화면에 내보내지 않는다.
 - 문자 사진은 `pics(id, a, b, by_id, at, n, bad, img)`에 한 장이 한 행이고(`src/pics.js`), 문자에는 번호와 크기만 남는다. 화면이 빈 판에 새로 그려 긴 쪽 1200px, `LIMITS.picBytes` 아래의 JPEG로 보내므로 원본 파일의 위치와 기기 정보는 올라오지 않는다. 30일이 지나면 서버가 켜질 때 지우고, 모두 합쳐 240MB를 넘으면 오래된 것부터 지운다. 60개를 넘겨 밀려난 말, 둘 다 지운 말, 퇴사한 사원의 사진은 바로 지운다.
-- 1GB를 나누는 셈: 트위터 공유 그림 400MB(2200장), 문자 사진 240MB(2000장쯤), 캐릭터 그림 260MB(220명이면 한 사람 1.1MB). 900MB를 넘으면 그림은 받지 않는다.
+- 벽 화면은 화면마다 `tvs(s, v)` 한 행이다. 바뀐 화면만 5초에 한 번 쓴다(내리거나 지운 것은 바로). 하루 쓰기 한도(5만 행)를 넘으면 채널과 영상은 메모리에서만 바뀌고 사진과 글은 거절한다. `v`에는 보내는 것 말고 글을 쓴 때 `mt`가 더 있다(관리자 화면용).
+- 벽 화면의 사진은 `tvpics(id, s, by_id, at, n, w, h, bad, img)`에 한 장이 한 행이고 목록만 메모리에 둔다. 화면 7개 × 12장 × 160KB라 가득 차도 14MB다. 올리는 데 3행(사진 2, 화면 1), 넘쳐서 지우면 한 장에 2행 더.
+- 유튜브 검색은 `tubeq(q, at, v)`에 하루 동안 200개까지 둔다. 오늘 사옥 전체가 검색한 횟수는 `meta`의 `tubes`(하루는 UTC 8시에 바뀐다. 구글의 하루가 태평양 시각이라서). 검색 한 번에 3행쯤, 하루 90번이라 300행 안쪽이다.
+- 1GB를 나누는 셈: 트위터 공유 그림 400MB(2200장), 문자 사진 240MB(2000장쯤), 벽 화면 사진 14MB, 캐릭터 그림 나머지 246MB(220명이면 한 사람 1.1MB). 900MB를 넘으면 그림은 받지 않는다.
 - 주머니는 `users.bag`에 JSON으로 적는다(접속할 때 어차피 읽는 행이라 읽기가 늘지 않는다). 바뀐 사람들의 것을 30초마다, 또 누가 물건을 내려놓거나 집을 때 모두 한꺼번에 쓴다. 따로 쓰면 갑자기 꺼졌을 때 건넨 물건이 양쪽에 남기 때문이다. 나간 사람의 것도 쓸 때까지 메모리(`pockets`)에 있다. 갑자기 꺼지면 30초를 잃을 수 있다. 한 사람 하루 300번, 전체 5만 행을 넘으면 쓰지 않고 서버가 깨어 있는 동안만 기억한다. 혼자 보기에서는 브라우저의 사원증마다 `bag`에 둔다.
 - 나중에 생긴 열(`users.no`, `users.things`, `users.bag`, `reports.ip`)은 켜질 때 없으면 붙인다.
 - 분당, 하루 제한은 메모리에만 있어 서버가 잠들면 초기화된다.
-- SQL은 모두 `rows()`를 지나며 쓴 행을 센다(`meta`의 `spent`). 하루 5만 행이면 화이트보드, 게시판, 기록, 문자, 내려놓기를, 7만 행이면 가입, 프로필, 그림, 공유, 신고도 `budget`으로 거절한다. 무료 한도 10만 행을 넘으면 서버가 아예 켜지지 않기 때문이다.
+- SQL은 모두 `rows()`를 지나며 쓴 행을 센다(`meta`의 `spent`). 하루 5만 행이면 화이트보드, 게시판, 기록, 문자, 내려놓기, 벽 화면의 사진과 글을, 7만 행이면 가입, 프로필, 그림, 공유, 신고도 `budget`으로 거절한다. 무료 한도 10만 행을 넘으면 서버가 아예 켜지지 않기 때문이다.
 
 ## 무료 플랜 (2026-12-30 문서 기준)
 한도는 계정 전체가 나눠 쓰고 한국 시각 오전 9시(00:00 UTC)에 돌아온다. 정적 파일은 무제한.
@@ -232,11 +256,12 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 |---|---|
 | Durable Object 요청 10만 | HTTP, 접속, 알람은 1, 받은 메시지는 20개에 1. 보내는 것은 무료. **가장 먼저 닿는다** |
 | Worker 요청 10만 | `/api`, `/ws`, `/s` 요청. 메시지는 세지 않는다 |
-| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3, 게시판 글 쓰기 2 |
+| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3, 게시판 글 쓰기 2, 벽 화면 바꾸기 쓰기 1(한 화면에 5초에 한 번까지), 벽 화면 사진 쓰기 3~5 |
 | 실행 시간 13,000GB초 | 객체 하나가 24시간 깨어 있어도 11,059 |
 
 - 잰 값: 한 사람이 초당 1.5개(걷는 사람 60%, 걷는 동안 초당 2.2개) → 한 사람 한 시간에 요청 275 → 하루 약 360인시. 220명이면 1시간은 되고 3시간(18만)은 안 된다. 1시간 30분쯤까지다.
 - 첫날에는 서로의 그림 묶음(220×219 = 48,180)이 두 요청 한도를 각각 절반쯤 쓴다. 그날은 220명이 45분쯤이다.
+- 벽 화면 사진은 한 사람이 한 장을 받을 때마다 두 요청 한도에서 1씩이다(10분은 기기에 남는다). 가득 찬 84장을 220명이 모두 받으면 18,480이라, 화면은 가까이 있고 그 채널이 나올 때만 받아야 한다.
 - 20개에 1로 치는 것이 무료 한도에도 적용되는지는 문서에 적혀 있지 않다. 배포한 첫날 대시보드에서 확인한다. 적용되지 않으면 하루 18인시뿐이다.
 - 넘으면 새 접속과 API가 오류가 되고, 화면은 뜨지만 혼자 다니게 된다.
 - 출처: developers.cloudflare.com 의 `/durable-objects/platform/pricing/`, `/durable-objects/platform/limits/`, `/workers/platform/limits/`, `/workers/static-assets/billing-and-limitations/`

@@ -13,7 +13,7 @@ const HOT = /^(americano|latte|cocoa|mix|tea|noodle)$/;
 const USE = { doc: ['paper', '결재란이 아직 비어 있다.'], book: ['book', '책장을 넘겼다. 밑줄이 많다.'], pen: ['pen', '손등에 할 일을 적었다.'], stamp: ['stamp', '쾅. 승인.'], box: ['plastic_rustle', '흔들어 보니 달그락거린다.'], umbrella: ['autodoor_open', '실내에서는 접어 두는 편이 좋다.'], flower: ['emote_shy', '향기를 맡았다.'], beardoll: ['sofa', '폭신하다.'], sparkler: ['sparkle', '반짝인다.'] };
 
 export function createInteract(c) {
-  const { scene, camera, audio, hud, net, me, people, marks, lightAt, fired } = c, drops = new Map(), offs = {}, tvs = new Map(); let source = null, making = null, nextId = 1, dead = null;
+  const { scene, camera, audio, hud, net, me, people, marks, lightAt, fired } = c, drops = new Map(), offs = {}; let source = null, making = null, nextId = 1, dead = null;
   const foley = createFoley(audio);
   const snd = (n, p, o = {}) => audio.play(n, p ? { x: p.x, z: p.z, ...o } : o), name = (i) => itemOf(i)?.n || '물건', who = (id) => (id === me.id ? me : people.get(id));
 
@@ -100,8 +100,7 @@ export function createInteract(c) {
     switch (a.type) { case 'toy': c.toy?.(a, e); break; case 'coffee': snd('coffee_grind', at); setTimeout(() => snd('coffee_pour', at), 1100); puff('steam', 12, 190, 1.15, 0.4, 0.26); break; case 'vend': snd('register_beep', at); setTimeout(() => snd('can_drop', at), 500); break; case 'plant': snd('faucet', at); puff('drop', 14, 110, 1.05, -0.5, 0.11); break; case 'printer': snd('copier', at); for (let q = 0; q < 3; q++) setTimeout(() => marks.add(a.x, 1.05, a.z, 'paper', (Math.random() - 0.5) * 0.7, 0.55, (Math.random() - 0.5) * 0.7, 1.6, 0.3), 1300 + q * 450); break; case 'trash': snd('plastic_rustle', at); break; default: if (a.sfx) snd(a.sfx, at); }
   }
   const tell = (a) => { const n = c.floor().acts.indexOf(a); play(a); if (n >= 0) net.send({ t: 'do', k: 'act', n }); };
-  function tv(k, on) { const fl = c.floor(); tvs.set(`${fl.f}:${k}`, on); fl.setScreen?.(k, on); }
-  function did({ id, k, n }) { const e = people.get(id); if (!e || c.hidden.has(id)) return; const fl = c.floor(); if (k === 'use') return useFx(e); if (k === 'hooray') return c.hooray?.(e); if (k === 'act' && fl.acts[n]) return play(fl.acts[n], e); if (k === 'tvon' || k === 'tvoff') { tv(n, k === 'tvon'); const a = fl.acts.find((q) => q.type === 'tv' && q.tv === n); if (a) snd('switch', a); } }
+  function did({ id, k, n }) { const e = people.get(id); if (!e || c.hidden.has(id)) return; const fl = c.floor(); if (k === 'use') return useFx(e); if (k === 'hooray') return c.hooray?.(e); if (k === 'act' && fl.acts[n]) return play(fl.acts[n], e); }
   function flip(s) { const off = (offs[me.f] ||= new Set()), on = off.has(s.n) ? 1 : 0; fired('light'); net.solo ? sw({ f: me.f, n: s.n, on }) : net.send({ t: 'sw', n: s.n, on }); }
   function sw({ f, n, on }) { const o = (offs[f] ||= new Set()), was = o.has(n); on ? o.delete(n) : o.add(n); if (f !== me.f || was === !on) return; const fl = c.floor(); fl.setLight?.(n, !!on); const s = fl.switches?.find((q) => q.n === n); if (s) snd('switch', { x: s.px, z: s.pz }); }
 
@@ -117,12 +116,12 @@ export function createInteract(c) {
   function doing(a, open) { // 처리했으면 true
     switch (a.type) { case 'toy': { const now = performance.now(); if (now - toyed < 280) return true; toyed = now; tell(a); if (a.toast) hud.toast(typeof a.toast === 'string' ? a.toast : rand(a.toast), 2400); return true; }
       case 'trash': if (!me.i) return true; tell(a); hud.toast(`${eul(name(me.i))} 버렸다.`, 2200); hold(null); fired('trash'); return true;
-      case 'tv': { const on = tvs.get(`${me.f}:${a.tv}`) === false; tv(a.tv, on); snd('switch', a); net.send({ t: 'do', k: on ? 'tvon' : 'tvoff', n: a.tv }); hud.toast(on ? '화면을 켰다.' : '화면을 껐다. 전기를 아꼈다.', 2200); return true; }
+      case 'tv': c.tv(a.tv); return true;
       case 'plant': tell(a); hud.toast(rand(['잎이 조금 고개를 들었다.', '흙이 물을 꿀꺽 마셨다.', '나무꾼이 보면 좋아할 것이다.']), 2600); fired('plant'); return true; case 'printer': tell(a); hud.toast('따끈한 종이가 나온다.', 2600); setTimeout(() => hold('doc'), 2300); return true; case 'coffee': case 'vend': case 'items': if (a.take) { if (l.some((e) => e?.i === a.items[0])) { hud.toast('주머니에 이미 하나 있어요. 꺼내서 들어 보세요.', 2600); return true; } snd(a.sfx, a); hold(a.items[0]); return true; } source = a; open(); return true;
     } return false;
   }
   // 꺼 둔 불과 화면을 층에 맞춘다. CCTV 로 보는 다른 층에도 쓴다
-  function fit(fl) { for (const s of fl.switches || []) fl.setLight?.(s.n, !offs[fl.f]?.has(s.n)); for (const [k, on] of tvs) { const [f, n] = k.split(':'); if (f === fl.f) fl.setScreen?.(+n, on); } }
+  function fit(fl) { for (const s of fl.switches || []) fl.setLight?.(s.n, !offs[fl.f]?.has(s.n)); c.fitTv(fl); }
   return {
     drops, art, fit, hold(i) { const a = source; source = null; if (i && a && (a.type === 'coffee' || a.type === 'vend') && !THINGS.includes(i)) return make(a, i); hold(i); }, closeSource() { source = null; }, setHand, enter, got(i, u) { load({ l: [i ? [i, u] : null, null, null, null], n: 0 }); if (i) news(i); }, slot, toggle, wheel, refit, get full() { return full(); }, use, drop: () => drop(), pick, offer, cheer, find, doing, hands, taken, act,
     floor() { for (const e of drops.values()) show(e); fit(c.floor()); },

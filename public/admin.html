@@ -49,7 +49,7 @@ tbody tr:hover td{background:var(--wash)}
 .users th:nth-child(1){width:36%}.users th:nth-child(3){width:22%}.users th:nth-child(4){width:190px}
 .notes th:nth-child(1){width:28%}.notes th:nth-child(3){width:120px}
 th:last-child,td:last-child{padding-right:0}
-#pics img{display:block;width:auto;max-width:min(320px,100%);max-height:320px;background:var(--tile);border-radius:6px;font-size:12px;color:#5b5c63}
+#pics img,#tv img{display:block;width:auto;max-width:min(320px,100%);max-height:320px;background:var(--tile);border-radius:6px;font-size:12px;color:#5b5c63}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,76px);gap:10px}
 .pics img{display:block;width:76px;height:76px;object-fit:contain;background:var(--tile);border-radius:6px;font-size:12px;color:#5b5c63}
 figcaption{font-size:12.5px;line-height:1.35;margin-top:4px;color:var(--soft)}
@@ -125,6 +125,9 @@ td.none{padding:34px 0;text-align:center;color:var(--soft)}
   <h2>신고된 문자 사진 <span id="picsN"></span></h2>
   <p class="sub">받은 사원이 신고한 사진만 보여요. 나머지 문자와 사진은 관리자도 볼 수 없어요.</p>
   <table class="notes"><thead><tr><th>보낸 사원</th><th>사진</th><th>관리</th></tr></thead><tbody id="pics"></tbody></table>
+  <h2>TV 화면 <span id="tvN"></span></h2>
+  <p class="sub">벽 화면에 걸린 사진과 전광판 글, 유튜브예요. 신고된 사진이 위에 나와요. 사진은 사흘이 지나면 저절로 내려가요.</p>
+  <table class="notes"><thead><tr><th>올린 사원</th><th>내용</th><th>관리</th></tr></thead><tbody id="tv"></tbody></table>
   <h2>3F 기록 <span id="notesN"></span></h2>
   <table class="notes"><thead><tr><th>작성자</th><th>내용</th><th>관리</th></tr></thead><tbody id="notes"></tbody></table>
 </main>
@@ -132,6 +135,7 @@ td.none{padding:34px 0;text-align:center;color:var(--soft)}
 import { DEPTS, SPRITES, PAPERS, THINGS, THING_KINDS } from '/js/shared.js';
 import { Board } from '/js/boardcore.js';
 import { Ink } from '/js/boardpaint.js';
+import { TVS } from '/js/tv/core.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'sajang-admin-key';
 let urls = [];
@@ -326,6 +330,24 @@ function picRow(p) {
   return writingRow(p, [img, el('div', p.reason, 'sub')], { label: '사진 삭제', text: '이 사진을 삭제할까요? 받은 사원도 더는 볼 수 없어요.' }, () => api('/api/admin/delete-pic', { id: p.id }));
 }
 
+const screenName = (s) => (TVS[s] ? TVS[s].f + ' ' + TVS[s].name : s);
+// 벽 화면에 걸린 사진 한 장
+function tvRow(p) {
+  const img = el('img');
+  img.alt = 'TV 사진';
+  img.dataset.path = '/api/admin/tv/' + p.id;
+  watcher.observe(img);
+  return writingRow(p, [img, el('div', screenName(p.s), 'sub'), ...(p.reason ? [el('div', '신고: ' + p.reason, 'why')] : [])],
+    { label: '사진 삭제', text: '이 사진을 삭제할까요? 화면에서 바로 내려가고 되돌릴 수 없어요.' }, () => api('/api/admin/delete-tv', { id: p.id }));
+}
+
+// 벽 화면의 전광판 글이나 유튜브 하나
+function sayRow(x) {
+  const what = x.k === 'led' ? '전광판 글' : '유튜브';
+  return writingRow(x, [el('div', x.m, 'body'), el('div', screenName(x.s) + ' ' + what, 'sub')],
+    { label: x.k === 'led' ? '글 삭제' : '영상 내리기', text: '"' + x.m + '" ' + (x.k === 'led' ? '글을 삭제할까요?' : '영상을 내릴까요?') + ' 되돌릴 수 없어요.' }, () => api('/api/admin/delete-tv', { s: x.s, k: x.k }));
+}
+
 function emptyRow(text, cols) {
   const tr = el('tr');
   const td = el('td', text, 'none');
@@ -337,13 +359,14 @@ function emptyRow(text, cols) {
 async function load(message = '') {
   say('불러오는 중이에요.');
   try {
-    const [reported, all, notes, { boards }, posts, pics] = await Promise.all([
+    const [reported, all, notes, { boards }, posts, pics, tv] = await Promise.all([
       api('/api/admin/list?filter=reported').then((r) => r.json()),
       api('/api/admin/list?filter=all').then((r) => r.json()),
       api('/api/admin/notes').then((r) => r.json()),
       api('/api/admin/boards').then((r) => r.json()),
       api('/api/admin/posts').then((r) => r.json()),
       api('/api/admin/pics').then((r) => r.json()),
+      api('/api/admin/tv').then((r) => r.json()),
     ]);
     watcher.disconnect();
     urls.forEach((u) => URL.revokeObjectURL(u));
@@ -365,6 +388,9 @@ async function load(message = '') {
     )) : [emptyRow('올린 글이 없어요.', 3)]));
     $('picsN').textContent = pics.list.length + '장';
     $('pics').replaceChildren(...(pics.list.length ? pics.list.map(picRow) : [emptyRow('신고된 문자 사진이 없어요.', 3)]));
+    const tvRows = [...tv.list.filter((p) => p.reason).map(tvRow), ...tv.says.map(sayRow), ...tv.list.filter((p) => !p.reason).map(tvRow)];
+    $('tvN').textContent = tvRows.length + '개';
+    $('tv').replaceChildren(...(tvRows.length ? tvRows : [emptyRow('화면에 올린 것이 없어요.', 3)]));
     show(true);
     say(message);
   } catch (err) {

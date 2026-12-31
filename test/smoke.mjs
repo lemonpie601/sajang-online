@@ -1,11 +1,12 @@
 // 로컬 wrangler dev 를 띄워 서버 동작을 확인한다: npm test
 import { readdirSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { DROPS, LIMITS, NEAR, OFFER_MS, POSTS, SPRITES, packKey } from '../public/js/shared.js';
 import { BOARDS, CAP } from '../public/js/boardcore.js';
+import { TUBE, TV, TVS } from '../public/js/tv/core.js';
 import { devServer, sleep } from './dev.mjs';
 
 const PORT = Number(process.env.SMOKE_PORT) || 8799;
@@ -119,6 +120,14 @@ const trainee = { rank: 'trainee', dept: 'trainee', gen: '예비', code: '' };
 const adminAct = (id, action) => api('/api/admin/action', { method: 'POST', admin: ADMIN, body: { id, action } });
 const report = (from, id) => api('/api/report', { method: 'POST', token: from.token, body: { id, reason: '시험' }, headers: { 'cf-connecting-ip': from.ip } });
 const hush = async (...list) => { await sleep(150); for (const c of list) c.inbox.length = 0; };
+// 서버를 끈 동안 저장소를 들여다보고 고친다
+const openDb = () => {
+  const file = readdirSync(state, { recursive: true, withFileTypes: true })
+    .find((f) => f.name.endsWith('.sqlite') && f.name !== 'metadata.sqlite' && f.parentPath.includes('Office'));
+  const conn = new DatabaseSync(join(file.parentPath, file.name));
+  conn.exec('PRAGMA busy_timeout = 10000'); // 막 끈 서버가 아직 파일을 놓지 않았을 수 있다
+  return conn;
+};
 // 접속하고 welcome 을 받은 뒤 {ws…, id, welcome} 를 돌려준다.
 const enter = async (who, pos = {}) => {
   const c = await connect(who.token, { f: '2F', x: 1000, y: 1000, ...pos });
@@ -1767,6 +1776,415 @@ async function pics() {
   for (const c of [a, b]) c.ws.close();
 }
 
+// 벽 화면(TV): 채널, 전광판, 사진, 유튜브. 유튜브와 구글은 시험용 서버가 흉내 낸다
+async function tvs() {
+  const KEY = 'test-youtube-key';
+  const asked = []; // 시험용 서버가 받은 주소
+  const google = { status: 200 }; // 다음 검색의 대답
+  const video = (v) => v.padEnd(11, '_');
+  const fake = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    asked.push(url);
+    const reply = (status, data, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(data)); };
+    if (url.pathname === '/oembed') {
+      const v = new URL(url.searchParams.get('url')).searchParams.get('v');
+      const code = Number(/^s(\d{3})/.exec(v)?.[1]);
+      if (code === 302) return reply(302, {}, { location: '/oembed-moved' });
+      if (v === video('big')) return reply(200, { title: 'x'.repeat(120_000), author_name: 'x' });
+      const say = () => reply(code || 200, { title: ` 제목\u202E ${v} ${'가'.repeat(120)}`, author_name: '채널'.repeat(40), html: '<iframe>' });
+      return v === video('slow') ? setTimeout(say, 700) : say();
+    }
+    if (google.status !== 200) return reply(google.status, { error: { message: `key ${url.searchParams.get('key')} blocked` } });
+    const items = [...Array(14)].map((_, n) => ({ id: { videoId: video(`v${n}`) }, snippet: { title: `R&amp;B &quot;노래&quot; &#39;${n}&#39; &#x1F600; &amp;lt; &bad;`, channelTitle: 'A &amp; B' } }));
+    return reply(200, { items: [{ id: { channelId: 'x' } }, { id: { videoId: '<b>' } }, ...items] });
+  });
+  await new Promise((r) => { fake.listen(0, '127.0.0.1', r); });
+  const vars = [`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`, `TUBE_TEST:http://127.0.0.1:${fake.address().port}`];
+  const again = async (edit, more = [`YOUTUBE_KEY:${KEY}`]) => {
+    await stop();
+    if (edit) { const db = openDb(); edit(db); db.close(); }
+    await start([...vars, ...more]);
+  };
+  await again();
+
+  const [A, B, C, D] = [await hire('화면1', { dept: 'records' }), await hire('화면2'), await hire('화면3'), await hire('화면4', trainee)];
+  const at = (s, dx = 0) => ({ f: TVS[s].f, x: TVS[s].x + dx, y: TVS[s].y });
+  const go = (c, s, dx) => c.send({ t: 'floor', ...at(s, dx) });
+  let a = await enter(A, at('meetA'));
+  let b = await enter(B, at('meetA', 100));
+  let c = await enter(C, { f: '3F' });
+  let d = await enter(D, at('lounge'));
+  const shot = (who, s, img = JPG(), more = {}) => {
+    const f = form({ s, w: 1200, h: 900, ...more });
+    if (img) f.set('img', new Blob([img]), 'a.jpg');
+    return api('/api/tv', { method: 'POST', token: who.token, body: f });
+  };
+  const see = (who, id) => api(`/api/tv/${id}`, { token: who?.token });
+  const play = (who, s, url) => api('/api/tube', { method: 'POST', token: who.token, body: { s, url } });
+  const find = (who, q) => api(`/api/tube/find?q=${encodeURIComponent(q)}`, { token: who?.token });
+  const admin = (path, body) => api(`/api/admin/${path}`, { method: body ? 'POST' : 'GET', admin: ADMIN, body });
+  const tell = (from, id, more) => api('/api/report', { method: 'POST', token: from.token, body: { id, ...more }, headers: { 'cf-connecting-ip': from.ip } });
+  const reasons = async (id) => (await admin('list?filter=reported')).data.users.find((u) => u.id === id).reports.map((x) => x.reason);
+  const on = (x, s, match = () => true) => x.wait('tv', (m) => m.s === s && match(m));
+  const first = (s) => ({ s, on: 1, c: TVS[s].c, at: 0, by: null, name: '', p: null, m: '', mb: null, mn: '', l: [], y: null });
+  const no = async (x) => { const e = await x.wait('error'); assert.deepEqual([e.code, Object.keys(e).length], ['tv', 3]); return e.message; };
+  const held = () => sleep(3100); // 남이 바꾼 화면을 바꿀 수 있게 될 때까지
+
+  await check('벽 화면: welcome 에 모두 오고, 앞에서 채널을 바꾸면 모두에게 간다', async () => {
+    assert.deepEqual(a.welcome.tv, Object.keys(TVS).map(first));
+    assert.equal((await api('/api/config')).data.tube, true);
+    a.send({ t: 'tv', s: 'meetA', c: 'fish', p: 'x'.repeat(16) });
+    const m = await on(a, 'meetA');
+    assert.deepEqual(m, { t: 'tv', ...first('meetA'), c: 'fish', at: m.at, by: A.id, name: '화면1' });
+    assert.ok(Math.abs(Date.now() - m.at) < 5000);
+    for (const x of [b, c, d]) assert.deepEqual(await on(x, 'meetA'), m);
+    d.send({ t: 'tv', s: 'lounge', c: 'saver' }); // 예비사원도 채널은 바꾼다
+    assert.equal((await on(a, 'lounge')).name, '화면4');
+    const late = await enter(await hire('늦은이'));
+    assert.deepEqual({ t: 'tv', ...late.welcome.tv.find((x) => x.s === 'meetA') }, m);
+    late.ws.close();
+    await hush(a, b, c, d);
+  });
+  await check('벽 화면: 멀거나 다른 층이면 까닭을 알리고, 틀린 값은 무시한다', async () => {
+    go(b, 'meetA', TV.reach + 1);
+    b.send({ t: 'tv', s: 'meetA', c: 'news' });
+    assert.match(await no(b), /가까이/);
+    c.send({ t: 'tv', s: 'meetA', c: 'news' });
+    assert.match(await no(c), /가까이/);
+    go(b, 'meetA', TV.reach);
+    for (const m of [{ s: 'nope', c: 'news' }, { s: 'meetA', c: 'nope' }, { s: 'meetA', c: null }, { s: 'meetA', c: ['news'] }, { s: 'meetA', on: 2 }, { s: 'meetA' }, { s: 'meetA', c: 'tube' }]) a.send({ t: 'tv', ...m });
+    await a.none('tv');
+    await a.none('error', 0);
+    await b.none('error', 0);
+    await hush(a, b, c, d);
+  });
+  await check('벽 화면: 끄고 켜도 채널과 때는 그대로고, 남이 바꾼 지 3초가 안 됐으면 지금 상태만 돌려받는다', async () => {
+    await sleep(5000); // 앞에서 보낸 것까지 5초에 8번을 넘기지 않게
+    b.send({ t: 'tv', s: 'meetA', on: 0 });
+    const off = await on(a, 'meetA');
+    assert.deepEqual([off.on, off.c, off.by], [0, 'fish', A.id]);
+    await on(b, 'meetA');
+    a.send({ t: 'tv', s: 'meetA', on: 1 });
+    assert.deepEqual(await on(a, 'meetA'), off);
+    await b.none('tv');
+    b.send({ t: 'tv', s: 'meetA', on: 1 });
+    assert.deepEqual(await on(b, 'meetA'), { ...off, on: 1 });
+    b.send({ t: 'tv', s: 'meetA', on: 0 });
+    b.send({ t: 'tv', s: 'meetA', c: 'fire' }); // 채널을 바꾸면 켜진다
+    const lit = await on(a, 'meetA', (m) => m.c === 'fire');
+    assert.deepEqual([lit.on, lit.by, lit.at > off.at], [1, B.id, true]);
+    await hush(a, b, c, d);
+  });
+
+  const X = await hire('바쁜이');
+  await check('벽 화면: 1분에 30번까지만 바꾼다', async () => {
+    let x = await enter(X, at('meetB'));
+    for (let n = 0; n < 5; n += 1) { // 5초에 8번을 넘기지 않게 다시 들어온다
+      for (let k = 0; k < 8 && n * 8 + k < 31; k += 1) x.send({ t: 'tv', s: 'meetB', c: k % 2 ? 'rain' : 'city' });
+      await sleep(150);
+      if (n < 3) x = await enter(X, at('meetB'));
+    }
+    assert.match(await no(x), /조금 뒤에/);
+    assert.equal(a.inbox.filter((m) => m.t === 'tv' && m.s === 'meetB').length, 30);
+    x.ws.close();
+    await hush(a, b, c, d);
+  });
+  await check('전광판: 정식 사원이 쓰고, 다듬고, 10초에 한 번, 안 주면 있던 글 그대로, 빈 글이면 내린다', async () => {
+    d.send({ t: 'tv', s: 'lounge', c: 'led', m: '안녕' });
+    assert.match(await no(d), /정식 사원/);
+    await held();
+    a.send({ t: 'tv', s: 'meetA', c: 'led', m: ` 오늘은\n${'가'.repeat(40)}` });
+    const one = await on(d, 'meetA');
+    assert.deepEqual([one.c, one.m, one.mb, one.mn], ['led', `오늘은${'가'.repeat(TV.led - 3)}`, A.id, '화면1']);
+    a.send({ t: 'tv', s: 'meetA', c: 'news' });
+    assert.equal((await on(d, 'meetA')).m, one.m);
+    a.send({ t: 'tv', s: 'meetA', c: 'led', m: '또' });
+    assert.match(await no(a), /10초/);
+    await d.none('tv', 100);
+    a.send({ t: 'tv', s: 'meetA', c: 'led' });
+    assert.deepEqual(await on(d, 'meetA').then((m) => [m.c, m.m]), ['led', one.m]);
+    await held();
+    b.send({ t: 'tv', s: 'meetA', c: 'led', m: ' ' });
+    assert.deepEqual(await on(d, 'meetA').then((m) => [m.c, m.m, m.mb, m.mn]), ['led', '', null, '']);
+    await hush(a, b, c, d);
+  });
+
+  const E = await hire('화면5');
+  let e = await enter(E, at('meetB'));
+  let one;
+  await check('TV 사진: 화면 앞에서 올리면 바로 나오고 누구나 받아 본다', async () => {
+    const r = await shot(A, 'meetA');
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    one = r.data.p;
+    assert.match(one, /^[a-z0-9]{16}$/);
+    assert.deepEqual(r.data, { p: one });
+    const m = await on(d, 'meetA');
+    assert.deepEqual([m.c, m.p, m.by, m.on, m.l], ['photos', one, A.id, 1, [[one, A.id, '화면1', 'records', 1200, 900, m.at]]]);
+    const got = await see(D, one);
+    assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('cache-control'), got.data.length], [200, 'image/jpeg', 'private, max-age=600', 900]);
+    assert.equal((await see(null, one)).status, 401);
+    assert.deepEqual([(await see(D, 'a'.repeat(16))).status, (await see(D, 'a'.repeat(16))).data.error], [404, 'pic_old']);
+    assert.equal((await see(D, 'short')).data.error, 'not_found');
+  });
+  await check('TV 사진: 형식과 크기, 못 올리는 사원, 먼 곳, 나간 사원', async () => {
+    assert.equal((await shot(A, 'meetA', PNG)).data.error, 'image');
+    assert.equal((await shot(A, 'meetA', null)).data.error, 'image');
+    assert.equal((await shot(A, 'meetA', JPG(), { h: '0' })).data.error, 'image');
+    assert.equal((await shot(A, 'meetA', JPG(LIMITS.picBytes + 1))).data.error, 'too_large');
+    assert.equal((await shot(A, 'nope')).data.error, 'bad_request');
+    assert.equal((await shot({ token: '0'.repeat(64) }, 'meetA')).status, 401);
+    const refused = async (who, s, why) => { const r = await shot(who, s); assert.deepEqual([r.status, r.data.error], [409, 'tv']); assert.match(r.data.message, why); };
+    await refused(D, 'lounge', /정식 사원/);
+    await refused(C, 'meetA', /가까이/);
+    await refused(A, 'hall2', /가까이/);
+    await refused(X, 'meetB', /가까이/); // 접속해 있지 않다
+    await b.wait('tv'); // 위에서 올린 한 장뿐
+    await b.none('tv', 100);
+  });
+  const ids = (m) => m.l.map(([id]) => id);
+  await check(`TV 사진: 한 사원은 한 화면에 ${TV.mine}장, 한 화면은 ${TV.keep}장까지. 1분에 ${TV.perMin}장`, async () => {
+    const mine = [one];
+    for (let n = 0; n < 3; n += 1) mine.push((await shot(A, 'meetA')).data.p);
+    assert.equal(mine.length, TV.perMin);
+    assert.deepEqual(await on(d, 'meetA', (m) => m.p === mine[3]).then(ids), mine.slice(-TV.mine));
+    assert.equal((await see(D, one)).data.error, 'pic_old');
+    assert.match((await shot(A, 'meetA')).data.message, /1분에/);
+    const team = [];
+    for (let k = 0; k < 4; k += 1) {
+      const who = await hire(`사진사${k}`);
+      const x = await enter(who, at('meetA'));
+      for (let n = 0; n < TV.mine; n += 1) team.push([who.id, (await shot(who, 'meetA')).data.p]);
+      x.ws.close();
+    }
+    const full = await on(d, 'meetA', (m) => m.p === team.at(-1)[1]);
+    assert.deepEqual(ids(full), team.map(([, id]) => id)); // 가장 오래된 A 의 세 장이 밀려났다
+    assert.equal(full.l.length, TV.keep);
+    assert.equal((await see(D, mine[3])).data.error, 'pic_old');
+    await hush(a, b, c, d);
+  });
+  let kept;
+  await check('TV 사진: 먼저 볼 사진을 고르고, 내 사진만 내린다', async () => {
+    kept = [(await shot(E, 'meetB')).data.p, (await shot(E, 'meetB')).data.p];
+    await hush(d);
+    e.send({ t: 'tv', s: 'meetB', c: 'photos', p: kept[0] });
+    assert.equal((await on(d, 'meetB')).p, kept[0]);
+    a.send({ t: 'tvx', p: kept[0] });
+    e.send({ t: 'tvx', p: 3 });
+    await d.none('tv');
+    go(e, 'meet3', TV.reach + 100); // 멀리서도 내릴 수 있다
+    e.send({ t: 'tvx', p: kept.shift() });
+    assert.deepEqual(await on(d, 'meetB').then((m) => [m.c, m.p, ids(m)]), ['photos', null, kept]);
+    go(e, 'meetB');
+    e.send({ t: 'tv', s: 'meetB', c: 'photos', p: 'x'.repeat(16) }); // 없는 사진
+    assert.equal((await on(d, 'meetB')).p, null);
+    await hush(a, b, c, d, e);
+  });
+
+  await check('유튜브: 주소를 붙이면 제목을 받아 모두에게 틀어 준다', async () => {
+    const v = video('dQw4');
+    assert.deepEqual(await play(E, 'meetB', `https://youtu.be/${v}?t=3`).then((r) => [r.status, r.data]), [200, { ok: true }]);
+    assert.equal(asked.at(-1).href, `http://x/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D${v}`);
+    const m = await on(d, 'meetB');
+    const k = ` 제목 ${v} ${'가'.repeat(120)}`.trim().slice(0, 100);
+    assert.deepEqual([m.c, m.on, m.by, m.y], ['tube', 1, E.id, { v, k, a: '채널'.repeat(30), by: E.id, at: m.y.at, n: 0, name: '화면5' }]);
+    // 길이는 같은 층에서 먼저 온 것 하나만
+    c.send({ t: 'tvlen', s: 'meetB', v, n: 99 });
+    for (const [x, n] of [[video('other'), 5], [v, 0]]) a.send({ t: 'tvlen', s: 'meetB', v: x, n });
+    a.send({ t: 'tvlen', s: 'meetB', v, n: 212 });
+    b.send({ t: 'tvlen', s: 'meetB', v, n: 43_201 });
+    assert.equal((await on(d, 'meetB')).y.n, 212);
+    b.send({ t: 'tvlen', s: 'meetB', v, n: 7 });
+    await d.none('tv');
+    // 다른 채널로 돌려도 영상은 남아 있다
+    e.send({ t: 'tv', s: 'meetB', c: 'bars' });
+    assert.equal((await on(d, 'meetB')).y.v, v);
+    e.send({ t: 'tv', s: 'meetB', c: 'tube' });
+    assert.deepEqual(await on(d, 'meetB').then((x) => [x.c, x.y.n]), ['tube', 212]);
+    await hush(a, b, c, d, e);
+  });
+  await check('유튜브: 못 트는 까닭을 알려 주고, 실패는 20초를 쓰지 않는다', async () => {
+    const why = async (who, s, url) => { const r = await play(who, s, url); assert.deepEqual([r.status, r.data.error], [409, 'tv'], JSON.stringify(r.data)); return r.data.message; };
+    const before = asked.length;
+    for (const url of ['https://example.com/watch?v=dQw4w9WgXcQ', '', null, 7]) assert.match(await why(B, 'meetA', url), /주소를 붙여/);
+    assert.match(await why(D, 'lounge', video('ok')), /정식 사원/);
+    assert.match(await why(C, 'meetB', video('ok')), /가까이/);
+    assert.match(await why(E, 'meetB', video('ok')), /20초/);
+    assert.equal((await play(B, 'nope', video('ok'))).data.error, 'bad_request');
+    assert.equal(asked.length, before); // 여기까지는 유튜브에 묻지 않는다
+    for (const [v, text] of [['s401', /못 보게/], ['s403', /못 보게/], ['s400', /찾을 수 없는/], ['s404', /찾을 수 없는/], ['s500', /대답하지 않아요/], ['s302', /대답하지 않아요/], ['big', /대답하지 않아요/]]) assert.match(await why(B, 'meetA', video(v)), text);
+    assert.ok(!asked.some((u) => u.pathname === '/oembed-moved'));
+    const slow = play(B, 'meetA', video('slow')); // 묻는 사이에 걸어 나갔다
+    await sleep(250);
+    go(b, 'meetA', 2000);
+    assert.match((await slow).data.message, /가까이/);
+    go(b, 'meetA', 100);
+    await d.none('tv', 100);
+    assert.equal((await play(B, 'meetA', video('ok'))).status, 200);
+    await on(d, 'meetA');
+    for (let n = 0; n < 2; n += 1) await play(A, 'meetA', video('s404'));
+    const tries = [];
+    for (let n = 0; n < 9; n += 1) tries.push((await play(A, 'meetA', video('s404'))).data.message);
+    assert.deepEqual([/찾을 수/.test(tries[7]), /조금 뒤에/.test(tries[8])], [true, true]);
+    await hush(a, b, c, d, e);
+  });
+  await check('유튜브 검색: 다듬어 열두 개를 주고, 같은 말은 다시 묻지 않고, 열쇠는 나오지 않는다', async () => {
+    const before = asked.length;
+    const r = await find(A, '  R&B   노래 ');
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.list.length, 12);
+    assert.deepEqual(r.data.list[1], { v: video('v1'), k: 'R&B "노래" \'1\' 😀 &lt; &bad;', a: 'A & B' });
+    const { pathname, searchParams } = asked.at(-1);
+    assert.equal(pathname, '/youtube/v3/search');
+    assert.deepEqual(Object.fromEntries(searchParams), {
+      part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', safeSearch: 'strict', maxResults: '12', regionCode: 'KR', relevanceLanguage: 'ko', q: 'r&b 노래', key: KEY,
+    });
+    assert.deepEqual((await find(B, 'r&b 노래')).data, r.data);
+    assert.equal(asked.length, before + 1);
+    assert.equal((await find(null, '노래')).status, 401);
+    for (const [who, q, text] of [[D, '노래', /정식 사원/], [A, ' 가 ', /두 글자/], [A, '', /두 글자/]]) assert.match((await find(who, q)).data.message, text);
+    google.status = 500;
+    assert.deepEqual(await find(A, '고장').then((x) => [x.status, x.data.error]), [409, 'tv']);
+    google.status = 403;
+    const over = await find(A, '한도');
+    assert.deepEqual([over.status, over.data.error], [429, 'tv']);
+    assert.match(over.data.message, /오늘 검색은 다 썼어요/);
+    google.status = 200;
+    for (let n = 3; n < TUBE.finds; n += 1) assert.equal((await find(A, `노래 ${n}`)).status, 200);
+    assert.equal((await find(A, '하나 더')).status, 429);
+    assert.equal((await find(A, '노래 3')).status, 200); // 찾아 둔 것은 횟수에 들지 않는다
+    assert.equal((await find(B, '하나 더')).status, 200);
+    assert.ok(!JSON.stringify([r.data, over.data, a.frames, dev.log]).includes(KEY));
+  });
+
+  await check('벽 화면: 신고 사유에 무엇인지 붙고, 신고된 사진이 관리자에게 표시된다', async () => {
+    await sleep(3000);
+    e.send({ t: 'tv', s: 'meetB', c: 'led', m: '점심은 김밥' });
+    await on(d, 'meetB', (m) => m.c === 'led');
+    await tell(C, E.id, { reason: '채팅' });
+    await tell(C, E.id, { reason: '이상한 사진', tv: kept[0] });
+    await tell(C, E.id, { reason: '남의 것', tvs: 'meetA', tvk: 'tube' }); // B 가 튼 것이라 붙지 않는다
+    await tell(A, E.id, { reason: '광고', tvs: 'meetB', tvk: 'led' });
+    await tell(A, E.id, { reason: '', tvs: 'meetB', tvk: 'tube' });
+    const list = await reasons(E.id);
+    assert.equal(list[0], '채팅 / [TV 사진] 이상한 사진');
+    assert.ok(list[1].startsWith(`[TV 전광판 "점심은 김밥"] 광고 / [TV 유튜브 "제목 ${video('dQw4')} 가`), list[1]);
+    const { list: pics, says } = (await admin('tv')).data;
+    const p = pics.find((x) => x.id === kept[0]);
+    assert.deepEqual(p, { id: kept[0], by: E.id, name: '화면5', s: 'meetB', at: p.at, reason: '이상한 사진', hidden: false });
+    assert.deepEqual(pics.map((x) => x.at), pics.map((x) => x.at).sort((x, y) => y - x));
+    assert.equal(pics.filter((x) => x.reason).length, 1);
+    assert.deepEqual(says.map((x) => [x.s, x.k, x.by, x.name, x.hidden]), [['meetA', 'tube', B.id, '화면2', false], ['meetB', 'led', E.id, '화면5', false], ['meetB', 'tube', E.id, '화면5', false]]);
+    assert.ok(says[1].m === '점심은 김밥' && Math.abs(Date.now() - says[1].at) < 5000);
+    assert.equal((await api('/api/admin/tv')).status, 401);
+    const img = await admin(`tv/${kept[0]}`);
+    assert.deepEqual([img.data.length, img.headers.get('cache-control')], [900, 'no-store']);
+    await hush(a, b, c, d, e);
+  });
+  await check('벽 화면: 세 명이 신고하면 모두 안 보이고, 되돌리면 다시 보인다', async () => {
+    await tell(B, E.id, { reason: '도배' });
+    const gone = await on(d, 'meetB');
+    assert.deepEqual([gone.c, gone.m, gone.mb, gone.mn, gone.l, gone.p, gone.y], ['led', '', null, '', [], null, null]);
+    assert.deepEqual([(await see(D, kept[0])).data.error, (await see(D, kept[0])).status, (await see(E, kept[0])).status], ['pic_off', 403, 200]);
+    assert.match((await shot(E, 'meetB')).data.message, /지금은/);
+    assert.match((await play(E, 'meetB', video('ok'))).data.message, /지금은|20초/);
+    e.send({ t: 'tv', s: 'meetB', c: 'led', m: '나 여기 있어요' });
+    assert.match(await no(e), /지금은/);
+    e.send({ t: 'tv', s: 'meetB', c: 'tube' }); // 안 보이는 영상
+    await d.none('tv', 200);
+    assert.deepEqual((await admin('tv')).data.says.map((x) => x.hidden), [false, true, true]);
+    await adminAct(E.id, 'hide'); // 이미 안 보이는 것은 또 알리지 않는다
+    await d.none('tv', 100);
+    await adminAct(E.id, 'restore');
+    const back = await on(d, 'meetB');
+    assert.deepEqual([back.m, ids(back), back.y.v], ['점심은 김밥', kept, video('dQw4')]);
+    assert.equal((await see(D, kept[0])).status, 200);
+  });
+  await check('벽 화면: 내 글과 영상을 내리면 알아서 돌리기로 돌아간다', async () => {
+    a.send({ t: 'tvx', s: 'meetB', k: 'led' }); // 남의 것
+    e.send({ t: 'tvx', s: 'meetB', k: 'photos' });
+    await d.none('tv', 200);
+    e.send({ t: 'tvx', s: 'meetB', k: 'tube' }); // 지금은 전광판이라 채널은 그대로
+    assert.deepEqual(await on(d, 'meetB').then((m) => [m.c, m.m, m.y]), ['led', '점심은 김밥', null]);
+    e.send({ t: 'tvx', s: 'meetB', k: 'led' });
+    assert.deepEqual(await on(d, 'meetB').then((m) => [m.c, m.m, m.by]), ['auto', '', E.id]);
+  });
+  await check('벽 화면: 관리자가 사진과 영상을 지우고, 차단하면 안 보이고, 퇴사하면 지워진다', async () => {
+    for (const body of [{}, { id: 'x' }, { s: 'meetB' }, { s: 'nope', k: 'led' }, { s: 'meetB', k: 'photos' }]) assert.equal((await admin('delete-tv', body)).status, 400);
+    assert.equal((await admin('delete-tv', { id: kept[0] })).status, 200);
+    assert.deepEqual(await on(d, 'meetB').then(ids), []);
+    assert.equal((await admin('delete-tv', { s: 'meetA', k: 'tube' })).status, 200);
+    assert.deepEqual(await on(d, 'meetA').then((m) => [m.c, m.by, m.name, m.y]), ['auto', null, '', null]);
+    const P = await hire('나갈이');
+    let p = await enter(P, at('hall2'));
+    const pic = (await shot(P, 'hall2')).data.p;
+    p.send({ t: 'tv', s: 'hall2', c: 'led', m: '곧 나가요' });
+    await p.wait('tv', (m) => m.c === 'led');
+    await hush(d);
+    await adminAct(P.id, 'ban');
+    assert.deepEqual(await on(d, 'hall2').then((m) => [m.c, m.m, m.l]), ['led', '', []]);
+    await adminAct(P.id, 'restore');
+    assert.deepEqual(await on(d, 'hall2').then((m) => [m.m, ids(m)]), ['곧 나가요', [pic]]);
+    p = await enter(P, at('hall2'));
+    await api('/api/me', { method: 'DELETE', token: P.token });
+    assert.deepEqual(await on(d, 'hall2').then((m) => [m.c, m.by, m.name, m.m, m.l]), ['auto', null, '', '', []]);
+    assert.equal((await see(D, pic)).data.error, 'pic_old');
+    assert.equal((await admin(`tv/${pic}`)).status, 404);
+    await hush(a, b, c, d, e);
+  });
+
+  await check('벽 화면: 다시 켜도 남고, 사흘 지난 사진은 들어올 때 지워진다. 검색 횟수와 찾아 둔 것도 남는다', async () => {
+    await sleep(3000);
+    kept = [(await shot(E, 'meetB')).data.p, (await shot(E, 'meetB')).data.p];
+    assert.match(kept.join(), /^[a-z0-9]{16},[a-z0-9]{16}$/);
+    c.send({ t: 'floor', ...at('meet3') });
+    c.send({ t: 'tv', s: 'meet3', c: 'led', m: '남을 글' });
+    const led = await on(d, 'meet3', (m) => m.c === 'led');
+    c.send({ t: 'tv', s: 'meet3', on: 0 });
+    const last = await on(d, 'meet3', (m) => m.on === 0);
+    assert.deepEqual(last, { ...led, on: 0 });
+    await sleep(5500); // 5초마다 모아서 저장한다
+    await again((db) => {
+      assert.equal(JSON.parse(db.prepare("SELECT v FROM tvs WHERE s = 'meet3'").get().v).m, '남을 글');
+      db.prepare('UPDATE tvpics SET at = at - ? WHERE id = ?').run(TV.days * 86_400_000, kept[0]);
+      const spent = JSON.parse(db.prepare("SELECT v FROM meta WHERE k = 'tubes'").get().v);
+      assert.equal(spent.n, TUBE.finds + 1);
+      db.prepare("UPDATE meta SET v = ? WHERE k = 'tubes'").run(JSON.stringify({ ...spent, n: TUBE.all - 1 }));
+    });
+    d = await enter(D, at('lounge'));
+    const state = Object.fromEntries(d.welcome.tv.map((m) => [m.s, m]));
+    delete last.t;
+    assert.deepEqual(state.meet3, last);
+    assert.deepEqual([state.meetB.c, state.meetB.p, ids(state.meetB)], ['photos', kept[1], [kept[1]]]);
+    assert.deepEqual([(await see(D, kept[0])).data.error, (await see(D, kept[1])).status], ['pic_old', 200]);
+    assert.equal((await find(A, '노래 3')).status, 200);
+    assert.equal((await find(A, '마지막 하나')).status, 200);
+    assert.equal((await find(B, '사옥이 다 썼다')).status, 429); // 다른 사원도
+    assert.equal((await find(B, '마지막 하나')).status, 200);
+    await adminAct(E.id, 'hide'); // 다시 켜고 처음 읽는 것이 가리기여도 알린다
+    assert.deepEqual(await on(d, 'meetB').then((m) => m.l), []);
+  });
+  await check('벽 화면: 쓰기 한도를 넘은 날에는 메모리에서만 바뀌고, 열쇠가 없으면 검색이 없다', async () => {
+    await sleep(5500);
+    await again((db) => db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('spent', ?)").run(JSON.stringify({ day: Math.floor(Date.now() / 86_400_000), w: 50_000, r: 0 })), []);
+    assert.equal((await api('/api/config')).data.tube, false);
+    assert.deepEqual(await find(A, '노래 3').then((r) => [r.status, r.data.error]), [404, 'not_found']);
+    a = await enter(A, at('meetA'));
+    assert.deepEqual(a.welcome.tv.find((m) => m.s === 'meetB').l, []); // 가려진 채로 남아 있다
+    assert.deepEqual(await shot(A, 'meetA').then((r) => [r.status, r.data.error]), [429, 'budget']);
+    a.send({ t: 'tv', s: 'meetA', c: 'led', m: '못 쓰는 날' });
+    assert.match(await no(a), /저장할 수 없어요/);
+    a.send({ t: 'tv', s: 'meetA', c: 'pong' });
+    assert.equal((await on(a, 'meetA')).c, 'pong');
+    await sleep(5500);
+    await again((db) => db.exec("DELETE FROM meta WHERE k = 'spent'"));
+    a = await enter(A, at('meetA'));
+    assert.equal(a.welcome.tv.find((m) => m.s === 'meetA').c, 'auto');
+  });
+  for (const x of [a, b, c, d, e]) x.ws.close();
+  fake.close();
+  assert.ok(!dev.log.includes(KEY));
+}
+
 async function reopened() {
   const P = await hire('다시1');
   await putSprite(P.token, 'thing1');
@@ -1802,13 +2220,6 @@ async function reopened() {
   const { p: kept } = await p.wait('post');
   await sleep(5500); // 획은 5초마다 모아서 저장한다
   await stop();
-  const openDb = () => {
-    const file = readdirSync(state, { recursive: true, withFileTypes: true })
-      .find((f) => f.name.endsWith('.sqlite') && f.name !== 'metadata.sqlite' && f.parentPath.includes('Office'));
-    const conn = new DatabaseSync(join(file.parentPath, file.name));
-    conn.exec('PRAGMA busy_timeout = 10000'); // 막 끈 서버가 아직 파일을 놓지 않았을 수 있다
-    return conn;
-  };
   let db = openDb();
   const rows = db.prepare('SELECT b, v FROM boards').all().map((x) => [x.b, JSON.parse(x.v).l.length]);
   const textRows = db.prepare('SELECT a, b FROM texts WHERE a = ? OR b = ?').all(T.id, T.id).map((x) => Object.values(x));
@@ -1977,7 +2388,7 @@ async function run() {
   await start([`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`]);
   // 고친 묶음만 빨리 볼 때: SMOKE_ONLY=texts,pics
   if (process.env.SMOKE_ONLY) {
-    for (const k of process.env.SMOKE_ONLY.split(',')) await { items, ranges, bulletin, cctv, pocket, whiteboards, texts, pics, crowd, reopened }[k]();
+    for (const k of process.env.SMOKE_ONLY.split(',')) await { items, ranges, bulletin, cctv, pocket, whiteboards, texts, pics, crowd, tvs, reopened }[k]();
     return;
   }
 
@@ -1986,7 +2397,7 @@ async function run() {
 
   await check('설정 조회와 보안 헤더', async () => {
     const r = await api('/api/config');
-    assert.deepEqual({ ...r.data, now: 0 }, { needCode: true, online: 0, now: 0 });
+    assert.deepEqual({ ...r.data, now: 0 }, { needCode: true, online: 0, now: 0, tube: false });
     assert.ok(Math.abs(r.data.now - Date.now()) < 5000);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   });
@@ -2438,6 +2849,7 @@ async function run() {
     assert.equal((await api('/js/shared.js')).status, 200);
     assert.equal((await api('/api/nothing')).status, 404);
   });
+  await tvs();
   await reopened();
 }
 
