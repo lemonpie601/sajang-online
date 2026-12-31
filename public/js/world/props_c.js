@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { material, patchLight, MODE } from './materials.js';
 import { makeCanvas, rng } from './textures.js';
+import { PROPS_B } from './props_b.js';
 
 const PI = Math.PI, TAU = PI * 2, HP = PI / 2, sin = Math.sin, cos = Math.cos, exp = Math.exp, V3 = THREE.Vector3, V4 = THREE.Vector4;
 const FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", "WenQuanYi Zen Hei", sans-serif';
@@ -94,6 +95,49 @@ export function route(pts, period, { v = 0.3, w = 1.9 } = {}) {
   f.len = len; return f;
 }
 
+/* ---------- 흔들리는 것 ---------- */
+// 살살 멈추는 진자. st = {a 기울기, v 빠르기}. w 는 1초에 도는 각(라디안), z 는 얼마나 빨리 멎는지
+const swing = (st, dt, w, z) => { const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; for (let i = 0; i < n; i++) { st.v += (-w * w * st.a - 2 * z * w * st.v) * h; st.a += st.v * h; } };
+const notes = (s, y, k = 3, m = '♪') => { for (let i = 0; i < k; i++) s.marks.float(s.x, y, s.z, i % 2 ? '♬' : m); };
+
+/* ---------- 지구본 ---------- */
+// 경도 위도로 적은 대륙의 대강
+const LAND = [
+  [[-168, 66], [-156, 71], [-128, 70], [-110, 68], [-95, 68], [-86, 66], [-94, 60], [-92, 57], [-82, 55], [-79, 52], [-78, 58], [-76, 62], [-68, 59], [-60, 54], [-65, 49], [-60, 46], [-70, 43], [-74, 40], [-76, 35], [-81, 31], [-80, 25], [-83, 29], [-90, 30], [-97, 27], [-97, 21], [-90, 20], [-87, 21], [-88, 16], [-83, 14], [-82, 9], [-78, 8], [-83, 8], [-92, 14], [-105, 20], [-110, 26], [-114, 31], [-118, 34], [-124, 40], [-124, 48], [-133, 56], [-145, 60], [-153, 58], [-162, 56], [-158, 61], [-165, 62]],
+  [[-72, 78], [-55, 82], [-30, 83], [-20, 76], [-24, 70], [-40, 65], [-45, 60], [-52, 66], [-55, 71]],
+  [[-80, 9], [-72, 12], [-62, 10], [-51, 4], [-44, -2], [-35, -6], [-39, -15], [-48, -26], [-57, -37], [-65, -42], [-68, -52], [-74, -53], [-74, -40], [-71, -28], [-71, -18], [-77, -12], [-81, -5], [-78, 2]],
+  [[-17, 21], [-10, 30], [-6, 35], [10, 37], [12, 33], [20, 31], [32, 31], [36, 22], [43, 12], [51, 12], [42, -1], [40, -10], [35, -20], [32, -28], [26, -34], [18, -34], [14, -22], [12, -12], [9, -1], [9, 4], [-4, 5], [-12, 8], [-17, 14]],
+  [[-9, 37], [-9, 43], [-1, 44], [-4, 48], [3, 51], [9, 54], [11, 57], [6, 58], [5, 62], [14, 68], [26, 71], [40, 67], [45, 68], [60, 69], [70, 73], [82, 73], [104, 78], [114, 74], [130, 71], [150, 72], [170, 69], [180, 68], [180, 65], [172, 60], [163, 60], [162, 56], [156, 51], [155, 58], [142, 59], [135, 54], [140, 48], [130, 42], [127, 39], [129, 36], [126, 34], [125, 39], [118, 39], [122, 37], [119, 35], [122, 30], [117, 23], [108, 21], [109, 12], [105, 9], [100, 13], [104, 1], [99, 8], [98, 16], [94, 17], [87, 21], [80, 13], [77, 8], [73, 18], [68, 24], [57, 26], [56, 25], [59, 22], [52, 16], [44, 13], [39, 21], [35, 29], [36, 36], [27, 37], [27, 41], [41, 41], [38, 46], [30, 46], [28, 42], [23, 37], [19, 42], [13, 46], [18, 40], [15, 38], [9, 44], [3, 42], [-1, 37]],
+  [[114, -22], [122, -17], [130, -12], [136, -12], [141, -17], [143, -11], [146, -19], [153, -27], [150, -37], [141, -38], [135, -34], [129, -32], [117, -35]],
+  [[-180, -79], [-150, -77], [-120, -74], [-80, -73], [-60, -64], [-55, -72], [-20, -73], [20, -70], [60, -67], [110, -66], [150, -69], [170, -72], [180, -79], [180, -90], [-180, -90]],
+  [[130, 32], [136, 34], [140, 36], [142, 40], [145, 44], [141, 45], [139, 38], [132, 35]], [[-6, 50], [1, 52], [-3, 59], [-6, 57]], [[44, -25], [50, -16], [47, -25]], [[172, -44], [178, -38], [174, -36], [167, -46]], [[95, 5], [106, -6], [103, -4], [98, 3]], [[109, 1], [117, 7], [117, -3], [110, -3]], [[131, -1], [141, -3], [150, -10], [143, -8], [138, -7]], [[-24, 64], [-14, 66], [-18, 63]], [[121, 18], [126, 8], [122, 7], [120, 14]], [[-85, 22], [-75, 20], [-80, 23]],
+];
+const world = () => picture('world', 256, 256, (g, W) => { // 위 절반이 서반구, 아래 절반이 동반구. 작은 그림으로 두 배 선명하다
+  for (const k of [0, 1]) { g.save(); g.beginPath(); g.rect(0, k * 128, W, 128); g.clip(); g.translate(0, k * 128); const X = (l) => (l + 180 - k * 180) / 180 * W, Y = (a) => (90 - a) / 180 * 128; g.fillStyle = '#34637f'; g.fillRect(0, 0, W, 128); g.strokeStyle = 'rgba(230,240,245,.2)'; g.lineWidth = 0.8; for (let l = -180; l <= 180; l += 30) { g.beginPath(); g.moveTo(X(l), 0); g.lineTo(X(l), 128); g.stroke(); } for (let a = -60; a <= 60; a += 30) { g.beginPath(); g.moveTo(0, Y(a)); g.lineTo(W, Y(a)); g.stroke(); }
+    const C = ['#d9c489', '#e8e6e0', '#a9b878', '#dcb074', '#d8cfa4', '#cf9d6b', '#eceae4', '#c96a5a']; LAND.forEach((L, i) => { g.beginPath(); L.forEach(([l, a], j) => (j ? g.lineTo(X(l), Y(a)) : g.moveTo(X(l), Y(a)))); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#6b5a3a'; g.lineWidth = 1.4; g.stroke(); g.fillStyle = C[Math.min(i, 7)] === '#c96a5a' && i > 7 ? '#d8cfa4' : C[Math.min(i, 7)]; g.fill(); });
+    if (k) { g.fillStyle = '#d2281f'; g.beginPath(); g.arc(X(127), Y(37), 2.6, 0, 7); g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.font = `900 9px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.strokeText('본사', X(133), Y(29)); g.fillText('본사', X(133), Y(29)); } g.restore(); }
+});
+
+/* ---------- 전광판 ---------- */
+// 16칸 높이의 점으로 된 글자. 글 띠는 한 번만 그리고 셰이더가 밀어서 읽는다. 시각은 1분에 한 번만 다시 그린다
+const ROWS = 16, LINE = [['사장컴퍼니에 오신 것을 환영합니다', '#ffffff'], ['오늘도 정상적으로 근무 중입니다', '#ffb63a'], ['회의는 짧게, 회의록은 더 짧게', '#ffffff'], ['승강기가 느린 것은 기분 탓입니다', '#ffb63a'], ['로봇 청소기에게 길을 비켜 주십시오', '#7fe6a0'], ['야근은 사전 신청, 퇴근은 자율 신고', '#ffffff'], ['퇴사는 상담 후에 결정해 주십시오', '#ffb63a'], ['보고할 사항이 없음을 보고합니다', '#ffffff']];
+const dots = (t) => { t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; };
+const led = (g, s, x, col, px = 14.5) => { g.font = `700 ${px}px ${FONT}`; g.fillStyle = col; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(s, x, ROWS / 2 + 0.8); return g.measureText(s).width; };
+const sign = () => once('ticker', () => {
+  const W = 2048, c = makeCanvas(W, ROWS), g = c.getContext('2d'), k = makeCanvas(64, ROWS), q = k.getContext('2d'); g.fillStyle = q.fillStyle = '#000'; g.fillRect(0, 0, W, ROWS); let x = 6, n = 0; for (const [s, col] of LINE) { g.font = `700 14.5px ${FONT}`; const w = g.measureText(s).width; if (x + w > W - 40) break; led(g, s, x, col); x += w + 14; g.fillStyle = '#ff5a48'; g.beginPath(); g.moveTo(x + 5, 3); g.lineTo(x + 10, 8); g.lineTo(x + 5, 13); g.lineTo(x, 8); g.fill(); x += 24; n = x; }
+  const strip = dots(new THREE.CanvasTexture(c)), clock = dots(new THREE.CanvasTexture(k)), u = { uS: { value: strip }, uC: { value: clock }, uOff: { value: 0 }, uN: { value: new THREE.Vector3(320, n, 50) }, uBlink: { value: 1 } };
+  const m = new THREE.ShaderMaterial({ uniforms: u, toneMapped: false, vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 vU; uniform sampler2D uS, uC; uniform float uOff, uBlink; uniform vec3 uN;
+    vec3 cell(vec2 c) { if (c.x < uN.z) { vec3 k = texture2D(uC, (vec2(min(c.x, 63.), c.y) + .5) / vec2(64., ${ROWS}.)).rgb; return c.x > 21. && c.x < 26. ? k * uBlink : k; } if (c.x < uN.z + 2.) return vec3(0.); return texture2D(uS, vec2((mod(c.x - uN.z + uOff, uN.y) + .5) / 2048., (c.y + .5) / ${ROWS}.)).rgb; }
+    void main() { vec2 p = vU * vec2(uN.x, ${ROWS}.), c = floor(p), f = fract(p) - .5; float w = max(fwidth(p.x), fwidth(p.y)), r = length(f); vec3 k = cell(c); float t = max(k.r, max(k.g, k.b)); k = t > .01 ? k / t * smoothstep(.1, .42, t) : vec3(0.); float d = 1. - smoothstep(.4 - w * .5, .4 + w * .5, r), far = smoothstep(.45, 1.1, w); vec3 near = mix(vec3(.004), k * 1.05 + vec3(.012, .011, .01), d); gl_FragColor = vec4(mix(near, k * .62 + .006, far), 1.);
+    #include <colorspace_fragment>
+    }` });
+  let shown = ''; const time = (t) => { const p2 = (v) => String(v).padStart(2, '0'), s = p2(Math.floor(t / 3600)) + ':' + p2(Math.floor(t / 60) % 60); if (s === shown) return; shown = s; q.fillStyle = '#000'; q.fillRect(0, 0, 64, ROWS); q.font = `800 15px ${FONT}`; q.fillStyle = '#ffcf6b'; q.textBaseline = 'middle'; q.textAlign = 'center'; [s[0], s[1], ':', s[3], s[4]].forEach((ch, i) => q.fillText(ch, [6.5, 16, 24, 32, 41.5][i], ROWS / 2 + 0.8)); clock.needsUpdate = true; };
+  return { m, u, time, n };
+});
+
+/* ---------- 서버 불빛 ---------- */
+const blink = () => once('blink', () => new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, toneMapped: false, vertexShader: 'attribute vec3 color; attribute float seed; uniform float uT; varying vec3 vC; void main() { float k = floor(uT * (3. + fract(seed * 7.31) * 6.) + seed * 97.), on = step(.38, fract(sin(k * 12.9898 + seed * 78.233) * 43758.5453)); vC = color * mix(.05, 1., on); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.);\n#include <colorspace_fragment>\n}' }));
+
 export const PROPS_C = {
   // 천장 선풍기. 원점이 천장면. 25rpm 으로 천천히 돈다
   ceilingFan(b, { r = 0.68, col = '#6f4930', body = 'gloss:#1d1e21', n = 5, drop = 0.24 } = {}) {
@@ -143,5 +187,100 @@ export const PROPS_C = {
     }, { r: 30, toy: 'vac', hum: { name: 'vacuum_hum', gain: 0.5, r: 5 } })); const m = b.movers[b.movers.length - 1], g = m.g; m.x0 = m.x; m.z0 = m.z;
     ring = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.0028, 6, 40).rotateX(HP), glowMat()); ring.position.set(0, 0.085, -0.03); ring.name = 'vac-ring'; g.add(ring); shade(g, 0.46, 0.46, 0.0035, 0.55);
     brush = new THREE.Mesh(once('brush', () => { const P = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, w = 0.35; P.push(0, 0, 0, sin(a - w / 3) * 0.075, 0, cos(a - w / 3) * 0.075, sin(a + w / 3) * 0.075, 0, cos(a + w / 3) * 0.075); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.computeVertexNormals(); q.shared = true; return q; }), once('brushM', () => new THREE.MeshBasicMaterial({ color: '#c9cbce', side: THREE.DoubleSide }))); brush.position.set(0.105, 0.008, 0.105); g.add(brush);
+  },
+
+  // 손 흔드는 복고양이. 높이 0.24. 계산대에 앉힌다
+  luckyCat(b) {
+    const W = 'gloss:#f3f1ea', R = 'gloss:#b8322f', G = 'metal:#d2a74a', K = 'gloss:#1c1d20', P = 'gloss:#e79a94'; b.lathe(R, [[0, 0], [0.074, 0], [0.08, 0.008], [0.076, 0.018], [0, 0.022]], 0, 0, 0, { seg: 28 }); b.ring(G, 0.077, 0.0022, 0, 0.016, 0, { rx: HP, seg: 28, segT: 5 });
+    b.lathe(W, [[0, 0.018], [0.05, 0.018], [0.064, 0.034], [0.066, 0.06], [0.058, 0.095], [0.046, 0.125], [0.036, 0.14], [0, 0.145]], 0, 0, 0, { seg: 24 }); b.ball(W, 0.056, 0, 0.17, 0.004, { sx: 1.13, sy: 0.93, sz: 0.96, seg: 22, segV: 14 }); b.ball(K, 0.03, -0.034, 0.193, -0.002, { sx: 1.05, sy: 0.9, sz: 1.25, seg: 12, segV: 8 }); b.ball('gloss:#d9883e', 0.034, 0.04, 0.05, -0.028, { seg: 12, segV: 8 });
+    for (const s of [-1, 1]) { b.cyl(s < 0 ? K : W, 0.0015, 0.019, 0.034, s * 0.039, 0.2, 0, { seg: 10, rz: -s * 0.34 }); b.cyl(P, 0.001, 0.0115, 0.022, s * 0.0385, 0.203, 0.0085, { seg: 8, rz: -s * 0.34, rx: -0.05 }); b.tube(K, [[s * 0.034, 0.171, 0.0475], [s * 0.026, 0.1775, 0.0515], [s * 0.017, 0.1725, 0.0555]], 0.0019, { seg: 5, n: 8 }); b.tube(K, [[0, 0.156, 0.0575], [s * 0.006, 0.1525, 0.0565], [s * 0.012, 0.1555, 0.0555]], 0.0012, { seg: 4, n: 6 }); b.ball(P, 0.0075, s * 0.037, 0.159, 0.043, { sz: 0.35, seg: 8, segV: 5 }); for (const k of [-1, 0, 1]) b.tube(K, [[s * 0.04, 0.16 + k * 0.004, 0.042], [s * 0.074, 0.161 + k * 0.011, 0.036]], 0.0007, { seg: 3, n: 1 }); b.ball(W, 0.02, s * 0.034, 0.03, 0.046, { sy: 0.7, sz: 1.25, seg: 10, segV: 6 }); }
+    b.ball('gloss:#d8646a', 0.0045, 0, 0.1625, 0.0585, { sx: 1.2, sy: 0.8, seg: 8, segV: 5 }); b.ring(R, 0.041, 0.0052, 0, 0.1285, 0.002, { rx: HP, seg: 24, segT: 6 }); b.ball(G, 0.0095, 0, 0.119, 0.045, { seg: 12, segV: 8 }); b.box(K, 0.011, 0.0014, 0.003, 0, 0.1165, 0.0535);
+    // 금화를 안은 왼손
+    b.tf(0.012, 0.075, 0.063, { rx: -0.12, rz: -0.14 }, () => { b.extrude(G, Array.from({ length: 24 }, (_, i) => [cos(i / 24 * TAU) * 0.021, sin(i / 24 * TAU) * 0.034]), 0.005); b.decal(0.026, 0.05, (g, w, h) => { g.fillStyle = '#d9b050'; g.fillRect(0, 0, w, h); txt(g, '대', w / 2, h * 0.28, w * 0.74, '#3a2410', 900); txt(g, '박', w / 2, h * 0.72, w * 0.74, '#3a2410', 900); }, 0, 0, 0.003, { ppm: 1900 }); }); b.tube(W, [[0.05, 0.112, 0.008], [0.058, 0.09, 0.034], [0.036, 0.072, 0.062]], 0.0125, { seg: 9, n: 8 }); b.ball(W, 0.0155, 0.034, 0.07, 0.064, { seg: 10, segV: 7 });
+    b.act(0, 0.42, { label: '복고양이 쓰다듬기', type: 'toy', toy: 'cat', r: 0.8, toast: ['짤랑. 손이 빨라졌다. 매출도 그랬으면.', '복고양이가 더 열심히 부른다. 야근 수당은 없다.', '짤랑. 좋은 일이 하나 접수되었다.'] });
+    const st = { base: 0, x: 0 }; b.at(-0.05, 0.112, 0.012, 0, () => b.moving((q) => { q.tube(W, [[0.006, -0.004, 0], [-0.008, 0.03, 0.004], [-0.004, 0.066, 0.006]], 0.0135, { seg: 9, n: 8 }); q.ball(W, 0.0185, -0.004, 0.078, 0.008, { sy: 1.15, seg: 12, segV: 8 }); q.ball(P, 0.0065, -0.004, 0.078, 0.0242, { sz: 0.5, seg: 8, segV: 5 }); for (const k of [-1, 0, 1]) q.ball(P, 0.0032, -0.004 + k * 0.0085, 0.0915 - Math.abs(k) * 0.002, 0.0215, { sz: 0.5, seg: 6, segV: 4 }); }, (g, s) => {
+      // 만지면 4초 동안 여섯 번쯤 더 흔든다. 끝날 때는 정수 번이라 원래 박자로 돌아온다
+      if (s.fresh) { st.base = st.x; s.audio.play('lucky_coin', { x: s.x, z: s.z }); for (let i = 0; i < 3; i++) s.marks.float(s.x, 1.3, s.z, '★'); } const goal = Math.ceil(st.base + 6); st.x = s.n && s.hit < 4 ? lerp(st.base, goal, smooth(s.hit / 4)) : 0; g.rotation.x = 0.2 + 0.36 * sin((s.t / 1.5 + st.x) * TAU);
+    }, { r: 9, toy: 'cat' }));
+  },
+
+  // 뉴턴의 요람. 폭 0.26, 높이 0.2
+  newtonCradle(b) {
+    const Y = 0.208, L = 0.138, R = 0.0178, M = CHROME; b.box(BLACK, 0.27, 0.018, 0.18, 0, 0, 0, { r: 0.005 }); b.box('gloss:#eceded', 0.2, 0.002, 0.11, 0, 0.018, 0, { r: 0 }); for (const z of [-0.072, 0.072]) b.tube(M, [[-0.118, 0.016, z], [-0.118, Y - 0.02, z], [-0.112, Y - 0.005, z], [-0.1, Y, z], [0, Y, z], [0.1, Y, z], [0.112, Y - 0.005, z], [0.118, Y - 0.02, z], [0.118, 0.016, z]], 0.0042, { seg: 10, n: 46, tension: 0.2 }); for (const x of [-0.118, 0.118]) for (const z of [-0.072, 0.072]) b.cyl(M, 0.007, 0.008, 0.005, x, 0.018, z, { seg: 12 }); plate(b, 0.12, 0.012, '업무 전달 체계 모형', 0, 0.0095, 0.0905, { ppm: 1600 });
+    const ball = (q, x) => { q.ball('chrome:#eef0f2', R, x, -L, 0, { seg: 20, segV: 14 }); q.cyl(M, 0.0025, 0.0025, 0.006, x, -L + R - 0.001, 0, { seg: 6 }); for (const s of [-1, 1]) q.tube(M, [[x, 0, s * 0.072], [x, -L + R + 0.004, 0]], 0.0006, { seg: 4, n: 1 }); }; let l = null, r = null;
+    b.at(-2 * R * 2, Y, 0, 0, () => { l = b.moving((q) => ball(q, 0), null); }); b.at(2 * R * 2, Y, 0, 0, () => { r = b.moving((q) => ball(q, 0), null); });
+    b.act(0, 0.42, { label: '구슬 튕기기', type: 'toy', toy: 'cradle', r: 0.85, toast: ['딱, 딱, 딱. 업무가 옆으로 전달된다.', '가운데 셋은 가만히 있다. 결재 라인 같다.', '한쪽에서 하나, 반대쪽에서 하나. 공평하다.'] });
+    const T = 0.76, A0 = 0.72, UP = 0.4, st = { k: 0, a: 0, l0: 0, r0: 0 }; b.at(0, Y, 0, 0, () => b.moving((q) => { for (const i of [-1, 0, 1]) ball(q, i * R * 2); }, (g, s) => {
+      // 들어 올렸다가(UP 초) 놓는다. 왼쪽이 내려오면 오른쪽이 나가고, 반 박자마다 딱 소리. 12초쯤 뒤에는 다섯이 함께 살랑이다 멎는다
+      if (s.fresh) { st.l0 = l.rotation.z; st.r0 = r.rotation.z; st.k = 0; } const h = s.hit; let a = 0, c = 0, m = 0;
+      if (h < UP) { a = -lerp(-st.l0, A0, smooth(h / UP)); c = st.r0 * (1 - smooth(h / 0.25)); } else if (h < 26) { const t = h - UP, q = cos(t / T * TAU), E = A0 * exp(-t / 4.3); m = 0.05 * (1 - exp(-t / 5)) * exp(-t / 6) * q; a = -Math.max(0, q) * E; c = Math.max(0, -q) * E; const k = Math.floor(t / T * 2 + 0.5); if (k !== st.k && t < 13) { st.k = k; if (E > 0.015) s.audio.play('cradle_clack', { x: s.x, z: s.z, gain: clamp(E / A0 * 1.3, 0.08, 1) }); } }
+      l.rotation.z = a - m; r.rotation.z = c - m; g.matrixAutoUpdate = false; g.matrix.set(1, m, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); g.matrixWorldNeedsUpdate = true;
+    }, { r: 9, toy: 'cradle' }));
+  },
+
+  // 징. 폭 1.2, 높이 1.4. 징채가 와서 치고 돌아간다
+  gong(b) {
+    const F = BLACK, G = BRASS, H = 1.3, X = 0.47; for (const s of [-1, 1]) { b.box(F, 0.07, H, 0.07, s * X, 0.06, 0, { r: 0.008 }); b.box(F, 0.09, 0.075, 0.5, s * X, 0, 0, { r: 0.016 }); b.box(G, 0.092, 0.045, 0.012, s * X, 0.012, 0.246, { r: 0.004 }); b.box(G, 0.092, 0.045, 0.012, s * X, 0.012, -0.246, { r: 0.004 }); b.box(G, 0.076, 0.03, 0.076, s * X, 0.075, 0, { r: 0.004 }); b.box(G, 0.076, 0.02, 0.076, s * X, H - 0.02, 0, { r: 0.004 }); for (const z of [-1, 1]) b.tf(s * X, 0.075, z * 0.13, { rx: z * -0.72 }, () => b.box(F, 0.05, 0.16, 0.028, 0, 0, 0, { r: 0.004 })); b.tf(s * 0.6, H + 0.012, 0, { rz: s * 0.28 }, () => { b.box(F, 0.17, 0.075, 0.092, 0, 0, 0, { r: 0.012 }); b.box(G, 0.012, 0.079, 0.096, s * 0.082, -0.002, 0, { r: 0.004 }); }); }
+    b.box(F, 1.08, 0.085, 0.09, 0, H, 0, { r: 0.01 }); b.box(F, 0.9, 0.055, 0.04, 0, 0.17, 0, { r: 0.006 }); b.box(F, 0.42, 0.13, 0.022, 0, 0.232, 0, { r: 0.006 }); b.box(G, 0.4, 0.11, 0.003, 0, 0.242, 0.0115); plate(b, 0.39, 0.1, '계약 성사 징\n성사된 계약에만 칠 것', 0, 0.297, 0.0135, { ppm: 900 }); b.cyl(G, 0.005, 0.005, 0.05, X + 0.045, 1.13, 0.045, { rx: HP, seg: 8 }); for (const x of [-0.17, 0.17]) b.box(G, 0.03, 0.02, 0.1, x, H - 0.018, 0, { r: 0.003 });
+    b.collide(1.1, 0.2, 0, 0, { h: 1.42 }); b.act(0, 0.62, { label: '징 치기', type: 'toy', toy: 'gong', r: 1.1, toast: ['징- 계약이 성사된 것 같다.', '징- 아직 검토 중이지만 일단 쳤다.', '징- 옆 부서가 모두 고개를 들었다.', '징- 누가 축하 인사를 보내올 것 같다.'] });
+    let mal = null; b.at(0, 0, 0, 0, () => { mal = b.moving((q) => { q.cyl('timber:#c79a63', 0.0085, 0.011, 0.36, 0, -0.33, 0, { seg: 10 }); q.ball('timber:#c79a63', 0.013, 0, 0.032, 0, { seg: 8, segV: 6 }); q.cyl('timber:#b33a30', 0.041, 0.041, 0.052, 0, -0.386, 0, { seg: 18 }); for (const k of [-0.39, -0.334]) q.lathe('timber:#b33a30', [[0, -0.004], [0.034, -0.004], [0.041, 0.002], [0.034, 0.008], [0, 0.008]], 0, k, 0, { seg: 18 }); q.cyl('timber:#f0ece2', 0.0415, 0.0415, 0.012, 0, -0.366, 0, { seg: 18 }); }, null); });
+    const st = { a: 0, v: 0, n: 0, t: 9 }, rest = [X + 0.045, 1.125, 0.062], up = [0.1, 1.06, 0.36], HIT = 0.44, W = TAU * 0.74; mal.position.set(...rest);
+    b.at(0, H - 0.02, 0, 0, () => b.moving((q) => { const cy = -0.47, M = (c, p) => turned(q, 'metal:' + c, p, 0, cy, 0, 48, HP); M('#9a7030', [[0, -0.006], [0.2, -0.012], [0.31, -0.02], [0.32, -0.062], [0.331, -0.062], [0.333, -0.03], [0.326, -0.01]]); M('#c4964a', [[0.326, -0.01], [0.3, -0.001], [0.268, -0.004]]); M('#8a6229', [[0.268, -0.004], [0.2, 0.0], [0.105, 0.004]]); M('#d0a556', [[0.105, 0.004], [0.088, 0.008], [0.072, 0.02], [0.045, 0.031], [0, 0.035]]); for (const x of [-0.17, 0.17]) { q.cyl('metal:#6d2420', 0.006, 0.006, 0.222, x, cy + 0.262, -0.012, { seg: 7 }); q.ball('metal:#6d2420', 0.012, x, cy + 0.262, 0.004, { seg: 8, segV: 6 }); } }, (g, s) => {
+      const h = s.hit; if (h > HIT && h < 1.5 && st.n !== s.n) { st.n = s.n; st.v += W * 0.15; st.t = 0; s.audio.play('gong', { x: s.x, z: s.z, gain: 1.1 }); notes(s, 1.5, 4); } st.t += s.dt; swing(st, s.dt, W, 0.075); g.rotation.x = st.a; g.rotation.y = 0.018 * exp(-st.t / 0.9) * sin(st.t * 34); g.position.z = 0.003 * exp(-st.t / 0.7) * sin(st.t * 47);
+      let k, f; if (h < 0.3) { k = smooth(h / 0.3); f = -0.62 * k; } else if (h < HIT) { k = 1; f = lerp(-0.62, 0.98, ((h - 0.3) / (HIT - 0.3)) ** 1.7); } else if (h < 1.55) { k = 1 - smooth((h - 0.85) / 0.7); f = lerp(0.98, 0, smooth((h - HIT) / 0.5)); } else { k = 0; f = 0; } mal.position.set(lerp(rest[0], up[0], k), lerp(rest[1], up[1], k) + 0.06 * sin(k * PI), lerp(rest[2], up[2], k)); mal.rotation.x = f; mal.rotation.z = -0.12 * k;
+    }, { r: 20, toy: 'gong' }));
+  },
+
+  // 샌드백. 물을 채운 받침 위에 서 있다. 높이 1.68
+  punchBag(b) {
+    turned(b, 'plastic:#1b1c1f', [[0, 0], [0.275, 0], [0.285, 0.02], [0.28, 0.17], [0.25, 0.235], [0.16, 0.275], [0.075, 0.29], [0, 0.29]], 0, 0, 0, 36); turned(b, 'plastic:#c8322c', [[0.2825, 0.075], [0.2845, 0.08], [0.2835, 0.1], [0.2815, 0.104]], 0, 0, 0, 36); b.cyl('plastic:#3a3c41', 0.028, 0.028, 0.012, 0.17, 0.262, 0.08, { rx: 0.3, seg: 14 }); plate(b, 0.13, 0.036, '스트레스 해소용\n사내 비품', 0, 0.134, 0.2838, { ppm: 1100, bg: '#e9ebee', fg: '#1c1d20' });
+    b.collide(0.46, 0.46, 0, 0, { h: 1.55 }); b.act(0, 0.55, { label: '샌드백 치기', type: 'toy', toy: 'bag', r: 1.15, toast: ['퍽. 월요일이 조금 밀려났다.', '퍽. 곧 돌아온다. 월요일이 원래 그렇다.', '퍽. 속이 후련하다. 메일은 그대로다.', '퍽. 뒤쪽에는 화요일이 있다.'] });
+    const pic = picture('monday', 256, 256, (g, W) => { g.fillStyle = '#1d1e21'; g.fillRect(0, 0, W, W); g.fillStyle = '#c8322c'; g.fillRect(0, 22, W, 9); g.fillRect(0, 222, W, 9); g.fillStyle = '#e9e9e6'; g.fillRect(0, 13, W, 7); g.fillRect(0, 233, W, 7); g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 1; for (const x of [64, 192]) { g.beginPath(); g.moveTo(x, 32); g.lineTo(x, 221); g.stroke(); } g.save(); g.scale(1.12, 1); [['월요일', 128], ['화요일', 0], ['화요일', 256]].forEach(([s, x]) => [...s].forEach((c, i) => txt(g, c, x / 1.12, 76 + i * 51, 47, x === 128 ? '#f6f5f1' : '#8f9196', 900))); g.restore(); });
+    const st = { x: { a: 0, v: 0 }, z: { a: 0, v: 0 } }, ax = new V3(), W = TAU * 0.92, e = new THREE.Euler().setFromRotationMatrix(b.top, 'YXZ').y, R = 0.165, B = 0.13, T = 1.38;
+    b.at(0, 0.28, 0, 0, () => { const g = b.moving((q) => { const C = 'plastic:#26272b'; for (let i = 0; i < 6; i++) q.ring('plastic:#8d9196', 0.042, 0.0085, 0, 0.012 + i * 0.019, 0, { rx: HP + 0.09, seg: 18, segT: 6 }); turned(q, C, [[0, B - 0.03], [0.08, B - 0.03], [0.14, B - 0.012], [R - 0.004, B + 0.02], [R, B + 0.05]], 0, 0, 0, 32); turned(q, C, [[R, T - 0.05], [R - 0.004, T - 0.02], [0.14, T + 0.012], [0.08, T + 0.028], [0, T + 0.03]], 0, 0, 0, 32); }, (g, s) => {
+      if (s.fresh) { let dx = s.x - (s.by?.x ?? s.x), dz = s.z - (s.by?.z ?? s.z - 1); const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; const u = dx * cos(e) - dz * sin(e), v = dx * sin(e) + dz * cos(e), k = W * 0.36; st.x.v += u * k; st.z.v += v * k; s.audio.play('bag_thud', { x: s.x, z: s.z }); s.marks.burst(s.x - dx * 0.2, 1.25, s.z - dz * 0.2, '★', 4); }
+      swing(st.x, s.dt, W, 0.12); swing(st.z, s.dt, W, 0.12); const a = Math.hypot(st.x.a, st.z.a); if (a > 0.0004) g.quaternion.setFromAxisAngle(ax.set(st.z.a / a, 0, -st.x.a / a), Math.min(a, 0.62)); else g.quaternion.identity();
+    }, { r: 16, toy: 'bag' }); const c = new THREE.CylinderGeometry(R, R, T - B - 0.1, MODE.lite ? 20 : 36, 1, true); c.rotateY(PI); c.translate(0, (T + B) / 2, 0); const m = new THREE.Mesh(c, coat('monday', pic, 0.42)); m.name = 'bag'; g.add(m); });
+  },
+
+  // 괘종시계. 0.54 x 0.3 x 2.16. 1초에 한 번 똑딱, 정각에는 시각만큼 종을 친다
+  pendulumClock(b) {
+    const K = 'timber:#3e2a1d', D = 'timber:#2a1c13', G = BRASS, d = 0.28; b.box(K, 0.54, 0.09, 0.3, 0, 0, 0, { r: 0.006 }); b.box(K, 0.5, 0.33, d - 0.01, 0, 0.09, 0, { r: 0.004 }); b.box(D, 0.36, 0.2, 0.008, 0, 0.155, d / 2 - 0.004, { r: 0.004 }); b.box(K, 0.33, 0.17, 0.012, 0, 0.17, d / 2 - 0.004, { r: 0.005 }); b.box(K, 0.53, 0.035, 0.295, 0, 0.42, 0, { r: 0.008 });
+    // 몸통: 속이 빈 통. 유리문 안에 추와 진자
+    const y0 = 0.455, h1 = 1.0; b.box(D, 0.4, h1, 0.016, 0, y0, -0.1); for (const s of [-1, 1]) { b.box(K, 0.03, h1, 0.23, s * 0.195, y0, 0, { r: 0.003 }); b.box(K, 0.055, h1, 0.024, s * 0.155, y0, 0.108, { r: 0.004 }); b.cyl(G, 0.009, 0.009, h1 - 0.12, s * 0.203, y0 + 0.06, 0.106, { seg: 10 }); for (const y of [0.05, h1 - 0.07]) b.cyl(G, 0.013, 0.013, 0.02, s * 0.203, y0 + y, 0.106, { seg: 10 }); } for (const y of [y0, y0 + h1 - 0.06]) b.box(K, 0.27, 0.06, 0.024, 0, y, 0.108, { r: 0.004 }); b.box(D, 0.38, 0.012, 0.2, 0, y0, 0); b.plane('glass:#e8eef0', 0.258, h1 - 0.12, 0, y0 + h1 / 2, 0.111); b.box(G, 0.012, 0.05, 0.01, 0.118, y0 + 0.5, 0.124, { r: 0.003 }); b.box(K, 0.54, 0.04, 0.3, 0, y0 + h1, 0, { r: 0.008 });
+    for (const [x, y] of [[-0.08, 0.86], [0.08, 0.98]]) { b.cyl('chrome:#b98d48', 0.024, 0.024, 0.15, x, y, -0.045, { seg: 18 }); b.lathe('chrome:#b98d48', [[0.024, 0], [0.02, 0.012], [0.006, 0.02], [0, 0.02]], x, y + 0.15, -0.045, { seg: 14 }); b.cyl(G, 0.0015, 0.0015, 1.49 - y - 0.16, x, y + 0.165, -0.045, { seg: 4 }); }
+    // 머리: 글자판
+    const Y = 1.735; b.box(K, 0.48, 0.48, 0.27, 0, y0 + h1 + 0.04, -0.006, { r: 0.005 }); b.box(D, 0.41, 0.41, 0.006, 0, Y - 0.205, 0.1295); for (const s of [-1, 1]) { b.cyl(K, 0.017, 0.02, 0.42, s * 0.228, Y - 0.21, 0.12, { seg: 14 }); for (const y of [-0.225, 0.2]) b.cyl(G, 0.022, 0.022, 0.02, s * 0.228, Y + y, 0.12, { seg: 14 }); } b.tf(0, Y, 0.133, { rx: HP }, () => b.lathe(G, [[0.178, 0], [0.19, 0], [0.192, 0.008], [0.182, 0.014], [0.176, 0.006]], 0, 0, 0, { seg: 40 })); b.decal(0.36, 0.36, (g, W) => { const c = W / 2; g.fillStyle = '#f2ecdc'; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill(); g.strokeStyle = '#2b241c'; g.lineWidth = W * 0.005; for (const r of [0.96, 0.89]) { g.beginPath(); g.arc(c, c, c * r, 0, 7); g.stroke(); } for (let i = 0; i < 60; i++) { const a = i * PI / 30; g.lineWidth = i % 5 ? 1 : 4; g.beginPath(); g.moveTo(c + sin(a) * c * 0.89, c - cos(a) * c * 0.89); g.lineTo(c + sin(a) * c * 0.96, c - cos(a) * c * 0.96); g.stroke(); } ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((s, i) => { g.save(); g.translate(c, c); g.rotate(i * PI / 6); g.font = `700 ${W * 0.105}px "Noto Serif KR", "Nanum Myeongjo", serif`; g.fillStyle = '#2b241c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, -c * 0.74); g.restore(); }); txt(g, '사장컴퍼니', c, W * 0.66, W * 0.05, '#5b4a34', 700); }, 0, Y, 0.1335, { ppm: 1100 }); b.at(0, Y, 0, 0, () => clockHands(b, 0.165, 0.137, { second: false, col: 'paint:#1d1814' })); b.cyl(G, 0.011, 0.011, 0.008, 0, Y - 0.004, 0.142, { rx: HP, seg: 12 });
+    // 지붕 장식
+    b.box(K, 0.53, 0.035, 0.3, 0, 1.975, 0, { r: 0.007 }); b.extrude(K, [[-0.255, 0], [0.255, 0], [0.255, 0.03], [0.17, 0.05], [0.09, 0.115], [0.035, 0.125], [0.03, 0.09], [-0.03, 0.09], [-0.035, 0.125], [-0.09, 0.115], [-0.17, 0.05], [-0.255, 0.03]], 0.045, 0, 2.008, 0.1); for (const [x, y] of [[-0.235, 2.01], [0.235, 2.01], [0, 2.09]]) b.lathe(G, [[0, 0], [0.012, 0], [0.007, 0.012], [0.02, 0.032], [0.016, 0.05], [0.004, 0.062], [0, 0.078]], x, y + 0.026, 0.1, { seg: 14 }); plate(b, 0.17, 0.026, '정각을 알립니다. 퇴근은 아닙니다', 0, 0.437, 0.1482, { ppm: 1700, bg: '#b8935a', fg: '#2a1c13' });
+    b.collide(0.54, 0.3, 0, 0, { h: 2.1 }); const st = { k: -1, s: -1 };
+    b.at(0, 1.44, -0.045 + 0.05, 0, () => b.moving((q) => { q.box('chrome:#a88450', 0.012, 0.68, 0.004, 0, -0.68, 0); q.tf(0, -0.7, 0, { rx: HP }, () => q.lathe('chrome:#cfa65e', [[0, -0.01], [0.05, -0.007], [0.074, 0], [0.066, 0.006], [0.04, 0.013], [0, 0.015]], 0, 0, 0, { seg: 32 })); q.cyl('chrome:#a88450', 0.005, 0.005, 0.05, 0, -0.81, 0, { seg: 8 }); }, (g, s) => {
+      g.rotation.z = 0.062 * cos(s.t * PI); const k = Math.floor(s.t), e = s.t % 3600; if (k !== st.s) { if (st.s >= 0 && s.d < 4.5) s.audio.play('pendulum_tock', { x: s.x, z: s.z, gain: 1.05 - s.d / 5, rate: k % 2 ? 1.05 : 0.94 }); st.s = k; } // 양 끝에서 똑, 딱
+      const n = Math.floor(e / 2.1), count = (Math.floor(s.t / 3600) + 11) % 12 + 1; if (n !== st.k) { if (n < count && (st.k >= 0 || n === 0) && e - n * 2.1 < 0.5) s.audio.play('clock_chime', { x: s.x, z: s.z }); st.k = n; }
+    }, { r: 12 }));
+  },
+
+  // 바닥에 세우는 지구본. 지름 0.4, 높이 1.06
+  globe(b) {
+    const K = 'timber:#5b3d2a', G = BRASS, Y = 0.8, R = 0.2, r1 = 0.232; for (let i = 0; i < 4; i++) b.at(0, 0, 0, i * HP + PI / 4, () => { b.lathe(K, [[0, 0], [0.013, 0], [0.018, 0.02], [0.012, 0.05], [0.017, 0.12], [0.02, 0.3], [0.014, 0.4], [0.021, 0.42], [0.014, 0.44], [0.018, 0.6], [0.016, 0.745], [0.02, 0.76], [0, 0.765]], 0, 0, r1 + 0.004, { seg: 12 }); b.box(K, 0.022, 0.022, r1, 0, 0.17, r1 / 2, { r: 0.004 }); }); b.lathe(K, [[0, 0.155], [0.045, 0.155], [0.05, 0.18], [0.03, 0.2], [0.014, 0.23], [0, 0.235]], 0, 0, 0, { seg: 20 });
+    turned(b, K, [[r1 - 0.016, 0], [r1 + 0.036, 0], [r1 + 0.04, 0.008], [r1 + 0.036, 0.018], [r1 - 0.014, 0.018], [r1 - 0.016, 0]], 0, Y - 0.04, 0, 48); turned(b, G, [[r1 - 0.012, 0.0185], [r1 + 0.02, 0.0185], [r1 + 0.02, 0.0205], [r1 - 0.012, 0.0205]], 0, Y - 0.04, 0, 48); b.collide(0.52, 0.52, 0, 0, { h: 1.0 });
+    b.act(0, 0.55, { label: '지구본 돌리기', type: 'toy', toy: 'globe', r: 1.05, toast: ['지구가 돈다. 마감일은 그대로다.', '빙글. 본사는 여전히 같은 자리에 있다.', '손가락으로 짚은 곳은 태평양이었다. 휴가지로 보류.', '한 바퀴 돌았다. 출장비는 0원.'] });
+    // 23.5도 기운 축. 놋쇠 고리는 가만히 있고 공만 돈다
+    b.tf(0, Y, 0, { rz: -0.41 }, () => { b.tf(0, 0, 0, { ry: 0 }, () => { b.ring(G, R + 0.016, 0.0055, 0, 0, 0, { seg: 56, segT: 6 }); for (const s of [-1, 1]) { b.cyl(G, 0.008, 0.008, 0.026, 0, s * (R + 0.004) - 0.013, 0, { seg: 12 }); b.ball(G, 0.012, 0, s * (R + 0.028), 0, { seg: 10, segV: 7 }); } }); const st = { w: 0, a: 2.45 };
+      const g = b.moving(() => {}, (g, s) => { if (s.fresh) { st.w = Math.min(15, st.w + 7.5); s.audio.play('globe_spin', { x: s.x, z: s.z }); } st.w *= exp(-s.dt * 0.62); if (st.w < 0.03) st.w = 0; st.a = (st.a + st.w * s.dt) % TAU; g.rotation.y = st.a; }, { r: 14, toy: 'globe' });
+      const m = coat('world', world(), 0.32), n = MODE.lite ? 12 : 24; for (const k of [0, 1]) { const q = new THREE.SphereGeometry(R, n, MODE.lite ? 14 : 28, k * PI, PI), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, lerp(0.002, 0.998, uv.getX(i)), lerp(0.004, 0.496, uv.getY(i)) + (k ? 0 : 0.5)); const o = new THREE.Mesh(q, m); o.name = 'globe'; g.add(o); } });
+  },
+
+  // 전광판. 벽에 붙는다(뒷면 z=0). y 는 밑면
+  ledTicker(b, { w = 4.4, y = 2.72 } = {}) {
+    const h = 0.216, n = Math.round(w / 0.0135); b.box(BLACK, w + 0.05, h + 0.05, 0.05, 0, y, 0.025, { r: 0.006 }); for (const s of [-1, 1]) b.box(CHROME, 0.012, h + 0.056, 0.054, s * (w / 2 + 0.028), y - 0.003, 0.026, { r: 0.003 }); b.light(0, y - 0.2, 0.5, { color: '#ffd9a0', power: 0.25, r: 2 });
+    b.at(0, y + 0.025 + h / 2, 0.0515, 0, () => { const { m, u, time } = sign(); b.moving(() => {}, (g, s) => { u.uN.value.x = n; u.uOff.value = Math.floor(s.t * 26) % Math.max(1, Math.round(u.uN.value.y)); u.uBlink.value = s.t % 1 < 0.5 ? 1 : 0.12; time(s.t); }, { r: 26 }).add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(w, h), m), { name: 'ticker' })); });
+  },
+
+  // 전산 랙: 본래 물건에 그대로 두고, 작은 표시등만 골라내 한 장씩 깜빡이게 바꾼다
+  serverRack(b, o = {}) {
+    const list = [], c = new THREE.Color(), v = new V3(), P = [], C = [], S = [], inv = new THREE.Matrix4().copy(b.top).invert(), m = new THREE.Matrix4(); b.plane = (name, w, h, x = 0, y = 0, z = 0, q = {}) => { if (name.startsWith('glow:') && w < 0.012) { list.push([name.slice(5), w, h, x, y, z, b.top.clone()]); return b; } return Object.getPrototypeOf(b).plane.call(b, name, w, h, x, y, z, q); };
+    try { PROPS_B.serverRack(b, o); } finally { delete b.plane; } const q = rng((o.seed || 1) * 31 + 5); for (const [col, w, h, x, y, z, t] of list) { c.set(col); m.multiplyMatrices(inv, t); const sd = q(); for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { v.set(x + a * w * 0.62, y + e * h * 0.8, z + 0.002).applyMatrix4(m); P.push(v.x, v.y, v.z); C.push(c.r, c.g, c.b); S.push(sd); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(S, 1)); b.moving(() => {}, (_, s) => { blink().uniforms.uT.value = Math.floor(s.t * 20) / 20 % 512; }, { r: 14 }).add(Object.assign(new THREE.Mesh(g, blink()), { name: 'leds' }));
   },
 };
