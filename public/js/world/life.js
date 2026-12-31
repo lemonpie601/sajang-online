@@ -120,7 +120,34 @@ export const LIFE = {
     ['console', 808, 806, 0, { w: 1.5, seed: 23, kind: 'mix' }], ['cart', 730, 808, 0, { kind: 'docs', seed: 9 }], ['posters', 1118, 797, 0, { l: [8, 16], w: 0.44, y: 1.15, frame: 1 }], ['wallShelf', 1190, 797, 0, { w: 1.3, kind: 'office', seed: 15, y: 1.55 }], ['airPurifier', 1236, 826, -90],
     ['highTable', 735, 915, 90, { w: 1.7, stools: 2, seed: 13, top: 'timber:#2b2b2e' }], ['partition', 955, 918, 90, { w: 1.6, seed: 6, kind: 'strat', felt: '#2f5045' }], ['a4Stack', 702, 1002, 180, { n: 5, seed: 4 }], ['art', 635, 1014, 180, { k: 4, w: 1.9, h: 0.85, y: 1.25, seed: 3 }], ['certs', 1055, 1014, 180, { n: 4, cols: 2, y: 1.25, w: 0.42 }], ['bags', 1088, 1001, 180, { l: [['tote', 0, 0, '#d9d0ba', 0.3], ['paper', 0.34, 0, '#33594c', -0.2]] }],
   ],
-  B1: [], RF: [],
+  B1: [
+    // 서비스 복도: 북쪽 벽
+    ['bicycle', 462, 577, 0], ['posters', 462, 568, 0, { l: [3, 9], w: 0.46, y: 1.3 }], ['hazard', 380, 568, 0, { k: 0, y: 1.6 }], ['poster', 632, 568, 0, { k: 4, w: 0.5, frame: 1 }], ['corkBoard', 700, 568, 0, { w: 1.8, h: 0.95, y: 1.25, seed: 33, kind: 'safe', t: '지하 소식', frame: 'paint:#1d1e21', felt: '#8b8d92' }], ['wallText', 789, 568, 0, { t: 'B1', w: 1.5, h: 0.86, y: 1.42, col: '#e0b13c' }], ['wallText', 789, 568, 0, { t: '해는 1층부터 뜹니다', w: 2.1, h: 0.24, y: 1.14, col: '#ffffff' }],
+    ['posters', 955, 568, 0, { l: [10, 12], w: 0.46, y: 1.2 }], ['sofa', 1040, 580, 0, { w: 1.7, seats: 2, col: '#6b5545', cushion: ['#b48b40', '#4e5e6d'] }], ['art', 1040, 568, 0, { k: 3, w: 1.2, h: 0.75, y: 1.3 }], ['sideTable', 1081, 577, 0],
+    ['wallText', 1366, 568, 0, { t: '서두르지 않아도\n지하는 그대로 있습니다', w: 3.2, h: 0.76, y: 1.4, col: '#ffffff' }], ['evacMap', 1460, 568, 0, { f: 'B1', at: [1460, 580] }], ['console', 1296, 575, 0, { w: 1.4, kind: 'mix', seed: 9, m: 'timber:#84593c' }], ['poster', 1284, 568, 0, { k: 13, w: 0.4, y: 1.35 }], ['a4Stack', 1385, 574, 0, { n: 5, seed: 4 }],
+    // 서비스 복도: 남쪽 벽
+    ['hazard', 488, 660, 180, { k: 3 }], ['hazard', 505, 660, 180, { k: 4 }], ['clipboards', 655, 688, 90, { n: 3, y: 1.25, seed: 1 }], ['hazard', 919, 688, -90, { k: 2 }], ['posters', 696, 707, 180, { l: [0, 17], w: 0.46, frame: 1 }], ['posters', 880, 707, 180, { l: [18, 19], w: 0.46, frame: 1 }],
+    ['corkBoard', 1082, 660, 180, { w: 2.2, h: 1, y: 1.1, seed: 34, kind: 'safe', t: '이번 주 점검', felt: '#8b8d92', frame: 'paint:#1d1e21' }], ['spool', 1150, 650, 0, { col: '#2b2c30' }], ['spool', 1170, 652, 90, { r: 0.28, col: '#a9622f' }], ['posters', 1215, 660, 180, { l: [16, 7], w: 0.46, frame: 1 }], ['ladder', 1352, 647, 180], ['cones', 1335, 652, 0, { n: 1 }], ['poster', 1466, 660, 180, { k: 5, w: 0.5, frame: 1 }],
+    // 승강장
+    ['directory', 880, 717, 0, { f: 'B1', y: 1.25 }], ['art', 696, 717, 0, { k: 4, w: 1.5, h: 0.75, y: 1.4 }], ['poster', 655, 738, 90, { k: 11, w: 0.5, frame: 1, y: 1.3 }], ['evacMap', 919, 738, -90, { f: 'B1', at: [905, 738], y: 1.35 }],
+    // 기계실
+    ['clipboards', 612, 700, -90, { n: 3, y: 1.3, seed: 2 }], ['gearRack', 605, 757, -90, { w: 1.3, seed: 2 }], ['hazard', 500, 670, 0, { k: 5 }], ['cart', 491, 778, 90, { kind: 'tool', seed: 3, col: 'paint:#b8322f' }],
+    // 전산 서버실: 늘 추운 방이라 두꺼운 옷이 걸려 있다
+    ['coatHooks', 332, 455, 90, { w: 1.7, seed: 3, pal: ['#2f4a6a', '#2b2c30', '#c98a2c', '#8a8d92'] }], ['highTable', 363, 512, 90, { w: 1.3, stools: 2, seed: 11 }], ['wallText', 430, 558, 180, { t: '껐다 켜면 대체로 됩니다', w: 4.6, h: 0.34, y: 2.35, col: '#3a4f66' }], ['posters', 430, 558, 180, { l: [2, 1], w: 0.46, y: 1.35 }], ['corkBoard', 690, 558, 180, { w: 1.9, h: 0.9, y: 1.35, seed: 35, kind: 'safe', t: '서버실 일지', felt: '#8b8d92', frame: 'paint:#1d1e21' }],
+    ['clipboards', 766, 372, -90, { n: 3, y: 1.35, seed: 3 }], ['poster', 766, 430, -90, { k: 14, w: 0.5, frame: 1, y: 1.3 }], ['hazard', 766, 535, -90, { k: 5 }], ['spool', 748, 186, 0, { r: 0.3, col: '#2f5c7f' }],
+    // 물품 창고
+    ['highTable', 935, 455, 0, { w: 1.8, stools: 2, seed: 12, top: 'timber:#a98a5c' }], ['wallText', 985, 558, 180, { t: '가져간 만큼 적어 주세요', w: 4.2, h: 0.34, y: 2.35, col: '#e0b13c' }], ['clipboards', 935, 558, 180, { n: 3, y: 1.25, seed: 2 }], ['posters', 1000, 558, 180, { l: [8], w: 0.46, y: 1.15 }], ['a4Stack', 803, 550, 180, { n: 6, seed: 5 }], ['poster', 815, 558, 180, { k: 6, w: 0.46 }],
+    ['boxPile', 1000, 362, 90, { seed: 17 }], ['safetyStripe', 962, 366, 0, { w: 3.5, d: 1.8, frame: true }], ['ladder', 832, 338, 90], ['stepStool', 1010, 250, 90, { col: 'paint:#e0a526' }], ['hazard', 776, 240, 90, { k: 1 }], ['clipboards', 776, 300, 90, { n: 3, y: 1.3 }], ['waterRack', 782, 350, 90],
+    // 사내 기록물 보관창고
+    ['wallText', 1290, 173, 0, { t: '버린 줄 알았던 것은 대개 여기 있습니다', w: 6.6, h: 0.38, y: 2.4, col: '#ffffff' }], ['highTable', 1262, 500, 0, { w: 1.9, stools: 2, seed: 13, top: 'timber:#84593c' }], ['corkBoard', 1258, 558, 180, { w: 1.8, h: 1, y: 1.15, seed: 36, kind: 'rec', t: '찾는 중' }], ['posters', 1115, 558, 180, { l: [14], w: 0.46, y: 1.2, frame: 1 }], ['hazard', 1360, 558, 180, { k: 1, y: 1.55 }],
+    ['cart', 1104, 528, 90, { kind: 'books', seed: 5 }], ['ladder', 1452, 365, -90], ['lockers', 1118, 184, 0, { n: 4, col: '#7a8994' }], ['stepStool', 1158, 186, 0], ['tops', 1245, 291, 0, { up: 1.3, w: 2.4, kind: 'office', seed: 2 }], ['tops', 1355, 291, 180, { up: 1.3, w: 1.6, kind: 'books', seed: 3 }], ['tops', 1262, 431, 0, { up: 1.3, w: 2, kind: 'mix', seed: 4 }], ['tops', 1360, 431, 180, { up: 1.3, w: 1.6, kind: 'office', seed: 6 }],
+    ['rug', 1452, 525, 0, { w: 2, d: 1.7, col: '#6b6a5c' }], ['armchair', 1462, 535, 180, { col: '#7e5a44' }], ['floorLamp', 1489, 549, 180], ['sideTable', 1432, 540, 0], ['poster', 1462, 558, 180, { k: 15, w: 0.46, y: 1.2 }],
+    // 시설관리실
+    ['sofa', 1092, 684, 0, { w: 1.8, seats: 2, col: '#4b4a46', cushion: ['#e0b13c', '#4e5e6d'] }], ['sideTable', 1053, 682, 0], ['corkBoard', 1092, 670, 0, { w: 1.9, h: 0.95, y: 1.3, seed: 37, kind: 'safe', t: '시설팀 게시판' }], ['wallText', 1190, 670, 0, { t: '조용하면 저희가 일한 겁니다', w: 5, h: 0.36, y: 2.45, col: '#3a4f66' }], ['highTable', 1205, 792, 0, { w: 2.2, d: 0.8, stools: 4, seed: 15, top: 'timber:#a98a5c' }], ['partition', 1098, 800, 90, { w: 1.7, kind: 'safe', seed: 3 }],
+    ['coatHooks', 1360, 715, -90, { w: 1.3, seed: 6, pal: ['#c98a2c', '#4e5e6d', '#2b2c30'] }], ['gearRack', 1353, 818, -90, { w: 1.2, seed: 4 }], ['cones', 1348, 893, 90, { n: 3, seed: 5 }], ['cart', 1322, 735, 25, { kind: 'tool', seed: 6, col: 'paint:#b8322f' }], ['ladder', 1296, 926, 90], ['spool', 1330, 928, 0, { r: 0.3, col: '#a9622f' }],
+    ['planBoard', 1010, 940, 180, { w: 2.4, h: 1, y: 1.6, seed: 9, heads: ['점검할 것', '고치는 중', '이상 없음'] }], ['tops', 1010, 929, 180, { up: 1.3, w: 2, kind: 'gear', seed: 5 }], ['wallShelf', 1210, 940, 180, { w: 2.2, kind: 'gear', seed: 8, y: 1.6, m: 'metal:#8d9093' }], ['posters', 1318, 940, 180, { l: [9], w: 0.46, y: 1.35 }], ['clipboards', 929, 765, 90, { n: 4, y: 1.35 }], ['wallCal', 929, 812, 90, { w: 0.5, y: 1.4, seed: 4 }],
+  ],
+  RF: [],
 };
 // 방마다 책상 살림의 종류
 const KIND = { strategy: 'strat', creative: 'art', special: 'case', records: 'rec', secr: 'secr', mgmt: 'mgmt', fac: 'safe' };
