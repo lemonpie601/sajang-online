@@ -15,7 +15,7 @@ export class Sky {
   }
   make(p) {
     const n = 1024, c = makeCanvas(n, 512), g = c.getContext('2d'), r = rng(12), gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, p.top); gr.addColorStop(0.36, p.mid); gr.addColorStop(0.52, p.low); gr.addColorStop(1, p.low); g.fillStyle = gr; g.fillRect(0, 0, n, 512);
-    if (p.stars) for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(255,255,255,${(0.3 + r() * 0.7) * p.stars})`; const s = r() < 0.08 ? 1.8 : 1; g.fillRect(r() * n, r() * 210, s, s); }
+    const SP = [], SC = []; if (p.stars) for (let i = 0; i < 420; i++) { const k = (0.3 + r() * 0.7) * p.stars, q = r() < 0.08 ? 1 : 0.75, u = r() * Math.PI * 2, v = (1 - r() * 210 / 256) * Math.PI / 2; SP.push(Math.cos(v) * Math.sin(u) * 176, Math.sin(v) * 176 - 4, Math.cos(v) * Math.cos(u) * 176); SC.push(k * q, k * q, k * q); }
     for (let i = 0; i < 22; i++) { const x = r() * n, y = 90 + r() * 120, s = 24 + r() * 50; for (let k = 0; k < 14; k++) { const dx = (r() - 0.5) * s * 3.4, dy = (r() - 0.5) * s * 0.36, q = s * (0.22 + r() * 0.3), rg = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q), a = p.stars > 0.5 ? 0.07 : 0.24; rg.addColorStop(0, `rgba(255,255,255,${a})`); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; for (const w of [-n, 0, n]) g.setTransform(1, 0, 0, 0.55, w, y * 0.45), g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2); g.setTransform(1, 0, 0, 1, 0, 0); } }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const dome = new THREE.Mesh(new THREE.SphereGeometry(180, 40, 20), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, toneMapped: false, depthWrite: false })); dome.position.y = -4; dome.renderOrder = -10;
     // 건물 숲: 상자마다 창문 그림
@@ -26,6 +26,7 @@ export class Sky {
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g2.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); const city = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ map: wt, vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
     // 건물 자리는 비워 둔다. 안 그러면 1층 계단실 아래로 땅이 보인다
     const gs = new THREE.Shape(Array.from({ length: 40 }, (_, i) => new THREE.Vector2(Math.cos(i * Math.PI / 20) * 170, Math.sin(i * Math.PI / 20) * 170))); gs.holes.push(new THREE.Path([[-17.1, -11.1], [-17.1, 11.1], [17.1, 11.1], [17.1, -11.1]].map(([x, z]) => new THREE.Vector2(x, z))));
-    const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.wall ? '#262a38' : p.city[3]).multiplyScalar(0.7), toneMapped: false })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; return [dome, city, ground];
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(gs), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.wall ? '#262a38' : p.city[3]).multiplyScalar(0.7), toneMapped: false })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; if (!p.stars) return [dome, city, ground];
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(SC, 3)); const st = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, fog: false })); st.renderOrder = -9; return [dome, st, city, ground];
   }
 }

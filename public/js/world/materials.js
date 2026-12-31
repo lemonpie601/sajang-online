@@ -61,7 +61,7 @@ export function material(kind) {
   else if (MODE.lite) {
     const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : {}, o = { vertexColors: true, map: t.map || null };
     if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }
-    m = new THREE.MeshLambertMaterial(o); if (!s.glass) patchLight(m, Boolean(s.leaf)); if (s.leaf) m.userData.even = true;
+    m = new THREE.MeshLambertMaterial(o); if (!s.glass || kind === 'frost') patchLight(m, Boolean(s.leaf)); if (s.leaf) m.userData.even = true;
   }
   else if (s.leaf) { const t = tex(kind, true); m = new THREE.MeshStandardMaterial({ map: t.map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.5 }); m.userData.even = true; patchLight(m, true); }
   else if (s.glass) { m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: s.glass, roughness: kind === 'frost' ? 0.6 : 0.04, metalness: 0, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); }

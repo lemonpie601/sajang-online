@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { Batch } from './world/batch.js';
 import { CAB, FONT } from './world/building.js';
 export const ORDER = ['B1', '1F', '2F', '3F', '4F', 'RF'];
-const HP = Math.PI / 2, W2 = CAB.w / 2, D2 = CAB.d / 2, PAN = ['RF', '4F', '3F', '2F', '1F', 'B1'];
+const HP = Math.PI / 2, W2 = CAB.w / 2, D2 = CAB.d / 2, PAN = ['RF', '4F', '3F', '2F', '1F', 'B1'], LEAF = 0.315;
 function cabMesh() {
   const b = new Batch(), WD = 'gloss:#1b1b1e', MT = 'metal:#b9bcbf', BR = 'chrome:#d4d7da'; b.box('marbleDark', CAB.w + 0.1, 0.05, CAB.d + 0.1, 0, -0.05, 0); b.box('paint:#e9eaec', CAB.w + 0.1, 0.05, CAB.d + 0.1, 0, CAB.h, 0); b.box('paint:#d3d5d8', CAB.w - 0.3, 0.05, CAB.d - 0.3, 0, CAB.h - 0.09, 0, { r: 0.01 }); for (const x of [-0.45, 0.45]) b.box('glow:#fbf8f2', 0.5, 0.012, CAB.d - 0.7, x, CAB.h - 0.1, 0, { r: 0.004 });
   for (const s of [-1, 1]) { b.box(MT, 0.05, CAB.h, CAB.d, s * (W2 + 0.025), 0, 0); for (const z of [-0.68, 0, 0.68]) { b.box(WD, 0.012, 0.92, 0.6, s * (W2 - 0.006), 0.1, z, { r: 0.004 }); if (s > 0 || z) b.box(WD, 0.012, 1.1, 0.6, s * (W2 - 0.006), 1.14, z, { r: 0.004 }); } b.box(BR, 0.016, 0.02, CAB.d - 0.1, s * (W2 - 0.008), 1.06, 0); b.cyl(BR, 0.019, 0.019, CAB.d - 0.5, s * (W2 - 0.07), 0.9 - (CAB.d - 0.5) / 2, 0, { rx: HP, seg: 12 }); for (const z of [-0.6, 0.6]) b.box(BR, 0.07, 0.02, 0.03, s * (W2 - 0.035), 0.89, z); b.box('rubber:#2c2c2e', 0.02, 0.09, CAB.d, s * (W2 - 0.01), 0, 0); }
   b.box('chrome:#e4e8ea', 0.008, 1.1, 0.86, -(W2 - 0.012), 1.14, 0, { r: 0.002 }); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, 0.45); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, -0.45);
   const rw = (CAB.w - CAB.door) / 2; for (const s of [-1, 1]) { for (const q of [-1, 1]) b.box(MT, rw, CAB.h, 0.05, q * (W2 - rw / 2), 0, s * D2); b.box(MT, CAB.door, CAB.h - 2.12, 0.05, 0, 2.12, s * D2); b.box('metal:#7e8286', CAB.door, 0.012, 0.09, 0, 0, s * (D2 + 0.03)); }
-  b.at(W2 - 0.012, 1.5, 0, -HP, () => b.decal(0.34, 0.46, (g, w, h) => { g.fillStyle = '#17171a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9ccd0'; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#f3f3f1'; g.textAlign = 'center'; g.font = `900 ${h * 0.09}px "Noto Serif KR", serif`; g.fillText('승강기 이용 안내', w / 2, h * 0.17); g.font = `600 ${h * 0.055}px ${FONT}`; ['뛰지 않습니다', '문에 기대지 않습니다', '4층을 누르지 않습니다', '음료는 뚜껑을 닫고 탑니다', '문이 닫힐 때 손을 넣지 않습니다'].forEach((t, i) => g.fillText(`${i + 1}. ${t}`, w / 2, h * (0.32 + i * 0.12), w * 0.9)); }, 0, 0, 0.001, { ppm: 420 }));
+  b.at(W2 - 0.012, 1.5, 0, -HP, () => b.decal(0.34, 0.46, (g, w, h) => { g.fillStyle = '#17171a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9ccd0'; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#f3f3f1'; g.textAlign = 'center'; g.font = `900 ${h * 0.09}px "Noto Serif KR", serif`; g.fillText('승강기 이용 안내', w / 2, h * 0.17, w * 0.8); g.font = `600 ${h * 0.055}px ${FONT}`; ['뛰지 않습니다', '문에 기대지 않습니다', '4층을 누르지 않습니다', '음료는 뚜껑을 닫고 탑니다', '문이 닫힐 때 손을 넣지 않습니다'].forEach((t, i) => g.fillText(`${i + 1}. ${t}`, w / 2, h * (0.32 + i * 0.12), w * 0.82)); }, 0, 0, 0.001, { ppm: 900 }));
   const grp = b.build(); grp.traverse((o) => { o.castShadow = false; }); return grp;
 }
 function panelMesh(w, h, x) { const b = new Batch(); b.box('metal:#c3c6c9', w, h, 0.032, 0, 0, 0); b.box('metal:#9da1a4', 0.012, h, 0.036, x * (w / 2 - 0.006), 0, 0); const g = b.build(); g.traverse((o) => { o.castShadow = false; }); return g; }
@@ -23,14 +23,14 @@ export class Lifts {
   // host: {audio, me, now floor f, canGo(f), changeFloor(f, cab), locked(f), others()}
   constructor(scene, host) {
     this.scene = scene; this.host = host; const base = cabMesh(), cabs = [base.clone(), base];
-    this.cars = [0, 1].map((i) => { const g = cabs[i], car = { i, g, at: i ? 3 : 1, pos: i ? 3 : 1, state: 'idle', door: 0, side: 1, t: 0, target: null, calls: [], panels: [], copC: null }; for (const s of [-1, 1]) for (const q of [-1, 1]) { const p = panelMesh(CAB.door / 2, 2.12, -q); p.position.set(q * CAB.door / 4, 0, s * (D2 + 0.045)); g.add(p); car.panels.push({ p, q, s }); }
+    this.cars = [0, 1].map((i) => { const g = cabs[i], car = { i, g, at: i ? 3 : 1, pos: i ? 3 : 1, state: 'idle', door: 0, side: 1, t: 0, target: null, calls: [], panels: [], copC: null }; for (const s of [-1, 1]) for (const q of [-1, 1]) { const p = panelMesh(LEAF * 2, 2.16, -q); p.position.set(q * LEAF, 0, s * (D2 + 0.045)); g.add(p); car.panels.push({ p, q, s }); }
       car.cop = new Screen(0.24, 0.72, 240, 720); for (const s of [-1, 1]) { const m = s > 0 ? car.cop.mesh : car.cop.mesh.clone(); m.position.set(s * (W2 - 0.21), 1.22, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; m.userData.cop = car; g.add(m); } car.ind = new Screen(0.42, 0.15, 256, 92); for (const s of [-1, 1]) { const m = s > 0 ? car.ind.mesh : car.ind.mesh.clone(); m.position.set(0, 2.26, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); } scene.add(g); return car; });
   }
   setFloor(fl) {
     this.fl = fl; this.fi = ORDER.indexOf(fl.f); if (!fl.landing) { fl.landing = fl.cabs.map((c) => { const g = new THREE.Group(), panels = []; for (const q of [-1, 1]) { const p = panelMesh(CAB.door / 2, 2.2, -q); p.position.set(q * CAB.door / 4, 0, 0); g.add(p); panels.push({ p, q }); } g.position.set(c.x, 0, c.front - c.side * 0.13); const s = new Screen(0.5, 0.17, 256, 88); s.mesh.position.set(0, 2.42, c.side * 0.155); if (c.side < 0) s.mesh.rotation.y = Math.PI; g.add(s.mesh); fl.group.add(g); return { panels, s }; }); }
     this.cars.forEach((c) => { const q = fl.cabs[c.i]; c.g.position.set(q.x, 0, q.z); c.side = q.side; this.shut(c); });
   }
-  shut(c) { for (const { p, q, s } of c.panels) p.position.x = q * (CAB.door / 4 + (s === c.side ? c.door : 0) * CAB.door / 2 * 0.98); }
+  shut(c) { for (const { p, q, s } of c.panels) p.position.x = q * (LEAF + (s === c.side ? c.door : 0) * CAB.door / 2 * 0.98); }
   // 내가 어느 칸 안에 있는지
   inside(p) { for (const c of this.cars) { const q = this.fl.cabs[c.i]; if (Math.abs(p.x - q.x) < W2 && Math.abs(p.z - q.z) < D2 + 0.02) return c; } return null; }
   here(c) { return c.at === this.fi && (c.state === 'idle' || c.state === 'opening' || c.state === 'open' || c.state === 'closing'); }

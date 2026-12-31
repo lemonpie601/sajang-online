@@ -195,7 +195,7 @@ function fired(k) {
 let mood = period(), heard = ''; function announce() {
   const b = broadcast(), p = period(); if (p.name !== mood.name) { mood = p; lampTo = p.k; relight(); } if (!b || b.key === heard || !me.prof || paused) return; heard = b.key; audio.play('pa_chime', { gain: 0.8 }); setTimeout(() => { hud.banner(`사내 방송  ${b.text}`, [], 11000); hud.log('사내 방송', b.text, true); }, 1500);
 }
-let lamp = mood.k, lampTo = mood.k; function relight() { if (!light || !fl || fl.F.roof) return; light.hemi.color.set(mood.color); light.hemi.intensity = (night ? 0.28 : 0.5) * mood.hemi; }
+let lamp = mood.k, lampTo = mood.k; function relight() { if (!light || !fl || fl.F.roof) return; light.hemi.color.set(mood.color); light.hemi.intensity = (night ? 0.28 : 0.5) * mood.hemi + (MODE.lite ? 0.75 : 0); }
 function dimmer(dt) { if (Math.abs(lamp - lampTo) > 0.002) lamp = damp(lamp, lampTo, 1.2, dt); if (light) LF.uLFk.value = light.lampGain * (fl.F.roof || fl.F.basement ? 1 : lamp); }
 
 /* ---------- 문 ---------- */
