@@ -466,7 +466,8 @@ export class Office extends DurableObject {
   async route(request) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const method = request.method;
+    // 공유 카드를 읽는 봇은 HEAD로 먼저 묻기도 한다. 본문은 런타임이 떼어 낸다
+    const method = request.method === 'HEAD' && /^\/(s|api\/share)\//.test(path) ? 'GET' : request.method;
     let m;
 
     if (path === '/ws') return this.upgrade(request, url);
@@ -781,7 +782,7 @@ export class Office extends DurableObject {
   }
 
   sharePage(sid, url) {
-    const s = this.shareRow(sid, 's.kind, u.name');
+    const s = this.shareRow(sid, 's.kind, s.mime, u.name');
     if (!s) {
       return new Response('<!doctype html><meta charset="utf-8"><p>찾을 수 없는 페이지예요. <a href="/">온라인 사옥 들어가기</a></p>', {
         status: 404,
@@ -802,10 +803,13 @@ export class Office extends DurableObject {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${title}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
+<meta property="og:site_name" content="온라인 사옥">
 <meta property="og:image" content="${image}">
+<meta property="og:image:type" content="${s.mime}">
 <meta property="og:url" content="${page}">
 <style>body{margin:0 auto;max-width:640px;padding:16px;font-family:sans-serif;background:#fff;color:#000}img{max-width:100%;height:auto;border:1px solid #000}a{color:#000}</style>
 </head>

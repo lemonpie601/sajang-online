@@ -10,6 +10,7 @@ import * as db from './localdb.js';
 import { paperUrl } from './cardtap.js';
 import { drawItem, itemCanvas, picture, whenReady } from './itemart.js';
 import { icon } from './icons.js';
+import { tweetRow } from './tweet.js';
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)];
 export function h(tag, props = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list' && k !== 'style') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.filter((x) => x != null && x !== false)); return e; }
 // 창에서 같이 쓰는 조각: 그림 있는 단추, 줄 목록, 물건을 올려놓는 검은 자리, 아래에 붙는 단추 줄, 빈 자리
@@ -109,27 +110,10 @@ export function cardBinder(G) {
 }
 
 /* ── 트윗 ── */
-const FILES = { pass: '사옥_출입증', log: '근무일지', photo: '사옥_사진' };
-async function tweet(canvas, kind, text, G, btn) {
-  if (G.net.solo && window.self !== window.top) return toast('여기는 미리보기라 트윗 창이 안 열려요. 사이트를 올린 뒤에는 바로 열려요.', 6000);
-  const w = window.open('', '_blank'); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
-  const go = (url) => { const u = `https://x.com/intent/post?text=${encodeURIComponent(text)}${url ? '&url=' + encodeURIComponent(url) : ''}`; if (w) { w.opener = null; w.location = u; } else location.href = u; };
-  try {
-    if (G.net.solo) { save(canvas, kind); go(''); toast('이미지를 저장했어요. 트윗에 직접 붙여 주세요.', 7000); }
-    else { const { url } = await G.net.api(`/api/share?kind=${kind}`, { method: 'POST', body: await studio.toBlob(canvas) }); go(new URL(url, location.href).href); }
-    sfx('success');
-  } catch (x) { w?.close(); toast(x.message); sfx('error'); } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-}
-const save = (canvas, kind) => canvas.toBlob((b) => { if (!b) return toast('이미지를 만들지 못했어요. 다시 눌러 주세요.'); const a = h('a', { href: URL.createObjectURL(b), download: `${FILES[kind]}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
-function shareRow(get, kind, text, G, last = true) {
-  const file = async () => new File([await studio.toBlob(get())], 'sajang.jpg', { type: 'image/jpeg' });
-  const canShare = navigator.canShare?.({ files: [new File([new Blob(['x'])], 'x.jpg', { type: 'image/jpeg' })] }) && matchMedia('(pointer:coarse)').matches;
-  return h('div', { className: last ? 'row foot' : 'row pair' }, ib('x', '트윗하기', { className: last ? 'main' : '', onclick: (e) => tweet(get(), kind, text(), G, e.currentTarget) }), canShare && ib('up', '이미지로 공유', { onclick: async () => { try { await navigator.share({ files: [await file()], text: text() }); } catch {} } }), ib('save', '이미지 저장', { onclick: () => save(get(), kind) }));
-}
 const signed = (p) => `${badge(p)} ${p.name}\n#${HASHTAG}`;
 export function photo(G, canvas) {
   use(G); canvas.className = 'shot print'; canvas.removeAttribute?.('style');
-  open('사옥 사진', [desk(canvas), note(G.net.solo ? '다른 사원이 찍혔다면 올리기 전에 먼저 물어봐 주세요.' : '트윗하면 사진이 붙은 링크가 만들어져요. 다른 사원이 찍혔다면 먼저 물어봐 주세요.'), shareRow(() => canvas, 'photo', () => `사장컴퍼니 온라인 사옥에서 찍은 사진\n${signed(G.me.prof)}`, G)], { wide: true, sound: 'paper' });
+  open('사옥 사진', [desk(canvas), note(G.net.solo ? '다른 사원이 찍혔다면 올리기 전에 먼저 물어봐 주세요.' : '트윗에 사진과 링크가 같이 들어가요. 다른 사원이 찍혔다면 먼저 물어봐 주세요.'), tweetRow(G, { get: () => canvas, kind: 'photo', text: () => `사장컴퍼니 온라인 사옥에서 찍은 사진\n${signed(G.me.prof)}` })], { wide: true, sound: 'paper' });
 }
 
 /* ── 출입증과 근무일지 ── */
@@ -146,7 +130,7 @@ const longDate = (s) => { const [y, m, d] = String(s || '').split(/\D+/).map(Num
 const span = (min) => { const m = Math.max(0, Math.round(+min || 0)), hr = Math.floor(m / 60); return [hr && `${hr}시간`, (m % 60 || !hr) && `${m % 60}분`].filter(Boolean).join(' '); };
 export async function pass(G) {
   use(G); const p = G.me.prof, c = await wait('내 출입증', '출입증을 뽑는 중이에요', async () => { const [photo] = await Promise.all([loadPic(paperUrl(p, 'photo')), studio.ready()]); return studio.renderPass(p, figure(G.me.avatar), { deptName: DEPTS[p.dept], serial: serial(p), issuedAt: new Date(), night: G.night, photo }); }, { wide: true, sound: 'card_swish' }); if (!c) return; c.className = 'shot';
-  open('내 출입증', [desk(c), links(paperUrl(p, 'card') && ['pass', '올린 사원증 보기', () => idCard(p, () => pass(G))], ['edit', '캐릭터나 정보 고치기', () => { close(); G.edit(); }], !G.net.solo && ['phone', '다른 기기에서 이어 하기', () => moveDevice(G)], ['exit', '퇴사하기', () => quit(G)]), shareRow(() => c, 'pass', () => `사장컴퍼니 온라인 사옥에 출근했습니다.\n${signed(p)}`, G)], { wide: true, sound: null });
+  open('내 출입증', [desk(c), links(paperUrl(p, 'card') && ['pass', '올린 사원증 보기', () => idCard(p, () => pass(G))], ['edit', '캐릭터나 정보 고치기', () => { close(); G.edit(); }], !G.net.solo && ['phone', '다른 기기에서 이어 하기', () => moveDevice(G)], ['exit', '퇴사하기', () => quit(G)]), tweetRow(G, { get: () => c, kind: 'pass', text: () => `사장컴퍼니 온라인 사옥에 출근했습니다.\n${signed(p)}` })], { wide: true, sound: null });
 }
 export function quit(G) {
   use(G); const solo = G.net.solo;
@@ -159,7 +143,7 @@ export async function dayLog(G, { leaving = false } = {}) {
   if (!(await wait(title, '근무일지를 정리하는 중이에요', async () => { await studio.ready(); return draw(); }, { sound: 'paper', kind: 'log' }))) return;
   let t; memo.addEventListener('input', () => { daily.setMemo(memo.value); clearTimeout(t); t = setTimeout(draw, 250); });
   const text = () => { const l = daily.today(); return `오늘의 근무일지\n${l.in} 출근${l.out ? `, ${l.out} 퇴근` : ''}. 업무 ${l.jobs.length}건${l.met.length ? `, 만난 사원 ${l.met.length}명` : ''}${memo.value ? `\n${memo.value}` : ''}\n#${HASHTAG}`; };
-  open(title, [logSheet(daily.forCard()), h('label', { className: 'field' }, '한마디', memo), h('h3', { className: 'cap', textContent: '트윗에 붙는 그림' }), box, shareRow(() => c, 'log', text, G, !leaving), leaving && foot(h('button', { className: 'main', textContent: '퇴근하기', onclick: () => { close(); G.leave(); } }), h('button', { textContent: '조금 더 일하기', onclick: close }))], { sound: null, kind: 'log' });
+  open(title, [logSheet(daily.forCard()), h('label', { className: 'field' }, '한마디', memo), h('h3', { className: 'cap', textContent: '트윗에 붙는 그림' }), box, tweetRow(G, { get: () => c, kind: 'log', text, last: !leaving }), leaving && foot(h('button', { className: 'main', textContent: '퇴근하기', onclick: () => { close(); G.leave(); } }), h('button', { textContent: '조금 더 일하기', onclick: close }))], { sound: null, kind: 'log' });
 }
 // 근무일지 한 장
 function logSheet(l) {

@@ -1754,6 +1754,7 @@ async function run() {
     const sid = shareUrl.split('/').pop();
     assert.match(page.data, new RegExp(`<meta property="og:image" content="http://[^"/]+/api/share/${sid}\\.jpg">`));
     assert.ok(page.data.includes('summary_large_image'));
+    for (const u of [shareUrl, `/api/share/${sid}.jpg`]) assert.equal((await api(u, { method: 'HEAD' })).status, 200);
     const img = await api(`/api/share/${sid}.jpg`);
     assert.deepEqual(img.data, jpg);
     assert.equal(img.headers.get('content-security-policy'), "default-src 'none'");
