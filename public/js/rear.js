@@ -12,15 +12,15 @@ const skin = (r, g, b) => r > 185 && g > 130 && b > 100 && r > g + 8 && g > b + 
 const seen = new WeakMap();
 // 얼굴 살색이 머리 한가운데에서 어느 쪽으로 치우쳤는지로 짐작한다. 모르겠으면 빈 값
 export function guessDir(img) {
-  if (seen.has(img)) return seen.get(img); let v = ''; try {
+  if (img.like) return guessDir(img.like); if (seen.has(img)) return seen.get(img); let v = ''; try {
     const { w, h, id } = pixels(img, 96), d = id.data; let y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 60) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const end = y0 + (y1 - y0) * 0.46; let n = 0, sx = 0, m = 0, mx = 0, lo = w, hi = 0; for (let y = y0; y < end; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i + 3] < 60) continue; m++; mx += x; if (x < lo) lo = x; if (x > hi) hi = x; if (skin(d[i], d[i + 1], d[i + 2])) { n++; sx += x; } }
     if (m && n > m * 0.05) { const o = (sx / n - mx / m) / Math.max(1, hi - lo); v = o < -0.055 ? 'l' : o > 0.055 ? 'r' : ''; } // 가운데면 모른다고 본다. 정면이라고 넘겨짚으면 옆걸음에서 뒤집히지 않아 거꾸로 걷는다
   } catch { /* 읽을 수 없는 그림 */ } seen.set(img, v); return v;
 }
 
-export function rearOf(img) {
-  const [W0, H0] = size(img), K = Math.min(1, 560 / H0), out = mk(Math.max(1, Math.round(W0 * K)), Math.max(1, Math.round(H0 * K))), o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(img, 0, 0, out.width, out.height);
+export function rearOf(img, tall = 560) {
+  const [W0, H0] = size(img), K = Math.min(1, tall / H0), out = mk(Math.max(1, Math.round(W0 * K)), Math.max(1, Math.round(H0 * K))), o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(img, 0, 0, out.width, out.height);
   try {
     const { c, g, w, h, id } = pixels(img, 220), d = id.data, a = (x, y) => d[(y * w + x) * 4 + 3], rows = []; let y0 = h, y1 = 0;
     for (let y = 0; y < h; y++) { const spans = []; let s = -1; for (let x = 0; x <= w; x++) { const on = x < w && a(x, y) > 110; if (on && s < 0) s = x; if (!on && s >= 0) { if (x - s > 2) spans.push([s, x]); s = -1; } } rows.push(spans); if (spans.length) { y0 = Math.min(y0, y); y1 = y; } }

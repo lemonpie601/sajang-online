@@ -7,7 +7,7 @@ import { Lighting, setupRenderer } from './world/light.js';
 import { LF, MODE } from './world/materials.js';
 import { Sky, phase } from './world/sky.js';
 import { Space } from './world/physics.js';
-import { Actor, Billboard, MOOD_MARK, sweepTextures, wrap, damp } from './actor.js';
+import { Actor, Billboard, MOOD_MARK, setLens, sweepTextures, wrap, damp } from './actor.js';
 import { Lifts, ORDER } from './elevator.js';
 import { Npcs, npcMutter } from './npcs.js';
 import { TALK } from './talk.js';
@@ -34,7 +34,7 @@ import { showCard } from './cardtap.js';
 import { createInteract } from './interact.js';
 import { createBoards } from './boards.js';
 import { hydrate } from './icons.js';
-import { newFrame } from './avatar.js';
+import { newFrame, setSharp } from './avatar.js';
 import { again, isAgain, setupGate } from './gate.js';
 import { createPhone } from './phone/phone.js';
 import { createPosts } from './posts.js';
@@ -88,7 +88,7 @@ const G = (window.SAJANG = {
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
   pickDrop: (e) => IA.pick(e), IA: null, boards: null, phone: null, lens: null, lend, snap, turn(y, p) { yaw = wrap(y); pitch = p; }, release() { release(); }, sit, stand, tap, step, get state() { return { built, fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, prepare, ready, choose, talkTo, setPose, jump,
 });
-function applyQuality() { if (!renderer) return; const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); reflect.on = settings.quality === 'high'; resize(); }
+function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); reflect.on = settings.quality === 'high'; resize(); }
 function theme(force) { const k = kst(), m = settings.theme, n = m === 'night' ? 'night' : m === 'day' ? 'day' : phase(k.h); if (n === ph && !force) return; ph = n; night = n === 'night'; ui.applyTheme(night); if (fl) dress(); }
 
 /* ---------- 층 짓기와 바꾸기 ---------- */
@@ -270,6 +270,7 @@ function setAt(e, m, snap) { e.to.set(dec(m.x), (m.z || 0) / 100, dec(m.y)); e.a
 // 서버는 방향이 바뀔 때만 알려 준다. 그 사이는 걷던 방향과 속도로 이어 그린다
 const SPEED = [0, 2.35, 4.7, 0], CROWD = { lite: 14, low: 22, mid: 45, high: 90 };
 function updatePeople(dt, cam) {
+  if (renderer) setLens(camera, renderer.domElement.height);
   const near = [], now = performance.now(); for (const e of people.values()) if (e.f === me.f && !hidden.has(e.id)) { e.d2 = (e.pos.x - cam.x) ** 2 + (e.pos.z - cam.z) ** 2; near.push(e); } near.sort((a, b) => a.d2 - b.d2); const max = CROWD[settings.quality]; crowd = near.length;
   for (const e of people.values()) if (e.actor && (e.f !== me.f || hidden.has(e.id))) { e.actor.dispose(); e.actor = null; IA.leave(e); e.avatar = null; }
   for (let i = 0; i < near.length; i++) {
