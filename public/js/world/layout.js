@@ -164,7 +164,7 @@ export const FLOORS = {
       ['gong', 859, 326, -90], ['newtonCradle', 342, 895, 90, { up: 0.9 }],
     ],
     acts: [
-      { x: 640, y: 322, label: '결재 서류 들기', type: 'items', items: ['doc', 'pen', 'stamp'], sfx: 'paper', r: 1.3 }, { x: 1206, y: 356, label: '문구 상자 열기', type: 'items', items: ['pen', 'stamp', 'doc'], sfx: 'plastic_rustle', r: 1.2 }, { x: 920, y: 846, label: '커피 내리기', type: 'coffee', items: ['mix', 'americano', 'tea'], sfx: 'coffee_pour', r: 1 }, { x: 718, y: 876, label: '간식 선반에서 고르기', type: 'items', items: ['candy', 'bread', 'noodle', 'gimbap'], sfx: 'plastic_rustle', r: 0.95 }, { x: 840, y: 840, label: '찬장 열기', type: 'items', items: ['mix', 'tea', 'saltyrice'], note: '쌀 0kg, 소금 0kg. 범이 다녀갔다.', sfx: 'cup', r: 1.4 }, { x: 1052, y: 928, label: '근무일지 인쇄', type: 'log', sfx: 'copier', r: 1.1 },
+      { x: 640, y: 322, label: '결재 서류 들기', type: 'items', items: ['doc', 'pen', 'stamp'], sfx: 'paper', r: 1.3 }, { x: 1206, y: 356, label: '문구 상자 열기', type: 'open', kind: 'carton', name: '문구 상자', pool: 'box_stationery', sfx: 'carton_open' }, { x: 920, y: 846, label: '커피 내리기', type: 'coffee', items: ['mix', 'americano', 'tea'], sfx: 'coffee_pour', r: 1 }, { x: 718, y: 876, label: '간식 선반에서 고르기', type: 'items', items: ['candy', 'bread', 'noodle', 'gimbap'], sfx: 'plastic_rustle', r: 0.95 }, { x: 840, y: 840, label: '찬장 열기', type: 'items', items: ['mix', 'tea', 'saltyrice'], note: '쌀 0kg, 소금 0kg. 범이 다녀갔다.', sfx: 'cup', r: 1.4 }, { x: 1052, y: 928, label: '근무일지 인쇄', type: 'log', sfx: 'copier', r: 1.1 },
     ],
   },
 
@@ -199,7 +199,7 @@ export const FLOORS = {
     ],
     acts: [
       { x: 1255, y: 380, label: '내 명함첩 펼치기', type: 'cards', sfx: 'book', r: 1.5 }, { x: 888, y: 840, label: '기록 읽고 남기기', type: 'notes', sfx: 'book', r: 1.4 },
-      { x: 760, y: 850, label: '보관 상자 꺼내기', type: 'items', items: ['doc', 'box'], sfx: 'paper', r: 1.4 }, { x: 617, y: 215, label: '책상 서랍 열기', type: 'items', items: ['pen', 'stamp', 'doc'], sfx: 'paper', r: 1.2 },
+      { x: 760, y: 850, label: '보관 상자 열기', type: 'open', kind: 'carton', name: '보관 상자', pool: 'box_store', sfx: 'carton_open' },
     ],
   },
 

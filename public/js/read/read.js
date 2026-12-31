@@ -7,8 +7,8 @@ import { close, h, open as openWindow, use } from '../ui.js';
 import { READS } from './titles.js';
 import { openBook, readyCover } from './cover.js';
 
-const FONTS = ['gowun-batang@5', 'nanum-pen-script@5'].map((n) => `https://cdn.jsdelivr.net/npm/@fontsource/${n}/400.css`);
-const sheet = (href, ms) => new Promise((ok) => { const l = h('link', { rel: 'stylesheet', href }), end = () => ok(l); l.onload = l.onerror = end; document.head.append(l); setTimeout(end, ms); });
+export const FONTS = ['gowun-batang@5', 'nanum-pen-script@5'].map((n) => `https://cdn.jsdelivr.net/npm/@fontsource/${n}/400.css`);
+export const sheet = (href, ms) => new Promise((ok) => { const l = h('link', { rel: 'stylesheet', href }), end = () => ok(l); l.onload = l.onerror = end; document.head.append(l); setTimeout(end, ms); });
 
 export function createRead(c) {
   const { G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired } = c, hold = h('div', { className: 'rdHold' }), books = new Map(), V = new THREE.Vector3(); let on = false, mods = null, reader = null, shelf = null, back = null, turnAt = 0, my = 0;

@@ -17,6 +17,7 @@
      do=lift: 엘리베이터에 사원 n=5 명과 같이 탄 모습. v=1 1인칭, go 3층과 옥상을 눌러 둠, out 밖에서 본 모습(n=13 이면 만원)
      do=tv: TV 리모컨. do=tv:photos 처럼 모습마다(tv-samples.js 에 이름들). crowd 와 같이 쓴다
      do=read:r_mag1 펼친 책, do=shelf:0 책장, do=reader 남이 읽는 모습(read-samples.js 에 값들). 예: phone.html?s=1280x760&mouse&do=read:r_ghost&p=3
+     do=open:2F:drawer:0 서랍과 상자를 연 모습, do=thing:robot 집어 든 물건, do=letter:l_salt 펼친 글(open-samples.js)
      do=chat: chat=closed|open|old 대화 기록 창 닫힘, 열림, 옛 줄을 보는 중에 새 줄이 온 모습. 예시 줄은 늘 들어간다 -->
 <body><script>
 const q = new URLSearchParams(location.search), sizes = (q.get('s') || '412x915').split(','), acts = (q.get('do') || 'hud').split(',');
@@ -64,6 +65,7 @@ for (const s of sizes) for (const act of acts) { const [w, h] = s.split('x').map
       if (act === 'lift') { const L = G.state.lifts, n = +(q.get('n') || 5), car = L.cars[0], cab = fl.cabs[0]; L.call(); step(55); if (!q.has('out')) { me.pos.set(cab.x + 0.1, 0, cab.z - 0.35); me.heading = 0; G.turn(Math.PI, -0.05); step(3); } else { me.pos.set(cab.x + 0.3, 0, cab.front + 1.9); me.heading = Math.PI; G.turn(0, -0.05); L.bank.cars[0].till = 9e15; } const names = ['초코', '민트', '라임', '모카', '보리', '하루', '소라', '단비', '마루', '누리', '별이', '구름', '이슬']; for (let i = 0; i < n; i++) G.net.emit('join', { p: { ...profile, id: 'v' + i, name: names[i], f: '1F', lc: 0, x: Math.round((cab.x - 0.7 + (i % 4) * 0.46 + 40) * 100), y: Math.round((cab.z + 0.75 - ((i / 4) | 0) * 0.45 + 40) * 100), z: 0, h: i * 40 } }); L.bank.count(0, n + (q.has('out') ? 0 : 1), L.now()); step(5); G.setView(+(q.get('v') || 3)); G.net.emit('chat', { id: 'v1', m: '저는 3층에서 내려요', r: 'near' }); if (q.has('go')) { L.pick(car, '3F'); L.pick(car, 'RF'); } }
       if (/^play/.test(act)) import('./play-samples.js').then((x) => x.openPlay(G, act.slice(5), step));
       if (/^(read|shelf|reader|covers|readcheck)(:|$)/.test(act)) import('./read-samples.js').then((x) => x.openRead(c, G, act, q, step));
+      if (/^(open|thing|letter|opencheck|opendeal)(:|$)/.test(act)) import('./open-samples.js').then((x) => x.openSample(c, G, act, q, step));
       if (/^tv/.test(act)) import('./tv-samples.js').then((x) => (act === 'tv:sheet' ? x.sheet(c, G) : x.openTv(c, G, act.slice(3), step)));
       if (act === 'chat') openChat(c, G, step); if (act === 'bag') openBag(c, G, step);
       if (act === 'offer') G.net.emit('offer', { from: 'x0', kind: 'item', i: 'cocoa' }); if (act === 'down') { G.net.solo = false; G.net.live = false; G.net.emit('down', {}); }

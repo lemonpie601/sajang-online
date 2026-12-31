@@ -1,0 +1,160 @@
+/* ── 여닫는 소품 ── 처음 열 때 받아 온다(js/open/open.js). 어두운 자리와 글 모양은 read.css 를 같이 쓴다 */
+.op .rdTop{min-height:54px}
+.op .rdName{overflow:visible}.op .rdName b{flex:0 1 auto}.op .rdName span{flex:none;font-variant-numeric:tabular-nums}.op .rdName :is(i,em){font-style:normal}
+.opStage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none}
+.opStage>*{position:absolute}
+.opSay{flex:none;display:flex;align-items:center;gap:14px 26px;width:min(980px,100%);min-height:128px;margin-inline:auto;padding:14px 24px 18px}
+.opTxt{flex:1;min-width:0}
+.opSay h3{font:900 21px/1.35 var(--serif)}
+.opSay p{margin-top:3px;font-size:15.5px;line-height:1.55;color:#dcdee4;text-wrap:pretty}
+.opSay p:empty{display:none}
+.opDo{flex:none;display:flex;gap:8px}
+.op .opDo button{min-height:50px;min-width:104px;padding:0 18px;font-size:15.5px;font-weight:750}
+.op .opDo button kbd{display:none}
+.op .opDo button.on{background:#f4f4f6;color:#111114;border-color:#f4f4f6}
+.op .opDo button.on kbd{display:inline-block;background:#e3e4e9;color:#111114;border-color:#9b9ea8}
+.opSay.thin{min-height:76px}
+/* 속이 보이는 자리 */
+.opBox{--wood:#a8794c;--col:#54707f;left:50%;top:50%;width:var(--W);height:var(--H);margin:calc(var(--H)/-2) 0 0 calc(var(--W)/-2);perspective:1100px}
+.opBox.under{pointer-events:none}
+.opBox i{position:absolute;display:block}
+.opBody{position:absolute;inset:-13px;border-radius:4px;background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,0) 30%,rgba(0,0,0,.24)),var(--wood);box-shadow:0 18px 34px rgba(0,0,0,.5);transition:transform .42s cubic-bezier(.2,.85,.3,1.04)}
+.opFloor{position:absolute;inset:13px;border-radius:2px;touch-action:none;background:var(--floor,repeating-linear-gradient(91deg,rgba(80,48,20,.13) 0 1px,transparent 1px 9px,rgba(255,240,210,.09) 9px 11px,transparent 11px 23px),linear-gradient(#c79d6d,#b98d5d))}
+.opFloor::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 16px 20px -8px rgba(30,16,4,.62),inset 13px 0 16px -10px rgba(30,16,4,.55),inset -13px 0 16px -10px rgba(30,16,4,.42),inset 0 -5px 8px -4px rgba(30,16,4,.35)}
+.opThing{position:absolute;left:0;top:0;cursor:grab;touch-action:none;transition:transform .2s cubic-bezier(.2,.8,.3,1);-webkit-user-select:none;user-select:none;font-family:var(--sans);font-weight:600}
+.opThing::before{content:"";position:absolute;inset:var(--hit,0)}
+.opThing svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 1.5px 1px rgba(20,10,0,.5)) drop-shadow(0 4px 5px rgba(20,10,0,.28));transition:transform .16s var(--ease)}
+.soft3 .opThing svg{filter:drop-shadow(0 2px 1.5px rgba(20,10,0,.5))}
+.opThing.on svg{transform:translateY(-4px) scale(1.045);filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 7px rgba(255,255,255,.75)) drop-shadow(0 7px 8px rgba(20,10,0,.42))}
+.opThing.drag{cursor:grabbing;transition:none}.opThing.drag svg{transform:scale(1.07)}
+.opThing.out{visibility:hidden;transition:none}
+/* 바닥의 부스러기 */
+.opBit{position:absolute;pointer-events:none;opacity:.86;filter:drop-shadow(0 1px .6px rgba(20,10,0,.45))}
+.opBit svg{display:block;width:100%;height:100%}
+/* 서랍: 책상 밑에서 미끄러져 나온다 */
+.s-drawer{top:calc(50% + 13px);clip-path:inset(-62px -60vw -60vh -60vw)}
+.s-drawer .opTop{left:-60px;right:-60px;top:-62px;height:46px;z-index:2;border-radius:2px;background:linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,.05) 62%,rgba(0,0,0,.34) 63%,rgba(0,0,0,.18)),repeating-linear-gradient(90.6deg,rgba(80,48,20,.16) 0 2px,transparent 2px 31px),#d3b48c;box-shadow:0 14px 16px rgba(0,0,0,.5)}
+.s-drawer .opFront{left:-20px;right:-20px;top:calc(100% + 9px);height:22px;border-radius:0 0 4px 4px;background:linear-gradient(#f1f0ec,#c9c8c3 50%,#9b9a96);box-shadow:0 12px 20px rgba(0,0,0,.5);transition:transform .42s cubic-bezier(.2,.85,.3,1.04)}
+.s-drawer .opFront u{position:absolute;left:50%;top:18px;width:120px;height:11px;margin-left:-60px;border-radius:0 0 8px 8px;background:linear-gradient(#f4f5f7,#8d929b);box-shadow:0 5px 7px rgba(0,0,0,.45)}
+.s-drawer.shut :is(.opBody,.opFront){transform:translateY(calc(var(--H)*-1 - 40px))}
+/* 골판지 상자 */
+.s-carton{--wood:#b98d5c;--floor:linear-gradient(90deg,transparent 49.6%,rgba(90,58,24,.35) 49.6% 50.4%,transparent 50.4%),linear-gradient(#c9a071,#b88c59)}
+.s-carton .opBody{inset:-8px;border-radius:1px}.s-carton .opFloor{inset:8px}
+.opFlap{z-index:5;background:linear-gradient(rgba(255,255,255,.12),rgba(0,0,0,.08)),repeating-linear-gradient(0deg,rgba(90,58,24,.09) 0 1px,transparent 1px 5px),#c49a6a;box-shadow:inset 0 0 0 1px rgba(90,58,24,.35);transition:transform .52s cubic-bezier(.3,.7,.3,1)}
+.opFlap.t,.opFlap.b{left:-6px;right:-6px;height:50.5%}.opFlap.l,.opFlap.r{top:0;bottom:0;width:36%;z-index:4;filter:brightness(.92)}
+.opFlap.t{top:-7px;transform-origin:50% 0;transform:rotateX(113deg)}.opFlap.b{bottom:-7px;transform-origin:50% 100%;transform:rotateX(-113deg)}
+.opFlap.l{left:-7px;transform-origin:0 50%;transform:rotateY(-112deg)}.opFlap.r{right:-7px;transform-origin:100% 50%;transform:rotateY(112deg)}
+.opFlap.t::after{content:"";position:absolute;left:0;right:0;bottom:-11px;height:22px;background:rgba(226,206,160,.85);opacity:0;transition:opacity .1s}
+.shut .opFlap{transform:none}.shut .opFlap.t::after{opacity:1}
+.shut .opFlap:is(.l,.r){transition-delay:.06s}.s-carton:not(.shut) .opFlap:is(.l,.r){transition-delay:.12s}
+.opFlap{pointer-events:none}
+/* 앞에서 들여다보는 칸 */
+.s-locker,.s-safe{--wood:color-mix(in srgb,var(--col) 78%,#000);--floor:linear-gradient(90deg,rgba(0,0,0,.42),transparent 16% 84%,rgba(0,0,0,.36)),linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.05) 26%),color-mix(in srgb,var(--col) 66%,#1c1f22)}
+.s-safe{--col:#3a5046;perspective:1300px}
+.s-cabinet{--floor:linear-gradient(90deg,rgba(0,0,0,.4),transparent 12% 88%,rgba(0,0,0,.34)),linear-gradient(rgba(0,0,0,.46),rgba(0,0,0,.1) 24%),repeating-linear-gradient(90.5deg,rgba(0,0,0,.09) 0 1px,transparent 1px 17px),color-mix(in srgb,var(--wood) 72%,#1d120a)}
+.opPlank{left:0;right:0;top:calc(50% - var(--u)*5);height:calc(var(--u)*10);background:linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,.08) 24%,rgba(0,0,0,.3)),var(--wood);box-shadow:0 12px 14px rgba(0,0,0,.42)}
+:is(.s-locker,.s-cabinet,.s-safe) .opFloor::before{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(var(--u)*10);background:linear-gradient(rgba(255,255,255,.3),rgba(0,0,0,.24)),var(--wood)}
+:is(.s-locker,.s-cabinet,.s-safe) .opFloor::after{box-shadow:none}
+.opDoor{z-index:90;inset:-6px;transform-origin:0 50%;transform:rotateY(-112deg);backface-visibility:visible;transition:transform .6s cubic-bezier(.3,.6,.25,1);background:linear-gradient(105deg,rgba(255,255,255,.2),rgba(255,255,255,0) 40%,rgba(0,0,0,.2)),var(--col);box-shadow:inset 0 0 0 2px rgba(0,0,0,.2);pointer-events:none}
+.shut .opDoor{transform:none}
+.s-locker .opDoor u{position:absolute;left:28%;right:28%;top:7%;height:15%;background:repeating-linear-gradient(rgba(0,0,0,.5) 0 5px,rgba(255,255,255,.14) 5px 7px,transparent 7px 15px)}
+.s-locker .opDoor b{position:absolute;right:18px;top:45%;width:15px;height:62px;border-radius:4px;background:linear-gradient(90deg,#f2f4f6,#8d929b)}
+.s-cabinet .opDoor{background:linear-gradient(rgba(255,255,255,.16),rgba(0,0,0,.14)),repeating-linear-gradient(90.5deg,rgba(0,0,0,.1) 0 2px,transparent 2px 19px),var(--wood)}
+.s-cabinet .opDoor.l{right:50%}.s-cabinet .opDoor.r{left:50%;transform-origin:100% 50%;transform:rotateY(112deg)}
+.s-cabinet.shut .opDoor{transform:none}
+.s-cabinet .opDoor b{position:absolute;right:14px;top:36%;width:9px;height:84px;border-radius:5px;background:linear-gradient(90deg,#8a847a,#3f3a34)}
+.s-cabinet .opDoor.r b{right:auto;left:14px}
+.s-safe .opBody{inset:-24px;border-radius:9px}.s-safe .opFloor{inset:24px}
+.s-safe .opDoor{inset:-16px;border-radius:7px;box-shadow:inset 0 0 0 5px rgba(0,0,0,.24),inset 0 0 0 7px rgba(214,178,98,.6)}
+.s-safe .opDoor b{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px;border-radius:50%;background:radial-gradient(circle,#4d5359 0 22%,#c9ccd3 24% 40%,#7d838b 42% 62%,#d6d9de 66%)}
+/* 우편함 */
+.s-mail{--wood:#5b3d2a;--floor:linear-gradient(#3b2617,#2f1e12)}
+.opCell{position:absolute;width:33.34%;height:33.34%;padding:5px 9px;border:5px solid #6c4a33;border-top-color:#7d583e;background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.14) 40%);box-shadow:inset 0 10px 12px -6px rgba(0,0,0,.65);font:700 12.5px/1.3 var(--sans);color:#ecd9b8;pointer-events:none}
+/* 깡통, 도시락, 선물 상자 */
+.s-tin{--wood:#cfa64a;--floor:radial-gradient(circle,#e3dfd2,#b9b4a4)}
+.s-tin .opBody,.s-tin .opFloor{border-radius:50%}
+.s-lunch{--wood:#8d3325;--floor:repeating-linear-gradient(45deg,rgba(255,240,220,.2) 0 3px,transparent 3px 22px),repeating-linear-gradient(-45deg,rgba(255,240,220,.14) 0 3px,transparent 3px 22px),linear-gradient(#b34b38,#9a3b2b)}
+.s-lunch .opBody{inset:-34px;border-radius:44% 56% 48% 52%/54% 46% 56% 44%;background:linear-gradient(#b34b38,#7f2b1f)}.s-lunch .opFloor{inset:34px;border-radius:12px;box-shadow:0 0 0 9px #e9dcc0,0 0 0 11px rgba(0,0,0,.25);--floor:linear-gradient(#c9b48a,#b79d6e)}
+.s-gift{--wood:#5d7046;--floor:linear-gradient(#efe6d0,#dccfb0)}
+.opLid{z-index:90;inset:-22px;opacity:0;transform:translate(46%,-74%) rotate(24deg) scale(.8);transition:transform .5s cubic-bezier(.3,.6,.3,1),opacity .28s linear .2s;pointer-events:none}
+.opLid svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 10px 12px rgba(0,0,0,.5))}
+.shut .opLid{opacity:1;transform:none}
+.opBox.shut .opThing{transition:none}
+/* 집어 든 물건 */
+.opHeld{inset:0;display:grid;place-items:center;perspective:1300px;cursor:pointer;overflow:hidden;background:radial-gradient(rgba(12,11,10,.66),rgba(8,8,10,.84) 74%);animation:dimIn .2s linear}
+.opObj{position:relative;font-family:var(--sans);font-weight:600;perspective:1200px;cursor:pointer}
+.opSide{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .46s cubic-bezier(.4,.1,.3,1)}
+.opSide svg{display:block;width:100%;height:100%;overflow:visible}
+.opObj:not(.turn) .opSide:first-child svg{filter:drop-shadow(0 16px 18px rgba(0,0,0,.5))}
+.soft3 .opObj .opSide:first-child svg{filter:none}
+.opSide.back{transform:rotateY(-180deg);display:grid;place-items:center;padding:7px 5px;border-radius:3px;color:#2c3044;box-shadow:0 14px 22px rgba(0,0,0,.45);overflow:hidden}
+.opSide.back p{font:400 22px/1.3 "Nanum Pen Script",var(--sans);text-align:center;text-wrap:balance;word-break:keep-all;padding:0 4px;max-width:100%}
+.turn .opSide:first-child{transform:rotateY(180deg)}.turn .opSide.back{transform:none}
+.opInk{position:absolute;color:#b3261e;font:900 30px/1 var(--serif);letter-spacing:.06em;padding:7px 10px;border:3px solid;border-radius:6px;transform:translate(-50%,-50%) rotate(var(--a));opacity:.92;animation:opInk .16s ease-out;pointer-events:none}
+@keyframes opInk{from{transform:translate(-50%,-50%) rotate(var(--a)) scale(1.5);opacity:0}}
+.opNote{position:absolute;font-size:26px;color:#f1d79a;pointer-events:none;animation:opNote 2.2s ease-out forwards}
+@keyframes opNote{from{opacity:0;transform:translateY(20px)}20%{opacity:1}to{opacity:0;transform:translate(24px,-110px) rotate(14deg)}}
+.opFlash{position:absolute;inset:0;background:#fff;animation:opFlash .5s ease-out forwards;pointer-events:none}
+@keyframes opFlash{from{opacity:.95}to{opacity:0}}
+.opBeam{position:absolute;right:97%;top:50%;width:900px;height:700px;margin-top:-350px;pointer-events:none;opacity:0;background:radial-gradient(ellipse 100% 60% at 100% 50%,rgba(255,244,205,.95),rgba(255,240,190,.34) 45%,transparent 78%);clip-path:polygon(100% 47%,100% 53%,0 100%,0 0)}
+.lit .opBeam{opacity:.9}
+/* 펼친 글 */
+.opSheet{inset:0;perspective:1400px;background:rgba(8,8,10,.6);animation:dimIn .2s linear}
+.opPage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px 10px 26px;display:grid;align-items:safe center;justify-items:center;outline:none;scrollbar-width:none}
+@media (hover:hover){.opPage{scrollbar-width:thin;scrollbar-color:rgba(201,204,211,.5) transparent}}
+.opPaper{--paper:#fcfaf2;min-height:240px;transform-origin:50% 0;box-shadow:0 20px 40px rgba(0,0,0,.5);background:var(--paper)}
+.opPaper .pg{position:relative;inset:auto;overflow:hidden;background:var(--paper)}
+.opPaper.k-note .pg{--paper:inherit}
+.opPaper .pg::after{background:linear-gradient(rgba(60,44,16,.05),transparent 33%,rgba(60,44,16,.09) 33.2%,transparent 34% 66%,rgba(60,44,16,.09) 66.2%,transparent 67%)}
+.opPaper .tx{position:relative;inset:auto;overflow:visible;padding:2.7em 2em 2.6em}
+.opPaper.k-file .tx{padding-left:2.7em}
+.opPaper.k-file .pg{--paper:#f6f5ef}
+.opPaper.slip{--paper:#fbfbf9}.opPaper.slip .tx{padding:2em 1.4em 2.6em;font-variant-numeric:tabular-nums}.opPaper.slip .pg:not(.cv)::before{display:none}
+.opPaper.slip{clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),97.500% 100%,95% calc(100% - 9px),92.500% 100%,90% calc(100% - 9px),87.500% 100%,85% calc(100% - 9px),82.500% 100%,80% calc(100% - 9px),77.500% 100%,75% calc(100% - 9px),72.500% 100%,70% calc(100% - 9px),67.500% 100%,65% calc(100% - 9px),62.500% 100%,60% calc(100% - 9px),57.500% 100%,55% calc(100% - 9px),52.500% 100%,50% calc(100% - 9px),47.500% 100%,45% calc(100% - 9px),42.500% 100%,40% calc(100% - 9px),37.500% 100%,35% calc(100% - 9px),32.500% 100%,30% calc(100% - 9px),27.500% 100%,25% calc(100% - 9px),22.500% 100%,20% calc(100% - 9px),17.500% 100%,15% calc(100% - 9px),12.500% 100%,10% calc(100% - 9px),7.500% 100%,5% calc(100% - 9px),2.500% 100%,0 calc(100% - 9px))}
+/* 사물함 문 */
+.opDoors{inset:0;display:flex;align-items:center;justify-content:center;gap:0;transition:opacity .2s;--col:#54707f}
+.opDoors.under{opacity:0;pointer-events:none}
+.op .opLeaf{position:relative;height:min(82%,430px);width:min(136px,calc((100% - 28px)/var(--n)));padding:0;border:0;border-radius:3px;background:linear-gradient(100deg,rgba(255,255,255,.22),rgba(255,255,255,0) 42%,rgba(0,0,0,.22)),var(--col);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.4),inset 0 0 0 5px rgba(255,255,255,.05);transition:transform .2s var(--ease),filter .16s;filter:brightness(.72)}
+.op .opLeaf.on{filter:none;transform:translateY(-6px) scale(1.02);z-index:1;box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.4),0 0 0 2px #fff,0 18px 30px rgba(0,0,0,.5)}
+.opLeaf u{position:absolute;left:26%;right:26%;top:7%;height:17%;background:repeating-linear-gradient(rgba(0,0,0,.5) 0 4px,rgba(255,255,255,.14) 4px 6px,transparent 6px 13px)}
+.opLeaf b{position:absolute;left:50%;top:32%;transform:translateX(-50%);min-width:38px;padding:3px 8px;background:#f3f1e8;color:#1c1b18;font:800 17px/1.3 var(--sans);box-shadow:0 0 0 2px #8d929b}
+.opLeaf i{position:absolute;right:11px;top:47%;width:11px;height:48px;border-radius:4px;background:linear-gradient(90deg,#f2f4f6,#8d929b);box-shadow:0 3px 5px rgba(0,0,0,.4)}
+/* 서류함 */
+.opFiles{--col:#c5c5c8;left:50%;bottom:0;width:min(600px,94vw);height:calc(var(--step)*var(--n) + 146px);transform:translateX(-50%);transition:transform .4s cubic-bezier(.2,.85,.3,1)}
+.opFiles.shut{transform:translate(-50%,62%)}
+.opFiles.under{pointer-events:none;opacity:.4}
+.opRail{position:absolute;inset:38px 0 60px;background:linear-gradient(#1b1c1f,#2b2c30);border-radius:3px 3px 0 0;box-shadow:0 0 0 7px color-mix(in srgb,var(--col) 78%,#000)}
+.op .opCard{position:absolute;left:3%;right:3%;top:calc(var(--i)*var(--step) + 10px);bottom:0;display:block;min-height:0;padding:0;border:0;border-radius:4px 4px 0 0;background:linear-gradient(rgba(255,255,255,.26),rgba(0,0,0,.12) 60px),var(--t);box-shadow:0 -4px 8px rgba(0,0,0,.3);transition:transform .2s var(--ease)}
+.op .opCard:hover{background:linear-gradient(rgba(255,255,255,.26),rgba(0,0,0,.12) 60px),var(--t)}
+.opCard b{position:absolute;left:var(--x);bottom:calc(100% - 1px);height:min(30px,calc(var(--step) - 3px));max-width:62%;padding:0 13px;display:flex;align-items:center;border-radius:6px 6px 0 0;background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.26)),var(--t);color:#26221a;font:750 min(15px,calc(var(--step)*.56))/1 var(--sans);white-space:nowrap;box-shadow:0 -2px 4px rgba(0,0,0,.2)}
+.opCard.on{transform:translateY(-14px)}
+.opCard.on b{background:#fffdf5;color:#111}
+.opCard.go{transform:translateY(-60px)}
+.opFiles .opFront{position:absolute;left:-12px;right:-12px;bottom:0;height:84px;z-index:5;border-radius:4px;background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.04) 34%,rgba(0,0,0,.24)),var(--col);box-shadow:0 -10px 18px rgba(0,0,0,.42)}
+.opFront u{text-decoration:none}
+.opFiles .opFront u{position:absolute;left:50%;top:44px;width:150px;height:15px;margin-left:-75px;border-radius:5px;background:linear-gradient(#fafbfc,#8d929b);box-shadow:0 6px 8px rgba(0,0,0,.4)}
+.opFiles .opFront b{position:absolute;left:50%;top:11px;transform:translateX(-50%);padding:4px 14px;background:#f6f4ea;color:#1d1c19;font:750 13px/1.2 var(--sans);font-style:normal;box-shadow:0 0 0 2px #9ba0a8;white-space:nowrap}
+/* 금고 */
+.opVault{inset:0;display:grid;place-items:center;transition:opacity .2s}
+.opVault.under{opacity:0;pointer-events:none}
+.opPlate{--rh:clamp(38px,7.2vh,54px);display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:16px;width:min(370px,90vw);height:min(94%,450px);border-radius:12px;background:linear-gradient(120deg,rgba(255,255,255,.16),transparent 40%,rgba(0,0,0,.26)),#34493f;box-shadow:inset 0 0 0 9px rgba(0,0,0,.2),inset 0 0 0 11px rgba(214,178,98,.75),0 24px 44px rgba(0,0,0,.55)}
+.opRolls{display:flex;gap:12px;padding:10px 14px;background:#1b211e;border-radius:8px;box-shadow:inset 0 3px 8px rgba(0,0,0,.7)}
+.opRoll{position:relative;width:66px;height:calc(var(--rh)*3);overflow:hidden;border-radius:6px;background:linear-gradient(#77776f,#f6f4ea 34% 66%,#77776f);touch-action:none;cursor:ns-resize}
+.opRoll>div{transition:transform .13s cubic-bezier(.3,.7,.3,1)}
+.opRoll span{display:grid;place-items:center;height:var(--rh);font:900 calc(var(--rh)*.72)/1 var(--serif);color:#17181a}
+.opRoll::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(10,12,11,.78),transparent 33% 67%,rgba(10,12,11,.78));box-shadow:inset 0 0 0 1px rgba(0,0,0,.5);border-radius:inherit}
+.opRoll.on::after{box-shadow:inset 0 0 0 3px #f1d79a}
+.op .opKnob{position:relative;width:min(124px,20vh);height:min(124px,20vh);min-height:0;padding:0;border:0;border-radius:50%;background:radial-gradient(circle,#3c4147 0 17%,#d8dade 19% 27%,transparent 28%),conic-gradient(#e6e8eb,#8b9098,#e6e8eb,#8b9098,#e6e8eb)}
+.op .opKnob.on{box-shadow:0 0 0 3px #f1d79a}
+.opKnob i,.opKnob i::before,.opKnob i::after{content:"";position:absolute;left:50%;top:50%;width:104%;height:15%;transform:translate(-50%,-50%);border-radius:9px;background:linear-gradient(#f4f5f7,#8b9098);box-shadow:0 3px 5px rgba(0,0,0,.4)}
+.opKnob i::before{width:100%;height:100%;transform:translate(-50%,-50%) rotate(60deg)}.opKnob i::after{width:100%;height:100%;transform:translate(-50%,-50%) rotate(120deg)}
+@media (max-width:719px){
+  .opSay{flex-direction:column;align-items:stretch;gap:12px;min-height:178px;padding:10px 18px 14px;justify-content:space-between}
+  .opSay.thin{min-height:88px}
+  .opDo button{flex:1;min-width:0!important;padding:0 8px!important;white-space:nowrap}
+  .op .rdName{gap:8px}.op .rdName span{display:inline;font-size:12.5px}.op .rdName i{display:none}.op .rdTop{gap:8px;padding-right:10px}.op .rdTop button{padding:0 13px}
+  .opFiles{width:92vw}
+}
+@media (max-height:480px){.op .rdTop{min-height:42px}.opSay{flex-direction:row;align-items:center;min-height:70px;padding-block:4px 8px}.opSay h3{font-size:17px}.opSay p{font-size:13.5px}.op .opDo button{min-height:44px;min-width:88px;flex:none}.opPlate{flex-direction:row;width:min(440px,90vw);height:92%;gap:10px}}
+@media (hover:none),(pointer:coarse){.op .opDo button.on kbd{display:none}}
+@media (prefers-reduced-motion:reduce){.opBox *,.opSide,.opFiles{transition:none!important}}

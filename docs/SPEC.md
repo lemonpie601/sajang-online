@@ -250,6 +250,17 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 책갈피, 다 읽은 표시, 빈 줄에 적은 말은 이 기기(`sajang-read`)에만 남는다
 - 미리 보기: `test/phone.html?do=read:r_ghost&p=3`, `do=shelf:0`, `do=covers`, `do=readcheck`(모든 책을 그 크기로 나눠 넘치는 쪽을 찾는다)
 
+### 여닫는 소품 (`public/js/open/`, `public/open/`)
+
+- 서랍, 상자, 사물함, 장식장, 서류함, 금고, 우편함을 열고 안의 물건을 끌고, 집고, 뒤집고, 써 본다. 서버로는 새 메시지가 없다. 여는 소리만 `{t:'do', k:'act', n}`으로 옆 사원에게 간다
+- `spots.js` 어느 가구를 어떻게 여나(시작할 때 받는 것은 이것과 `open.js`뿐), `deal.js` 물건 나누기, `things.js` 물건과 묶음(`POOLS`)과 서류 제목, `art1.js`~`art3.js` 그림(너비, 높이, SVG), `play.js` 그림마다 만지는 법(계산기, 초시계, 손전등 들), `box.js` 여는 화면, `public/open/*.txt` 편지와 서류. `open.js`가 처음 열 때 나머지를 받는다
+- 여는 자리는 도면과 `life.js`의 가구에서 저절로 생긴다. 가구 종류를 `KIND`에 더하면 그 가구가 모두 열리고, `POOL`에 `'층 방 가구'`를 적으면 그 자리에 어울리는 것이 든다. 도면에 직접 적으려면 `type:'open'`
+- 안에 든 것은 한국 날짜와 층으로 정한다. 같은 날에는 모두가 같은 자리에서 같은 것을 찾고, 한 층에 같은 물건은 하나다. `deep`은 그 묶음의 자리 가운데 한 곳 맨 밑에만 있다
+- 물건 하나 더하기: `THINGS`에 `{art, n: 이름, say: 집었을 때, back: 뒷면, letter: 글, in: 속에 든 것, take: 주머니에 들어갈 물건, did: 써 볼 때마다}`, 묶음에 이름, 새 그림이면 `art*.js`에 하나. 실제 상표, 사람 이름, 남의 캐릭터는 쓰지 않는다. 시험은 `node test/open.mjs`(1초)
+- 금고 번호는 `spots.js`의 `CODE`에 있고, 실마리는 같은 층의 쪽지에 있다. 번호를 바꾸면 그 글도 바꾼다
+- 찾아본 물건, 연 금고, 봉투에 적은 말은 이 기기(`sajang-found`)에만 남는다
+- 미리 보기: `test/phone.html?do=open:2F:desk_strat:0&pick=1&op=0`, `do=open:3F:safe:0&code=…&in`, `do=thing:robot`, `do=letter:l_salt`, `do=opendeal`(오늘 층마다 든 것), `do=opencheck`(모든 글을 그 크기로 펴서 넘치는 것을 찾는다)
+
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)
 - 가구를 만드는 `Batch`는 모두 한 덩어리로 합쳐져 움직일 수 없다. 움직일 부분만 `b.moving(make, run, {r, toy, hum})`으로 뺀다. `make(q)`는 작은 Batch에 그 부품을 제 회전축 둘레로 만들고, 돌려받는 것은 그 덩어리(Group)다. `run`이 null이면 다른 부품의 `run`이 함께 움직인다.
 - `moving.js`는 카메라에서 `r`m 안의 부품만 프레임마다 `run(g, s)`를 부른다. `s`는 하나를 고쳐 쓰므로 담아 두면 안 된다: `t` 한국 시각으로 자정부터 지난 초, `dt`, `hit` 만진 뒤 지난 초(없으면 Infinity), `fresh` 방금 만진 첫 프레임, `n`, `d` 카메라까지, `x z`, `by` 만진 사원이 서 있던 곳, `act`, `audio`, `marks`.
