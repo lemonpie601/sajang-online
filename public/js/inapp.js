@@ -21,7 +21,7 @@ export function newTab(url) { if (!inApp) return void window.open(url, '_blank',
 const copyBtn = (label, text, done, main) => h('button', { type: 'button', className: main ? 'main' : '', onclick: async () => toast(await copyText(text) ? done : '복사하지 못했어요. 다시 눌러 주세요.') }, icon('copy'), label);
 // 파일로 내려받지 못하는 곳에서 그림을 가져가는 창
 export function keepImage(canvas, title, extra = []) {
-  const url = canvas.toDataURL('image/png');
+  let url; try { url = canvas.toDataURL('image/png'); } catch { return toast('이미지를 만들지 못했어요. 다시 눌러 주세요.'); }
   open(title, [h('p', { className: 'lead', textContent: '그림을 길게 누르면 사진에 저장할 수 있어요.' }), h('img', { className: 'shot', src: url, alt: '저장할 그림' }), ...extra]);
 }
 export function copyTweet(canvas, text, url) {

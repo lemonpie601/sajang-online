@@ -66,6 +66,7 @@ kbd{display:inline-block;background:var(--paper);color:var(--ink);font:700 13px/
 #toast{position:fixed;inset:auto auto auto 50%;margin-top:var(--vt)!important;top:calc(72px + var(--st));transform:translateX(-50%);margin:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:9px 16px;width:max-content;max-width:min(420px,calc(100vw - 28px));text-align:center;font-weight:600;z-index:50;pointer-events:none;overflow:visible}
 @media (max-width:559px) and (min-height:521px){#toast{top:calc(246px + var(--st))}.conv~#toast{top:calc(64px + var(--st))}}
 @media (max-height:520px){#toast{top:calc(110px + var(--st))}}
+@media (max-width:559px) and (min-height:521px){.kbOpen #toast{top:calc(78px + var(--st))}}
 
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important;scroll-behavior:auto!important}}
 @media (prefers-reduced-motion:reduce){#cardtap.go .ct-card,#cardtap.go p{animation:softly 2.1s linear both!important}#hOffer .bar{display:none}}
