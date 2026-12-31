@@ -5,6 +5,8 @@ import {
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
+import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
+import { clean } from './text.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
@@ -31,7 +33,7 @@ const REPORTS_PER_MIN = 10;
 const FORM_BYTES = 16 * 1024;
 const STORAGE_MAX = 900_000_000; // 이보다 차면 그림을 더 받지 않는다(무료 플랜은 객체 하나에 1GB)
 // 무료 플랜은 하루(UTC, 한국 시각 오전 9시에 바뀜) 10만 행까지 쓸 수 있고, 넘으면 서버가 아예 켜지지 않는다.
-const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 기록, 내려놓기를 막는다
+const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 게시판, 기록, 내려놓기를 막는다
 const WRITES_MAX = 70_000; // 이만큼 쓰면 가입, 프로필, 그림, 공유, 신고도 막는다
 // 나머지 3만 행은 접속(알람)과 관리자 몫. 알람은 10초에 한 번까지라 저장까지 합쳐 하루 2만 6천 행을 넘지 않는다.
 const REPORTS_TO_HIDE = 3;
@@ -50,7 +52,9 @@ const RATES = {
   move: [12, 1000], pose: [4, 1000], lift: [3, 1000], chat: [5, 10_000], emote: [3, 1000],
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
+  cam: [6, 5000],
   ...BOARD_RATES,
+  ...POST_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -122,13 +126,6 @@ async function sameSecret(a, b) {
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const randomId = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % 36]).join('');
-
-// 제어문자와 글자 방향 뒤집기 문자를 지우고 글자 수 기준으로 자른다.
-function clean(value, max) {
-  if (typeof value !== 'string') return '';
-  const s = value.replace(/[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069\u200B\uFEFF]/gu, '').trim();
-  return Array.from(s).slice(0, max).join('').trim();
-}
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -306,6 +303,7 @@ export class Office extends DurableObject {
     this.drops = null; // {번호: 저장된 행}
     this.notes = null;
     this.boards = new Boards(this);
+    this.posts = new Posts(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -367,6 +365,7 @@ export class Office extends DurableObject {
       this.rows('DROP TABLE strokes');
     }
     this.boards.migrate();
+    this.posts.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -396,7 +395,7 @@ export class Office extends DurableObject {
     return this.spent.day === today() ? max - this.spent.w : max;
   }
 
-  // 놀이용 저장(화이트보드, 기록, 내려놓기)을 해도 되는지. 안 되면 10초에 한 번만 알린다.
+  // 놀이용 저장(화이트보드, 게시판, 기록, 내려놓기)을 해도 되는지. 안 되면 10초에 한 번만 알린다.
   canSave(ws, a) {
     if (this.writesLeft(WRITES_FUN) > 0) return true;
     if (!this.tooMany(`budget:${a.id}`, 1, 10_000)) this.send(ws, { t: 'error', code: 'budget', message: ERRORS.budget[1] });
@@ -727,8 +726,9 @@ export class Office extends DurableObject {
     const target = typeof body.id === 'string' ? this.userById(body.id) : null;
     if (!target) throw new Fail('not_found');
     if (target.id === me.id) throw new Fail('bad_request');
-    // 화이트보드 신고는 어느 판인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
-    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : '';
+    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
+    const title = body.post ? this.posts.titleOf(body.post, target.id) : null;
+    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : title ? `[게시판 "${title}"] ` : '';
     this.rows(
       `INSERT INTO reports (target, reporter, reason, at, ip) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (target, reporter) DO UPDATE SET reason = substr(reason || ' / ' || excluded.reason, 1, 200)
@@ -744,6 +744,7 @@ export class Office extends DurableObject {
       this.rows('UPDATE users SET hidden = 1 WHERE id = ?', target.id);
       this.purgeThings(target.id);
       this.boards.purge(target.id);
+      this.posts.hide(target.id);
       this.publishProfile(toProfile(this.userById(target.id)));
     }
     return json({ ok: true });
@@ -896,6 +897,13 @@ export class Office extends DurableObject {
       this.boards.purge(user, id);
       return json({ ok: true });
     }
+    if (path === '/api/admin/posts' && method === 'GET') return json({ list: this.posts.list() });
+    if (path === '/api/admin/delete-post' && method === 'POST') {
+      const { id } = await readJson(request);
+      if (!Number.isInteger(id)) throw new Fail('bad_request');
+      this.posts.remove((p) => p.id === id);
+      return json({ ok: true });
+    }
     if (path === '/api/admin/delete-note' && method === 'POST') {
       const body = await readJson(request);
       if (!Number.isInteger(body.id)) throw new Fail('bad_request');
@@ -920,16 +928,19 @@ export class Office extends DurableObject {
       this.rows('DELETE FROM reports WHERE target = ?', id);
       if (user.handle_key) this.rows('DELETE FROM bans WHERE handle_key = ?', user.handle_key);
       this.rows('UPDATE users SET hidden = 0, banned = 0 WHERE id = ?', id);
+      this.posts.hide(id, false);
     } else if (action === 'hide') {
       this.rows('UPDATE users SET hidden = 1 WHERE id = ?', id);
       this.purgeThings(id);
       this.boards.purge(id);
+      this.posts.hide(id);
     } else if (action === 'ban') {
       if (user.handle_key) this.rows('INSERT OR IGNORE INTO bans (handle_key, at) VALUES (?, ?)', user.handle_key, Date.now());
       this.rows('UPDATE users SET banned = 1 WHERE id = ?', id);
       this.disconnect(id, '이용이 제한된 계정이에요.');
       this.purgeThings(id);
       this.boards.purge(id);
+      this.posts.hide(id);
     } else {
       throw new Fail('bad_request');
     }
@@ -940,6 +951,7 @@ export class Office extends DurableObject {
     this.disconnect(id, message);
     this.purgeThings(id);
     this.boards.purge(id);
+    this.posts.remove((p) => p.by === id);
     this.clearDrops((d) => d.by_id === id);
     this.rows('DELETE FROM reports WHERE target = ? OR reporter = ?', id, id);
     this.rows('DELETE FROM shares WHERE user_id = ?', id);
@@ -1068,10 +1080,11 @@ export class Office extends DurableObject {
     this.tickLater();
   }
 
-  broadcast(message, { floor, except } = {}) {
+  // cams 면 그 층을 CCTV 로 보는 사람(a.v)에게도 보낸다. 제 층은 볼 수 없으므로 같은 것이 두 번 가지 않는다.
+  broadcast(message, { floor, except, cams } = {}) {
     const text = JSON.stringify(message);
     for (const p of this.online.values()) {
-      if (p.ws !== except && (!floor || p.a.f === floor) && p.ws.readyState === 1) this.post(p, text);
+      if (p.ws !== except && (!floor || p.a.f === floor || (cams && p.a.v === floor)) && p.ws.readyState === 1) this.post(p, text);
     }
   }
 
@@ -1103,7 +1116,7 @@ export class Office extends DurableObject {
   flushMoves(f) {
     const list = this.moves.get(f);
     this.moves.delete(f);
-    if (list?.size) this.broadcast({ t: 'moves', l: [...list.values()] }, { floor: f });
+    if (list?.size) this.broadcast({ t: 'moves', l: [...list.values()] }, { floor: f, cams: true });
   }
 
   // 층을 옮기거나 나가는 사람의 남은 움직임은 버린다. 떠난 뒤에 앞 층에 다시 나타나지 않게, 층을 바꾸기 전에 부른다.
@@ -1159,6 +1172,7 @@ export class Office extends DurableObject {
       const { ws, a } = p;
       a.rank = profile.rank;
       const demoted = !canEnter(a.rank, a.f);
+      if (demoted || !canEnter(a.rank, a.v)) a.v = null;
       if (demoted) {
         this.dropMove(a);
         this.boards.leave(ws, a);
@@ -1384,6 +1398,7 @@ export class Office extends DurableObject {
       o: null, // 내가 걸어 둔 건네기 {to, kind, at}
       d: null, // 앞에 서서 그리고 있는 화이트보드
       w: null, // 내가 물어본 전부 지우기 {b, at}
+      v: null, // CCTV 로 보고 있는 다른 층
     };
     this.save(ws, a);
     this.online.set(a.id, { ws, a });
@@ -1396,6 +1411,7 @@ export class Office extends DurableObject {
       drops: this.dropList(),
       off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
       ...(a.g ? { bag: bagOf(a) } : {}),
+      post: this.posts.newest(),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
   }
@@ -1422,6 +1438,7 @@ export class Office extends DurableObject {
 
 const HANDLERS = {
   ...BOARD_HANDLERS,
+  ...POST_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
@@ -1433,7 +1450,7 @@ const HANDLERS = {
       // 걷거나 뛰면 자세가 풀리고 자리에서 일어난다. 묶음에는 마지막 값만 남아 못 알아챌 수 있어 따로 알린다.
       a.p = a.s = null;
       this.save(ws, a);
-      this.broadcast({ t: 'pose', id: a.id, a: null }, { floor: a.f, except: ws });
+      this.broadcast({ t: 'pose', id: a.id, a: null }, { floor: a.f, except: ws, cams: true });
     }
     // 위치는 메모리에 두고 몇 초마다 한 번만 attachment 에 적는다.
     this.dirty.add(ws);
@@ -1454,7 +1471,7 @@ const HANDLERS = {
     a.p = msg.a;
     a.s = seat;
     this.save(ws, a);
-    this.broadcast({ t: 'pose', id: a.id, a: a.p, ...(seat === null ? {} : { s: seat }) }, { floor: a.f, except: ws });
+    this.broadcast({ t: 'pose', id: a.id, a: a.p, ...(seat === null ? {} : { s: seat }) }, { floor: a.f, except: ws, cams: true });
   },
 
   lift(ws, a, msg) {
@@ -1469,6 +1486,7 @@ const HANDLERS = {
     }
     this.dropMove(a);
     this.boards.leave(ws, a, ws);
+    if (a.f !== msg.f) a.v = null; // 다른 층으로 가면 CCTV 는 꺼진다
     a.f = msg.f;
     a.x = coord(msg.x) ?? a.x;
     a.y = coord(msg.y) ?? a.y;
@@ -1482,6 +1500,16 @@ const HANDLERS = {
     for (const p of this.people()) {
       if (p.ws !== ws && p.a.f === a.f) this.post({ ws, a }, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }));
     }
+  },
+
+  // 다른 층을 CCTV 로 본다. 지금 있는 사람들을 한 번 주고, 그다음은 그 층의 moves 와 pose 가 함께 온다. 못 보는 층이면 끈다.
+  cam(ws, a, msg) {
+    const f = canEnter(a.rank, msg.f) && msg.f !== a.f ? msg.f : null;
+    a.v = f;
+    this.save(ws, a);
+    if (!f) return;
+    const l = this.people().filter((p) => p.a.f === f).map(({ a: q }) => [q.id, q.x, q.y, q.z, q.h, q.p, q.s ?? null]);
+    this.send(ws, { t: 'cam', f, l });
   },
 
   chat(ws, a, msg) {
