@@ -53,7 +53,7 @@ const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) texCache.set
 
 export const parseMat = (name) => { const i = name.indexOf(':'); return i < 0 ? [name, null] : [name.slice(0, i), name.slice(i + 1)]; };
 // 그래픽 장치가 없거나 약한 컴퓨터용. 요철과 반사를 빼고 가장 단순한 재질로 그린다. 방을 짓기 전에 정해야 한다.
-export const MODE = { lite: false };
+export const MODE = { lite: false, fine: false };
 export function material(kind) {
   if (matCache.has(kind)) return matCache.get(kind);
   const s = KINDS[kind]; if (!s) throw new Error('없는 재질: ' + kind); let m;

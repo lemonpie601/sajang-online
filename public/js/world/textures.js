@@ -1,6 +1,8 @@
 // 코드로 만드는 재질 그림. 파일을 내려받지 않고 처음 쓸 때 한 번만 만든다.
 import * as THREE from 'three';
 
+// 그림판은 일반 메모리에 둔다. 그래픽 메모리에는 올린 텍스처 한 벌만 남는다
+export const CPU = { willReadFrequently: true };
 export const makeCanvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 // 씨앗이 있는 난수
@@ -32,12 +34,12 @@ function toTexture(c, srgb, size) {
 function bake(n, size, px, bump) {
   const cc = makeCanvas(n), ci = new ImageData(n, n), H = new Float32Array(n * n), rc = makeCanvas(n), ri = new ImageData(n, n); const o = [0, 0, 0, 0, 0];
   for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) { px(i, x, y, o); const j = i * 4; ci.data[j] = o[0]; ci.data[j + 1] = o[1]; ci.data[j + 2] = o[2]; ci.data[j + 3] = 255; H[i] = o[3]; ri.data[j] = 255; ri.data[j + 1] = clamp01(o[4]) * 255; ri.data[j + 2] = 255; ri.data[j + 3] = 255; }
-  cc.getContext('2d').putImageData(ci, 0, 0); rc.getContext('2d').putImageData(ri, 0, 0);
+  cc.getContext('2d', CPU).putImageData(ci, 0, 0); rc.getContext('2d', CPU).putImageData(ri, 0, 0);
   const out = { map: toTexture(cc, true, size), roughnessMap: toTexture(rc, false, size) };
   if (bump) {
     const nc = makeCanvas(n), ni = new ImageData(n, n), k = bump * n / 256;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, l = H[y * n + ((x + n - 1) % n)], r = H[y * n + ((x + 1) % n)], u = H[((y + n - 1) % n) * n + x], d = H[((y + 1) % n) * n + x]; let nx = (l - r) * k, ny = (d - u) * k; const len = Math.hypot(nx, ny, 1), j = i * 4; ni.data[j] = (nx / len * 0.5 + 0.5) * 255; ni.data[j + 1] = (ny / len * 0.5 + 0.5) * 255; ni.data[j + 2] = (1 / len * 0.5 + 0.5) * 255; ni.data[j + 3] = 255; }
-    nc.getContext('2d').putImageData(ni, 0, 0); out.normalMap = toTexture(nc, false, size);
+    nc.getContext('2d', CPU).putImageData(ni, 0, 0); out.normalMap = toTexture(nc, false, size);
   }
   return out;
 }
@@ -112,13 +114,13 @@ export const TEX = {
   marble: stone({ size: [2.4, 2.4], nx: 3, ny: 3, base: '#cdced1', grout: '#96989d', vein: '#666a71', amt: 0.85, thin: 1.7, cloud: 0.55, rough: 0.12, seed: 5 }),
   marbleDark: stone({ size: [2, 2], nx: 2, ny: 2, base: '#1c1d20', grout: '#45474c', vein: '#dfe2e6', amt: 0.85, thin: 1.5, cloud: 0.1, rough: 0.13, seed: 23, flow: 2.6 }),
   marbleGreen: stone({ size: [3.3, 3.3], nx: 2, ny: 1, base: '#1a1b1e', grout: '#8d9197', vein: '#f3f5f7', amt: 1, thin: 1.25, cloud: 0.1, rough: 0.1, seed: 37, bump: 0.2 }),
-  terrazzo: () => { const n = 512, r = rng(4), c = makeCanvas(n), g = c.getContext('2d'); g.fillStyle = '#b4b5b7'; g.fillRect(0, 0, n, n); const cols = ['#8b8c8f', '#e6e3dc', '#4a4b4f', '#a8745a', '#cfcac0', '#5f7a6c']; for (let i = 0; i < 1700; i++) { const x = r() * n, y = r() * n, s = 1.5 + r() * 5.5; g.fillStyle = cols[(r() * cols.length) | 0]; for (const [dx, dy] of [[0, 0], [n, 0], [0, n], [-n, 0], [0, -n]]) { g.beginPath(); g.ellipse(x + dx, y + dy, s, s * (0.5 + r() * 0.4), r() * 3, 0, 7); g.fill(); } } return { map: toTexture(c, true, [1, 1]) }; },
+  terrazzo: () => { const n = 512, r = rng(4), c = makeCanvas(n), g = c.getContext('2d', CPU); g.fillStyle = '#b4b5b7'; g.fillRect(0, 0, n, n); const cols = ['#8b8c8f', '#e6e3dc', '#4a4b4f', '#a8745a', '#cfcac0', '#5f7a6c']; for (let i = 0; i < 1700; i++) { const x = r() * n, y = r() * n, s = 1.5 + r() * 5.5; g.fillStyle = cols[(r() * cols.length) | 0]; for (const [dx, dy] of [[0, 0], [n, 0], [0, n], [-n, 0], [0, -n]]) { g.beginPath(); g.ellipse(x + dx, y + dy, s, s * (0.5 + r() * 0.4), r() * 3, 0, 7); g.fill(); } } return { map: toTexture(c, true, [1, 1]) }; },
   tileWhite: tiles({ size: [0.9, 0.9], nx: 3, ny: 3, base: '#dcdde0', grout: '#96989d', gap: 4, rough: 0.26, vary: 0.07, speck: 0.06 }),
   tileWall: tiles({ size: [1.2, 1.2], nx: 4, ny: 8, base: '#f0f1f3', grout: '#b7b9be', gap: 4, rough: 0.1, vary: 0.05, offset: 0.5, bump: 2.2 }),
   tileGreen: tiles({ size: [1.2, 1.2], nx: 4, ny: 8, base: '#2a4c38', grout: '#a5b0a4', gap: 4, rough: 0.08, vary: 0.4, offset: 0.5, bump: 2.6, seed: 71 }),
   tileBlack: tiles({ size: [1.2, 1.2], nx: 2, ny: 2, base: '#2b2c30', grout: '#63656b', gap: 4, rough: 0.22, vary: 0.14, speck: 0.1, seed: 87, bump: 1.4 }),
   tileGrey: tiles({ size: [1.2, 1.2], nx: 2, ny: 2, base: '#8c8e92', grout: '#606268', gap: 4, rough: 0.3, vary: 0.08, speck: 0.12, seed: 52 }),
-  tileCheck: () => { const n = 512, c = makeCanvas(n), g = c.getContext('2d'), r = rng(31); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const w = (x + y) % 2; g.save(); g.beginPath(); g.rect(x * 128, y * 128, 128, 128); g.clip(); g.fillStyle = w ? '#e9e6de' : '#395a66'; g.fillRect(x * 128, y * 128, 128, 128); g.lineCap = 'round'; for (let i = 0; i < 5; i++) { g.strokeStyle = w ? `rgba(110,113,120,${0.12 + r() * 0.3})` : `rgba(225,228,233,${0.12 + r() * 0.35})`; g.lineWidth = 0.6 + r() * 1.6; let px = x * 128 + r() * 128, py = y * 128 - 4; g.beginPath(); g.moveTo(px, py); while (py < y * 128 + 136) { px += (r() - 0.42) * 26; py += 8 + r() * 16; g.lineTo(px, py); } g.stroke(); } g.restore(); g.strokeStyle = '#8c8e93'; g.lineWidth = 2; g.strokeRect(x * 128, y * 128, 128, 128); } return { map: toTexture(c, true, [1.6, 1.6]) }; },
+  tileCheck: () => { const n = 512, c = makeCanvas(n), g = c.getContext('2d', CPU), r = rng(31); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const w = (x + y) % 2; g.save(); g.beginPath(); g.rect(x * 128, y * 128, 128, 128); g.clip(); g.fillStyle = w ? '#e9e6de' : '#395a66'; g.fillRect(x * 128, y * 128, 128, 128); g.lineCap = 'round'; for (let i = 0; i < 5; i++) { g.strokeStyle = w ? `rgba(110,113,120,${0.12 + r() * 0.3})` : `rgba(225,228,233,${0.12 + r() * 0.35})`; g.lineWidth = 0.6 + r() * 1.6; let px = x * 128 + r() * 128, py = y * 128 - 4; g.beginPath(); g.moveTo(px, py); while (py < y * 128 + 136) { px += (r() - 0.42) * 26; py += 8 + r() * 16; g.lineTo(px, py); } g.stroke(); } g.restore(); g.strokeStyle = '#8c8e93'; g.lineWidth = 2; g.strokeRect(x * 128, y * 128, 128, 128); } return { map: toTexture(c, true, [1.6, 1.6]) }; },
   raised: tiles({ size: [1.2, 1.2], nx: 2, ny: 2, base: '#cfd1d5', grout: '#5d6066', gap: 5, rough: 0.36, vary: 0.04, speck: 0.16, seed: 91 }),
   wood: planks({ size: [2.4, 1.2], rows: 8, len: 2, a: '#957252', b: '#c5a27d', seed: 7, rough: 0.4, dark: 0.5 }),
   woodDark: planks({ size: [2.4, 1.2], rows: 8, len: 2, a: '#4b2f1f', b: '#845a3e', seed: 19, rough: 0.33, dark: 0.45 }),
@@ -130,7 +132,7 @@ export const TEX = {
 };
 
 /* ---------- 잎사귀 (투명 그림) ---------- */
-function leafSheet(draw, n = 512) { return () => { const c = makeCanvas(n), g = c.getContext('2d'); draw(g, n, rng(n + draw.length * 7)); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { map: t }; }; }
+function leafSheet(draw, n = 512) { return () => { const c = makeCanvas(n), g = c.getContext('2d', CPU); draw(g, n, rng(n + draw.length * 7)); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { map: t }; }; }
 function oneLeaf(g, x, y, len, wid, ang, col, vein) { g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = col; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(wid, -len * 0.25, wid * 0.85, -len * 0.7, 0, -len); g.bezierCurveTo(-wid * 0.85, -len * 0.7, -wid, -len * 0.25, 0, 0); g.fill(); g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(wid, -len * 0.25, wid * 0.85, -len * 0.7, 0, -len); g.fill(); g.strokeStyle = vein; g.lineWidth = Math.max(1, len * 0.02); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -len * 0.92); for (let i = 1; i < 6; i++) { const v = -len * i / 6.6, w = wid * 0.55 * Math.sin(i / 6 * Math.PI); g.moveTo(0, v); g.lineTo(w, v - len * 0.08); g.moveTo(0, v); g.lineTo(-w, v - len * 0.08); } g.stroke(); g.restore(); }
 const green = (r, a = 0) => { const h = 95 + r() * 32 + a, s = 26 + r() * 20, l = 20 + r() * 20; return `hsl(${h} ${s}% ${l}%)`; };
 export const LEAF = {

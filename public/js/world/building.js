@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Batch, merge } from './batch.js';
 import { material, patchLight } from './materials.js';
-import { makeCanvas } from './textures.js';
+import { makeCanvas, CPU } from './textures.js';
 import { FLOORS, PALS, WALLS } from './layout.js';
 import { PROPS } from './props.js';
 
@@ -181,7 +181,7 @@ function stallDoor(b, { w = 0.95, d = 1.45, col = '#2f5a4a' }, doors) {
 
 /* ---------- 바닥: 물건 아래가 어두워지는 그림을 곱한다 ---------- */
 function aoTexture(cols, F, X, Z, d) {
-  const k = 34, m = 1, c = makeCanvas((WIDTH + 2 * m) * k, (d + 2 * m) * k), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, (WIDTH / 2 + m) * k, (d / 2 + m) * k);
+  const k = 34, m = 1, c = makeCanvas((WIDTH + 2 * m) * k, (d + 2 * m) * k), g = c.getContext('2d', CPU); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, (WIDTH / 2 + m) * k, (d / 2 + m) * k);
   for (const q of cols) { if (q.y0 > 0.35 || q.y0 < -0.5) continue; const tall = Math.min(1, q.h / 1.2); g.save(); g.translate(q.x, q.z); g.rotate(-q.ry); for (let i = 7; i >= 0; i--) { const e = 0.03 + i * i * 0.0085; g.fillStyle = `rgba(14,15,18,${0.05 + 0.055 * tall})`; const r = Math.min(e, q.hw + e, q.hd + e); rr(g, -q.hw - e, -q.hd - e, (q.hw + e) * 2, (q.hd + e) * 2, r); g.fill(); } g.restore(); }
   const t = new THREE.CanvasTexture(c); t.channel = 1; t.anisotropy = 4; t.userData = { m, d }; return t;
 }
