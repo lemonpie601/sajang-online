@@ -39,7 +39,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `DELETE /api/sprite/:state` | `{profile}`, 방송. 없는 그림이어도 200 |
 | `GET /api/sprite/:id/:state?v=N` | 그림. `v`가 현재 버전이면 7일 캐시, 아니면 no-cache. 가려졌거나 없으면 404 |
 | `GET /api/pack/:id?v=<packKey(sp)>` | 걷는 데 쓰는 그림(`SPRITES`)을 한 번에. `application/octet-stream` = 4바이트 LE 길이 + JSON 머리 `[[상태, mime, 길이], …]`(`SPRITES` 순서) + 그림들. `v`가 맞으면 7일 캐시, 아니면 no-cache. 가려졌거나 차단됐거나 그림이 없으면 404 |
-| `POST /api/report` | `{id, reason}`. 같은 사람은 1건. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
+| `POST /api/report` | `{id, reason, board}`. 같은 사람은 1건. `board`(화이트보드 id)가 있으면 사유 앞에 어느 판인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
 | `POST /api/share?kind=pass\|log\|photo` | 본문 image/jpeg 또는 png(`LIMITS.shareBytes` 이하) → `{url:'/s/<sid>'}`. 사람당 최근 10개 보관, 분당 20회 |
 | `GET /s/:sid` | 트위터 카드가 있는 HTML. 제목 "○○ 님의 출입증 / 근무일지 / 사옥 사진" |
 | `GET /api/share/:sid.jpg` | 공유 그림 |
@@ -57,7 +57,9 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `GET /api/admin/sprite/:id/:state` 가려져도 보인다. `GET /api/admin/notes` → `{list}`
 - `GET /api/admin/usage` → `{online, written, read, stored}` 오늘(UTC) 쓰고 읽은 행 수와 저장소 바이트
 - `POST /api/admin/action {id, action}` restore(신고 초기화, 가림·차단 해제) | hide | ban(접속 끊기, 같은 handle 재가입 금지) | delete
-- `POST /api/admin/clear-board`, `POST /api/admin/delete-note {id}`
+- `GET /api/admin/boards` → `{boards:[{id, f, name, W, who:[[사원 id, 이름]…], l:[선…]}]}` 그림이 있는 화이트보드만. 선은 아래 `wb` 와 같다
+- `POST /api/admin/clear-board {id}` 한 판 비우기, `id`가 없으면 전부. `POST /api/admin/strip-board {user, id}` 한 사원의 그림만 빼기
+- `POST /api/admin/delete-note {id}`
 
 ## WebSocket `/ws`
 같은 출처만. 한 메시지 = JSON 하나, 4KB까지. 문자열 `ping`에는 `pong` 자동응답. 모르는 메시지와 깨진 JSON은 무시.
@@ -89,8 +91,14 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `{t:'sw', n, on}` | 지금 층의 전등 스위치. n 0~39, on 0\|1 | 3/초 |
 | `{t:'notes'}` | 3F 기록 목록(최근 100개) | 3/10초 |
 | `{t:'note', m}` | 3F에서만 | 30초에 1개, 넘으면 `error` `note_rate` |
-| `{t:'board'}` | 2F 화이트보드(최근 1200획) | 3/10초 |
-| `{t:'draw', c, w, p:[x,y,…]}` | 2F에서만. `c` `#rrggbb`, `w` 1~24, 좌표 0~1000 × 0~600, 숫자 200개까지 | 15/초 |
+| `{t:'wb'}` | 지금 층 화이트보드들의 그림을 달라. 층을 옮기거나 다시 이어질 때마다 보낸다 | 4/10초 |
+| `{t:'wbat', b}` | 화이트보드 `b` 앞에 서서 펜을 쥔다. null이면 물러난다. 4m 안이어야 하고, 가려진 사원은 안 된다 | 5/초 |
+| `{t:'wbs', n, b, c, w, p}` | 새 선. `n`은 화면이 붙인 번호, `c` 잉크 0~4와 지우개 5, `w` 굵기 0~4, `p` `[x, y, dx, dy, …]` 정수 160개까지. 좌표는 0~`BOARDS[b].W` × 0~1200이고 넘치면 가장자리로 당긴다 | 40/3초, 새 선은 분당 240 |
+| `{t:'wbs', n, p}` | 긋던 선 잇기. 여기서도 첫 점은 절대 좌표라 앞의 묶음이 빠져도 어긋나지 않는다. 선 하나는 숫자 1600개까지 | 위와 함께 |
+| `{t:'wbu'}` | 내가 이 판에 마지막으로 그은 선 하나를 뺀다 | 6/초 |
+| `{t:'wbw'}` | 이 판을 전부 지우자. 내 그림뿐이면 바로, 남의 그림이 있으면 옆 사원에게 묻는다 | 3/10초 |
+| `{t:'wby', from, b, ok}` | `from`의 전부 지우자는 말에 답한다. 먼저 온 답 하나로 끝난다 | 5/5초 |
+| `{t:'board'}` `{t:'draw', c, w, p}` | 예전 화면용(2F 크리에이티브팀 판만, 1000×600). 새 화면은 쓰지 않는다 | 3/10초, 15/초 |
 
 넘친 메시지는 조용히 버린다. 종류와 상관없이 5초에 250개, 하루 15만 개를 넘으면 `error` `rate` 뒤 끊는다. 인증 전 접속은 IP당 10개까지.
 
@@ -107,17 +115,21 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'offer', from, kind, i}` card면 `i`는 null. `{t:'refused', id:거절한 사람, kind}` `{t:'gave', from, to, kind, i}`
 - `{t:'give', from, kind:'card', p:보낸 사람 프로필}` `{t:'do', id, k, n}` `{t:'cheer', id, to, k}` `{t:'sw', f, n, on}`
 - `{t:'notes', list:[{id, name, dept, gen, m, at}]}` `{t:'note', n}`
-- `{t:'board', list:[{c, w, p}]}` `{t:'draw', id, c, w, p}` `{t:'boardclear'}`
+- `{t:'wb', b, who:[[사원 id, 이름]…], l:[[s, who의 자리, c, w, 때, …p]]}` 판마다 하나. `s`는 서버가 붙인 선 번호, 때는 1시간 단위 시각
+- `{t:'wbs', b, s, id, c, w, p}` 새 선, `{t:'wbs', b, s, p}` 이어진 만큼. 그은 사람에게는 `{t:'wbk', b, n, s}`(받았다) 또는 `{t:'wbx', n}`(거절. 화면은 그 선을 지우고 `wb`를 다시 부른다)
+- `{t:'wbd', b, s:[번호…], old}` 빠진 선. `old`는 자리가 모자라 덜어 냈다는 뜻. `{t:'wbc', b, id, by}` 판을 비움(`id` 지우자고 한 사원, `by` 좋다고 한 사원)
+- `{t:'wbat', id, b}` 펜을 쥐거나 놓음. 본인에게 `b:null`이 오면 그리는 화면을 닫는다(`no`: far 멀다, hidden 가려졌다). 이미 쥐고 있는 사람은 위치 정보(`place`)에 `d`(판)가 붙는다
+- `{t:'wbq', b, id}` 전부 지워도 되는지 묻기(물어본 사람에게는 `n`명에게 물었다고), `{t:'wbn', b, id, by}` 그대로 두기
 - `{t:'profile', p}` `{t:'error', code, message}` `{t:'kick', message}`
 
 방송 범위
 - moves: 본인 포함 같은 층
 - pose, lift, chat, emote, do: 같은 층의 다른 사람
 - use, cheer: 본인 포함 같은 층
-- draw: 2F의 다른 사람
+- wbs, wbat: 같은 층의 다른 사람. wbd, wbc, wbn: 본인 포함 같은 층. wbq: 같은 층에서 판 12m 안에 있거나 그 판에 그린 사원
 - floor: 다른 사람 전원. 옮긴 사람은 새 층에 있던 사람마다 `floor` 하나씩을 받아 위치와 자세를 맞춘다.
 - join, leave: 다른 사람 전원
-- hold, put, gone, sw, note, profile, boardclear: 본인 포함 전원
+- hold, put, gone, sw, note, profile: 본인 포함 전원
 - offer, give: 받는 사람. refused: 준 사람. gave: 둘 다
 
 규칙
@@ -131,17 +143,23 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 제안은 `OFFER_MS` 동안 유효하고, 준 사람이 층을 옮기거나 나가거나 다시 접속하면 취소된다. 끝난 제안을 수락하면 `error` `offer`, 거절은 무시. 받는 사람 손이 차 있으면 `error` `hand`이고 제안은 남아 있어 손을 비우고 다시 받을 수 있다.
 - 내려놓은 물건은 `DROPS`를 따른다: 내 것 5개, 한 층 40개를 넘으면 오래된 것부터, 30분이 지난 것은 누가 들어오거나 내려놓을 때 지운다. 이것 때문에 서버를 깨우지 않는다.
 - 전등 상태는 메모리에만 있어 서버가 잠들면 모두 켜진 것으로 돌아간다. 화면과 어긋날 수 있어 값이 그대로인 `sw`도 방송한다.
+- 화이트보드의 목록과 자리는 도면(`world/layout.js`에서 `id`가 붙은 `whiteboardStand`)에서 나오고, 규칙은 서버와 화면이 `boardcore.js`를 함께 쓴다.
+- 지우개는 그은 사원 자신의 선만 지운다. 선의 하나로 저장하므로 되돌리면 지운 것이 돌아온다.
+- 전부 지우기: 남의 그림이 있으면 묻고 20초 안에 한 명이 좋다고 해야 한다. 물을 사람이 없으면 남의 그림이 모두 24시간 지났을 때만 된다.
+- 한 판은 숫자 2만 개, 선 800개까지. 넘으면 가장 많이 그린 사원의 가장 오래된 선부터 뺀다.
+- 4m 넘게 걸어 나가거나 층을 옮기면 펜을 놓는다. 가려지거나 차단되거나 나간(퇴사) 사원의 선은 모두 빠진다.
 - 문의 상태는 서버가 모른다.
 
 ## 저장
 - 접속 상태(id, 층, 위치, 방향, 자세, 의자, 든 물건과 남은 횟수, 걸어 둔 건네기)는 `serializeAttachment`에 두어 잠들었다 깨도 남는다. 깨어 있는 동안은 메모리 사본(`online`)을 읽는다. 고칠 때는 `save()`를 쓴다.
+  그리고 있는 판(`d`)과 물어본 전부 지우기(`w`)도 여기에 있다.
   위치만은 `dirty`에 표시해 두고 5초마다 적는다. 속도 제한 횟수는 메모리에만 둔다.
 - 타이머는 둘뿐이고 보낼 것이나 적을 것이 있을 때만 건다: 120ms(`tickLater`, 움직임과 방송 묶음), 5초(`tidyLater`, 위치, 화이트보드, 쓴 행 수). 타이머가 있는 동안은 잠들지 않으므로 잃는 것이 없고, 갑자기 꺼지면 마지막 5초를 잃는다.
 - 나머지는 SQLite. 그림은 `sprites(user_id, state, ver, mime, img)`에 있고, 지우면 `img`만 NULL로 바꿔 버전을 잇는다.
   프로필의 `sp`는 `users.sp`에 적어 둔 사본이며 `refreshSprites()`만 고친다.
 - 프로필, 내려놓은 물건, 기록, 화이트보드는 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
-- 화이트보드는 5초 동안 그린 획들을 `board` 한 행에 쓰고, 최근 1200획에 필요 없는 행은 지운다. 내려놓은 물건은 `drops`에 한 행씩 쓰고 번호는 다시 쓰지 않는다.
-- 나중에 생긴 열(`users.no`, `users.things`, `reports.ip`)은 켜질 때 없으면 붙인다. 옛 `strokes` 표는 `board`로 옮긴다.
+- 화이트보드는 판마다 `boards` 한 행이다. 바뀐 판만 5초에 한 번 통째로 다시 쓴다(가득 차면 70KB쯤). 판이 하나이던 때의 `board`, `strokes` 표는 켜질 때 크리에이티브팀 판으로 옮기고 지운다. 내려놓은 물건은 `drops`에 한 행씩 쓰고 번호는 다시 쓰지 않는다.
+- 나중에 생긴 열(`users.no`, `users.things`, `reports.ip`)은 켜질 때 없으면 붙인다.
 - 분당, 하루 제한은 메모리에만 있어 서버가 잠들면 초기화된다.
 - SQL은 모두 `rows()`를 지나며 쓴 행을 센다(`meta`의 `spent`). 하루 5만 행이면 화이트보드, 기록, 내려놓기를, 7만 행이면 가입, 프로필, 그림, 공유, 신고도 `budget`으로 거절한다. 무료 한도 10만 행을 넘으면 서버가 아예 켜지지 않기 때문이다.
 

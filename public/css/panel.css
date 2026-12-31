@@ -215,17 +215,6 @@ dialog .things .empty button:hover{background:var(--wash);color:var(--ink)}
 .thingTxt{display:grid;gap:14px;min-width:0}
 .thingTxt .slide{grid-template-columns:84px minmax(0,1fr)}
 
-/* 화이트보드: 알루미늄 테두리와 펜 */
-.wbframe{padding:7px;border-radius:7px;background:linear-gradient(#eceef1,#a9adb5);box-shadow:0 10px 22px -8px rgba(0,0,0,.6);width:min(100%,calc((100dvh - 330px)*1.667));min-width:min(100%,280px)}
-#wb{width:100%;aspect-ratio:5/3;background:#fff;border-radius:2px;touch-action:none;display:block;cursor:crosshair}
-.pens,.pens>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.pens{justify-content:space-between}
-.pens>div:first-child{gap:4px;margin-left:-4px}
-.pens button{min-height:44px;padding:0 13px}
-.pens .ink{width:36px;height:36px;min-height:0;min-width:0;padding:0;margin:4px;border:1px solid rgba(127,127,135,.55);border-radius:50%}
-.pens .ink[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
-.pens .nib i{display:block;width:22px;border-radius:9px;background:currentColor}
-
 /* 엘리베이터 버튼판: 결을 낸 철판, 검은 유리 표시기, 불이 들어오는 둥근 단추 */
 dialog.lift{width:min(410px,calc(100vw - 32px))}
 .lift #dlgBody{padding:0;background:#b9bdc4}
@@ -282,11 +271,6 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .things .row button:not(.main,.quiet){flex:.6}
   .thingForm{grid-template-columns:minmax(0,1fr)}
   .thingPic{grid-template-columns:116px 1fr;align-items:center;gap:14px}
-  .pens>div{width:100%}
-  .pens .nib,.pens .rub{flex:1;padding-inline:8px}
-  .pens .ink{margin-inline:2px}
-  .pens .rub{margin-left:4px}
-  .wbframe{width:100%}
 }
 @media (max-height:700px) and (min-height:521px){
   .cop{padding:26px 26px calc(14px + var(--sb))}
@@ -310,22 +294,11 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   dialog .foot button{min-height:44px}
   .shot,.log .shot{max-height:calc(100dvh - 150px)}
   .idcard{max-height:calc(100dvh - 120px)}
-  .wbframe{width:min(100%,calc((100dvh - 106px)*1.667))}
   .binder{grid-template-columns:1fr 1fr}
   .blank{padding-block:16px}
   /* 명함은 왼쪽에 카드, 오른쪽에 할 일 */
   dialog.card #dlgBody:has(.bizcard){display:grid;grid-template-columns:47% minmax(0,1fr);column-gap:18px;align-content:start}
   dialog.card #dlgBody:has(.bizcard)>.desk{grid-row:1/span 6;margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:18px;align-content:start}
-  /* 화이트보드는 오른쪽에 펜 */
-  .draw #dlgBody{display:grid;grid-template-columns:minmax(0,1fr) 150px;column-gap:16px}
-  .draw #dlgBody>.desk{margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:12px 14px;align-content:start;grid-row:1/span 2}
-  .wbframe{padding:6px}
-  .draw #dlgBody>.pens{margin-top:0;align-content:start;gap:10px}
-  .draw .pens>div{width:100%;gap:2px;margin:0}
-  .draw .pens .nib{flex:1 1 0;font-size:0;gap:0;padding:0}
-  .draw .pens .rub{flex:1 1 100%;margin:4px 0 0}
-  .draw #dlgBody>.note{font-size:12.5px;margin-top:10px}
-  .draw #dlgBody::after{height:0}
   dialog.card #dlgBody:has(.bizcard)>:nth-child(2){margin-top:0}
   dialog.card #dlgBody:has(.bizcard)>.foot{grid-column:1/-1;margin-top:0}
   dialog.lift{width:min(700px,calc(100vw - 24px))}
