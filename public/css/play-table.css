@@ -47,6 +47,30 @@
 @keyframes stGone{40%{transform:none;opacity:1}to{transform:translate(38%,-14%) rotate(9deg);opacity:0}}
 @keyframes stShake{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
 @keyframes stNew{from{transform:scale(1.25)}}
+/* 오목 */
+.plOmok canvas{display:block;justify-self:center;width:min(100%,calc(100dvh - 292px));aspect-ratio:1;height:auto;border-radius:4px;cursor:pointer;touch-action:none;pointer-events:auto}
+.omSide{display:grid;gap:6px;min-width:0}
+.omInfo{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.omInfo span{display:flex;align-items:center;gap:7px;min-width:0;min-height:32px;padding:0 9px;border:1px solid transparent;border-radius:var(--r);color:var(--soft);font-size:14px}
+.omInfo .on{border-color:var(--line);color:var(--ink)}
+.omInfo b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.omInfo i{flex:none;width:15px;height:15px;border:1px solid var(--line);border-radius:50%;background:#000}
+.omInfo .w{background:#fff}
+.omSay{min-height:24px;text-align:center;font-size:14.5px;line-height:24px;overflow-wrap:anywhere}
+.omSay i{margin-left:9px;font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}
+.omSay.hot i{color:#f2b632}
+.omSay.big{font-size:16px}
+#hud .plOmok .omPut{display:none}
+#hud.touch .plOmok .omPut,#hud .plOmok.pick .omPut{display:inline-flex;flex:1.8}
+#hud .plOmok .omPut:disabled{opacity:.45}
+@media (max-width:559px),(max-width:699px) and (min-height:521px){
+  .plOmok .plBody{padding:7px 10px 9px;gap:6px}
+  .plOmok canvas{width:min(100%,calc(100dvh - 310px - var(--st) - var(--sb)))}
+  .omSide{gap:4px}
+  .omInfo span{min-height:28px}
+  .omSay,.omSay.big{min-height:22px;font-size:14.5px;line-height:22px}
+  #hud .plOmok .plBtns button{min-height:46px}
+}
 /* 눕힌 폰 */
 @media (min-width:560px) and (max-height:520px){
   .plStamp.on .plBody{gap:5px;padding:7px 12px 8px}
@@ -63,4 +87,15 @@
   .stDoc dd,.stDoc svg{height:21px;font-size:15.5px;line-height:21px}
   .stSay{min-height:17px;font-size:12.5px;line-height:17px}
   #hud .stKeys button{min-height:46px}
+  .plPane.plOmok{width:min(470px,66vw)}
+  .plOmok>header{min-height:44px}
+  .plOmok .plBody{grid-template-columns:auto 1fr;gap:10px;padding:6px 10px 8px 12px;overflow:hidden}
+  .plOmok canvas{width:calc(100dvh - 77px - var(--st) - var(--sb))}
+  .omSide{height:100%;grid-template-rows:auto 1fr auto;gap:8px}
+  .omInfo{grid-template-columns:1fr}
+  .omInfo span{min-height:30px;padding:0 7px}
+  .omSay,.omSay.big{align-self:center;font-size:14.5px;line-height:1.45}
+  .omSay i{display:block;margin:0;font-size:20px}
+  .plOmok .plBtns{flex-direction:column}
+  #hud .plOmok .plBtns button{flex:none;min-height:46px;padding:2px 6px}
 }
