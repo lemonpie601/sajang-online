@@ -47,6 +47,7 @@ export const cleanLook = (obj) => {
     if (p.type === 'color') r[p.key] = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : DEFAULTS[p.key];
     else r[p.key] = Number.isInteger(v) && p.options.some((q) => q.v === v) ? v : DEFAULTS[p.key];
   }
+  if (typeof o.dir === 'string' && /^[lfr-]{1,24}$/.test(o.dir)) r.dir = o.dir; // 올린 그림이 보는 쪽 (rear.js)
   return r;
 };
 export const randomLook = (rnd = Math.random) => {

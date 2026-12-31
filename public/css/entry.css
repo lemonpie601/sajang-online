@@ -149,6 +149,10 @@
 #ask p{flex:1;min-width:0;line-height:1.4}
 #ask small{display:block;color:var(--soft);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ask button{flex:none;min-height:44px;background:none}
+#angle{position:absolute;top:28px;right:32px;z-index:1;background:rgba(13,13,16,.9);border-color:var(--rim)}
+#angle span{color:#dadbe0;min-width:44px;text-align:center}
+#angle input:checked+span{background:var(--ink);color:var(--paper)}
+#dirRow small{font-weight:500;color:var(--soft);line-height:1.5}
 #cutTools,#thingEdit{background:var(--wash);border-radius:var(--R);padding:18px 20px 20px;margin-top:18px;display:grid;gap:12px;min-width:0}
 #cutTools legend{float:left;font:900 17px/1.4 var(--serif)}
 #cutTools .slide,#thingEdit .slide{grid-template-columns:92px minmax(0,1fr)}

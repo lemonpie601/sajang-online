@@ -1,6 +1,7 @@
 // 한 사원의 그림 묶음. 올린 그림이 있으면 그것을, 없으면 기본 캐릭터를 그려서 준다.
 import { drawDoll, DOLL_W, DOLL_H, cleanLook, defaultLook } from './doll.js';
 import { SPRITES, packKey } from './shared.js';
+import { DIR_RE, dirOf, guessDir, rearOf } from './rear.js';
 export { DOLL_W, DOLL_H };
 // 그림이 없는 동작은 앞에서부터 차례로 대신할 그림을 찾는다
 const FALLBACK = { idle: [], walk1: ['idle'], walk2: ['walk1', 'idle'], run: ['walk1', 'idle'], back: ['idle'], backwalk1: ['back', 'idle'], backwalk2: ['back', 'idle'], jump: ['run', 'idle'], sit: ['idle'], joy: ['idle'], sad: ['idle'], angry: ['idle'], surprise: ['idle'], shy: ['joy', 'idle'], sleep: ['sad', 'idle'], dance: ['joy', 'idle'], bow: ['idle'], wave: ['joy', 'idle'] };
@@ -22,7 +23,7 @@ export class Avatar {
   // profile: {id, look, sp, src?}  src: 서버가 없을 때 쓰는 {상태: 주소}. far 가 참이면 작게 그린다
   constructor(profile, { k = 1, lazy = false } = {}) { this.images = new Map(); this.version = 0; this.k = k; this.lazy = lazy; this.update(profile); }
   update(p) {
-    this.look = cleanLook(p.look || defaultLook()); this.lookKey = JSON.stringify(this.look); this.id = p.id; const sp = Object.fromEntries(Object.entries(p.sp || {}).filter(([k]) => k in SPRITES)); // 증명사진, 사원증, 물건은 걸어 다니는 모습이 아니다
+    this.look = cleanLook(p.look || defaultLook()); this.lookKey = JSON.stringify(this.look); this.dirs = DIR_RE.test(p.look?.dir || '') ? p.look.dir : ''; this.id = p.id; const sp = Object.fromEntries(Object.entries(p.sp || {}).filter(([k]) => k in SPRITES)); // 증명사진, 사원증, 물건은 걸어 다니는 모습이 아니다
     for (const k of [...this.images.keys()]) if (!sp[k] || this.images.get(k).v !== sp[k] || p.src) { this.free(this.images.get(k)); this.images.delete(k); }
     for (const [k, v] of Object.entries(sp)) if (!this.images.has(k)) this.images.set(k, { v, img: null, ok: false }); this.p = { id: p.id, src: p.src, key: packKey(sp) }; this.custom = Object.keys(sp).length > 0; this.version++; this.started = false; if (!this.lazy) this.start();
   }
@@ -32,10 +33,14 @@ export class Avatar {
     if (src?.[k]) { const i = new Image(); i.onload = () => done(i); i.onerror = fail; i.src = src[k]; return; }
     pack(`/api/pack/${id}?v=${encodeURIComponent(key)}`).then(async (m) => { if (!m[k]) return fail(); let b = await createImageBitmap(m[k]); const H = this.lazy ? 420 : 900; if (b.height > H) { const c = mk(Math.max(1, Math.round(b.width * H / b.height)), H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close(); b = c; } done(b); }).catch(fail);
   }
-  free(e) { e?.img?.close?.(); }
+  free(e) { e?.img?.close?.(); if (e?.back) e.back.width = e.back.height = 0; }
+  // 그림이 보는 쪽: 고른 값, 없으면 짐작, 그것도 없으면 오른쪽
+  dir(state, img) { return dirOf(this.dirs, state) || guessDir(img) || 'r'; }
   // 올린 그림이 하나라도 있으면 기본 캐릭터와 섞지 않는다. 결과: {img, state(실제로 쓰인 그림 이름), own(올린 그림인지)}
-  get(state, frame = 0, blink = false) {
-    if (this.images.size) { if (!this.started) this.start(); let hit = null; for (const s of [state, ...(FALLBACK[state] || []), 'idle', ...this.images.keys()]) { const e = this.images.get(s); if (!e) continue; if (e.ok) { hit = { img: e.img, state: s, own: true }; break; } this.load(s); } if (hit) return hit; }
+  // behind 에 앞모습 동작 이름을 주면 뒤에서 본 모습을 찾는다. 뒷모습 그림이 없으면 그 동작 그림의 뒷면을 만든다
+  get(state, frame = 0, blink = false, behind = null) {
+    if (this.images.size && behind) { const b = this.images.get('back'), own = behind === 'jump' || behind === 'sit' ? this.images.get(behind) : null; if (!this.started) this.start(); if (b && !b.ok) this.load('back'); if (b?.ok && !own) return { img: b.img, state: 'back', own: true, dir: this.dir('back', b.img) === 'l' ? 'l' : 'r' }; const r = this.get(behind); if (!r.own) return r; const e = this.images.get(r.state); if (!e?.ok) return r; return { ...r, img: (e.back ||= rearOf(e.img)), k: e.back.height / (e.img.naturalHeight || e.img.height), rear: true }; }
+    if (this.images.size) { if (!this.started) this.start(); let hit = null; for (const s of [state, ...(FALLBACK[state] || []), 'idle', ...this.images.keys()]) { const e = this.images.get(s); if (!e) continue; if (e.ok) { hit = { img: e.img, state: s, own: true, dir: this.dir(s, e.img) }; break; } this.load(s); } if (hit) return hit; }
     return { img: doll(this, state, frame, blink, this.k), state, own: false };
   }
   dispose() { for (const e of this.images.values()) this.free(e); this.images.clear(); this.last = null; }

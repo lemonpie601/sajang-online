@@ -203,8 +203,8 @@ function parseLook(text) {
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Fail('look');
   const entries = Object.entries(data);
-  const ok = entries.length <= 24 && entries.every(([k, v]) => /^[a-zA-Z]{1,12}$/.test(k)
-    && (typeof v === 'string' ? /^#[0-9a-fA-F]{6}$/.test(v) : Number.isInteger(v) && v >= 0 && v <= 99));
+  const ok = entries.length <= 25 && entries.every(([k, v]) => /^[a-zA-Z]{1,12}$/.test(k)
+    && (k === 'dir' ? /^[lfr-]{1,24}$/.test(v) : typeof v === 'string' ? /^#[0-9a-fA-F]{6}$/.test(v) : Number.isInteger(v) && v >= 0 && v <= 99));
   if (!ok) throw new Fail('look');
   return JSON.stringify(data);
 }

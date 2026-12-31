@@ -1,5 +1,6 @@
 // 입사 신청서: 처음 들어올 때와 내용을 고칠 때 같이 쓴다
 import { DEPTS, GENS, HANDLE_RE, NO_RE, PAPERS, SPRITES, THINGS, THING_KINDS } from './shared.js';
+import { dirOf, guessDir, setDir } from './rear.js';
 import { LOOK_PARTS, defaultLook, randomLook, cleanLook, drawDoll } from './doll.js';
 import { Avatar } from './avatar.js';
 import { store } from './net.js';
@@ -87,9 +88,11 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   const cv = $('#stage'), g = cv.getContext('2d'), doll = mk(512, 768), dg = doll.getContext('2d'); let dollKey = '', loop = 0, t0 = 0, drawn = '';
   const hasPics = () => frames.size > 0 || [...kept.keys()].some((k) => !gone.has(k));
   const showDoll = () => tab === 'look' || !hasPics();
-  const note = () => { const n = $('#stageNote'), on = tab === 'look' && hasPics(); n.hidden = !on; if (on) n.textContent = '사옥에서는 올린 그림이 보여요. 비우면 이 캐릭터로 다녀요.'; drawn = ''; };
+  const note = () => { const n = $('#stageNote'), on = tab === 'look' && hasPics(); n.hidden = !on; if (on) n.textContent = '사옥에서는 올린 그림이 보여요. 비우면 이 캐릭터로 다녀요.'; drawn = ''; angles.hidden = showDoll(); };
   const poseBtns = POSE_BTNS.map(([k, n]) => h('button', { type: 'button', textContent: n, 'aria-pressed': String(k === pose), onclick: () => setPose(k) })); $('#poses').append(...poseBtns);
   function setPose(k) { pose = k; peek = null; t0 = performance.now(); drawn = ''; poseBtns.forEach((b, i) => { const on = POSE_BTNS[i][0] === k; b.setAttribute('aria-pressed', String(on)); if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }); }
+  // 올린 그림을 앞, 옆, 뒤에서 본다. 옆에서는 실제로 왔다 갔다 걸어서 거꾸로 걷지 않는지 보인다
+  let angle = 'front'; const angles = seg([['front', '앞'], ['side', '옆'], ['back', '뒤']], angle, (v) => { angle = v; if (v !== 'front') setPose('walk'); drawn = ''; }, '보는 쪽'); angles.id = 'angle'; angles.hidden = true; $('.booth').append(angles);
   // 증명사진과 사원증은 벽에 붙여 놓고 본다
   function showPaper(i, W, H, dpr) { const w = i.naturalWidth || i.width, ht = i.naturalHeight || i.height, k = Math.min((W - 48 * dpr) / w, (H - 48 * dpr) / ht), x = (W - w * k) / 2, y = (H - ht * k) / 2; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#d9dce2'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 4 * dpr, y + 5 * dpr, w * k, ht * k); g.imageSmoothingQuality = 'high'; g.drawImage(i, x, y, w * k, ht * k); drawn = ''; }
   function stage(now) {
@@ -97,26 +100,26 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     const paper = peek && exOf(peek); if (paper) return showPaper(paper, W, H, dpr);
     const t = (now - t0) / 1000, own = !showDoll(), m = act(pose, still.matches ? (pose === 'jump' ? 0.55 : 0.4) : t, own); if (still.matches) Object.assign(m, { dx: 0, rot: 0, sy: 1, dy: pose === 'jump' ? m.dy : 0 });
     const blink = !still.matches && t % 3.7 > 3.57;
-    let img = doll, top = 105, foot = 752, mid = 256, tall = 655; // 기본 캐릭터 그림 속 정수리, 발, 중심
-    if (own) { const r = view.get(m.state); img = r.img; if (r.own) { const f = refH(), ih = img.naturalHeight || img.height; foot = ih - 6; mid = (img.naturalWidth || img.width) / 2; tall = f || ih - 12; top = foot - tall; } }
+    let flip = 1, img = doll, top = 105, foot = 752, mid = 256, tall = 655; // 기본 캐릭터 그림 속 정수리, 발, 중심
+    if (own) { const from = angle === 'back' && /^(idle|walk1|walk2|run|jump|sit)$/.test(m.state) ? m.state : null, r = view.get(m.state, m.frame, false, from); img = r.img; if (r.own) { const f = refH(), q = r.k || 1, ih = img.naturalHeight || img.height; foot = ih - 6 * q; mid = (img.naturalWidth || img.width) / 2; tall = (f || ih / q - 12) * q; top = foot - tall; if (angle === 'side') { const u = still.matches ? 0.25 : (t / 7) % 1, go = u < 0.5 ? 1 : -1; if (!still.matches) m.dx += (u < 0.5 ? u * 4 - 1 : 3 - u * 4) * Math.max(0, (W / 2 - 56 * dpr) / ((H * 0.74) / tall)); flip = r.dir === 'f' ? 1 : r.dir === 'l' ? -go : go; } } }
     if (img === doll || img.isDoll) { const k = `${JSON.stringify(look)}${m.state}${m.frame}${blink}`; if (k !== dollKey) { dollKey = k; dg.clearRect(0, 0, 512, 768); drawDoll(dg, look, m.state, { frame: m.frame, blink }); } img = doll; }
-    if (still.matches) { const k = `${W}${H}${dollKey}${pose}${tab}${view.version}${own}`; if (k === drawn) return; drawn = k; }
+    if (still.matches) { const k = `${W}${H}${dollKey}${pose}${tab}${view.version}${own}${angle}${look.dir || ''}`; if (k === drawn) return; drawn = k; }
     // 증명사진 부스: 흰 벽, 키 재는 눈금, 바닥선
     const ground = H * 0.885, cm = (H * 0.74) / 170, y = (v) => ground - v * cm; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#eef0f3'; g.fillRect(0, 0, W, H); g.fillStyle = '#d9dce2'; g.fillRect(0, ground, W, H - ground); g.fillStyle = '#a9adb5'; g.fillRect(0, ground, W, Math.max(1, dpr));
     g.textBaseline = 'middle'; g.font = `600 ${Math.max(11, Math.min(15, ht / 32)) * dpr}px Cinzel,"Pretendard Variable",sans-serif`;
     for (let v = 10; v <= 190; v += 5) { const big = v % 50 === 0, ten = v % 10 === 0; if (y(v) < 6 * dpr) break; g.fillStyle = big ? '#c9ccd3' : '#e3e5ea'; if (ten) g.fillRect(0, Math.round(y(v)), W, Math.max(1, big ? dpr * 1.5 : dpr)); g.fillStyle = big ? '#3a3b42' : '#8b8e97'; g.fillRect(0, Math.round(y(v)), (big ? 22 : ten ? 14 : 8) * dpr, Math.max(1, dpr)); if (big) { g.textAlign = 'left'; g.fillText(String(v), 27 * dpr, y(v)); } }
     const k = (170 * cm) / tall, x = W / 2 + m.dx * k, lift = Math.max(0.55, 1 + m.dy / 260);
     g.fillStyle = 'rgba(17,17,17,.13)'; g.beginPath(); g.ellipse(W / 2, ground + 7 * cm, 30 * cm * lift, 5 * cm * lift, 0, 0, 7); g.fill();
-    g.save(); g.translate(x, ground + 7 * cm + m.dy * k * (own ? tall / 655 : 1)); g.rotate(m.rot); g.scale(k * m.sx, k * m.sy); g.imageSmoothingQuality = 'high'; g.drawImage(img, -mid, -foot); g.restore();
+    g.save(); g.translate(x, ground + 7 * cm + m.dy * k * (own ? tall / 655 : 1)); g.rotate(m.rot); g.scale(k * m.sx * flip, k * m.sy); g.imageSmoothingQuality = 'high'; g.drawImage(img, -mid, -foot); g.restore();
   }
   const tick = (now) => { if (!loop) return; try { stage(now); } finally { loop = requestAnimationFrame(tick); } };
   const run = (on) => { cancelAnimationFrame(loop); loop = on ? requestAnimationFrame(tick) : 0; };
   // 올린 그림을 아바타에 바로 꽂아 준다
   function feed() {
-    view.look = look; view.images.clear();
+    view.look = look; view.dirs = look.dir || ''; view.images.clear();
     for (const [k, i] of kept) if (!gone.has(k)) view.images.set(k, { v: 1, img: i, ok: true });
     for (const [k, c] of frames) view.images.set(k, { v: 1, img: c, ok: true });
-    view.version++; note(); $('#picsClear').hidden = !hasPics(); paintSlots(); paintExtras();
+    view.version++; note(); $('#picsClear').hidden = !hasPics(); angles.hidden = showDoll(); paintSlots(); paintExtras();
   }
   const refH = () => frameBase?.figH || base?.figH || 0;
 
@@ -152,7 +155,7 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     while (queue.length) { const { p, v, c } = queue.shift(), [x, y, s, st = 'idle'] = CROP[p.key], q = c.getContext('2d'), k = c.width / s; q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, c.width, c.height); q.setTransform(k, 0, 0, k, -x * k, -y * k); drawDoll(q, { ...look, [p.key]: v }, st); if (performance.now() > until) break; }
     if (queue.length) qid = requestAnimationFrame(paintThumbs);
   }
-  $('#lookRandom').addEventListener('click', () => { look = randomLook(); changed(); }); $('#lookReset').addEventListener('click', () => { look = cleanLook(edit?.look || defaultLook()); changed(); });
+  $('#lookRandom').addEventListener('click', () => { look = { ...randomLook(), ...(look.dir && { dir: look.dir }) }; changed(); }); $('#lookReset').addEventListener('click', () => { look = { ...cleanLook(edit?.look || defaultLook()), ...(look.dir && { dir: look.dir }) }; changed(); });
 
   /* ── 그림 올리기 ── */
   const slots = new Map(STATES.map((k) => {
@@ -191,8 +194,11 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   function tools() {
     const p = pics.get(sel), box = $('#cutTools'); box.hidden = !picOf(sel) && !p; if (box.hidden) return; $('#cutTitle').textContent = SPRITES[sel]; const flat = p && !p.alpha;
     $('#cutMode').hidden = !flat; $('#tolRow').hidden = !(flat && p.mode === 'cut'); $('#zoomRow').hidden = $('#posRow').hidden = !(flat && p.mode === 'photo'); $('#cutAll').hidden = !flat || [...pics.values()].filter((x) => !x.alpha).length < 2;
+    { const i = picOf(sel), now = dirOf(look.dir, sel) || (i && guessDir(i)) || 'r'; dirSeg.hidden = !i || sel === 'back'; dirSeg.querySelectorAll('input').forEach((x) => { x.checked = x.value === now; }); }
     if (flat) { form.querySelector(`[name=cut][value=${p.mode}]`).checked = true; $('#tol').value = p.tol; $('#pz').value = p.zoom; $('#py').value = p.py; fills(); }
   }
+  const auto = new Set(); // 이미 따로 고른 그림. 처음 고른 쪽은 아직 안 고른 다른 그림에도 같이 쓴다
+  const dirSeg = h('div', { className: 'field', id: 'dirRow' }, '그림이 보는 쪽', seg([['l', '왼쪽'], ['f', '정면'], ['r', '오른쪽']], 'r', (v) => { let d = setDir(look.dir, sel, v); for (const k of STATES) if (k !== 'back' && picOf(k) && !dirOf(look.dir, k) && !auto.has(k)) d = setDir(d, k, v); auto.add(sel); look = { ...look, dir: d }; view.dirs = look.dir; angle = 'side'; angles.querySelector('[value=side]').checked = true; setPose(poseOf(sel)); }, '그림이 보는 쪽'), h('small', { textContent: '왼쪽 미리보기에서 앞으로 걷는지 보면서 골라 주세요. 거꾸로 걸으면 반대쪽을 누르면 돼요.' })); $('#cutTitle').after(dirSeg);
   function choose(k) { target = aim = k; file.multiple = !k; file.click(); }
   function tapSlot(k) {
     if (asking.length) { const a = asking.shift(); if (isPaper(k)) putPaper(k, a.raw); else { put(k, a.raw); select(k); } return ask(); }
