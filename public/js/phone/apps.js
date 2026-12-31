@@ -10,6 +10,7 @@
 //      왼쪽 메뉴처럼 바깥 틀은 컴퓨터 쪽이 만들고, 앱은 ctx.wide 로 두 단 배치를 고른다. 닫을 때 shell.clear().
 export const APPS = {
   camera: { name: '카메라', icon: 'camera', load: () => import('./camera.js') },
+  x: { name: '트위터', icon: 'x', load: () => import('./x.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['camera'];
+export const PHONE = ['camera', 'x'];

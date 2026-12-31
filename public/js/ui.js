@@ -45,7 +45,7 @@ let tt; export function toast(m, ms = 4200) { const t = $('#toast'); t.textConte
 export function applyTheme(night) { document.documentElement.classList.toggle('night', !!night); const m = $('meta[name=theme-color]'); if (m) m.content = night ? '#0c0c0d' : '#ffffff'; }
 
 /* ── 사람 그림 ── */
-const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => window.open(u, '_blank', 'noopener');
+export const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => window.open(u, '_blank', 'noopener');
 export const serial = (p) => `${parseInt(p.gen) || 0}-${String(hash([...p.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 10000).padStart(4, '0')}`;
 export const badge = (p) => `${!p.gen || p.gen === '예비' ? '' : p.gen + ' '}${DEPTS[p.dept] || ''}`;
 let shade; function silhouette() { // 가렸거나 그림을 모르는 사원

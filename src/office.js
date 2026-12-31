@@ -5,11 +5,12 @@ import {
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
+import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
 const TICK_MS = 120; // 움직임과 방송을 모아 보내는 간격
-const TIDY_MS = 5000; // 메모리에 모은 것(위치, 화이트보드, 쓰기 횟수)을 저장하는 간격. 갑자기 꺼지면 이만큼 잃을 수 있다
+const TIDY_MS = 5000; // 메모리에 모은 것(위치, 화이트보드, 문자, 쓰기 횟수)을 저장하는 간격. 갑자기 꺼지면 이만큼 잃을 수 있다
 const BAG_MS = 30_000; // 주머니는 이만큼 모았다가 저장한다. 홀짝일 때마다 쓰면 하루 쓰기 한도를 먹는다
 const BAGS_PER_DAY = 300; // 한 사람의 주머니를 하루에 저장하는 횟수. 넘으면 서버가 깨어 있는 동안만 기억한다
 const PENDING_PER_IP = 10; // 같은 IP에서 인증을 안 마친 접속
@@ -31,7 +32,7 @@ const REPORTS_PER_MIN = 10;
 const FORM_BYTES = 16 * 1024;
 const STORAGE_MAX = 900_000_000; // 이보다 차면 그림을 더 받지 않는다(무료 플랜은 객체 하나에 1GB)
 // 무료 플랜은 하루(UTC, 한국 시각 오전 9시에 바뀜) 10만 행까지 쓸 수 있고, 넘으면 서버가 아예 켜지지 않는다.
-const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 기록, 내려놓기를 막는다
+const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 기록, 문자, 내려놓기를 막는다
 const WRITES_MAX = 70_000; // 이만큼 쓰면 가입, 프로필, 그림, 공유, 신고도 막는다
 // 나머지 3만 행은 접속(알람)과 관리자 몫. 알람은 10초에 한 번까지라 저장까지 합쳐 하루 2만 6천 행을 넘지 않는다.
 const REPORTS_TO_HIDE = 3;
@@ -51,6 +52,7 @@ const RATES = {
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
   ...BOARD_RATES,
+  ...TEXT_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -306,6 +308,7 @@ export class Office extends DurableObject {
     this.drops = null; // {번호: 저장된 행}
     this.notes = null;
     this.boards = new Boards(this);
+    this.texts = new Texts(this, clean);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -367,6 +370,7 @@ export class Office extends DurableObject {
       this.rows('DROP TABLE strokes');
     }
     this.boards.migrate();
+    this.texts.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -396,10 +400,10 @@ export class Office extends DurableObject {
     return this.spent.day === today() ? max - this.spent.w : max;
   }
 
-  // 놀이용 저장(화이트보드, 기록, 내려놓기)을 해도 되는지. 안 되면 10초에 한 번만 알린다.
+  // 놀이용 저장(화이트보드, 기록, 문자, 내려놓기)을 해도 되는지. 안 되면 10초에 한 번만 알린다. ws 가 없으면 묻기만 한다.
   canSave(ws, a) {
     if (this.writesLeft(WRITES_FUN) > 0) return true;
-    if (!this.tooMany(`budget:${a.id}`, 1, 10_000)) this.send(ws, { t: 'error', code: 'budget', message: ERRORS.budget[1] });
+    if (ws && !this.tooMany(`budget:${a.id}`, 1, 10_000)) this.send(ws, { t: 'error', code: 'budget', message: ERRORS.budget[1] });
     return false;
   }
 
@@ -414,6 +418,7 @@ export class Office extends DurableObject {
   tidy() {
     for (const ws of [...this.dirty]) this.save(ws, this.state(ws));
     this.boards.save();
+    this.texts.save();
     if (this.bagDirty.size) {
       if (Date.now() - Math.min(...this.bagDirty.values()) >= BAG_MS) this.saveBags();
       else this.tidyLater();
@@ -940,6 +945,7 @@ export class Office extends DurableObject {
     this.disconnect(id, message);
     this.purgeThings(id);
     this.boards.purge(id);
+    this.texts.purge(id);
     this.clearDrops((d) => d.by_id === id);
     this.rows('DELETE FROM reports WHERE target = ? OR reporter = ?', id, id);
     this.rows('DELETE FROM shares WHERE user_id = ?', id);
@@ -1388,6 +1394,7 @@ export class Office extends DurableObject {
     this.save(ws, a);
     this.online.set(a.id, { ws, a });
 
+    const dm = this.texts.unread(a.id);
     this.send(ws, {
       t: 'welcome',
       id: user.id,
@@ -1396,6 +1403,7 @@ export class Office extends DurableObject {
       drops: this.dropList(),
       off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
       ...(a.g ? { bag: bagOf(a) } : {}),
+      ...(dm ? { dm } : {}),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
   }
@@ -1422,6 +1430,7 @@ export class Office extends DurableObject {
 
 const HANDLERS = {
   ...BOARD_HANDLERS,
+  ...TEXT_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);

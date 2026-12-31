@@ -47,7 +47,7 @@ export const RANGES = { near: '주변', floor: '같은 층', all: '전체' };
 export const NEAR = 600;
 export const ALL_GAP = 8000;
 export const EMOTES = { ok: '승인', no: '반려', hi: '안녕', off: '퇴근', over: '야근', what: '?', love: '♥', clap: '짝짝' };
-export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 100, spriteBytes: 300 * 1024, shareBytes: 700 * 1024 };
+export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 100, text: 200, spriteBytes: 300 * 1024, shareBytes: 700 * 1024 };
 export const eul = (w) => w + (((w.charCodeAt(w.length - 1) - 0xac00) % 28) ? '을' : '를');
 export const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
 export const canEnter = (rank, floor) =>

@@ -1332,6 +1332,125 @@ async function whiteboards() {
 }
 
 // 서버를 껐다 켠다: 저장된 것이 남는지, 시간이 지난 물건이 사라지는지, 옛 저장소와 입사 코드 없는 설정도 되는지.
+// 문자. 층이 달라도, 접속하지 않았어도, 예비사원도 된다
+async function texts() {
+  const A = await hire('문자1');
+  const B = await hire('문자2', trainee);
+  const C = await hire('문자3');
+  let a = await enter(A);
+  let b = await enter(B, { f: '1F' });
+  const say = (c, to, m, q) => c.send({ t: 'dm', to, m, ...(q === undefined ? {} : { q }) });
+  const sent = (c) => c.wait('dm', (m) => m.me === 1);
+  const got = (c) => c.wait('dm', (m) => m.me === 0);
+  const refused = (c) => c.wait('error', (m) => m.code === 'dm');
+  const list = async (c) => { c.send({ t: 'dms' }); return (await c.wait('dms')).l; };
+  const open = async (c, id) => { c.send({ t: 'dmo', id }); return c.wait('dmo', (m) => m.id === id); };
+
+  await check('문자: 다른 층의 예비사원과 주고받는다', async () => {
+    assert.equal(a.welcome.dm, undefined);
+    say(a, B.id, '  안녕하세요\u0000 \r\n반가워요\u202E ', 7);
+    const mine = await sent(a);
+    assert.deepEqual(mine, { t: 'dm', id: B.id, me: 1, m: '안녕하세요\n반가워요', at: mine.at, q: 7 });
+    assert.deepEqual(await got(b), { t: 'dm', id: A.id, me: 0, m: mine.m, at: mine.at, p: A.profile });
+    say(b, A.id, `${'가'.repeat(250)}`);
+    assert.equal((await got(a)).m, '가'.repeat(200));
+    say(b, A.id, '1\n2\n3\n4\n5\n6\n7\n8');
+    assert.equal((await got(a)).m, '1\n2\n3\n4\n5\n6 7 8');
+    for (const m of [' \n ', 3, null]) say(b, A.id, m);
+    await a.none('dm');
+  });
+  await check('문자: 목록과 안 읽은 수, 열면 읽은 것이 되고 상대에게 알린다', async () => {
+    const [row] = await list(a);
+    assert.deepEqual([row.p, row.me, row.m, row.n], [B.profile, 0, '1\n2\n3\n4\n5\n6 7 8', 2]);
+    assert.deepEqual((await list(b)).map((x) => [x.p.id, x.me, x.n]), [[A.id, 1, 1]]);
+    await b.none('dmr', 0);
+    const talk = await open(a, B.id);
+    assert.deepEqual([talk.p, talk.l.map(([me]) => me), talk.r], [B.profile, [1, 0, 0], 0]);
+    const read = await b.wait('dmr');
+    assert.deepEqual(read, { t: 'dmr', id: A.id, at: read.at });
+    assert.ok(read.at >= talk.l[2][2]);
+    assert.equal((await list(a))[0].n, 0);
+    assert.equal((await open(b, A.id)).r, read.at);
+    await a.wait('dmr');
+    await open(a, B.id); // 새로 읽은 것이 없으면 알리지 않는다
+    a.send({ t: 'dmr', id: B.id });
+    await b.none('dmr');
+    say(b, A.id, '하나 더');
+    await got(a);
+    a.send({ t: 'dmr', id: B.id });
+    assert.equal((await b.wait('dmr')).id, A.id);
+    assert.deepEqual((await open(a, C.id)).l, []);
+  });
+  await check('문자: 퇴근한 사원에게도 가고, 들어올 때 안 읽은 수를 알려 준다', async () => {
+    b.ws.close();
+    await a.wait('leave', (m) => m.id === B.id);
+    await sleep(6000); // 하나는 저장된 뒤, 하나는 아직 메모리에만 있을 때
+    for (const [i, to] of [B.id, B.id, C.id].entries()) say(a, to, `쪽지 ${i}`);
+    for (let n = 0; n < 3; n += 1) await sent(a);
+    b = await enter(B, { f: '1F' });
+    assert.equal(b.welcome.dm, 2);
+    const c = await enter(C);
+    assert.equal(c.welcome.dm, 1);
+    assert.deepEqual((await list(c)).map((x) => [x.p.id, x.m]), [[A.id, '쪽지 2']]);
+    c.ws.close();
+    assert.deepEqual((await list(a)).map((x) => x.p.id), [C.id, B.id]);
+  });
+  await check('문자: 내 목록에서만 지우고, 새 말부터 다시 보인다', async () => {
+    a.send({ t: 'dmx', id: B.id });
+    assert.deepEqual(await a.wait('dmx'), { t: 'dmx', id: B.id });
+    assert.deepEqual((await list(a)).map((x) => x.p.id), [C.id]);
+    assert.deepEqual([(await open(a, B.id)).l, (await open(b, A.id)).l.length], [[], 6]);
+    say(b, A.id, '다시');
+    await got(a);
+    assert.deepEqual((await list(a)).map((x) => [x.p.id, x.m, x.n]), [[B.id, '다시', 1], [C.id, '쪽지 2', 0]]);
+    assert.deepEqual((await open(a, B.id)).l.map(([, m]) => m), ['다시']);
+  });
+  await check('문자: 못 보내는 사원과 횟수 제한', async () => {
+    const s = await enter(await hire('도배', trainee));
+    for (const [to, q] of [[s.id, 1], ['x'.repeat(10), 2], [['a'], 3]]) {
+      say(s, to, '안녕', q);
+      const e = await refused(s);
+      assert.ok(e.message);
+      assert.deepEqual([e.to, e.q], [typeof to === 'string' ? to : undefined, q]);
+    }
+    const crowd = [];
+    for (let n = 0; n < 11; n += 1) crowd.push(await hire(`받는이${n}`, trainee));
+    const tryTo = async (n) => { s.inbox.length = 0; say(s, crowd[n].id, '저기요', n); await sleep(150); return s.inbox.some((m) => m.t === 'dm' && m.me === 1 && m.q === n); };
+    const first = [];
+    for (let n = 0; n < 7; n += 1) first.push(await tryTo(n));
+    assert.deepEqual(first, [true, true, true, true, true, true, false]);
+    await sleep(10_000);
+    const next = [];
+    for (const n of [6, 7, 8, 9, 10]) next.push(await tryTo(n));
+    assert.deepEqual(next, [true, true, true, true, false]);
+    assert.match(s.inbox.find((m) => m.code === 'dm').message, /10명/);
+    const r = await enter(crowd[0], { f: '1F' });
+    say(r, s.id, '네?');
+    await sent(r);
+    await sleep(10_000);
+    assert.equal(await tryTo(10), true); // 답장을 준 사원은 세지 않는다
+    s.ws.close();
+    r.ws.close();
+  });
+  await check('문자: 차단된 사원은 못 보내고 못 받는다. 퇴사하면 대화가 지워진다', async () => {
+    const D = await hire('차단');
+    const d = await enter(D);
+    assert.equal((await adminAct(D.id, 'ban')).status, 200);
+    await d.wait('kick');
+    say(d, A.id, '몰래');
+    await a.none('dm');
+    say(a, D.id, '계세요?');
+    assert.equal((await refused(a)).to, D.id);
+    assert.equal((await api('/api/me', { method: 'DELETE', token: B.token })).status, 200);
+    assert.deepEqual((await list(a)).map((x) => x.p.id), [C.id]);
+    a.send({ t: 'dmo', id: B.id });
+    assert.equal((await refused(a)).to, B.id);
+    const all = JSON.stringify((await api('/api/admin/list?filter=all', { admin: ADMIN })).data);
+    assert.ok(!all.includes('쪽지 2')); // 관리자 화면에는 문자 내용이 없다
+    for (const x of [a, b]) x.ws.close();
+  });
+}
+
 async function reopened() {
   const P = await hire('다시1');
   await putSprite(P.token, 'thing1');
@@ -1352,6 +1471,11 @@ async function reopened() {
   b.send({ t: 'take', n: 2 });
   b.send({ t: 'drop', x: 1000, y: 1000, z: 5, h: 0 });
   const penId = (await b.wait('put', (m) => m.d.i === 'pen')).d.id;
+  // 문자도 5초마다 모아서 저장한다. 하나는 60일 지난 것으로 고친다
+  const [T, U, V] = [await hire('문자다시1'), await hire('문자다시2'), await hire('문자다시3')];
+  const t = await enter(T);
+  for (const to of [U.id, V.id]) for (const m of ['남아요', '줄\n바꿈']) t.send({ t: 'dm', to, m });
+  for (let n = 0; n < 4; n += 1) await t.wait('dm');
   const spot = { f: '2F', x: BOARDS.creative.x + 80, y: BOARDS.creative.y, z: 0, h: 0 };
   p.send({ t: 'floor', ...spot });
   p.send({ t: 'wbat', b: 'creative' });
@@ -1367,6 +1491,9 @@ async function reopened() {
   };
   let db = openDb();
   const rows = db.prepare('SELECT b, v FROM boards').all().map((x) => [x.b, JSON.parse(x.v).l.length]);
+  const textRows = db.prepare('SELECT a, b FROM texts WHERE a = ? OR b = ?').all(T.id, T.id).map((x) => Object.values(x));
+  db.prepare('UPDATE texts SET at = at - 61 * 86400000 WHERE a = ? OR b = ?').run(V.id, V.id);
+  db.exec("DELETE FROM meta WHERE k = 'texts'"); // 하루에 한 번 치우는 표시
   db.exec('CREATE TABLE board (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, p TEXT NOT NULL)'); // 판이 하나이던 때의 표
   db.prepare('INSERT INTO board (n, p) VALUES (3, ?)').run(JSON.stringify([
     { c: '#1f5fbf', w: 10, p: [0, 0, 500, 300] }, { c: '#1f5fbf', w: 10, p: [500, 300, 1000, 0] }, { c: '#ffffff', w: 22, p: [500, 300] }, null, { c: 3 },
@@ -1389,6 +1516,14 @@ async function reopened() {
     await p.none('hold');
     p.send({ t: 'pick', d: ids[0].id });
     assert.deepEqual((await p.wait('hold')).i, { o: P.id, s: 'thing1', v: 1, n: '물건', k: 'thing' });
+  });
+  await check('다시 켜도 문자는 남고 60일 지난 대화는 지워진다', async () => {
+    assert.deepEqual(textRows.sort(), [U.id, V.id].map((id) => [T.id, id].sort()).sort());
+    const u = await enter(U);
+    assert.equal(u.welcome.dm, 2);
+    u.send({ t: 'dmo', id: T.id });
+    assert.deepEqual((await u.wait('dmo')).l.map(([me, m]) => [me, m]), [[0, '남아요'], [0, '줄\n바꿈']]);
+    assert.equal((await enter(V)).welcome.dm, undefined);
   });
   await check('화이트보드는 판마다 한 행이고, 옛 그림 두 가지도 옮겨 온다', async () => {
     assert.deepEqual(rows, [['creative', 3]]);
@@ -1457,10 +1592,12 @@ async function reopened() {
     c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
     c.send({ t: 'floor', f: '3F', x: 1000, y: 1000, z: 0, h: 0 });
     c.send({ t: 'note', m: '안녕' });
+    c.send({ t: 'dm', to: v.id, m: '안녕', q: 1 });
     await v.wait('hold'); // 저장하지 않는 것은 그대로 된다
     await v.none('wbs');
     assert.equal(c.inbox.filter((m) => m.t === 'wbx').length, 5);
-    for (const t of ['put', 'note']) await v.none(t, 0);
+    for (const t of ['put', 'note', 'dm']) await v.none(t, 0);
+    assert.equal((await c.wait('error', (m) => m.code === 'dm')).q, 1);
     const errors = c.inbox.filter((m) => m.t === 'error');
     assert.deepEqual(errors.map((m) => m.code), ['budget']);
     assert.ok(errors[0].message);
@@ -1867,6 +2004,7 @@ async function run() {
   await ranges();
   await pocket();
   await whiteboards();
+  await texts();
   await crowd();
   await check('그림 올리기는 사람당 분당 40회', async () => {
     const e = (await joinUser(person('그림도배', { rank: 'trainee' }))).data;
