@@ -222,6 +222,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 ### 거울 (`world/mirror.js`, `gfx.js`)
 - 거울은 `b.mirror(w, h, x, y, z)` 로 어느 소품에나 붙인다. 벽 거울은 소품 `wallMirror {w, h, y, text}`. 지금 있는 곳: 1F 화장실 둘, 1F 엘리베이터 옆과 정문 쪽, 2F 와 3F 복도, 엘리베이터 안.
 - 거울 뒤에 눈을 두고 거울 테두리만큼만 다시 그린다. 한 번에 눈앞의 거울 하나만 그리고, 나머지는 흐린 유리로 둔다. 화질마다 그림 크기와 쉬는 시간이 다르다(`gfx.js` 의 `MIRROR`). 한 프레임이 길어지면 저절로 띄엄띄엄 그린다.
+- 유리 느낌은 재질 하나에 다 있다: 살짝 푸르고 어두운 빛깔, 먼지와 닦은 결과 물 자국과 손자국(`grime`), 깎은 테두리, 보는 자리를 따라 미끄러지는 빛. 자리마다 `kind` 로 고른다(`wall`, `clean`, `wet` 화장실, `lift`).
 - 사람은 그림 한 장이라 거울 쪽 눈으로 돌려 세웠다가 되돌린다. 1인칭에서도 내가 비친다. 화면과 같은 색 규칙으로 담아서(`isXRRenderTarget`) 재질을 새로 짓지 않는다.
 
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)

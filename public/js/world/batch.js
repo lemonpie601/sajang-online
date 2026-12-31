@@ -61,7 +61,7 @@ export class Batch {
   }
 
   // 거울: 가운데가 (x,y,z), 앞이 +Z. 합치지 않고 한 장씩 둔다 (world/mirror.js)
-  mirror(w, h, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.add(mirrorMesh(w, h)); g.applyMatrix4(this.top.clone().multiply(mat4(x, y, z))); this.dynamic.push(g); return this; }
+  mirror(w, h, x = 0, y = 0, z = 0, kind) { const g = new THREE.Group(); g.add(mirrorMesh(w, h, kind)); g.applyMatrix4(this.top.clone().multiply(mat4(x, y, z))); this.dynamic.push(g); return this; }
   // 움직이는 부품: make(q) 가 만든 덩어리를 지금 자리에 놓는다. 가까이 있는 동안 moving.js 가 run(g, s) 를 부른다. 돌려주는 값은 그 덩어리
   moving(make, run, o = {}) { const q = new Batch(); make(q); const g = q.build(), h = new THREE.Group(); g.traverse((m) => { m.castShadow = false; }); h.add(g); h.applyMatrix4(this.top); h.name = 'moving'; this.dynamic.push(h); const p = new V().setFromMatrixPosition(this.top); this.movers.push({ x: p.x, y: p.y, z: p.z, g, run, r: o.r || 14, ...o }); return g; }
 

@@ -143,9 +143,9 @@ const TONE = ['#ff9d3c', '#3a2410', '#dff4ff', '#58e08c'].map((c) => new THREE.C
 
 export const PROPS_C = {
   // 벽 거울. 뒷면 z=0, y 는 유리 밑면. text 는 위에 붙는 작은 안내판
-  wallMirror(b, { w = 1, h = 1.9, y = 0.3, text = '' } = {}) {
+  wallMirror(b, { w = 1, h = 1.9, y = 0.3, text = '', kind = 'wall' } = {}) {
     const f = 0.03, H = y + h / 2, D = 0.05; b.box('paint:#2a2b2f', w, h, D - 0.004, 0, y, D / 2 - 0.002); for (const s of [-1, 1]) { b.box(BLACK, f, h + f * 2, D + 0.012, s * (w / 2 + f / 2), y - f, D / 2 + 0.006, { r: 0.006 }); b.box(BLACK, w, f, D + 0.012, 0, s > 0 ? y + h : y - f, D / 2 + 0.006, { r: 0.006 }); }
-    b.mirror(w, h, 0, H, D + 0.001); if (text) plate(b, Math.min(w, 0.62), 0.075, text, 0, y + h + f + 0.075, 0.006); b.collide(w + f * 2, 0.07, 0, 0.035, { h: y + h });
+    b.mirror(w, h, 0, H, D + 0.001, kind); if (text) plate(b, Math.min(w, 0.62), 0.075, text, 0, y + h + f + 0.075, 0.006); b.collide(w + f * 2, 0.07, 0, 0.035, { h: y + h });
   },
   // 천장 선풍기. 원점이 천장면. 25rpm 으로 천천히 돈다
   ceilingFan(b, { r = 0.68, col = '#6f4930', body = 'gloss:#1d1e21', n = 5, drop = 0.24 } = {}) {

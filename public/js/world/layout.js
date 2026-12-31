@@ -114,7 +114,7 @@ export const FLOORS = {
       ['fishTank', 450.4, 826, 90], ['ceilingFan', 797, 350, 0, { ceil: 1, col: '#84593c', body: 'metal:#b8935a' }], ['ceilingFan', 1165.8, 301.7, 0, { ceil: 1 }],
       // 청소기 길은 간부가 서는 자리(npc.js)와 문 앞을 비켜 간다
       ['robotVac', 445, 783, 90, { from: [445, 783], s: 34 / 1182, period: 360, path: [[486, 783], [486, 866], [712, 866], [712, 843], [960, 843], [960, 768], [775, 768], [775, 830], [938, 830], [938, 781], [797, 781], [797, 843], [712, 843], [712, 888], [504, 888], [504, 700], [690, 700], [690, 678], [520, 678], [520, 656], [690, 656], [690, 634], [486, 634], [486, 783]] }],
-      ['wallClock', 641, 372, 90, { y: 2.35, r: 0.2 }], ['wallMirror', 697, 503, -90, { w: 1.4, h: 2, y: 0.2, text: '용모 단정' }], ['wallMirror', 1231, 842, -90, { w: 1.1, h: 1.9, y: 0.25, text: '출근 전 표정 점검' }], ['cctv', 470, 870, 45, { ceil: 1 }], ['cctv', 1200, 740, -45, { ceil: 1 }], ['exitSign', 862, 880, 180, { ceil: 1 }], ['exitSign', 470, 722, 90, { ceil: 1, dir: 0 }],
+      ['wallClock', 641, 372, 90, { y: 2.35, r: 0.2 }], ['wallMirror', 697, 503, -90, { w: 1.4, h: 2, y: 0.2, text: '용모 단정' }], ['wallMirror', 1231, 842, -90, { w: 1.1, h: 1.9, y: 0.25, text: '출근 전 표정 점검', kind: 'clean' }], ['cctv', 470, 870, 45, { ceil: 1 }], ['cctv', 1200, 740, -45, { ceil: 1 }], ['exitSign', 862, 880, 180, { ceil: 1 }], ['exitSign', 470, 722, 90, { ceil: 1, dir: 0 }],
     ],
     acts: [
       { x: 795, y: 262, label: '음료 받기', type: 'items', items: ['americano', 'latte', 'cocoa', 'tea'], sfx: 'coffee_pour', r: 1.4 }, { x: 741, y: 252, label: '커피 내리기', type: 'coffee', items: ['americano', 'latte', 'cocoa'], sfx: 'coffee_pour', r: 1.1 }, { x: 847, y: 254, label: '진열장에서 간식 고르기', type: 'items', items: ['cake', 'bread', 'tea'], sfx: 'cup', r: 1.1 },

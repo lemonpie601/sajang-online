@@ -4,18 +4,42 @@ import * as THREE from 'three';
 import { MODE } from './materials.js';
 
 const V3 = THREE.Vector3, geo = new THREE.PlaneGeometry(1, 1), FAR = 11;
+// 유리에 앉은 얼룩. 한 장을 그려 두고 거울마다 다른 데를 오려 쓴다. r 먼지와 뿌연 자국, g 걸레로 닦은 결, b 물방울 마른 자국, a 손자국
+let dirt = null; function grime() {
+  if (dirt) return dirt; const n = 512, px = new Uint8Array(n * n * 4); let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, T = Math.PI * 2;
+  const layer = (k, fn) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = 'round'; fn(g); const d = g.getImageData(0, 0, n, n).data; for (let i = 0; i < n * n; i++) px[i * 4 + k] = d[i * 4]; };
+  const blob = (g, x, y, r, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  layer(0, (g) => { for (let i = 0; i < 46; i++) blob(g, R() * n, R() * n, 30 + R() * 80, 0.05 + R() * 0.12); for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + R() * 0.5})`; g.fillRect(R() * n, R() * n, R() < 0.85 ? 1 : 2, 1); } });
+  layer(1, (g) => { for (let i = 0; i < 13; i++) { const x = R() * n, y = R() * n, r = 90 + R() * 190, a = R() * T, e = a + 0.7 + R() * 1.3; for (let j = 0; j < 26; j++) { g.strokeStyle = `rgba(255,255,255,${0.03 + R() * R() * 0.3})`; g.lineWidth = 0.6 + R() * 2.2; g.beginPath(); g.ellipse(x, y, r + j * 1.7, (r + j * 1.7) * 0.72, 0.4, a + R() * 0.12, e - R() * 0.25); g.stroke(); } } });
+  layer(2, (g) => { for (let i = 0; i < 210; i++) { const x = R() * n, y = R() * n, r = 1.5 + R() * R() * 8; g.strokeStyle = `rgba(255,255,255,${0.2 + R() * 0.5})`; g.lineWidth = 0.7 + R() * 0.7; g.beginPath(); g.ellipse(x, y, r, r * (0.8 + R() * 0.5), R(), 0, T); g.stroke(); blob(g, x, y, r * 1.2, 0.16); } for (let i = 0; i < 12; i++) { const x = R() * n, y = R() * n * 0.7, l = 60 + R() * 170, q = g.createLinearGradient(0, y, 0, y + l); q.addColorStop(0, 'rgba(255,255,255,.04)'); q.addColorStop(1, 'rgba(255,255,255,.5)'); g.strokeStyle = q; g.lineWidth = 1 + R() * 1.6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + R() * 8 - 4, y + l / 2, x + R() * 6 - 3, y + l); g.stroke(); } });
+  layer(3, (g) => { for (let i = 0; i < 7; i++) { const x = 40 + R() * (n - 80), y = 40 + R() * (n - 80), t = R() * 0.8 - 0.4; for (let j = 0; j < 4; j++) { if (R() < 0.25) continue; const u = x + (j - 1.5) * 13, v = y - [0, 7, 8, 2][j] * 1.4; g.save(); g.translate(u, v); g.rotate(t); blob(g, 0, 0, 9, 0.35); g.strokeStyle = 'rgba(255,255,255,.42)'; g.lineWidth = 0.7; for (let k = 1; k < 5; k++) { g.beginPath(); g.ellipse(0, k * 0.5, k * 1.15, k * 1.7, 0, 0, T); g.stroke(); } g.restore(); } } });
+  dirt = new THREE.DataTexture(px, n, n); dirt.wrapS = dirt.wrapT = THREE.MirroredRepeatWrapping; dirt.magFilter = THREE.LinearFilter; dirt.minFilter = THREE.LinearMipmapLinearFilter; dirt.generateMipmaps = true; dirt.anisotropy = 4; dirt.needsUpdate = true; return dirt;
+}
+// 먼지, 닦은 결, 물 자국, 손자국의 세기
+const GLASS = { wall: [0.8, 0.9, 0, 0.7], clean: [0.35, 0.6, 0, 0.25], wet: [0.6, 0.55, 1, 0.45], lift: [0.4, 0.7, 0, 1] };
 // 아직 비친 적 없는 거울은 방이 흐릿하게 비친 듯한 회색이다. uR: 그림에서 거울이 차지하는 네모(왼쪽, 아래, 가로, 세로), uS: 그림판에서 쓴 만큼
-const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
-const FRAG = `uniform sampler2D map; uniform vec4 uR; uniform vec2 uS, uSize; uniform float uOn, uDim; varying vec2 vUv;
+const VERT = 'uniform vec2 uSize; varying vec2 vUv; varying vec3 vE; void main() { vUv = uv; vE = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz * vec3(uSize, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+const FRAG = `uniform sampler2D map, uG; uniform vec4 uR, uK; uniform vec2 uS, uSize, uAt; uniform float uOn, uDim; varying vec2 vUv; varying vec3 vE;
+vec3 pic(vec2 q) { return texture2D(map, clamp(q, .002, .998) * uS).rgb; }
 void main() {
-  float y = vUv.y, s = fract(vUv.x * .7 - y * .45); vec3 c = mix(vec3(.47, .52, .54), vec3(.88, .91, .92), smoothstep(.0, .9, y)) * (1. + .1 * smoothstep(.0, .02, s - .2) * smoothstep(.0, .02, .36 - s));
-  if (uOn > 0.) { vec2 q = (vec2(1. - vUv.x, y) - uR.xy) / uR.zw; vec3 m = texture2D(map, clamp(q, .002, .998) * uS).rgb; c = mix(c * uDim, m * vec3(.955, .975, .968) + .012, uOn); } else c *= uDim;
-  vec2 e = min(vUv, 1. - vUv) * uSize; c *= 1. + .16 * (1. - smoothstep(.0, .012, min(e.x, e.y))); // 가장자리를 깎은 유리에 맺히는 빛
-  gl_FragColor = vec4(c, 1.);
+  float y = vUv.y; vec2 p = (vUv - .5) * uSize, ed = uSize * .5 - abs(p); float e = min(ed.x, ed.y), cut = 1. - smoothstep(.028, .031, e); // cut: 가장자리를 비스듬히 깎은 자리
+  vec4 g = texture2D(uG, vUv * uSize * .62 + uAt); float rim = 1. - smoothstep(.0, .3, e), low = 1. - smoothstep(.0, .5, ed.y + step(0., p.y));
+  vec2 cr = max(.34 - ed, 0.) / .34; float film = uK.x * (g.r * (.4 + 1.1 * rim * rim) + dot(cr, cr) * dot(cr, cr) * (.1 + g.r * .5)) + uK.y * g.g * .62 + uK.z * g.b * (.5 + .5 * low) + uK.w * g.a * .5;
+  vec3 v = normalize(vE - vec3(p, 0.)); vec3 c = mix(vec3(.47, .52, .54), vec3(.88, .91, .92), smoothstep(.0, .9, y));
+  if (uOn > 0.) {
+    vec2 u = vec2(1. - vUv.x, y) + vec2(sin(p.y * 5.3 + uAt.x * 9.), sin(p.x * 4.1 + uAt.y * 7.)) * .0011 + (g.rg - .2) * .0028; u += cut * vec2(ed.x < ed.y ? sign(p.x) : 0., ed.x < ed.y ? 0. : -sign(p.y)) * .03 / uSize; // 유리가 조금 울고, 깎은 자리에서는 꺾여 보인다
+    vec2 q = (u - uR.xy) / uR.zw, d = vec2(.0013 + film * .0035) / uSize / uR.zw; vec3 m = (pic(q + d * vec2(1., .4)) + pic(q + d * vec2(-.4, 1.)) + pic(q + d * vec2(-1., -.4)) + pic(q + d * vec2(.4, -1.))) * .25; c = mix(c, m, uOn);
+  }
+  c = c * vec3(.87, .905, .905) + vec3(.032, .038, .04); c *= 1. - .1 * rim * rim; // 유리를 두 번 지난 빛은 살짝 푸르고 어둡다
+  float s = p.x * .8 - p.y * .5 - vE.x * .5 + vE.y * .2 + .12, sh = smoothstep(.0, .22, s + .5) * smoothstep(.34, .1, s + .5) * .6 + smoothstep(.0, .05, s) * smoothstep(.12, .06, s) * .35; // 걸음을 옮기면 함께 미끄러지는 빛
+  float slant = pow(1. - clamp(v.z, 0., 1.), 2.); c = mix(c, vec3(.86, .89, .9), clamp(film * (.4 + .5 * slant + .6 * sh) + sh * .2 + slant * .08, 0., .6));
+  c = mix(c, c * (1.1 + .12 * sign(p.x - p.y)) + .045, cut); c += .3 * smoothstep(.0022, .0, abs(e - .0295)) * (.55 + .45 * sign(p.x - p.y)) + .1 * (1. - smoothstep(.0, .003, e));
+  gl_FragColor = vec4(c * uDim, 1.);
 }`;
-// 거울 한 장. 앞이 +Z, 가운데가 원점. 어디에 붙이든(움직이는 엘리베이터에도) 제 자리를 스스로 안다
-export function mirrorMesh(w, h) {
-  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, toneMapped: false, uniforms: { map: { value: null }, uR: { value: new THREE.Vector4(0, 0, 1, 1) }, uS: { value: new THREE.Vector2(1, 1) }, uSize: { value: new THREE.Vector2(w, h) }, uOn: { value: 0 }, uDim: { value: 1 } } })); m.scale.set(w, h, 1); m.name = 'mirror'; m.userData.mirror = { w, h, at: -1e9 }; m.castShadow = false; return m;
+// 거울 한 장. 앞이 +Z, 가운데가 원점. 어디에 붙이든(움직이는 엘리베이터에도) 제 자리를 스스로 안다. kind: GLASS 의 이름
+let count = 0;
+export function mirrorMesh(w, h, kind = 'wall') {
+  const n = ++count, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, toneMapped: false, uniforms: { map: { value: null }, uG: { value: grime() }, uK: { value: new THREE.Vector4(...(GLASS[kind] || GLASS.wall)) }, uAt: { value: new THREE.Vector2(n * 0.37 % 1, n * 0.61 % 1) }, uR: { value: new THREE.Vector4(0, 0, 1, 1) }, uS: { value: new THREE.Vector2(1, 1) }, uSize: { value: new THREE.Vector2(w, h) }, uOn: { value: 0 }, uDim: { value: 1 } } })); m.scale.set(w, h, 1); m.name = 'mirror'; m.userData.mirror = { w, h, at: -1e9 }; m.castShadow = false; return m;
 }
 
 // host: 게임의 {장면, 그리개, 카메라, 나, 사원들, 간부, 내려놓은 물건 things(), 시야를 재는 space(), 사람을 거울 쪽으로 돌려 세우는 데 쓰는 것들}
