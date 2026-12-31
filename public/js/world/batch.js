@@ -31,7 +31,7 @@ const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.
 const STEP = 8; function seatOf(p, w, h) { const n = Math.ceil(w / STEP), N = p.sky.length, S = N * STEP; let best = null; for (let i = 0; i + n <= N; i++) { let y = 0; for (let j = i; j < i + n; j++) if (p.sky[j] > y) y = p.sky[j]; if (y + h <= S && (!best || y < best.y)) best = { x: i * STEP, y }; } return best; }
 
 export class Batch {
-  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; }
+  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; this.S = 2048; this.fine = 0; } // S 그림판 한 변(px), fine 가까이서 볼 때 그림을 몇 배로 곱게 그리나(0 이면 화질대로)
   get top() { return this.stack[this.stack.length - 1]; }
   // 위치를 옮겨 놓고 fn 안에서 그린다
   at(x, y, z, ry, fn) { this.stack.push(this.top.clone().multiply(mat4(x, y, z, { ry }))); try { fn(this); } finally { this.stack.pop(); } return this; }
@@ -56,7 +56,7 @@ export class Batch {
   plane(name, w, h, x = 0, y = 0, z = 0, o = {}) { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(); if (!o.uv01) uvScale(g, w, h); return this.geo(name, g, mat4(x, y, z, o)); }
   // 그림판: draw(ctx, 폭px, 높이px) 로 직접 그린 그림을 붙인다(간판, 화면, 책등, 포스터). o.glow=1 이면 스스로 빛난다
   decal(w, h, draw, x = 0, y = 0, z = 0, o = {}) {
-    const ppm = (o.ppm || Math.min(420, 640 / Math.max(w, h))) * (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8), pw = Math.max(8, Math.min(1000, Math.round(w * ppm))), ph = Math.max(8, Math.min(1000, Math.round(h * ppm))), glow = o.glow ? 1 : 0, S = 2048, pad = 4;
+    const ppm = (o.ppm || Math.min(420, 640 / Math.max(w, h))) * (this.fine || (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8)), S = this.S, top = this.fine ? S - 16 : 1000, pw = Math.max(8, Math.min(top, Math.round(w * ppm))), ph = Math.max(8, Math.min(top, Math.round(h * ppm))), glow = o.glow ? 1 : 0, pad = 4;
     let sh = null, pg = this.pages.find((p) => p.glow === glow && (sh = seatOf(p, pw + pad, ph + pad))); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d', CPU), glow, sky: new Uint16Array(S / STEP), y: 0, geos: [] }; this.pages.push(pg); sh = seatOf(pg, pw + pad, ph + pad); }
     pg.sky.fill(sh.y + ph + pad, sh.x / STEP, sh.x / STEP + Math.ceil((pw + pad) / STEP)); pg.y = Math.max(pg.y, sh.y + ph + pad);
     const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore();

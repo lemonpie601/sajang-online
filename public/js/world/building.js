@@ -7,6 +7,7 @@ import { FLOORS, PALS, WALLS } from './layout.js';
 import { PROPS } from './props.js';
 import { LIFE, DESKS } from './life.js';
 import { HANGS, DESK_PAL } from './props_life.js';
+import { bases } from '../look/plan.js';
 
 export const WIDTH = 34; // 건물 가로(m)
 export const FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", "WenQuanYi Zen Hei", sans-serif';
@@ -161,8 +162,8 @@ export function* buildSteps(f, { logo = null } = {}) {
       if (L === 'grand' && w > 6) { const cx = a + w / 2, cz = c + dd / 2; for (const s of [-1, 1]) { sk.box('paint:#d9dadd', w * 0.8, 0.1, 0.24, cx, H - 0.1, cz + s * dd * 0.28, { r: 0.01 }); sk.box('bulb:#fffaf2', w * 0.78, 0.012, 0.12, cx, H - 0.108, cz + s * dd * 0.28); for (let u = -0.36; u <= 0.37; u += 0.12) sk.light(cx + u * w, H - 0.3, cz + s * dd * 0.28, { color: '#fff6ea', power: 0.86, r: 4.2 }); } } } }
 
   /* 가구 */
-  const solids = solidWalls(F, X, Z), boards = []; // 그릴 수 있는 화이트보드: {id, m:판 한가운데의 자리, w:폭}
-  for (const [name, px, py, deg = 0, o = {}] of [...F.props, ...DESKS[f], ...(LIFE[f] || [])]) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180, /toolBoard|keyCabinet/.test(name) ? 0.036 : 0) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.id) q.blank = (bb) => { boards.push({ id: o.id, m: bb.top.clone(), w: o.w }); bb.act(0, 0.7, { label: '화이트보드 그리기', type: 'draw', board: o.id, r: 1.1 }); }; b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
+  const solids = solidWalls(F, X, Z), boards = [], placed = []; /* placed: 어디에 무엇을 놓았나(look/plan.js) */ // 그릴 수 있는 화이트보드: {id, m:판 한가운데의 자리, w:폭}
+  for (const [name, px, py, deg = 0, o = {}] of [...F.props, ...DESKS[f], ...(LIFE[f] || []), ...bases(f)]) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180, /toolBoard|keyCabinet/.test(name) ? 0.036 : 0) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.id) q.blank = (bb) => { boards.push({ id: o.id, m: bb.top.clone(), w: o.w }); bb.act(0, 0.7, { label: '화이트보드 그리기', type: 'draw', board: o.id, r: 1.1 }); }; placed.push({ name, x: hx, y, z: hz, a: deg * Math.PI / 180, o: q }); b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
   for (const [, px, py, , o] of DESKS[f]) dressChairs(b, X(px), Z(py), o);
 
   /* 건물 바깥 */
@@ -175,7 +176,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
   for (const [mat, rects] of floorParts) group.add(floorMesh(mat, rects, ao, d));
   yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), tvs = screens(acts, group);
-  return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
+  return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, placed, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
 // 책상 섬 둘레의 의자 몇 개에 외투, 담요, 방석을 걸친다. 의자는 이미 놓였으니 앉는 자리에서 거꾸로 찾는다
@@ -202,7 +203,7 @@ function handrail(b, wall, s, pts) {
 }
 const floorMats = new Map();
 // 벽에 거는 것들. 도면 좌표가 조금 어긋나도 벽 면에 딱 붙인다
-const HUNG = new Set(['frame', 'wallScreen', 'fireAlarm', 'elecPanel', 'keyCabinet', 'towelBox', 'urinal', 'wallClock', 'cctvWall', 'toolBoard', 'wallMirror', ...HANGS]);
+const HUNG = new Set(['frame', 'wallScreen', 'fireAlarm', 'elecPanel', 'keyCabinet', 'towelBox', 'urinal', 'wallClock', 'cctvWall', 'toolBoard', 'wallMirror', 'wallCase', ...HANGS]);
 function solidWalls(F, X, Z) {
   const out = []; for (const [x0, y0, x1, y1, o = {}] of F.walls) { const ax = y0 === y1 ? 'x' : 'z', c = ax === 'x' ? Z(y0) : X(x0), t = o.ext ? 0.15 : 0.08, T = ax === 'x' ? X : Z; out.push({ ax, c, t, a: T(ax === 'x' ? x0 : y0) - t, e: T(ax === 'x' ? x1 : y1) + t, ops: (o.ops || []).map((q) => [T(q[1]), T(q[2])]) }); }
   const s = F.shaft, [a, b, c, d] = [X(s.r[0]), Z(s.r[1]), X(s.r[2]), Z(s.r[3])], f = Z(s.at); out.push({ ax: 'x', c: f, t: 0, a, e: c, ops: [] }, { ax: 'x', c: s.door === 'S' ? b : d, t: 0, a, e: c, ops: [] }, { ax: 'z', c: a, t: 0, a: b, e: d, ops: [] }, { ax: 'z', c, t: 0, a: b, e: d, ops: [] }); return out;

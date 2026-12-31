@@ -94,8 +94,8 @@ const books = new WeakMap();
 const SHARP = /^(cov|fb|fl\d|tip|ptag|wclb)/;
 function region(b, key, pw, ph, draw, glow) {
   let m = books.get(b); if (!m) books.set(b, m = new Map()); let r = m.get(key); if (r) return r;
-  const had = new Map(b.pages.map((p) => [p, p.geos.length])); b.decal(pw / 1000, ph / 1000, (g, W, Q) => { g.scale(W / pw, Q / ph); draw(g, pw, ph); }, 0, 0, 0, { ppm: SHARP.test(key) ? 1000 / (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8) : 1000, glow }); const pg = b.pages.find((p) => p.geos.length !== (had.get(p) || 0)), uv = pg.geos.pop().g.attributes.uv; let u0 = 9, v0 = 9, u1 = -9, v1 = -9; for (let i = 0; i < uv.count; i++) { u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i)); }
-  const e = 0.7 / 2048; m.set(key, r = { pg, u0: u0 + e, u1: u1 - e, v0: v0 + e, v1: v1 - e, g: new Map() }); return r;
+  const had = new Map(b.pages.map((p) => [p, p.geos.length])); b.decal(pw / 1000, ph / 1000, (g, W, Q) => { g.scale(W / pw, Q / ph); draw(g, pw, ph); }, 0, 0, 0, { ppm: SHARP.test(key) && !b.fine ? 1000 / (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8) : 1000, glow }); const pg = b.pages.find((p) => p.geos.length !== (had.get(p) || 0)), uv = pg.geos.pop().g.attributes.uv; let u0 = 9, v0 = 9, u1 = -9, v1 = -9; for (let i = 0; i < uv.count; i++) { u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i)); }
+  const e = 0.7 / b.S; m.set(key, r = { pg, u0: u0 + e, u1: u1 - e, v0: v0 + e, v1: v1 - e, g: new Map() }); return r;
 }
 // 0~1 UV를 가진 도형에 도장 그림을 입힌다
 const skin = (b, reg, gk, make, m, tint) => { let g = reg.g.get(gk); if (!g) { g = make().clone(); const uv = g.attributes.uv = g.attributes.uv.clone(); for (let i = 0; i < uv.count; i++) uv.setXY(i, lerp(reg.u0, reg.u1, uv.getX(i)), lerp(reg.v0, reg.v1, uv.getY(i))); reg.g.set(gk, g); } reg.pg.geos.push({ g, m: b.top.clone().multiply(m), c: tint }); return b; };

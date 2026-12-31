@@ -9,7 +9,7 @@ import { FLOORS } from './layout.js';
 
 const { cb, bx, cush, loft, pipe, rod, disc, txt, fill, oval, rr, FLAT, DIM, pick, mat4, leaf, pot, GREENS, mug, paperCup, bottleW, paper, bookFlat, penCup, note, tray, laptop, deskPlant, frameS, spine, binder, fileBox, snack, box: snackBox, tissue } = KIT;
 // 도장: 그림은 pw x ph 로 그리고, 담을 때는 품질에 맞게 줄인다(가벼운 모드에서 그림 메모리가 늘지 않게). k 는 더 줄이는 정도
-const stamp = (b, key, pw, ph, draw, w, h, x, y, z, o = {}) => { const s = (MODE.lite ? 0.62 : MODE.fine ? 1 : 0.8) * (o.k || 1); return KIT.stamp(b, 'tip' + key, Math.round(pw * s), Math.round(ph * s), (g) => { g.scale(s, s); draw(g, pw, ph); }, w, h, x, y, z, o); };
+const stamp = (b, key, pw, ph, draw, w, h, x, y, z, o = {}) => { const s = (b.fine || MODE.fine ? 1 : MODE.lite ? 0.62 : 0.8) * (o.k || 1); return KIT.stamp(b, 'tip' + key, Math.round(pw * s), Math.round(ph * s), (g) => { g.scale(s, s); draw(g, pw, ph); }, w, h, x, y, z, o); };
 const PI = Math.PI, H = PI / 2, TAU = PI * 2, sin = Math.sin, cos = Math.cos;
 const INK = '#17181b', PAPER = '#f4f3ef', GREY = '#8b8d92', AMBER = '#d8a13c', RED = '#b8413c', SLATE = '#5b7a94', MOSS = '#5f7f63';
 const BLK = 'plastic:#2c2c2d', DARK = 'paint:#2b2c30', WHT = 'paint:#e9e8e4', OAK = 'timber:#cda87c', WAL = 'timber:#84593c', STEEL = 'metal:#b9bdc1', CARD = 'paper:#b98d5c';
