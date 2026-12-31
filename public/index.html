@@ -46,7 +46,7 @@
   <i id="hCross" aria-hidden="true"><i data-ic="star"></i></i>
   <div class="hTop">
     <div class="hSign"><b id="hFloor">1F</b><p><strong id="hRoom">로비</strong><span id="hFloorName">공용시설</span></p><time id="hClock"></time></div>
-    <button type="button" id="hMenuBtn" aria-controls="hMenu"><i data-ic="menu"></i><span class="txt"><b>메뉴</b><span id="hOnline">접속</span></span></button>
+    <div class="hTools"><button type="button" id="hViewBtn" aria-controls="hViews"></button><button type="button" id="hPhoto" aria-label="사진 찍기" data-tip="사진 찍기"><i data-ic="camera"></i></button><button type="button" id="hMenuBtn" aria-controls="hMenu" aria-label="메뉴" data-tip="메뉴"><i data-ic="menu"></i><span id="hOnline">접속</span></button><div id="hViews" role="group" aria-label="시점" hidden></div></div>
   </div>
   <div id="banner" role="status" hidden></div>
   <div class="hMid">
@@ -55,7 +55,6 @@
       <div class="hTodo" hidden><button type="button" id="hTasksBtn" aria-controls="hTasks" aria-expanded="false"><i data-ic="task"></i><span class="t">오늘의 업무</span><span id="hTasksBar" aria-hidden="true"></span><span id="hTasksN"></span><i data-ic="open"></i></button><ol id="hTasks" hidden></ol></div>
       <div id="hItem" role="group" aria-label="손과 주머니" hidden></div>
     </div>
-    <div class="hSide"><div id="hViews" role="group" aria-label="시점"></div><button type="button" id="hPhoto"><i data-ic="camera"></i><span>사진</span></button></div>
   </div>
   <div id="hOffer" role="group" aria-label="건네받기" aria-live="assertive" hidden></div>
   <ol id="chatlog" aria-live="polite" aria-label="대화"></ol>

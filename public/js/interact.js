@@ -108,8 +108,8 @@ export function createInteract(c) {
 
   /* ── 할 수 있는 일 모으기 ── */
   function find(add, seated) {
-    for (const e of drops.values()) if (e.b && Math.abs(e.y - me.pos.y) < 1.6) add(e.x, e.z, 1.3, { id: 'd' + e.d.id, y: e.y + 0.2, label: `${name(e.d.i)} 집기`, run: () => pick(e), w: -0.35 }); for (const s of c.floor().switches || []) add(s.x, s.z, 0.85, { id: 's' + s.n, y: 1.3, label: s.label, run: () => flip(s), w: 0.35 });
-    if (seated) return; let best = null, bd = 1.05; c.floor().seats.forEach((s, n) => { const d = Math.hypot(s.x - me.pos.x, s.z - me.pos.z); if (d < bd && Math.abs(s.y - me.pos.y) < 1.2 && !taken(n)) { bd = d; best = { ...s, n }; } }); if (best) add(best.x, best.z, 1.1, { id: 'seat', y: best.y + 0.25, label: '앉기', run: () => c.sit(best), w: 0.2 });
+    for (const e of drops.values()) if (e.b && Math.abs(e.y - me.pos.y) < 1.6) add(e.x, e.z, 1.05, { id: 'd' + e.d.id, turn: 0, y: e.y + 0.2, label: `${name(e.d.i)} 집기`, run: () => pick(e), w: -0.35 }); for (const s of c.floor().switches || []) add(s.x, s.z, 0.75, { id: 's' + s.n, y: 1.3, label: s.label, run: () => flip(s), w: 0.35 });
+    if (seated) return; let best = null, bd = 1.15; c.floor().seats.forEach((s, n) => { const d = Math.hypot(s.x - me.pos.x, s.z - me.pos.z); if (d < bd && Math.abs(s.y - me.pos.y) < 1.2 && !taken(n)) { bd = d; best = { ...s, n }; } }); if (best) add(best.x, best.z, 0.92, { id: 'seat', turn: 0.15, y: best.y + 0.25, label: '앉기', run: () => c.sit(best), w: 0.2 });
   }
   function doing(a, open) { // 처리했으면 true
     switch (a.type) { case 'trash': if (!me.i) return true; tell(a); hud.toast(`${eul(name(me.i))} 버렸다.`, 2200); hold(null); fired('trash'); return true;

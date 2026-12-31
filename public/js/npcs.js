@@ -11,7 +11,8 @@ export function npcMutter(n, i, now) { const p = now + i * 6700, k = Math.floor(
 // 10분마다 누가 어디 있을지 정한다. 한 층에 몰리거나 서로 붙어 서지 않게 순서대로 고른다
 const MAX = { '1F': 4, '2F': 4, '3F': 3, RF: 4 }, plans = new Map();
 function planOf(slot) {
-  if (plans.has(slot)) return plans.get(slot); const { night } = kst(slot * SLOT + 1000), out = [], n = {}; NPCS.forEach((q, i) => { const list = night ? q.night : q.spots; if (!list) return out.push(null); const at = hash(slot * 37 + i * 101) % list.length; let pick = null; for (let k = 0; k < list.length && !pick; k++) { const s = list[(at + k) % list.length]; if ((n[s[0]] || 0) >= (MAX[s[0]] || 3) && list.length > 1) continue; if (out.some((o) => o && o[0] === s[0] && Math.hypot(o[1] - s[1], o[2] - s[2]) < 150)) continue; pick = s; } if (pick) n[pick[0]] = (n[pick[0]] || 0) + 1; out.push(pick); });
+  if (plans.has(slot)) return plans.get(slot); const { night } = kst(slot * SLOT + 1000), out = [], n = {}; NPCS.forEach((q, i) => { const list = night ? q.night : q.spots; if (!list) return out.push(null); const at = hash(slot * 37 + i * 101) % list.length; let pick = null; for (const [more, gap] of [[0, 150], [2, 150], [2, 70], [99, 70], [99, 0]]) for (let k = 0; k < list.length && !pick; k++) { const s = list[(at + k) % list.length]; if ((n[s[0]] || 0) >= (MAX[s[0]] || 3) + more && list.length > 1) continue; if (out.some((o) => o && o[0] === s[0] && Math.hypot(o[1] - s[1], o[2] - s[2]) < gap)) continue; pick = s; } // 자리가 없으면 조금씩 너그럽게. 쉬는 날이 아니면 누구든 사옥 어딘가에 있다
+    if (pick) n[pick[0]] = (n[pick[0]] || 0) + 1; out.push(pick); });
   if (plans.size > 4) plans.clear(); plans.set(slot, out); return out;
 }
 export class Npcs {
@@ -38,4 +39,4 @@ export class Npcs {
     }
   }
 }
-export { NPCS };
+export { NPCS, planOf };
