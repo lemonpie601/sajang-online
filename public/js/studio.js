@@ -359,17 +359,20 @@ export function thingPicture(raw, { cut = true, tolerance = 30 } = {}) {
   return fitWithin(c, 512, 512);
 }
 
-export async function toBlob(canvas) {
-  let cur = makeCanvas(canvas.width, canvas.height);
+// 트윗 링크의 그림. X의 큰 카드에 맞게 가로 1200까지 줄인다. 직접 붙이는 그림은 크게(big) 만든다
+export async function toBlob(canvas, { big = false } = {}) {
+  const max = big ? 4 * 1024 * 1024 : LIMITS.shareBytes, k = big ? 1 : Math.min(1, 1200 / canvas.width, 1600 / canvas.height);
+  let cur = makeCanvas(Math.round(canvas.width * k), Math.round(canvas.height * k));
   const ctx = context(cur);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, cur.width, cur.height);
-  ctx.drawImage(canvas, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(canvas, 0, 0, cur.width, cur.height);
   for (;;) {
     let blob;
     for (const q of [0.92, 0.85, 0.76, 0.66]) {
       blob = await blobOf(cur, 'image/jpeg', q);
-      if (blob.size <= LIMITS.shareBytes) return blob;
+      if (blob.size <= max) return blob;
     }
     if (cur.width <= 200) return blob;
     cur = resize(cur, cur.width * 0.85, cur.height * 0.85);

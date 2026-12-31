@@ -38,7 +38,9 @@ const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 게시판, 기�
 const WRITES_MAX = 70_000; // 이만큼 쓰면 가입, 프로필, 그림, 공유, 신고도 막는다
 // 나머지 3만 행은 접속(알람)과 관리자 몫. 알람은 10초에 한 번까지라 저장까지 합쳐 하루 2만 6천 행을 넘지 않는다.
 const REPORTS_TO_HIDE = 3;
-const SHARES_KEPT = 10;
+// 트윗에 붙은 그림. 한 장이 180KB까지라 모두 합쳐 400MB를 넘지 않는다. 다 차면 사옥에서 가장 오래된 것부터 지운다
+const SHARES_KEPT = 30;
+const SHARES_ALL = 2200; // 220명이 열 장씩
 const NOTES_KEPT = 100;
 const NOTE_GAP = 30_000;
 const REACH = 300; // 물건을 내려놓고 집을 수 있는 거리(cm)
@@ -776,6 +778,8 @@ export class Office extends DurableObject {
          SELECT sid FROM shares WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)`,
       me.id, SHARES_KEPT,
     );
+    const { n } = this.row('SELECT COUNT(*) AS n FROM shares');
+    if (n > SHARES_ALL) this.rows('DELETE FROM shares WHERE sid IN (SELECT sid FROM shares ORDER BY at, rowid LIMIT ?)', n - SHARES_ALL);
     return json({ url: `/s/${sid}` });
   }
 
@@ -789,15 +793,11 @@ export class Office extends DurableObject {
 
   sharePage(sid, url) {
     const s = this.shareRow(sid, 's.kind, s.mime, u.name');
-    if (!s) {
-      return new Response('<!doctype html><meta charset="utf-8"><p>찾을 수 없는 페이지예요. <a href="/">온라인 사옥 들어가기</a></p>', {
-        status: 404,
-        headers: { ...BASE_HEADERS, 'content-type': 'text/html; charset=utf-8' },
-      });
-    }
-    const title = escapeHtml(`${s.name} 님의 ${SHARE_TITLES[s.kind]}`);
-    const desc = '사장컴퍼니 온라인 사옥 (팬이 만든 비공식 사이트)';
-    const image = escapeHtml(`${url.origin}/api/share/${sid}.jpg`);
+    // 지워졌거나 가려진 그림의 링크도 끊기지 않게, 사옥 소개 그림과 들어가는 길을 보여 준다
+    const title = s ? escapeHtml(`${s.name} 님의 ${SHARE_TITLES[s.kind]}`) : '사장컴퍼니 온라인 사옥';
+    const desc = s ? '사장컴퍼니 온라인 사옥 (팬이 만든 비공식 사이트)' : '내 캐릭터로 입사해서 같이 돌아다녀요 (팬이 만든 비공식 사이트)';
+    const src = s ? `/api/share/${sid}.jpg` : '/assets/preview.jpg';
+    const image = escapeHtml(`${url.origin}${src}`);
     const page = escapeHtml(`${url.origin}/s/${sid}`);
     return new Response(`<!doctype html>
 <html lang="ko">
@@ -815,15 +815,15 @@ export class Office extends DurableObject {
 <meta property="og:description" content="${desc}">
 <meta property="og:site_name" content="온라인 사옥">
 <meta property="og:image" content="${image}">
-<meta property="og:image:type" content="${s.mime}">
+<meta property="og:image:type" content="${s ? s.mime : 'image/jpeg'}">
 <meta property="og:url" content="${page}">
 <style>body{margin:0 auto;max-width:640px;padding:16px;font-family:sans-serif;background:#fff;color:#000}img{max-width:100%;height:auto;border:1px solid #000}a{color:#000}</style>
 </head>
 <body>
 <h1>${title}</h1>
-<p><img src="/api/share/${sid}.jpg" alt="${title}"></p>
+<p><img src="${src}" alt="${title}"></p>
 <p><a href="/">온라인 사옥 들어가기</a></p>
-<p>${desc}</p>
+${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 </body>
 </html>`, {
       headers: {

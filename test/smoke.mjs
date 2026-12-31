@@ -2150,13 +2150,18 @@ async function run() {
     assert.ok((await api(data.url)).data.includes('<title>&#60;b&#62;&#34;&#38;&#39; 님의 사옥 사진</title>'));
     assert.equal((await up('constructor')).status, 400);
   });
-  await check('공유는 사람당 최근 10개만', async () => {
+  await check('공유는 사람당 최근 30개만', async () => {
     const urls = [];
-    for (let i = 0; i < 11; i += 1) {
+    for (let i = 0; i < 31; i += 1) {
+      if (i === 16) await sleep(61_000); // 1분에 20장까지라 나눠 올린다
       urls.push((await api('/api/share?kind=log', { method: 'POST', token: b.token, body: PNG, headers: { 'content-type': 'image/png' } })).data.url);
     }
-    assert.equal((await api(urls[0])).status, 404);
-    assert.equal((await api(urls[1])).status, 200);
+    assert.ok(urls.every(Boolean));
+    const old = await api(urls[0]);
+    assert.equal(old.status, 200);
+    assert.ok(old.data.includes('/assets/preview.jpg') && !old.data.includes('/api/share/'));
+    assert.equal((await api(`/api/share/${urls[0].split('/').pop()}.jpg`)).status, 404);
+    assert.ok((await api(urls[1])).data.includes('/api/share/'));
   });
   await check('신고 3명이면 자동 가림', async () => {
     const extra = [];
@@ -2176,7 +2181,8 @@ async function run() {
     assert.deepEqual((await putSprite(a.token, 'joy')).data.profile.sp, {});
     assert.deepEqual((await cb.wait('profile')).p.sp, {});
     assert.equal((await api(`/api/sprite/${a.profile.id}/joy?v=1`)).status, 404);
-    assert.equal((await api(shareUrl)).status, 404);
+    assert.ok(!(await api(shareUrl)).data.includes('/api/share/'));
+    assert.equal((await api(`/api/share/${shareUrl.split('/').pop()}.jpg`)).status, 404);
     const list = (await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users;
     assert.equal(list.length, 1);
     assert.equal(list[0].reports.length, 4);
@@ -2216,7 +2222,8 @@ async function run() {
     await ct.wait('leave', (m) => m.id === a.profile.id);
     assert.equal((await api('/api/me', { token: a.token })).status, 401);
     assert.equal((await api(`/api/sprite/${a.profile.id}/walk1?v=3`)).status, 404);
-    assert.equal((await api(shareUrl)).status, 404);
+    assert.ok(!(await api(shareUrl)).data.includes('/api/share/'));
+    assert.equal((await api(`/api/share/${shareUrl.split('/').pop()}.jpg`)).status, 404);
     assert.equal((await joinUser(person('새 A', { handle: 'alpha_1' }))).status, 200);
   });
   await check('연결을 닫으면 leave', async () => {

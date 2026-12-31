@@ -21,8 +21,10 @@ const canSend = () => { try { return coarse() && !!navigator.canShare?.({ files:
 const sent = new WeakMap();
 function linkOf(G, canvas, kind) {
   let p = sent.get(canvas); if (p) return p;
-  p = studio.toBlob(canvas).then(async (blob) => ({ file: jpg(blob), url: G.net.solo ? new URL('./', location.href).href : new URL((await G.net.api(`/api/share?kind=${kind}`, { method: 'POST', body: blob })).url, location.href).href })); sent.set(canvas, p); p.catch(() => sent.delete(canvas)); return p;
+  p = studio.toBlob(canvas).then(async (blob) => ({ url: G.net.solo ? new URL('./', location.href).href : new URL((await G.net.api(`/api/share?kind=${kind}`, { method: 'POST', body: blob })).url, location.href).href })); sent.set(canvas, p); p.catch(() => sent.delete(canvas)); return p;
 }
+// 공유 창으로 보내는 그림은 줄이지 않는다
+const files = new WeakMap(), fileOf = (canvas) => { let p = files.get(canvas); if (!p) { files.set(canvas, p = studio.toBlob(canvas, { big: true }).then(jpg)); p.catch(() => files.delete(canvas)); } return p; };
 const intent = (text, url) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 
 // 새 창은 X로 넘어가기 전에 무엇을 하면 되는지 크게 보여 준다
@@ -40,7 +42,7 @@ async function byPaste(G, canvas, kind, text) {
   } catch (x) { w?.close(); throw x; }
 }
 async function bySheet(G, canvas, kind, text) {
-  const { file, url } = await linkOf(G, canvas, kind); try { await navigator.share({ files: [file], text: `${text}\n${url}` }); } catch (x) { if (x.name === 'AbortError') return; if (x.name === 'NotAllowedError') return { again: true }; throw new Error('공유 창을 열지 못했어요. 링크로 트윗을 눌러 주세요.'); }
+  const [{ url }, file] = await Promise.all([linkOf(G, canvas, kind), fileOf(canvas)]); try { await navigator.share({ files: [file], text: `${text}\n${url}` }); } catch (x) { if (x.name === 'AbortError') return; if (x.name === 'NotAllowedError') return { again: true }; throw new Error('공유 창을 열지 못했어요. 링크로 트윗을 눌러 주세요.'); }
 }
 async function byLink(G, canvas, kind, text) {
   const w = window.open('', '_blank'); try { const { url } = await linkOf(G, canvas, kind), to = intent(text, url); if (w) { w.opener = null; w.location = to; } else location.href = to; } catch (x) { w?.close(); throw x; }
