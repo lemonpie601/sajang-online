@@ -32,6 +32,7 @@ import { hydrate } from './icons.js';
 import { newFrame } from './avatar.js';
 import { again, isAgain, setupGate } from './gate.js';
 import { createPhone } from './phone/phone.js';
+import { createPosts } from './posts.js';
 
 hydrate();
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
@@ -72,7 +73,7 @@ const G = (window.SAJANG = {
   setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; tired = false; } store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); },
   hold: (i) => IA.hold(i), offer: (to, kind) => IA.offer(to, kind), cheer: (to, k) => IA.cheer(to, k),
   onProfile(p) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); IA.refit(); },
-  hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); hud.refreshChat(); boards.refresh(); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); hud.refreshChat(); boards.refresh(); },
+  hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); },
   edit() { release(); entry.open(me.prof); }, swap() { if (fading) return; if (lifts.riding) return hud.toast('엘리베이터에서 내린 뒤에 바꿀 수 있어요.'); if (!store.list().length) return hud.toast('이 브라우저는 사원증을 저장하지 못해서 바꿔 들어올 수 없어요.'); endChat(); ui.close(); net.close(); leaveWorld(); hud.banner(null); prepare('1F'); lobby.open(); }, get gate() { return lobby; }, async quit() { try { if (!net.solo) await net.api('/api/me', { method: 'DELETE' }); net.close(); await clearSprites(); store.clear(); location.reload(); } catch (x) { hud.toast(x.message); } },
   askNotes() { net.solo ? net.emit('notes', { list: store.get().notes || [] }) : net.send({ t: 'notes' }); },
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
@@ -312,7 +313,7 @@ const hud = createHud(G, {
   onChat(m, r) { me.say = m; me.sayT = 6; hud.log(me.prof.name, m, false, me, r); net.send({ t: 'chat', m, r }); if (r === 'near' && !net.solo && ![...people.values()].some((e) => e.f === me.f && e.pos.distanceTo(me.pos) < 7)) hud.toast('주변에 듣는 사원이 없어요.', 2200); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }, onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump,
   onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), swap: () => G.swap(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); }, onSlot: (n) => { if (!busy()) IA.slot(n); }, onStow: () => { if (!busy()) IA.toggle(); },
 });
-G.pic = pic; const phone = (G.phone = createPhone(G));
+G.pic = pic; const phone = (G.phone = createPhone(G)); G.posts = createPosts(G);
 const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p) }));
 lifts = new Lifts(scene, { audio, inCab, locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, others: () => [...people.values()].filter((e) => e.f === me.f).map((e) => e.pos), refreshColliders });
 { const pick = lifts.pick.bind(lifts); lifts.pick = (c, f) => { const ok = pick(c, f); if (ok && inCab() === c) net.send({ t: 'lift', c: c.i, f }); return ok; }; }
@@ -339,7 +340,7 @@ const busySeat = new Set(), taken0 = IA.taken; IA.taken = (n) => busySeat.has(n)
 const connect = () => net.connect(() => ({ f: me.f, x: enc(me.pos.x), y: enc(me.pos.z), z: Math.round(me.pos.y * 100), h: deg(me.heading) }));
 
 /* ---------- 들어오고 나가기 ---------- */
-function leaveWorld() { paused = true; phone.reset(); boards.reset(); for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); boards.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
+function leaveWorld() { paused = true; phone.reset(); G.posts.reset(); boards.reset(); for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); boards.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
 function enter(profile, first) {
   store.pin(); me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); IA.enter(); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();

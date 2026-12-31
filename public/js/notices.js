@@ -1,4 +1,4 @@
-// 1F 게시판에 붙는 글. 새 소식이 생기면 맨 위에 한 줄 추가하세요.
+// 회사 공지. 사내게시판 맨 위와 컴퓨터의 회사 공지에 나온다. 새 소식이 생기면 맨 위에 한 줄 추가하세요.
 export const NOTICES = [
   { date: '12.30', text: '5기 40명 입사. 총원 220명.', url: 'https://x.com/SAJANGCOMPANY' },
   { date: '12.26', text: '일본지사 료칸 누시노야도 첫인사.', url: 'https://x.com/SAJANGCOMPANY' },
