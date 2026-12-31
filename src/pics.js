@@ -4,7 +4,7 @@ import { LIMITS } from '../public/js/shared.js';
 
 const DAY = 86_400_000;
 const TTL = 30 * DAY;
-// 저장소 900MB 를 트윗 그림(400MB까지), 문자 사진(240MB까지), 캐릭터 그림(나머지 260MB, 220명이면 한 사람 1.1MB)이 나눠 쓴다
+// 저장소 900MB 를 트윗 그림(400MB까지), 문자 사진(240MB까지), 벽 화면 사진(14MB까지), 캐릭터 그림(나머지 246MB, 220명이면 한 사람 1.1MB)이 나눠 쓴다
 const ALL_BYTES = 240_000_000;
 const PER_MIN = 6;
 const PER_DAY = 40;

@@ -4,17 +4,19 @@ import {
   LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, readBag,
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
+import { isTv } from '../public/js/tv/core.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
 import { PIC_BYTES, Pics, isPid, side } from './pics.js';
+import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
 const TICK_MS = 120; // 움직임과 방송을 모아 보내는 간격
-const TIDY_MS = 5000; // 메모리에 모은 것(위치, 화이트보드, 문자, 쓰기 횟수)을 저장하는 간격. 갑자기 꺼지면 이만큼 잃을 수 있다
+const TIDY_MS = 5000; // 메모리에 모은 것(위치, 화이트보드, 벽 화면, 문자, 쓰기 횟수)을 저장하는 간격. 갑자기 꺼지면 이만큼 잃을 수 있다
 const BAG_MS = 30_000; // 주머니는 이만큼 모았다가 저장한다. 홀짝일 때마다 쓰면 하루 쓰기 한도를 먹는다
 const BAGS_PER_DAY = 300; // 한 사람의 주머니를 하루에 저장하는 횟수. 넘으면 서버가 깨어 있는 동안만 기억한다
 const PENDING_PER_IP = 10; // 같은 IP에서 인증을 안 마친 접속
@@ -36,7 +38,7 @@ const REPORTS_PER_MIN = 10;
 const FORM_BYTES = 16 * 1024;
 const STORAGE_MAX = 900_000_000; // 이보다 차면 그림을 더 받지 않는다(무료 플랜은 객체 하나에 1GB)
 // 무료 플랜은 하루(UTC, 한국 시각 오전 9시에 바뀜) 10만 행까지 쓸 수 있고, 넘으면 서버가 아예 켜지지 않는다.
-const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 게시판, 기록, 문자, 내려놓기를 막는다
+const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 게시판, 기록, 문자, 내려놓기, 벽 화면의 사진과 글을 막는다
 const WRITES_MAX = 70_000; // 이만큼 쓰면 가입, 프로필, 그림, 공유, 신고도 막는다
 // 나머지 3만 행은 접속(알람)과 관리자 몫. 알람은 10초에 한 번까지라 저장까지 합쳐 하루 2만 6천 행을 넘지 않는다.
 const REPORTS_TO_HIDE = 3;
@@ -64,6 +66,7 @@ const RATES = {
   ...POST_RATES,
   ...TEXT_RATES,
   ...PLAY_RATES,
+  ...TV_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -195,6 +198,16 @@ async function readForm(request, max = FORM_BYTES) {
   }
 }
 
+// 폼에 든 사진 한 장. 화면이 새로 그려 보낸 JPEG 만 받는다
+async function readPic(form) {
+  const file = form.get('img');
+  const [w, h] = [side(form.get('w')), side(form.get('h'))];
+  const img = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null;
+  if (!img || !w || !h || sniff(img) !== 'image/jpeg') throw new Fail('image');
+  if (img.byteLength > PIC_BYTES) throw new Fail('too_large');
+  return { img, w, h };
+}
+
 async function readJson(request) {
   const body = await readBody(request, 4096);
   try {
@@ -319,6 +332,7 @@ export class Office extends DurableObject {
     this.texts = new Texts(this, clean);
     this.pics = new Pics(this);
     this.play = new Play(this);
+    this.tvs = new Tvs(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -385,6 +399,7 @@ export class Office extends DurableObject {
     this.texts.migrate();
     this.pics.migrate();
     this.play.migrate();
+    this.tvs.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -414,7 +429,7 @@ export class Office extends DurableObject {
     return this.spent.day === today() ? max - this.spent.w : max;
   }
 
-  // 놀이용 저장(화이트보드, 게시판, 기록, 문자, 내려놓기)을 해도 되는지. 안 되면 10초에 한 번만 알린다. ws 가 없으면 묻기만 한다.
+  // 놀이용 저장(화이트보드, 게시판, 기록, 문자, 내려놓기, 벽 화면)을 해도 되는지. 안 되면 10초에 한 번만 알린다. ws 가 없으면 묻기만 한다.
   canSave(ws, a) {
     if (this.writesLeft(WRITES_FUN) > 0) return true;
     if (ws && !this.tooMany(`budget:${a.id}`, 1, 10_000)) this.send(ws, { t: 'error', code: 'budget', message: ERRORS.budget[1] });
@@ -433,6 +448,7 @@ export class Office extends DurableObject {
     for (const ws of [...this.dirty]) this.save(ws, this.state(ws));
     this.boards.save();
     this.texts.save();
+    this.tvs.save();
     if (this.bagDirty.size) {
       if (Date.now() - Math.min(...this.bagDirty.values()) >= BAG_MS) this.saveBags();
       else this.tidyLater();
@@ -491,7 +507,8 @@ export class Office extends DurableObject {
 
     if (path === '/ws') return this.upgrade(request, url);
     if (path === '/api/config' && method === 'GET') {
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now() }); // now: 모두의 시계를 맞춘다
+      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나)
+      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY) });
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
@@ -524,6 +541,7 @@ export class Office extends DurableObject {
       if (typeof img === 'string') throw new Fail(img);
       return imageResponse(img, 'image/jpeg', 'private, max-age=600'); // 가려지거나 지워진 사진이 기기에 오래 남지 않게
     }
+    if (/^\/api\/(tv|tube)(\/|$)/.test(path)) return this.tv(request, path, method, url);
     if ((m = path.match(/^\/s\/([a-z0-9]{12})$/)) && method === 'GET') return this.sharePage(m[1], url);
     if (path.startsWith('/api/admin/')) return this.admin(request, path, url);
     throw new Fail('not_found');
@@ -756,10 +774,10 @@ export class Office extends DurableObject {
     const target = typeof body.id === 'string' ? this.userById(body.id) : null;
     if (!target) throw new Fail('not_found');
     if (target.id === me.id) throw new Fail('bad_request');
-    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
+    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글인지, 벽 화면 신고는 무엇인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
     const title = body.post ? this.posts.titleOf(body.post, target.id) : null;
     const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : title ? `[게시판 "${title}"] `
-      : this.pics.flag(body.pic, target.id, me.id, clean(body.reason, 100)) ? '[문자 사진] ' : '';
+      : this.pics.flag(body.pic, target.id, me.id, clean(body.reason, 100)) ? '[문자 사진] ' : this.tvs.flag(body, target.id, clean(body.reason, 100));
     this.rows(
       `INSERT INTO reports (target, reporter, reason, at, ip) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (target, reporter) DO UPDATE SET reason = substr(reason || ' / ' || excluded.reason, 1, 200)
@@ -776,6 +794,7 @@ export class Office extends DurableObject {
       this.purgeThings(target.id);
       this.boards.purge(target.id);
       this.posts.hide(target.id);
+      this.tvs.hide(target.id);
       this.publishProfile(toProfile(this.userById(target.id)));
     }
     return json({ ok: true });
@@ -784,11 +803,8 @@ export class Office extends DurableObject {
   // 문자로 사진을 보낸다. multipart: to, m(선택), w, h, img(JPEG)
   async sendPic(request, me) {
     const form = await readForm(request, PIC_BYTES + FORM_BYTES);
-    const file = form.get('img');
-    const [to, w, h] = [form.get('to'), side(form.get('w')), side(form.get('h'))];
-    const img = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null;
-    if (!img || !w || !h || sniff(img) !== 'image/jpeg') throw new Fail('image');
-    if (img.byteLength > PIC_BYTES) throw new Fail('too_large');
+    const { img, w, h } = await readPic(form);
+    const to = form.get('to');
     const message = this.pics.refusal(this.stillHere(me.id)) || this.texts.refusal(me.id, to);
     if (message) return json({ error: 'dm', message }, 409);
     if (!this.pics.room(img.byteLength)) throw new Fail('storage');
@@ -796,6 +812,36 @@ export class Office extends DurableObject {
     const m = this.texts.tidyText(form.get('m'));
     this.pics.add(pic[0], me.id, to, img);
     return json({ m, x: pic, at: this.texts.pass(me.id, to, m, pic) });
+  }
+
+  // 벽 화면: 사진 올리기와 받기, 유튜브 틀기와 찾기. 되는지는 tv.js 와 tube.js 가 정하고, 안 되면 까닭(no)을 준다
+  async tv(request, path, method, url) {
+    const me = await this.auth(request);
+    const [, id] = path.match(/^\/api\/tv\/([a-z0-9]{16})$/) || [];
+    let out;
+    if (id && method === 'GET') {
+      const img = this.tvs.image(id, me.id);
+      if (typeof img === 'string' || !img) throw new Fail(img || 'pic_old');
+      return imageResponse(img, 'image/jpeg', 'private, max-age=600');
+    }
+    if (path === '/api/tv' && method === 'POST') {
+      const form = await readForm(request, PIC_BYTES + FORM_BYTES);
+      const pic = await readPic(form);
+      if (!isTv(form.get('s'))) throw new Fail('bad_request');
+      const user = this.stillHere(me.id);
+      this.checkStorage();
+      if (!this.canSave()) throw new Fail('budget');
+      out = this.tvs.upload(user, form.get('s'), randomId(16), pic);
+    } else if (path === '/api/tube' && method === 'POST') {
+      const { s, url: link } = await readJson(request);
+      if (!isTv(s)) throw new Fail('bad_request');
+      out = await this.tvs.play(this.stillHere(me.id), s, link);
+    } else if (path === '/api/tube/find' && method === 'GET' && this.env.YOUTUBE_KEY) {
+      out = await this.tvs.tube.find(me, url.searchParams.get('q'));
+    } else {
+      throw new Fail('not_found');
+    }
+    return out.no ? json({ error: 'tv', message: out.no }, out.status) : json(out);
   }
 
   async share(request, url, me) {
@@ -964,6 +1010,16 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.pics.wipe(id);
       return json({ ok: true });
     }
+    if (path === '/api/admin/tv' && method === 'GET') return json(this.tvs.report());
+    if ((m = path.match(/^\/api\/admin\/tv\/([a-z0-9]{16})$/)) && method === 'GET') {
+      const img = this.tvs.raw(m[1]);
+      if (!img) throw new Fail('not_found');
+      return imageResponse(img, 'image/jpeg', 'no-store');
+    }
+    if (path === '/api/admin/delete-tv' && method === 'POST') {
+      if (!this.tvs.wipe(await readJson(request))) throw new Fail('bad_request');
+      return json({ ok: true });
+    }
     if (path === '/api/admin/delete-note' && method === 'POST') {
       const body = await readJson(request);
       if (typeof body.id === 'string' && body.id.startsWith('wish:')) {
@@ -994,11 +1050,13 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       if (user.handle_key) this.rows('DELETE FROM bans WHERE handle_key = ?', user.handle_key);
       this.rows('UPDATE users SET hidden = 0, banned = 0 WHERE id = ?', id);
       this.posts.hide(id, false);
+      this.tvs.hide(id, false);
     } else if (action === 'hide') {
       this.rows('UPDATE users SET hidden = 1 WHERE id = ?', id);
       this.purgeThings(id);
       this.boards.purge(id);
       this.posts.hide(id);
+      this.tvs.hide(id);
     } else if (action === 'ban') {
       if (user.handle_key) this.rows('INSERT OR IGNORE INTO bans (handle_key, at) VALUES (?, ?)', user.handle_key, Date.now());
       this.rows('UPDATE users SET banned = 1 WHERE id = ?', id);
@@ -1006,6 +1064,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.purgeThings(id);
       this.boards.purge(id);
       this.posts.hide(id);
+      this.tvs.hide(id);
     } else {
       throw new Fail('bad_request');
     }
@@ -1017,6 +1076,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.purgeThings(id);
     this.boards.purge(id);
     this.posts.remove((p) => p.by === id);
+    this.tvs.purge(id);
     this.texts.purge(id);
     this.play.forget(id);
     this.clearDrops((d) => d.by_id === id);
@@ -1452,6 +1512,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     const others = this.people();
     const profile = toProfile(user);
     this.profiles.set(user.id, profile);
+    const tv = this.tvs.views(); // 지난 사진을 치운 소식이 welcome 보다 먼저 가지 않게, 접속자에 넣기 전에 읽는다
 
     const a = {
       id: user.id,
@@ -1485,6 +1546,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
       ...(a.g ? { bag: bagOf(a) } : {}),
       post: this.posts.newest(),
+      tv,
       ...(dm ? { dm } : {}),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
@@ -1528,6 +1590,7 @@ const HANDLERS = {
   ...POST_HANDLERS,
   ...TEXT_HANDLERS,
   ...PLAY_HANDLERS,
+  ...TV_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
