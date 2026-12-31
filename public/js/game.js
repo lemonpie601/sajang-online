@@ -25,8 +25,10 @@ import { advance, daysJobs, status } from './jobs.js';
 import { broadcast, period } from './pa.js';
 import { showCard } from './cardtap.js';
 import { createInteract } from './interact.js';
+import { hydrate } from './icons.js';
 import { newFrame } from './avatar.js';
 
+hydrate();
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
 const enc = (v) => Math.max(0, Math.min(8000, Math.round((v + 40) * 100))), dec = (v) => v / 100 - 40, deg = (h) => ((Math.round(h * 180 / Math.PI) % 360) + 360) % 360, rad = (d) => wrap(d * Math.PI / 180);
 const coarse = matchMedia('(pointer: coarse)').matches, saved = store.get();

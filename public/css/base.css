@@ -1,0 +1,71 @@
+/* 사원증에서 가져온 규칙. 검은 바탕, 은색 가는 선, 네 갈래 별, 명조 대문자.
+   게임 화면(HUD)은 낮에도 밤에도 검은 판이다. 문서(신청서, 창)는 흰 종이이고 밤에는 검은 종이가 된다.
+   채워진 흰 단추(밤 문서와 HUD) 또는 채워진 검은 단추(낮 문서)는 지금 할 일 하나에만 쓴다. 붉은색은 오류와 반려 도장에만 쓴다. */
+:root{--ink:#111114;--paper:#fff;--soft:#5b5c63;--hair:#dcdde1;--line:#a9abb3;--tile:#f1f1f3;--red:#B3261E;--wash:#f6f6f8;
+  --silver:#c9ccd3;--black:#0c0c0f;
+  --sans:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;--serif:"Noto Serif KR","Apple SD Gothic Neo",serif;--caps:Cinzel,"Noto Serif KR",serif;
+  --r:6px;--R:12px;--lift:0 10px 28px -8px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.18);--ease:cubic-bezier(.16,1,.3,1);
+  --hatch:repeating-linear-gradient(45deg,transparent 0 3px,var(--ink) 3px 4px);
+  --st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
+/* 검은 면의 색. 밤 문서, HUD, 입장 화면이 같이 쓴다 */
+:root.night,.dark{--ink:#f4f4f6;--paper:#111114;--soft:#a9abb3;--hair:#2c2d33;--line:#5e6069;--tile:#e9e9ec;--red:#FF8A80;--wash:#191a1f;color-scheme:dark}
+.dark{color:var(--ink)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+/* 그래픽 장치 없이 그리는 크롬에서는 불투명한 상자가 3D 화면에 흰 구멍을 낸다. 아주 조금 비치게 하면 나지 않는다 */
+.soft :is(#hud,#tags,#toast,dialog){opacity:.999}
+/* 스크롤바: 은색 선 레일 위의 먹색 막대. 마우스에서는 잡기 쉽게, 손가락 화면에서는 가늘게 */
+::-webkit-scrollbar{width:16px;height:16px}
+::-webkit-scrollbar-track{background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+::-webkit-scrollbar-track:horizontal{background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
+::-webkit-scrollbar-thumb{background:var(--ink);background-clip:padding-box;border:solid transparent;border-width:2px 5px;min-height:44px;min-width:44px}
+::-webkit-scrollbar-thumb:horizontal{border-width:5px 2px}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:2px 3px}
+::-webkit-scrollbar-thumb:horizontal:hover,::-webkit-scrollbar-thumb:horizontal:active{border-width:3px 2px}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-corner{background:none}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--ink) var(--hair)}}
+@media (pointer:coarse){::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track,::-webkit-scrollbar-track:horizontal{background:none}::-webkit-scrollbar-thumb,::-webkit-scrollbar-thumb:horizontal{border:0;background:var(--line)}}
+body{background:var(--paper);color:var(--ink);font:500 15px/1.5 var(--sans);word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+h1,h2,h3,p,ol,ul,dl,dd,fieldset,legend{margin:0;padding:0;border:0;list-style:none}
+button,input,select{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:8px 16px;font-weight:650;cursor:pointer;min-height:42px;touch-action:manipulation;transition:background-color .14s,color .14s,border-color .14s,transform .12s var(--ease)}
+button:active{transform:translateY(1px)}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ic-star{width:14px;height:14px}
+button:hover{border-color:var(--ink);background:var(--wash)}
+button[aria-expanded=true],button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.main,.main:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.main:hover{background:color-mix(in srgb,var(--ink) 84%,var(--paper))}
+button:disabled{background:var(--wash);color:var(--soft);border-color:var(--hair);cursor:default;transform:none}
+@media (hover:none){button:not([aria-pressed=true],[aria-expanded=true],[aria-selected=true],.main,.key):hover{background:var(--paper);color:var(--ink)}}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+::selection{background:var(--ink);color:var(--paper)}
+input,textarea{caret-color:var(--ink)}
+input:not([type=radio],[type=checkbox],[type=range],[type=color]):focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+input[type=range]{accent-color:var(--ink);width:100%;min-width:0;height:42px;margin:0}
+.night img[src*=logo]{filter:invert(1)}
+a{color:inherit;text-underline-offset:3px}
+kbd{display:inline-block;background:var(--paper);color:var(--ink);font:700 13px/22px var(--sans);min-width:24px;padding:0 6px;text-align:center;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;margin-right:4px}
+.corp{font:600 21px/1.3 var(--caps);letter-spacing:.2em;margin-right:-.2em}
+.nojs{position:fixed;inset:auto 0 20%;z-index:40;text-align:center;font-weight:700}
+
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px}
+#boot{position:fixed;inset:0;z-index:30;background:#0c0c0d;color:#fff;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center}
+#boot img{width:74px;height:auto;filter:invert(1)}
+#bootMsg{font-weight:600;border-top:1px solid #85858b;padding-top:10px;margin-top:4px}
+#boot .slow{color:#b4b4ba;font-size:13.5px;opacity:0;animation:late .3s 12s forwards}
+@keyframes late{to{opacity:1}}
+
+/* ── 알림 ── */
+@media (max-width:899px){#hud:not(.touch) #hTalk{grid-template-columns:minmax(0,1fr)}#hud:not(.touch) #tkReplies{border-left:0;border-top:1px solid var(--line)}}
+#toast{position:fixed;inset:auto auto auto 50%;top:calc(72px + var(--st));transform:translateX(-50%);margin:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:9px 16px;width:max-content;max-width:min(420px,calc(100vw - 28px));text-align:center;font-weight:600;z-index:50;pointer-events:none;overflow:visible}
+@media (max-width:559px) and (min-height:521px){#toast{top:calc(246px + var(--st))}.conv~#toast{top:calc(64px + var(--st))}}
+@media (max-height:520px){#toast{top:calc(110px + var(--st))}}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important;scroll-behavior:auto!important}}
+@media (prefers-reduced-motion:reduce){#cardtap.go .ct-card,#cardtap.go p{animation:softly 2.1s linear both!important}#hOffer .bar{display:none}}
+
+/* 마우스로는 옆으로 밀기 어려우니 동작 단추를 줄바꿈해 전부 보여 준다 */
+@media (pointer:fine){#poses{flex-wrap:wrap;overflow:visible}}

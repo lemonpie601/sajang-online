@@ -1,0 +1,252 @@
+/* ── 게임 화면 ── 위쪽은 차례로 쌓고, 아래쪽은 자리를 고정한다 */
+#hud{--gap:12px;position:fixed;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;padding:calc(var(--gap) + var(--st)) calc(var(--gap) + var(--sr)) 0 calc(var(--gap) + var(--sl))}
+#hud button,#hud input,#hud aside,#emotes,#hStick{pointer-events:auto}
+.hTop{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.hSign{display:flex;align-items:center;background:var(--paper);border:1px solid var(--line);min-height:46px;min-width:0}
+.hSign>b{align-self:stretch;display:grid;place-items:center;background:var(--ink);color:var(--paper);font:900 23px/1 var(--serif);padding:0 11px 2px;min-width:52px}
+.hSign p{padding:4px 12px 5px;min-width:0;line-height:1.25}
+.hSign strong{display:block;font-size:15.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hSign span{display:block;font-size:12px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hSign time{align-self:stretch;display:flex;align-items:center;border-left:1px solid var(--hair);padding:0 11px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hSign time:empty{display:none}
+#hMenuBtn{display:flex;gap:10px;align-items:center;min-height:46px;padding:0 13px;white-space:nowrap;flex:none}
+#hMenuBtn span{font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums}
+#hMenuBtn[data-state=down] span{text-decoration:underline;text-underline-offset:3px}
+#hMenuBtn:hover span{color:inherit}
+#banner{align-self:center;background:var(--ink);color:var(--paper);padding:7px 14px;max-width:min(560px,100%);text-align:center;font-size:14px;font-weight:600}
+#banner button{border-color:var(--paper);margin:4px 0 4px 10px;padding:2px 12px}
+.hMid{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.hLeft{display:grid;gap:8px;justify-items:start}
+.hTodo{position:relative}
+#hTasksBtn{padding:0 12px;font-size:14px;white-space:nowrap}
+#hTasksBtn span{margin-left:6px;font-variant-numeric:tabular-nums}
+#hTasks{margin-top:-1px;width:min(270px,72vw);background:var(--paper);border:1px solid var(--line);padding:4px 12px;font-size:14px;z-index:2}
+#hTasks li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--hair);line-height:1.4}
+#hTasks li:last-child{border:0}
+#hTasks .done span{color:var(--soft);text-decoration:line-through}
+#hTasks i{flex:none;font:900 12px/18px var(--serif);border:1px solid currentColor;padding:0 5px;align-self:center;transform:rotate(-5deg)}
+.hSide{margin-left:auto;display:grid;gap:8px;width:62px}
+#hViews{display:grid}
+#hViews button,#hPhoto{padding:0;font-size:13.5px;width:100%}
+#hViews button+button{border-top:0}
+#hViews [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#hCross{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;background:#fff;border:1.5px solid #111;transform:rotate(45deg);display:none}
+#hud.locked #hCross{display:block}
+
+/* 아래쪽 */
+#chatlog{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + 58px + var(--sb));width:min(300px,30vw);max-height:min(210px,34vh);overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:14px;line-height:1.4}
+#chatlog li{align-self:flex-start;flex:none;background:var(--paper);border:1px solid var(--hair);padding:3px 8px;max-width:100%;overflow-wrap:anywhere;transition:opacity .5s}
+#chatlog li.old{opacity:0}
+#hud.talking #chatlog li{opacity:1}
+#chatlog b{margin-right:7px}
+#chatlog .sys{color:var(--soft);font-size:13px}
+#say{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + var(--sb));width:380px;display:flex;pointer-events:auto;background:var(--paper);border:1px solid var(--line)}
+#say button{border:0;min-height:46px;padding:0 14px;white-space:nowrap}
+#emoBtn{border-right:1px solid var(--hair)!important}
+#msg{flex:1;min-width:0;border:0;border-radius:0;background:none;padding:0 12px;font-size:16px}
+::placeholder{color:var(--soft);font-weight:500;opacity:1}
+/* 지금 할 수 있는 일. 데스크톱은 대상 옆에 가는 은색 테두리로 붙고, 대상까지 가는 선을 긋는다. 자리는 hud.js 가 transform 으로만 옮긴다 */
+#hActs{position:absolute;left:0;top:0;display:flex;flex-direction:column;width:max-content;max-width:290px;background:var(--paper);border:1px solid var(--line);pointer-events:auto;will-change:transform;z-index:2}
+#hActs button{display:flex;align-items:center;gap:9px;border:0;border-bottom:1px solid var(--hair);min-height:38px;padding:5px 14px 5px 7px;text-align:left;font-size:14.5px;line-height:1.25}
+#hActs button:last-child{border-bottom:0}
+#hActs b{display:block;font-weight:inherit}
+#hActs small{display:block;font-weight:500;font-size:12px;color:var(--soft);line-height:1.3;margin-top:1px}
+#hActs kbd,#tkReplies kbd{margin:0;flex:none}
+#hActs button:first-child:not(.lite){background:var(--ink);color:var(--paper);font-weight:800}
+#hActs button:first-child:not(.lite) small{color:inherit;opacity:.78}
+#hActs .lite{min-height:32px;padding-block:3px;font-weight:600;font-size:13.5px;color:var(--soft)}
+#hActs .lite:hover{text-decoration:none}
+@media (hover:hover){#hActs button:hover{background:var(--ink);color:var(--paper)}#hActs .lite:hover{color:var(--paper)!important;background:var(--ink)!important}#hActs button:hover small{color:inherit;opacity:.78}#hActs button:first-child:not(.lite):hover{background:var(--paper);color:var(--ink)}#tkReplies button:hover{background:var(--ink);color:var(--paper)}}
+#hTick{position:absolute;left:0;top:0;width:1px;height:1px;background:#e4e4e7;box-shadow:0 1px 0 rgba(12,12,13,.75);transform-origin:0 0;will-change:transform;z-index:1}
+
+/* 대화. 왼쪽에 그 사람과 대사, 오른쪽에 내 대답 */
+#hTalk{position:absolute;left:max(calc(50% - 380px),324px);right:calc(var(--gap) + var(--sr));max-width:760px;bottom:calc(var(--gap) + 58px + var(--sb));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);background:var(--paper);border:1px solid var(--line);pointer-events:auto;z-index:3}
+.tkSay{position:relative;display:flex;gap:14px;padding:12px 16px 12px 12px;min-width:0;min-height:138px}
+#tkPic{width:72px;height:109px;flex:none;align-self:flex-end}
+.tkText{min-width:0;flex:1}
+.tkWho{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;border-bottom:1px solid var(--hair);padding-bottom:5px;margin:0 28px 8px 0}
+.tkWho b{font:900 18px/1.3 var(--serif)}
+.tkWho small{font-size:12.5px;color:var(--soft);font-weight:600}
+#tkLine{font-size:16.5px;font-weight:600;line-height:1.5;overflow-wrap:anywhere;text-wrap:pretty}
+#tkClose{position:absolute;right:0;top:0;width:44px;height:44px;border:0;padding:0;background:none}
+#tkClose::before,#tkClose::after{content:"";position:absolute;left:15px;top:21px;width:14px;height:1.5px;background:var(--ink);transform:rotate(45deg)}
+#tkClose::after{transform:rotate(-45deg)}
+#tkClose:hover::before,#tkClose:hover::after{height:3px;top:20px}
+#tkReplies{display:flex;flex-direction:column;border-left:1px solid var(--line);min-width:0}
+#tkReplies button{flex:1 0 auto;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--hair);min-height:44px;padding:6px 14px 6px 10px;text-align:left;font-size:15px;line-height:1.3;color:var(--ink);background:var(--paper)}
+#tkReplies button:last-child{border-bottom:0}
+#tkReplies b{display:block;font-weight:700}
+#tkReplies small{display:block;font-size:12.5px;font-weight:500;opacity:.75}
+.conv:not(.touch) #hOffer{bottom:auto;top:calc(66px + var(--st));right:calc(86px + var(--sr))}
+#hItem{display:flex;align-items:stretch;background:var(--paper);border:1px solid var(--line);font-size:14px;font-weight:700;white-space:nowrap;max-width:100%}
+#hItem canvas{width:46px;height:46px;padding:4px;background:var(--tile);flex:none}
+#hItem span{padding:0 12px 0 10px;align-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+#hItem em{display:flex;gap:4px;margin-top:3px}
+#hItem em i{width:8px;height:8px;border:1px solid var(--ink);border-radius:50%}
+#hItem em i.on{background:var(--ink)}
+#hItem button{border:0;border-left:1px solid var(--hair);font-size:13.5px;padding:0 10px}
+#hItem kbd{margin:0 0 0 6px;font-size:12px;line-height:18px;min-width:19px;padding:0 3px}
+.touch #hItem button{display:none}
+/* 건네받기 쪽지 */
+#hOffer{position:absolute;right:calc(var(--gap) + var(--sr));bottom:calc(var(--gap) + var(--sb));width:min(340px,calc(100% - var(--gap)*2));background:var(--paper);border:1px solid var(--ink);box-shadow:0 0 0 3px var(--paper),0 0 0 4px var(--line);padding:12px 14px 15px;display:grid;grid-template-columns:auto 1fr auto;gap:10px 12px;align-items:center;pointer-events:auto;z-index:5}
+#hOffer canvas{width:52px;height:52px;padding:4px;background:var(--tile)}
+#hOffer p{grid-column:2;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+#hOffer>p:first-child{grid-column:1/3}
+#hOffer strong{display:block;font:900 17px/1.3 var(--serif)}
+#hOffer small{align-self:start;color:var(--soft);font-variant-numeric:tabular-nums}
+#hOffer .row{grid-column:1/-1;flex-wrap:nowrap}
+#hOffer .row button{flex:1;padding:8px 6px;white-space:nowrap}
+#hOffer .bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--ink);transform-origin:left;animation:drain linear forwards}
+@keyframes drain{to{transform:scaleX(0)}}
+.touch #hOffer{bottom:auto;right:auto;left:50%;transform:translateX(-50%);top:calc(64px + var(--st))}
+.touch #hOffer kbd{display:none}
+#emotes{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + 57px + var(--sb));width:380px;max-width:calc(100% - var(--gap)*2);max-height:calc(100% - var(--gap)*2 - 66px);overflow:auto;background:var(--paper);border:1px solid var(--line);padding:10px 12px 12px;z-index:4}
+#emotes h2{font-size:13px;font-weight:800;margin-bottom:6px}
+#hPoses{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+#hPoses button{padding:0;border-width:1px;font-size:12.5px;line-height:1.2;overflow:hidden;min-width:0}
+#hPoses button{position:relative}
+#hPoses kbd{position:absolute;left:3px;top:3px;margin:0;min-width:18px;padding:0 3px;font-size:11.5px;line-height:17px}
+#emoBtn kbd{margin:0 0 0 7px;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch #hPoses kbd,.touch #emoBtn kbd,.touch #hActs kbd,.touch #tkReplies kbd{display:none}
+#hPoses canvas{display:block;width:100%;aspect-ratio:1;background:var(--tile);border-bottom:1px solid var(--line)}
+#hPoses span{display:block;padding:5px 2px;white-space:nowrap}
+#hStamps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#hStamps button{border:1px solid var(--ink);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--line);padding:0;font-weight:900}
+#hStamps button:hover{box-shadow:inset 0 0 0 2px var(--ink),inset 0 0 0 3px var(--paper)}
+#hStamps .s-no{color:var(--red);border-color:var(--red)}
+#hStamps .s-no:hover{color:var(--paper);background:var(--red)}
+
+/* 메뉴 */
+#hMenu{position:absolute;top:0;right:0;bottom:0;width:min(320px,100%);background:var(--paper);border-left:1px solid var(--line);padding:calc(16px + var(--st)) calc(16px + var(--sr)) calc(14px + var(--sb)) 16px;display:flex;flex-direction:column;overflow:auto;z-index:6}
+#hMenuNav{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:none}
+#hMenuNav button{padding:6px 4px;font-size:14.5px}
+#hMenu h2{font-size:14px;font-weight:800;margin-top:16px;border-bottom:1px solid var(--line);padding-bottom:6px;flex:none}
+#hPeople{flex:1 0 84px;overflow:auto;min-height:84px}
+#hPeople button{display:flex;gap:8px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--hair);padding:4px 0;text-align:left;font-weight:600}
+#hPeople button:hover{background:none;color:inherit;text-decoration:underline}
+#hPeople span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hPeople small{margin-left:auto;font-weight:500;color:var(--soft);font-size:12.5px;white-space:nowrap}
+#hPeople .none{color:var(--soft);font-size:14px;padding:10px 0}
+#hMenuClose{flex:none;margin-top:12px}
+.legal{font-size:11.5px;line-height:1.45;color:var(--soft);margin-top:10px;flex:none}
+
+/* 터치 */
+#hLook,#hStick,.hThumbs{display:none}
+.touch #hLook{display:block;position:absolute;inset:0 0 0 50%;pointer-events:auto;touch-action:none}
+.touch>:not(#hLook){z-index:1}
+#hud.touch>.hMid{z-index:3}.touch>#emotes{z-index:4}.touch>#hOffer{z-index:5}.touch>#hMenu{z-index:6}
+.touch #chatlog{bottom:calc(196px + var(--sb))}
+.touch #hStick{display:block;position:absolute;left:calc(14px + var(--sl));bottom:calc(66px + var(--sb));width:116px;height:116px;border:1px solid var(--line);border-radius:50%;background:color-mix(in srgb,var(--paper) 55%,transparent);touch-action:none;z-index:2}
+#hNub{position:absolute;inset:33px;border-radius:50%;background:var(--paper);border:1px solid var(--line)}
+#hStick.run{border-width:4px}
+/* 오른손: 점프가 모서리, 그 왼쪽에 손에 든 것(작은 네모), 그 위에 할 수 있는 일(넓은 단추). 모양과 줄이 달라 헷갈리지 않는다 */
+.touch .hThumbs{display:flex;align-items:flex-end;gap:8px;position:absolute;right:calc(12px + var(--sr));bottom:calc(72px + var(--sb));z-index:2}
+.hThumbs button{width:64px;height:64px;padding:0;flex:none;font-size:14.5px;line-height:1.2;touch-action:none;user-select:none;-webkit-user-select:none}
+.hThumbs .down{background:var(--ink)!important;color:var(--paper)!important}
+.hThumbs #hUse{width:60px;height:60px;font-size:13.5px}
+.hThumbs #hDrop{width:52px;height:52px;font-size:13px;font-weight:600}
+.touch #hActs{--w:min(200px,calc(50vw - 28px - var(--sr)));left:auto;top:auto;right:calc(12px + var(--sr));bottom:calc(146px + var(--sb));flex-direction:column-reverse;gap:8px;width:auto;max-width:var(--w);background:none;border:0;touch-action:none;will-change:auto;user-select:none;-webkit-user-select:none}
+.touch #hActs button{min-height:52px;min-width:min(132px,var(--w));justify-content:center;text-align:center;border:1px solid var(--line);padding:6px 12px;font-size:15.5px;touch-action:none}
+.touch #hActs button:first-child:not(.lite){min-height:58px;border-color:var(--paper);box-shadow:0 0 0 1px var(--line);font-size:16px}
+.touch #hActs .lite{min-height:44px;min-width:0;align-self:flex-end;padding:4px 14px;font-size:14px;color:var(--ink)}
+.touch #hActs .down,.touch #tkReplies .down{background:var(--ink)!important;color:var(--paper)!important}
+.touch #hActs button:first-child:not(.lite).down{background:var(--paper)!important;color:var(--ink)!important}
+/* 터치 대화: 조이스틱 오른쪽을 쓴다. 점프와 든 물건 단추는 대화하는 동안 비켜 준다 */
+.touch.conv .hThumbs{display:none}
+.touch #hTalk{left:calc(146px + var(--sl));right:calc(12px + var(--sr));bottom:calc(72px + var(--sb));max-width:none;grid-template-columns:minmax(0,620px) 280px;justify-content:end;align-items:end;gap:10px;background:none;border:0;pointer-events:none;z-index:3}
+.touch .tkSay{background:var(--paper);border:1px solid var(--line);pointer-events:auto}
+.touch #tkReplies{border:0;gap:8px;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch #tkReplies button{border:1px solid var(--line);min-height:54px;padding:7px 16px;font-size:16px;touch-action:none}
+.touch #hTasks{font-size:13.5px}
+
+/* 좁은 세로 화면: 대화창은 아래 끝까지, 조이스틱은 그 위 */
+@media (min-width:1000px) and (min-height:521px){#banner{position:absolute;top:calc(12px + var(--st));left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 680px))}}
+@media (max-width:559px),(max-width:699px) and (min-height:521px){
+  #hud{--gap:8px}
+  #say{left:0;right:0;bottom:0;width:auto;border-width:1px 0 0;padding:0 var(--sr) var(--sb) var(--sl)}
+  #chatlog{width:min(250px,64vw);bottom:calc(60px + var(--sb));font-size:13.5px;max-height:104px}
+  .touch #chatlog{bottom:calc(246px + var(--sb))}
+  .touch #chatlog{width:min(250px,calc(50vw - 8px))}
+  #hTalk{left:8px;right:8px;bottom:calc(58px + var(--sb));max-width:none;grid-template-columns:minmax(0,1fr)}
+  #hTalk #tkReplies{border-left:0;border-top:1px solid var(--line)}
+  .conv #chatlog{display:none}
+  .touch #hTalk{left:calc(8px + var(--sl));right:calc(8px + var(--sr));bottom:calc(60px + var(--sb));grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:8px}
+  .touch #hTalk #tkReplies{border:0;margin-left:132px}
+  .tkSay{min-height:0;gap:10px;padding:9px 12px 9px 9px}
+  #tkPic{width:62px;height:94px}
+  .tkWho{padding-bottom:3px;margin-bottom:5px}.tkWho b{font-size:17px}
+  #tkLine{font-size:15.5px;line-height:1.42}
+  #hud:not(.touch) #hOffer{bottom:calc(238px + var(--sb))}
+  #emotes{left:0;right:0;bottom:calc(47px + var(--sb));width:auto;max-width:none;max-height:calc(100% - 60px);border-width:1px 0}
+  .hSign>b{font-size:20px;min-width:44px;padding:0 8px 2px}
+  .hSign p{padding:4px 9px 5px}
+  .hSign strong{font-size:14.5px}
+  .hSign time{padding:0 8px;font-size:13px}
+  #hMenuBtn{padding:0 10px;gap:7px}
+  #hMenuBtn span{font-size:13px}
+}
+/* 낮은 가로 화면(휴대폰을 눕힘): 대화창은 두 엄지 사이, 시점 버튼은 한 줄 */
+@media (min-width:560px) and (max-height:520px){
+  #hud{--gap:10px;gap:6px}
+  .hLeft{display:flex;gap:6px}#hTasks{position:absolute;top:100%;left:0}
+  .hSide{display:flex;gap:6px;width:auto}
+  #hViews{display:flex}
+  #hViews button,#hPhoto{width:56px}
+  #hViews button+button{border-top:1px solid var(--line);border-left:0}
+  #chatlog{max-height:92px;width:min(250px,30vw)}
+  .touch #chatlog{bottom:calc(140px + var(--sb))}
+  .touch #say{left:calc(146px + var(--sl));right:calc(214px + var(--sr));width:auto;max-width:460px;bottom:calc(8px + var(--sb))}
+  .touch #hStick{bottom:calc(14px + var(--sb));left:calc(18px + var(--sl))}
+  .touch .hThumbs{bottom:calc(12px + var(--sb))}
+  /* 높이가 모자라 두 줄로: 오른쪽 아래부터 위로 둘, 그 왼쪽에 둘 */
+  .touch #hActs{--w:min(164px,calc((50vw - 20px - 10vh - var(--sr))/2));max-width:none;bottom:calc(84px + var(--sb));display:grid;grid-template-columns:auto auto;align-items:end}
+  .touch #hActs button{max-width:var(--w);min-width:min(124px,var(--w))}
+  .touch #hActs button:nth-child(1){grid-area:2/2}.touch #hActs button:nth-child(2){grid-area:1/2}
+  .touch #hActs button:nth-child(3){grid-area:2/1}.touch #hActs button:nth-child(4){grid-area:1/1}
+  .touch #hActs .lite{justify-self:end}
+  .touch.conv #say{right:calc(22px + min(260px,34vw) + var(--sr));max-width:none}
+  .touch #hTalk{left:calc(146px + var(--sl));right:calc(12px + var(--sr));bottom:calc(8px + var(--sb));grid-template-columns:minmax(0,1fr) min(260px,34vw);justify-content:stretch}
+  .touch .tkSay{margin-bottom:54px}
+  .touch #tkReplies{gap:7px}
+  .touch #tkReplies button{min-height:52px;font-size:15.5px;padding:5px 14px}
+  #tkReplies[data-n="5"] button{min-height:46px!important}
+  .tkSay{min-height:0;gap:10px;padding:8px 12px 8px 10px}
+  #tkPic{width:59px;height:90px}
+  .tkWho{padding-bottom:3px;margin-bottom:5px}.tkWho b{font-size:16.5px}
+  #tkLine{font-size:15.5px;line-height:1.42}
+  .touch.conv #chatlog{display:none}
+  .touch #emotes{left:50%;transform:translateX(-50%);bottom:calc(62px + var(--sb));width:min(640px,calc(100vw - 24px));max-width:none;max-height:calc(100% - 74px)}
+  .touch #hPoses{grid-template-columns:repeat(10,1fr)}
+  .touch #hStamps{grid-template-columns:repeat(8,1fr)}
+}
+@media (min-width:560px) and (max-width:739px) and (max-height:520px){#hItem span{max-width:110px}}
+@media (min-width:560px) and (max-height:350px){#chatlog{max-height:62px}}
+/* 짧은 세로 화면: 단추를 낮추지 않고 설명 줄과 틈만 줄인다 */
+@media (max-width:559px) and (max-height:719px){.touch #hActs small{display:none}#tkReplies[data-n="4"],#tkReplies[data-n="5"]{gap:6px!important}#tkReplies[data-n="5"] button{min-height:48px!important}}
+@media (min-width:560px) and (max-width:739px) and (max-height:520px){.touch #tkPic{display:none}}
+/* 터치로 글을 쓰는 동안에는 조작 버튼을 치운다. 화면 자판이 올라오면 높이가 얼마 없다 */
+.touch.talking #hStick,.touch.talking .hThumbs,.touch.talking #hActs,.touch.talking #hTalk{display:none}
+.touch.talking #chatlog{bottom:calc(64px + var(--sb))}
+@media (max-height:430px){.touch.talking .hMid,.touch.talking #banner{display:none}}
+
+/* ── 3D 화면 위의 이름표, 암전, 사원증 찍기 ── 순서: 화면 < 이름표 2 < 암전 4 < 표시와 버튼 5 < 사원증 7 < 신청서 10 */
+#view{cursor:grab}
+body.grab,body.grab #view{cursor:grabbing}
+#tags{position:fixed;inset:0;z-index:2;overflow:hidden;pointer-events:none}
+.tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:220px;text-align:center;will-change:transform;transform-origin:50% 100%}
+.tag .stamp{font:900 20px/1 var(--serif);color:#111;background:#fff;border:2px solid #111;outline:1px solid #fff;padding:5px 9px 7px;transform:rotate(-7deg);animation:thud .16s ease-in}
+@keyframes thud{from{transform:rotate(-7deg) scale(1.9);opacity:0}}
+.tag .bub{position:relative;background:#fff;color:#111;border:1px solid #111;padding:6px 11px 7px;font-size:14.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;margin-bottom:5px}
+.tag .bub::after{content:"";position:absolute;left:50%;bottom:-5px;width:8px;height:8px;margin-left:-4px;background:#fff;border:solid #111;border-width:0 1px 1px 0;transform:rotate(45deg)}
+.tag .nm{background:rgba(12,12,13,.86);color:#fff;padding:2px 9px 3px;font-size:13.5px;font-weight:700;line-height:1.35}
+.tag .nm:empty{display:none}
+/* 간부는 사람이 아니라는 표시: 흰 바탕 이름표에 검은 NPC 딱지 */
+.tag.npc .nm{background:#fff;color:#111;border:1.5px solid #111;outline:1px solid #fff;padding:2px 9px 3px 4px}
+.tag.npc .nm small{color:#55555b}
+.npcMark,.tag.npc .nm em{display:inline-block;font:900 11.5px/1 system-ui,sans-serif;letter-spacing:.06em;background:#111;color:#fff;padding:3px 6px;margin-right:6px;vertical-align:1px;font-style:normal}
+html.night #hTalk .npcMark{background:#fff;color:#111}
+.tag .nm small{display:block;font-size:11.5px;font-weight:500;color:#cfcfd3}
+.tag>i{line-height:0;background:#f4f4f5;border:1px solid #85858b;padding:3px}
+.tag>i canvas{width:34px;height:34px;display:block}
+#fade{position:fixed;inset:0;z-index:4;background:#000;opacity:0;pointer-events:none;transition:opacity .25s}
+#fade.on{opacity:1}
