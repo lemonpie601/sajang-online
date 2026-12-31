@@ -54,7 +54,42 @@ export const LIFE = {
     // 회의실 B
     ['corkBoard', 1437, 800, 0, { w: 2.6, h: 1.1, y: 1.12, seed: 19, kind: 'strat', felt: '#d9cfb6' }], ['art', 1508, 895, -90, { k: 0, w: 1.8, h: 0.75, y: 1.8 }], ['tops', 1495, 895, -90, { up: 1.5, w: 2.4, kind: 'trophy', seed: 2 }], ['projector', 1318, 905, 90, { ...C }], ['posters', 1101, 840, 90, { l: [1], w: 0.46, y: 1.15, frame: 1 }], ['xBanner', 1118, 964, 60, { k: 19 }],
   ],
-  '3F': [], '4F': [], B1: [], RF: [],
+  '3F': [
+    // 복도
+    ['hangSign', 861, 738, 0, { ...C, w: 2.9, t: [['←', '특수사업부·회의실'], ['→', '기록관리실·열람실']] }], ['directory', 1100, 692, -90, { f: '3F', y: 1.0 }], ['evacMap', 501, 727, 0, { f: '3F', at: [510, 742], y: 1.35 }],
+    ['wallText', 696, 494, 0, { t: '소문은 1층에서,\n기록은 3층에서', w: 1.7, h: 0.66, y: 1.5, col: '#33363b' }], ['cart', 676, 503, 0, { kind: 'docs', seed: 11 }], ['armchair', 707, 545, -90, { col: '#5e333b' }], ['armchair', 707, 652, -90, { col: '#4a4d52' }],
+    ['wallText', 816, 785, 180, { t: '3F', s: '특수사업·기록 구역', w: 2, h: 1.3, y: 1.05 }], ['feltTiles', 910, 785, 180, { nx: 5, ny: 4, s: 0.33, y: 1.15, seed: 5, pal: ['#2b2c30', '#d9d9d6', '#8b8d92', '#5e333b', '#5c5d3d'] }],
+    ['poster', 532, 785, 180, { k: 5, w: 0.56, y: 1.15, frame: 1 }], ['posters', 1152, 727, 0, { l: [16, 4, 11], w: 0.44, gap: 0.3, frame: 'metal:#c4c8cd' }], ['corkBoard', 1252, 785, 180, { w: 1.9, h: 1, y: 1.1, seed: 31, t: '3층 알림', frame: 'paint:#1d1e21', felt: '#7e5258' }],
+    ['console', 888, 477, 0, { w: 1.4, seed: 4, kind: 'plants' }], ['art', 888, 471, 0, { k: 1, w: 1.3, h: 0.8, y: 1.35, seed: 1 }], ['art', 966, 493, 0, { k: 2, w: 1.1, h: 0.8, y: 1.3, seed: 3 }],
+    // 특수사업부
+    ['caseBoard', 617, 262, 0, { w: 1.5, seed: 5 }], ['hangSign', 617, 336, 0, { ...C, w: 1.9, t: [['←', '현장 조'], ['→', '서류 조']] }], ['gearRack', 690, 180, 0, { w: 1.4, seed: 2 }], ['clipboards', 515, 169, 0, { n: 5, kind: 'case', y: 1.5 }], ['hazard', 845, 169, 0, { k: 5, y: 1.6, w: 0.4 }],
+    ['coatHooks', 358, 169, 0, { w: 1.2, y: 1.7, seed: 7, pal: ['#2b2c30', '#3f4a3a', '#6f5a48'] }], ['bags', 352, 186, 0, { l: [['gym', 0, 0, '#2b2c30', 0.2], ['back', 0.5, -0.05, '#4a3a3c', -0.4]] }],
+    ['highTable', 408, 322, 0, { w: 1.9, seed: 12, top: 'timber:#2b2b2e' }], ['tops', 339, 250, 90, { up: 2.1, w: 2.2, kind: 'office', seed: 3 }], ['tops', 339, 420, 90, { up: 2.1, w: 2.0, kind: 'gear', seed: 5 }], ['lockers', 373, 476, 180, { n: 3, h: 1.85, col: '#4a4d52' }],
+    ['poster', 552, 486, 180, { k: 14, w: 0.58, y: 1.45, frame: 1 }], ['corkBoard', 677, 486, 180, { w: 0.7, h: 0.8, y: 1.5, seed: 3, kind: 'case', t: '해결', frame: 'paint:#2b2c30' }], ['corkBoard', 734, 486, 180, { w: 2.1, h: 1.1, y: 1.45, seed: 9, kind: 'case', t: '미해결', felt: '#8f7355', frame: 'paint:#2b2c30' }], ['wallText', 809, 486, 180, { t: '오늘도\n별일 없었음', s: '기록상으로는', w: 1.8, h: 0.95, y: 1.55, col: '#5e333b' }],
+    ['rug', 812, 315, 90, { w: 3.4, d: 1.8, col: '#3a3c41' }], ['armchair', 808, 272, 0, { col: '#3a2e2a', mat: 'leather' }], ['armchair', 808, 358, 180, { col: '#3a2e2a', mat: 'leather' }], ['coffeeTable', 808, 315, 90, { w: 1.0, d: 0.55 }], ['floorLamp', 840, 236, 0], ['tops', 876, 250, -90, { up: 2.1, w: 2.2, kind: 'office', seed: 8 }],
+    // 기록관리실
+    ['cabinetLow', 1123, 300, -90, { w: 2.6, col: '#6d5240', items: false }], ['cabinetLow', 1138, 300, 90, { w: 2.6, col: '#6d5240', items: false }], ['tops', 1130, 318, 90, { up: 0.9, w: 1.3, kind: 'office', seed: 2 }], ['orchid', 1130, 268, 90, { up: 0.9, h: 0.6, seed: 6, t: '무사히 보존' }],
+    ['ceilingFan', 1130, 372, 0, { ...C }], ['hangSign', 1040, 446, 0, { ...C, w: 1.9, t: [['←', '서가 ㄱ~ㅎ'], ['→', '열람 신청']] }],
+    ['clipboards', 954, 420.6, 0, { n: 2, kind: 'rec', y: 1.3 }], ['clipboards', 1054, 420.6, 0, { n: 2, kind: 'rec', y: 1.3, seed: 2 }], ['cart', 1092, 444, 0, { kind: 'books', seed: 12, col: 'timber:#5b3d2a' }], ['stepStool', 906, 318, 90, { col: 'timber:#5b3d2a' }], ['poster', 924, 169, 0, { k: 15, w: 0.52, y: 1.1, frame: 1 }],
+    ['wallText', 1098, 169, 0, { t: '적지 않으면\n없던 일이 됩니다', w: 2.2, h: 0.8, y: 1.5, col: '#4a3a2a' }], ['wallShelf', 1190, 169, 0, { w: 1.9, kind: 'books', seed: 5, y: 1.65 }], ['corkBoard', 1282, 169, 0, { w: 2.1, h: 0.95, y: 1.35, seed: 23, kind: 'rec', t: '반납 연체', felt: '#c9bfa0' }], ['copier', 1353, 188, 0],
+    ['coatHooks', 1124, 486, 180, { w: 1.5, seed: 4, pal: ['#8a8d92', '#7d6a50', '#6c6e48', '#a9a294'] }], ['planBoard', 1232, 486, 180, { w: 2.4, h: 1, y: 1.4, seed: 12, heads: ['들어옴', '읽는 중', '보관'], pal: ['#c6dca0', '#f2dd74', '#f4f3ef'] }], ['tops', 1192, 474, 180, { up: 1.05, w: 1, kind: 'plants', seed: 4 }],
+    ['pendant', 1360, 398, 0, { h: 1.05, y: 3.05, col: '#3e4030' }], ['pendant', 1424, 398, 0, { h: 1.05, y: 3.05, col: '#3e4030' }], ['armchair', 1414, 222, 20, { col: '#714b36', mat: 'leather' }], ['sideTable', 1386, 214, 0], ['tops', 1497, 324, -90, { up: 2.1, w: 5, kind: 'office', seed: 11 }],
+    // 소규모 회의실
+    ['wallText', 330, 630, 90, { t: '셋이면 회의,\n넷이면 회식', w: 2.3, h: 0.95, y: 1.5, col: '#ecebe6' }], ['art', 465, 719, 180, { k: 1, w: 2.2, h: 0.85, y: 1.35, seed: 4 }], ['sconce', 402, 719, 180, { y: 1.65 }], ['sconce', 528, 719, 180, { y: 1.65 }],
+    ['feltTiles', 579, 650, -90, { nx: 5, ny: 3, s: 0.34, y: 1.2, seed: 8, pal: ['#2b2c30', '#cfc6b9', '#8b8d92', '#4a4d52'] }], ['cart', 350, 553, 0, { kind: 'tea', seed: 5, col: 'metal:#b8935a' }], ['tops', 339, 648, 90, { up: 0.9, w: 0.7, kind: 'cups', seed: 3 }], ['bags', 372, 706, 180, { l: [['suit', 0, 0, '#2b2c30', 0.1], ['tote', 0.42, 0, '#d9d0ba', 0.3]] }],
+    // 자료 열람실
+    ['rug', 1206, 572, 0, { w: 3.2, d: 2, col: '#8f866f' }], ['beanbag', 1177, 562, 20, { col: '#5c5d3d' }], ['beanbag', 1237, 562, -20, { col: '#6f5a48' }], ['sideTable', 1206, 554, 0], ['floorLamp', 1148, 546, 0],
+    ['wallShelf', 1186, 536, 0, { w: 1.7, kind: 'books', seed: 8, y: 1.6, m: 'timber:#5b3d2a' }], ['wallText', 1240, 719, 180, { t: '책을 베고 자지 마시오', s: '두께 4cm 이하는 예외', w: 3.2, h: 0.62, y: 1.55, col: '#4a3a2a' }], ['posters', 1107, 646, 90, { l: [16, 6], w: 0.46, y: 1.15, frame: 1 }],
+    ['art', 1380, 719, 180, { k: 6, w: 1.2, h: 0.85, y: 1.3, seed: 5, frame: 'timber:#5b3d2a' }], ['cart', 1462, 554, 0, { kind: 'books', seed: 14, col: 'timber:#84593c' }], ['stepStool', 1476, 704, 180], ['hangPlant', 1122, 612, 0, { ...C, seed: 7 }], ['hangPlant', 1478, 706, 0, { ...C, seed: 8, drop: 0.5 }],
+    // 문서 보관실
+    ['corkBoard', 528, 795, 0, { w: 1.2, h: 0.8, y: 1.3, seed: 33, t: '분실물', frame: 'paint:#2b2c30' }], ['bags', 512, 807, 0, { l: [['back', 0, 0, '#5b7a94', 0.3], ['paper', 0.36, 0.02, '#e9e8e4', -0.2], ['tote', 0.7, 0, '#d9d0ba', 0.2]] }], ['umbrellaStand', 562, 804, 0],
+    ['corkBoard', 716, 795, 0, { w: 2.4, h: 1.05, y: 1.1, seed: 27, kind: 'rec', t: '보관 기한 지남', felt: '#b9b08e' }], ['clipboards', 800, 795, 0, { n: 4, kind: 'rec', y: 1.3, seed: 1 }], ['wallShelf', 888, 795, 0, { w: 1.6, kind: 'office', seed: 13, y: 1.6 }], ['wallText', 1010, 795, 0, { t: '버리기 전에\n한 번 더 읽어 보세요', w: 2.8, h: 0.9, y: 1.45, col: '#4a3a2a' }], ['hazard', 1100, 795, 0, { k: 1, y: 1.5, w: 0.4 }],
+    ['parcels', 716, 803, 0, { n: 9, seed: 6, w: 1.9, bags: 0 }], ['a4Stack', 806, 802, 0, { n: 5, seed: 5 }], ['cart', 1004, 804, 0, { kind: 'docs', seed: 15 }], ['ladder', 1096, 809, 0], ['wallShelf', 1244, 795, 0, { w: 2.2, kind: 'office', seed: 9, y: 1.35, n: 2 }], ['stepStool', 1240, 806, 0],
+    ['tops', 640, 893, 180, { up: 1.3, w: 3, kind: 'office', seed: 14 }], ['tops', 888, 893, 180, { up: 1.3, w: 3.4, kind: 'mix', seed: 15 }], ['tops', 1130, 893, 180, { up: 1.3, w: 3.8, kind: 'office', seed: 16 }],
+    ['hangSign', 640, 842, 90, { ...C, w: 1.2, t: [['←', '계약·총무']] }], ['hangSign', 888, 842, 90, { ...C, w: 1.2, t: [['←', '사건 종결']] }], ['hangSign', 1130, 842, 90, { ...C, w: 1.2, t: [['←', '아직 모름']] }],
+    ['wallText', 895, 961, 180, { t: '찾으시는 서류는 늘 맨 아래 칸에 있습니다', w: 5.4, h: 0.32, y: 1.75, col: '#4a3a2a' }], ['poster', 670, 961, 180, { k: 17, w: 0.5, y: 1.35, frame: 1 }], ['art', 1120, 961, 180, { k: 3, w: 1.1, h: 0.75, y: 1.45, seed: 6 }], ['poster', 1258, 961, 180, { k: 13, w: 0.46, y: 1.35 }],
+  ],
+  '4F': [], B1: [], RF: [],
 };
 // 방마다 책상 살림의 종류
 const KIND = { strategy: 'strat', creative: 'art', special: 'case', records: 'rec', secr: 'secr', mgmt: 'mgmt', fac: 'safe' };
