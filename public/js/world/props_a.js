@@ -2,6 +2,7 @@
 // 각 함수는 (b, o)를 받아 바닥 가운데 원점에 물건을 놓는다. 앞쪽은 +Z, 단위는 m.
 import * as THREE from 'three';
 import { rng } from './textures.js';
+import { MODE } from './materials.js';
 
 const PI = Math.PI, H = PI / 2, sin = Math.sin, cos = Math.cos, V3 = THREE.Vector3;
 const mat4 = (x, y, z, o = {}) => new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new V3(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1));
@@ -88,9 +89,11 @@ const oval = (g, c, x, y, rx, ry = rx, a = 0) => { g.fillStyle = c; g.beginPath(
 const rr = (g, c, x, y, w, h, r) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
 // 같은 그림을 여러 번 쓰는 도장. 그림판 자리를 한 번만 차지한다
 const books = new WeakMap();
+// 글자가 작은 것은 가벼운 모드에서도 줄이지 않는다
+const SHARP = /^(cov|fb|fl\d|tip|ptag|wclb)/;
 function region(b, key, pw, ph, draw, glow) {
   let m = books.get(b); if (!m) books.set(b, m = new Map()); let r = m.get(key); if (r) return r;
-  const had = new Map(b.pages.map((p) => [p, p.geos.length])); b.decal(pw / 1000, ph / 1000, (g, W, Q) => { g.scale(W / pw, Q / ph); draw(g, pw, ph); }, 0, 0, 0, { ppm: 1000, glow }); const pg = b.pages.find((p) => p.geos.length !== (had.get(p) || 0)), uv = pg.geos.pop().g.attributes.uv; let u0 = 9, v0 = 9, u1 = -9, v1 = -9; for (let i = 0; i < uv.count; i++) { u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i)); }
+  const had = new Map(b.pages.map((p) => [p, p.geos.length])); b.decal(pw / 1000, ph / 1000, (g, W, Q) => { g.scale(W / pw, Q / ph); draw(g, pw, ph); }, 0, 0, 0, { ppm: SHARP.test(key) ? 1000 / (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8) : 1000, glow }); const pg = b.pages.find((p) => p.geos.length !== (had.get(p) || 0)), uv = pg.geos.pop().g.attributes.uv; let u0 = 9, v0 = 9, u1 = -9, v1 = -9; for (let i = 0; i < uv.count; i++) { u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i)); }
   const e = 0.7 / 2048; m.set(key, r = { pg, u0: u0 + e, u1: u1 - e, v0: v0 + e, v1: v1 - e, g: new Map() }); return r;
 }
 // 0~1 UV를 가진 도형에 도장 그림을 입힌다
