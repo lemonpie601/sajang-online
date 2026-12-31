@@ -1,6 +1,6 @@
-// 시험용 서버: 저장소와 소스의 사본으로 wrangler dev 를 띄우고, 띄운 것만 끈다.
+// 시험용 서버: 저장소와 소스의 사본으로 wrangler dev 를 띄우고, 띄운 것만 끈다. wrangler 를 설치하지 않았으면 office-dev.mjs 가 대신한다.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -23,8 +23,9 @@ export async function devServer(port) {
   const dev = { base: `http://127.0.0.1:${port}`, state, log: '', group: 0 };
 
   dev.start = async (vars) => {
-    server = spawn('npx', [
-      'wrangler', 'dev', '--config', join(app, 'wrangler.jsonc'), '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state,
+    const real = existsSync(join(ROOT, 'node_modules/.bin/wrangler'));
+    server = spawn(real ? 'npx' : process.execPath, [
+      ...(real ? ['wrangler'] : ['--disable-warning=ExperimentalWarning', join(ROOT, 'test/office-dev.mjs')]), 'dev', '--config', join(app, 'wrangler.jsonc'), '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', state,
       ...vars.flatMap((v) => ['--var', v]),
     ], { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     dev.group = server.pid;

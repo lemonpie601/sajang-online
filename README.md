@@ -94,6 +94,8 @@ npm run dev
 npm test
 ```
 
+`npm test`는 `npm install` 없이도 돌아갑니다. 그때는 `test/office-dev.mjs`가 Cloudflare 서버를 흉내 냅니다.
+
 `public` 폴더만 정적 서버에 올려도 혼자 둘러볼 수 있습니다(미리보기).
 
 만든 방식과 통신 규칙은 [docs/SPEC.md](docs/SPEC.md)에 있습니다. 3D는 [three.js](https://threejs.org)(MIT)를 씁니다.
