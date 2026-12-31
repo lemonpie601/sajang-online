@@ -1661,6 +1661,94 @@ async function texts() {
   });
 }
 
+// 문자로 보내는 사진
+const JPG = (n = 900) => { const j = new Uint8Array(n).fill(7); j.set([0xff, 0xd8, 0xff, 0xe0]); return j; };
+const sendPic = (token, fields, img = JPG()) => {
+  const f = form({ w: 1200, h: 900, m: '', ...fields });
+  if (img) f.set('img', new Blob([img]), 'a.jpg');
+  return api('/api/pic', { method: 'POST', token, body: f });
+};
+async function pics() {
+  const post = sendPic;
+  const [A, B, C] = [await hire('사진1'), await hire('사진2', trainee), await hire('사진3')];
+  const [a, b] = [await enter(A), await enter(B, { f: '1F' })];
+  const see = (token, id) => api(`/api/pic/${id}`, { token });
+  const open = async (c, id) => { c.send({ t: 'dmo', id }); return c.wait('dmo', (m) => m.id === id); };
+  let one;
+
+  await check('문자 사진: 보내면 상대에게 바로 가고, 두 사원만 볼 수 있다', async () => {
+    const r = await post(A.token, { to: B.id, m: '  옥상이에요 ' });
+    assert.equal(r.status, 200);
+    one = r.data.x[0];
+    assert.deepEqual(r.data, { m: '옥상이에요', x: [one, 1200, 900], at: r.data.at });
+    assert.deepEqual(await b.wait('dm', (m) => m.me === 0), { t: 'dm', id: A.id, me: 0, m: '옥상이에요', at: r.data.at, x: [one, 1200, 900], p: A.profile });
+    for (const token of [A.token, B.token]) {
+      const got = await see(token, one);
+      assert.deepEqual([got.status, got.headers.get('content-type'), got.data.length], [200, 'image/jpeg', 900]);
+      assert.match(got.headers.get('cache-control'), /private/);
+    }
+    assert.equal((await see(undefined, one)).status, 401);
+    assert.deepEqual([(await see(C.token, one)).status, (await see(C.token, one)).data.error], [404, 'pic_old']);
+    assert.equal((await see(A.token, 'a'.repeat(16))).data.error, 'pic_old');
+    const plain = await post(B.token, { to: A.id });
+    assert.equal(plain.data.m, '');
+    a.send({ t: 'dms' });
+    const [row] = (await a.wait('dms')).l;
+    assert.deepEqual([row.m, row.x, row.n], ['', plain.data.x, 1]);
+    assert.deepEqual((await open(a, B.id)).l.map(([me, m, , x]) => [me, m, x]), [[1, '옥상이에요', [one, 1200, 900]], [0, '', plain.data.x]]);
+  });
+  await check('문자 사진: 형식과 크기, 못 보내는 사원', async () => {
+    assert.equal((await post(A.token, { to: B.id }, PNG)).data.error, 'image');
+    assert.equal((await post(A.token, { to: B.id }, null)).data.error, 'image');
+    assert.equal((await post(A.token, { to: B.id, w: 'x' })).data.error, 'image');
+    assert.equal((await post(A.token, { to: B.id }, JPG(LIMITS.picBytes + 1))).data.error, 'too_large');
+    for (const to of [A.id, 'x'.repeat(10), 'zz']) assert.deepEqual([(await post(A.token, { to })).status, (await post(A.token, { to })).data.error], [409, 'dm']);
+    assert.equal((await post('0'.repeat(64), { to: B.id })).status, 401);
+    await b.none('dm');
+  });
+  await check('문자 사진: 신고한 사진만 관리자에게 보이고, 지우면 아무도 못 본다', async () => {
+    const list = async () => (await api('/api/admin/pics', { admin: ADMIN })).data.list;
+    const view = (id) => api(`/api/admin/pic/${id}`, { admin: ADMIN });
+    assert.deepEqual([await list(), (await view(one)).status, (await api('/api/admin/pics')).status], [[], 404, 401]);
+    const report = (token, id, pic) => api('/api/report', { method: 'POST', token, body: { id, reason: '부적절한 그림', pic } });
+    await report(C.token, A.id, one); // 받지 않은 사원의 신고로는 사진이 넘어가지 않는다
+    assert.deepEqual(await list(), []);
+    assert.equal((await report(B.token, A.id, one)).status, 200);
+    const [r] = await list();
+    assert.deepEqual([r.id, r.by, r.name, r.reason, r.hidden], [one, A.id, '사진1', '부적절한 그림', false]);
+    assert.equal((await view(one)).data.length, 900);
+    const { data } = await api('/api/admin/list?filter=reported', { admin: ADMIN });
+    assert.match(data.users.find((u) => u.id === A.id).reports.map((x) => x.reason).join(), /\[문자 사진\]/);
+    assert.equal((await api('/api/admin/delete-pic', { method: 'POST', admin: ADMIN, body: { id: one } })).status, 200);
+    assert.deepEqual([await list(), (await see(B.token, one)).data.error, (await see(A.token, one)).data.error], [[], 'pic_off', 'pic_off']);
+  });
+  await check('문자 사진: 가려지거나 차단된 사원의 사진은 안 보이고 못 보낸다. 퇴사하면 지워진다', async () => {
+    const x = (await post(C.token, { to: B.id })).data.x[0];
+    await adminAct(C.id, 'hide');
+    assert.deepEqual([(await see(B.token, x)).data.error, (await see(C.token, x)).status, (await post(C.token, { to: B.id })).status], ['pic_off', 200, 409]);
+    await adminAct(C.id, 'restore');
+    assert.equal((await see(B.token, x)).status, 200);
+    await adminAct(C.id, 'ban');
+    assert.equal((await see(B.token, x)).data.error, 'pic_off');
+    await adminAct(C.id, 'delete');
+    assert.equal((await see(B.token, x)).data.error, 'pic_old');
+  });
+  await check('문자 사진: 둘 다 지운 대화의 사진은 사라지고, 1분에 6장까지', async () => {
+    const x = (await post(B.token, { to: A.id })).data.x[0];
+    await a.wait('dm', (m) => m.x?.[0] === x);
+    a.send({ t: 'dmx', id: B.id });
+    await a.wait('dmx');
+    assert.equal((await see(A.token, x)).status, 200);
+    b.send({ t: 'dmx', id: A.id });
+    await b.wait('dmx');
+    assert.equal((await see(A.token, x)).data.error, 'pic_old');
+    const codes = [];
+    for (let n = 0; n < 6; n += 1) codes.push((await post(B.token, { to: A.id })).status);
+    assert.ok(codes.includes(409), codes.join());
+  });
+  for (const c of [a, b]) c.ws.close();
+}
+
 async function reopened() {
   const P = await hire('다시1');
   await putSprite(P.token, 'thing1');
@@ -1686,6 +1774,8 @@ async function reopened() {
   const t = await enter(T);
   for (const to of [U.id, V.id]) for (const m of ['남아요', '줄\n바꿈']) t.send({ t: 'dm', to, m });
   for (let n = 0; n < 4; n += 1) await t.wait('dm');
+  const shots = []; // 뒤의 것은 30일 지난 것으로 고친다
+  for (let n = 0; n < 2; n += 1) shots.push((await sendPic(T.token, { to: U.id })).data.x);
   const spot = { f: '2F', x: BOARDS.creative.x + 80, y: BOARDS.creative.y, z: 0, h: 0 };
   p.send({ t: 'floor', ...spot });
   p.send({ t: 'wbat', b: 'creative' });
@@ -1706,6 +1796,7 @@ async function reopened() {
   const textRows = db.prepare('SELECT a, b FROM texts WHERE a = ? OR b = ?').all(T.id, T.id).map((x) => Object.values(x));
   db.prepare('UPDATE texts SET at = at - 61 * 86400000 WHERE a = ? OR b = ?').run(V.id, V.id);
   db.exec("DELETE FROM meta WHERE k = 'texts'"); // 하루에 한 번 치우는 표시
+  db.prepare('UPDATE pics SET at = at - 31 * 86400000 WHERE id = ?').run(shots[1][0]);
   db.exec('CREATE TABLE board (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, p TEXT NOT NULL)'); // 판이 하나이던 때의 표
   db.prepare('INSERT INTO board (n, p) VALUES (3, ?)').run(JSON.stringify([
     { c: '#1f5fbf', w: 10, p: [0, 0, 500, 300] }, { c: '#1f5fbf', w: 10, p: [500, 300, 1000, 0] }, { c: '#ffffff', w: 22, p: [500, 300] }, null, { c: 3 },
@@ -1762,12 +1853,14 @@ async function reopened() {
     const gone = await p.wait('unpost', (m) => m.ids.length > 1);
     assert.equal(gone.ids.length, POSTS.keep - POSTS.mine);
   });
-  await check('다시 켜도 문자는 남고 60일 지난 대화는 지워진다', async () => {
+  await check('다시 켜도 문자와 사진은 남고 60일 지난 대화와 30일 지난 사진은 지워진다', async () => {
     assert.deepEqual(textRows.sort(), [U.id, V.id].map((id) => [T.id, id].sort()).sort());
     const u = await enter(U);
-    assert.equal(u.welcome.dm, 2);
+    assert.equal(u.welcome.dm, 4);
     u.send({ t: 'dmo', id: T.id });
-    assert.deepEqual((await u.wait('dmo')).l.map(([me, m]) => [me, m]), [[0, '남아요'], [0, '줄\n바꿈']]);
+    assert.deepEqual((await u.wait('dmo')).l.map(([me, m, , x]) => [me, m, x]), [[0, '남아요', undefined], [0, '줄\n바꿈', undefined], [0, '', shots[0]], [0, '', shots[1]]]);
+    const see = async ([id]) => (await api(`/api/pic/${id}`, { token: U.token })).data;
+    assert.deepEqual([(await see(shots[0])).length, (await see(shots[1])).error], [900, 'pic_old']); // 사진은 30일
     assert.equal((await enter(V)).welcome.dm, undefined);
   });
   await check('화이트보드는 판마다 한 행이고, 옛 그림 두 가지도 옮겨 온다', async () => {
@@ -1864,6 +1957,11 @@ async function reopened() {
 
 async function run() {
   await start([`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`]);
+  // 고친 묶음만 빨리 볼 때: SMOKE_ONLY=texts,pics
+  if (process.env.SMOKE_ONLY) {
+    for (const k of process.env.SMOKE_ONLY.split(',')) await { items, ranges, bulletin, cctv, pocket, whiteboards, texts, pics, crowd, reopened }[k]();
+    return;
+  }
 
   let a; let b; let t; // 사원 A, 사원 B, 예비사원
   const evil = '<b>"&\'';
@@ -2260,6 +2358,7 @@ async function run() {
   await pocket();
   await whiteboards();
   await texts();
+  await pics();
   await crowd();
   await check('그림 올리기는 사람당 분당 40회', async () => {
     const e = (await joinUser(person('그림도배', { rank: 'trainee' }))).data;

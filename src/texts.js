@@ -1,5 +1,5 @@
 // 문자. 두 사원의 대화가 한 행이고, 최근 60개 말과 각자 읽은 때, 지운 때를 함께 적는다. 바뀐 쌍만 몇 초에 한 번 쓴다.
-// 관리자 화면에는 내용을 내보내지 않는다.
+// 사진을 붙인 말은 [번호, 가로, 세로]를 함께 적는다(그림은 pics.js). 관리자 화면에는 내용을 내보내지 않는다.
 import { LIMITS } from '../public/js/shared.js';
 
 export const TEXT_RATES = { dm: [20, 10_000], dms: [5, 5000], dmo: [10, 5000], dmr: [10, 5000], dmx: [5, 5000] };
@@ -19,7 +19,7 @@ export class Texts {
   constructor(office, clean) {
     this.o = office;
     this.clean = clean;
-    this.pairs = new Map(); // {'a b': 쌍}. 쌍 = {k, ids: [a, b], l: [[말한 쪽 0|1, 말, 때]], r: [읽은 때], x: [지운 때], y: [말한 적 있나], at}
+    this.pairs = new Map(); // {'a b': 쌍}. 쌍 = {k, ids: [a, b], l: [[말한 쪽 0|1, 말, 때, 사진?]], r: [읽은 때], x: [지운 때], y: [말한 적 있나], at}
     this.lists = new Map(); // {사원: Set(쌍 이름)}. 있으면 그 사원의 대화는 모두 메모리에 있다
     this.dirty = new Set();
     this.last = 0; // 마지막 말의 때
@@ -163,17 +163,30 @@ export class Texts {
     return true;
   }
 
-  add(from, to, m) {
+  // pic: 붙인 사진 [번호, 가로, 세로]
+  add(from, to, m, pic) {
     const p = this.get(from, to, true);
     const i = p.ids.indexOf(from);
     // 때로 순서를 매기고 읽은 때, 지운 때와 견주므로 겹치지 않게 한다
     p.at = this.last = Math.max(Date.now(), this.last + 1, p.at + 1, p.x[0] + 1, p.x[1] + 1);
-    p.l.push([i, m, p.at]);
-    if (p.l.length > KEPT) p.l.shift();
+    p.l.push([i, m, p.at, ...(pic ? [pic] : [])]);
+    while (p.l.length > KEPT) this.forget([p.l.shift()]);
     p.y[i] = 1;
     this.cold.get(to)?.delete(from);
     this.touch(p);
     return p.at;
+  }
+
+  // 적고, 접속해 있으면 바로 건넨다
+  pass(from, to, m, pic) {
+    const at = this.add(from, to, m, pic);
+    this.tell(to, { t: 'dm', id: from, me: 0, m, at, ...(pic ? { x: pic } : {}), p: this.o.profile(from) });
+    return at;
+  }
+
+  // 없어지는 말에 붙은 사진도 지운다
+  forget(list) {
+    this.o.pics.drop(list.filter((x) => x[3]).map((x) => x[3][0]));
   }
 
   // 내 목록에서만 지운다. 둘 다 지운 말은 저장소에서도 없앤다
@@ -184,6 +197,7 @@ export class Texts {
     if (!p.l.some(([, , at]) => at > p.x[i])) return;
     p.x[i] = Math.max(Date.now(), p.at);
     const both = Math.min(...p.x);
+    this.forget(p.l.filter(([, , at]) => at <= both));
     p.l = p.l.filter(([, , at]) => at > both);
     this.touch(p);
   }
@@ -199,6 +213,7 @@ export class Texts {
     this.lists.delete(id);
     this.cold.delete(id);
     this.o.rows('DELETE FROM texts WHERE a = ? OR b = ?', id, id);
+    this.o.pics.purge(id);
   }
 }
 
@@ -214,9 +229,7 @@ export const TEXT_HANDLERS = {
       this.send(ws, { t: 'error', code: 'dm', message, ...(isId(to) ? { to } : {}), ...q });
       return;
     }
-    const at = texts.add(a.id, to, m);
-    this.send(ws, { t: 'dm', id: to, me: 1, m, at, ...q });
-    texts.tell(to, { t: 'dm', id: a.id, me: 0, m, at, p: this.profile(a.id) });
+    this.send(ws, { t: 'dm', id: to, me: 1, m, at: texts.pass(a.id, to, m), ...q });
   },
 
   // 대화 목록
@@ -227,8 +240,8 @@ export const TEXT_HANDLERS = {
     this.send(ws, {
       t: 'dms',
       l: list.filter((c) => profiles.has(other(c))).map((c) => {
-        const [who, m, at] = c.l.at(-1);
-        return { p: profiles.get(other(c)), me: who === c.i ? 1 : 0, m, at, n: c.n };
+        const [who, m, at, x] = c.l.at(-1);
+        return { p: profiles.get(other(c)), me: who === c.i ? 1 : 0, m, at, ...(x ? { x } : {}), n: c.n };
       }),
     });
   },
@@ -243,7 +256,7 @@ export const TEXT_HANDLERS = {
     }
     const pair = this.texts.get(a.id, id);
     const c = pair && this.texts.view(pair, a.id);
-    this.send(ws, { t: 'dmo', id, p, l: c ? c.l.map(([who, m, at]) => [who === c.i ? 1 : 0, m, at]) : [], r: c?.l.length ? pair.r[1 - c.i] : 0 });
+    this.send(ws, { t: 'dmo', id, p, l: c ? c.l.map(([who, ...rest]) => [who === c.i ? 1 : 0, ...rest]) : [], r: c?.l.length ? pair.r[1 - c.i] : 0 });
     if (c) this.texts.seen(a.id, id, c);
   },
 

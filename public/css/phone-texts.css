@@ -42,6 +42,29 @@
 .txNew{position:absolute;left:50%;bottom:10px;translate:-50% 0;min-height:44px;padding:0 18px 0 13px;border-color:var(--silver);border-radius:22px;background:#17181c;box-shadow:var(--lift);font-size:14px}
 .txLeft{flex:none;padding:5px 70px 0 0;font-size:12.5px;text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}
 .txTalk .dvWrite textarea{height:44px;max-height:132px;overflow-y:auto;scrollbar-width:thin}
+/* 사진 */
+.txTalk .txPlus{width:44px;margin:0 -4px 0 -4px;background:none;border-color:transparent;color:var(--ink)}
+.txTalk .txPlus:is(:hover,[aria-expanded=true]){background:var(--in);color:var(--ink);border-color:transparent}
+.txTalk .txPlus .ic{width:23px;height:23px}
+.txFrom{flex:none;display:flex;gap:8px;padding:10px 10px 2px;border-top:1px solid var(--rim)}
+.txFrom button{flex:1;min-height:46px;padding:0 8px;font-size:14px;white-space:nowrap}
+.txClip{flex:none;display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 10px 0;border-top:1px solid var(--rim)}
+.txClip img{display:block;max-width:92px;height:56px;border-radius:var(--r);object-fit:cover}
+.txClip p{flex:1;min-width:0;font-size:13.5px;color:var(--soft)}
+.txClip button{flex:none;width:44px;min-height:44px;padding:0;background:none;border-color:transparent;color:var(--ink)}
+:is(.txFrom,.txClip):not([hidden])~.dvWrite{border-top-color:transparent}
+.txFrom:not([hidden])~.txClip{border-top-color:transparent}
+.txPic{display:grid;place-content:center;justify-items:center;gap:6px;max-width:76%;min-height:0;padding:0;overflow:hidden;border:1px solid var(--in);border-radius:14px;background:#1c1d22;color:var(--soft);font-size:13px;font-weight:600}
+.txPic:hover{border-color:var(--silver);background:#1c1d22;color:var(--soft)}
+.txPic:disabled{background:#1c1d22;color:var(--soft);border-color:var(--in)}
+.txPic:has(img){display:block}
+.txPic img{display:block;width:100%;height:100%;object-fit:cover}
+.txPic:disabled img{opacity:.6}
+.txPic.gone{display:flex;padding:0 16px 0 12px;min-height:48px;border-style:dashed;border-color:var(--line)}
+.txPic+.txB{margin-top:1px}
+dialog .txBig{padding:16px}
+.txBig img{display:block;max-width:100%;max-height:calc(100dvh - 260px);border-radius:3px;-webkit-touch-callout:default}
+.txSay{white-space:pre-wrap;overflow-wrap:anywhere}
 /* 눕힌 폰: 얼굴과 이름을 한 줄에 두어 말이 보일 자리를 남긴다 */
 @media (max-height:520px){
   .txLog{padding-top:8px}

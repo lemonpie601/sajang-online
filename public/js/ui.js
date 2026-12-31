@@ -94,9 +94,9 @@ export function personCard(e, G) {
     h('div', { className: 'row tail' }, ib(hidden ? 'view1' : 'eyeoff', hidden ? '다시 보이기' : '이 사원 가리기', { className: 'quiet', onclick: () => { G.hide(p.id, !hidden); close(); } }), !G.net.solo && ib('flag', '신고', { className: 'quiet', onclick: () => report(p, G) })),
     !hidden && foot(act('card', '내 명함 건네기', () => { sfx('card_swish'); G.offer(p.id, 'card'); }, 'main'))], { sound: 'paper', kind: 'card' });
 }
-function report(p, G) {
+export function report(p, G, { pic } = {}) {
   const sel = h('select', {}, ...['부적절한 그림', '다른 사람 사칭', '욕설이나 괴롭힘', '도용한 그림'].map((t) => new Option(t, t)));
-  open('신고하기', [h('p', { textContent: `${p.name} 사원을 신고할까요? 관리자가 캐릭터 그림은 물론 증명사진, 사원증, 물건 그림까지 모두 확인해요.` }), h('label', { className: 'field' }, '이유', sel), foot(h('button', { className: 'main', textContent: '신고 보내기', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await G.net.api('/api/report', { method: 'POST', body: { id: p.id, reason: sel.value } }); G.hide(p.id, true); close(); toast('신고했어요. 내 화면에서는 바로 가려 둘게요.'); } catch (x) { toast(x.message); sfx('error'); } finally { b.disabled = false; } } }), h('button', { textContent: '그만두기', onclick: close }))]);
+  open('신고하기', [h('p', { textContent: pic ? `${p.name} 사원이 보낸 이 사진을 신고할까요? 신고하면 관리자가 이 사진을 볼 수 있고, 내 화면에서 이 사원을 가려요.` : `${p.name} 사원을 신고할까요? 관리자가 캐릭터 그림은 물론 증명사진, 사원증, 물건 그림까지 모두 확인해요.` }), h('label', { className: 'field' }, '이유', sel), foot(h('button', { className: 'main', textContent: '신고 보내기', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await G.net.api('/api/report', { method: 'POST', body: { id: p.id, reason: sel.value, pic } }); G.hide(p.id, true); close(); toast('신고했어요. 내 화면에서는 바로 가려 둘게요.'); } catch (x) { toast(x.message); sfx('error'); } finally { b.disabled = false; } } }), h('button', { textContent: '그만두기', onclick: close }))]);
 }
 export function cardBinder(G) {
   use(G); const l = daily.cards(); if (!l.length) return open('명함첩', blank('cards', '아직 받은 명함이 없어요', '사원을 누르고 내 명함을 먼저 건네 보세요.'), { sound: 'paper' });

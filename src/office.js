@@ -8,6 +8,7 @@ import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
+import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
@@ -66,6 +67,8 @@ const SHARE_TITLES = { pass: '출입증', log: '근무일지', photo: '사옥 �
 
 const ERRORS = {
   bad_request: [400, '요청을 확인해 주세요.'],
+  pic_old: [404, '기간이 지난 사진이에요.'],
+  pic_off: [403, '볼 수 없는 사진이에요.'],
   name: [400, '이름을 입력해 주세요.'],
   handle: [400, 'X 아이디는 영문, 숫자, 밑줄로 15자까지예요.'],
   handle_taken: [409, '이미 등록된 X 아이디예요.'],
@@ -179,8 +182,8 @@ async function readBody(request, max) {
   return out;
 }
 
-async function readForm(request) {
-  const body = await readBody(request, FORM_BYTES);
+async function readForm(request, max = FORM_BYTES) {
+  const body = await readBody(request, max);
   try {
     return await new Response(body, { headers: { 'content-type': request.headers.get('content-type') || '' } }).formData();
   } catch {
@@ -309,6 +312,7 @@ export class Office extends DurableObject {
     this.boards = new Boards(this);
     this.posts = new Posts(this);
     this.texts = new Texts(this, clean);
+    this.pics = new Pics(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -372,6 +376,7 @@ export class Office extends DurableObject {
     this.boards.migrate();
     this.posts.migrate();
     this.texts.migrate();
+    this.pics.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -505,6 +510,12 @@ export class Office extends DurableObject {
       if (!s) throw new Fail('not_found');
       return imageResponse(s.img, s.mime, 'public, max-age=3600');
     }
+    if (path === '/api/pic' && method === 'POST') return this.sendPic(request, await this.auth(request));
+    if ((m = path.match(/^\/api\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
+      const img = this.pics.get(m[1], (await this.auth(request)).id);
+      if (typeof img === 'string') throw new Fail(img);
+      return imageResponse(img, 'image/jpeg', 'private, max-age=600'); // 가려지거나 지워진 사진이 기기에 오래 남지 않게
+    }
     if ((m = path.match(/^\/s\/([a-z0-9]{12})$/)) && method === 'GET') return this.sharePage(m[1], url);
     if (path.startsWith('/api/admin/')) return this.admin(request, path, url);
     throw new Fail('not_found');
@@ -532,8 +543,12 @@ export class Office extends DurableObject {
     return hit.n > max;
   }
 
+  full() {
+    return this.sql.databaseSize > STORAGE_MAX;
+  }
+
   checkStorage() {
-    if (this.sql.databaseSize > STORAGE_MAX) throw new Fail('storage');
+    if (this.full()) throw new Fail('storage');
   }
 
   // IP 원문은 저장하지 않는다. 소금을 섞은 해시만 가입 시도에 1시간, 신고에 신고가 지워질 때까지 보관한다.
@@ -735,7 +750,8 @@ export class Office extends DurableObject {
     if (target.id === me.id) throw new Fail('bad_request');
     // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
     const title = body.post ? this.posts.titleOf(body.post, target.id) : null;
-    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : title ? `[게시판 "${title}"] ` : '';
+    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : title ? `[게시판 "${title}"] `
+      : this.pics.flag(body.pic, target.id, me.id, clean(body.reason, 100)) ? '[문자 사진] ' : '';
     this.rows(
       `INSERT INTO reports (target, reporter, reason, at, ip) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (target, reporter) DO UPDATE SET reason = substr(reason || ' / ' || excluded.reason, 1, 200)
@@ -755,6 +771,23 @@ export class Office extends DurableObject {
       this.publishProfile(toProfile(this.userById(target.id)));
     }
     return json({ ok: true });
+  }
+
+  // 문자로 사진을 보낸다. multipart: to, m(선택), w, h, img(JPEG)
+  async sendPic(request, me) {
+    const form = await readForm(request, PIC_BYTES + FORM_BYTES);
+    const file = form.get('img');
+    const [to, w, h] = [form.get('to'), side(form.get('w')), side(form.get('h'))];
+    const img = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null;
+    if (!img || !w || !h || sniff(img) !== 'image/jpeg') throw new Fail('image');
+    if (img.byteLength > PIC_BYTES) throw new Fail('too_large');
+    const message = this.pics.refusal(this.stillHere(me.id)) || this.texts.refusal(me.id, to);
+    if (message) return json({ error: 'dm', message }, 409);
+    if (!this.pics.room(img.byteLength)) throw new Fail('storage');
+    const pic = [randomId(16), w, h];
+    const m = this.texts.tidyText(form.get('m'));
+    this.pics.add(pic[0], me.id, to, img);
+    return json({ m, x: pic, at: this.texts.pass(me.id, to, m, pic) });
   }
 
   async share(request, url, me) {
@@ -907,6 +940,18 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       const { id } = await readJson(request);
       if (!Number.isInteger(id)) throw new Fail('bad_request');
       this.posts.remove((p) => p.id === id);
+      return json({ ok: true });
+    }
+    if (path === '/api/admin/pics' && method === 'GET') return json({ list: this.pics.reported() });
+    if ((m = path.match(/^\/api\/admin\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
+      const img = this.pics.image(m[1]);
+      if (!img) throw new Fail('not_found');
+      return imageResponse(img, 'image/jpeg', 'no-store');
+    }
+    if (path === '/api/admin/delete-pic' && method === 'POST') {
+      const { id } = await readJson(request);
+      if (!isPid(id)) throw new Fail('bad_request');
+      this.pics.wipe(id);
       return json({ ok: true });
     }
     if (path === '/api/admin/delete-note' && method === 'POST') {

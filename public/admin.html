@@ -49,6 +49,7 @@ tbody tr:hover td{background:var(--wash)}
 .users th:nth-child(1){width:36%}.users th:nth-child(3){width:22%}.users th:nth-child(4){width:190px}
 .notes th:nth-child(1){width:28%}.notes th:nth-child(3){width:120px}
 th:last-child,td:last-child{padding-right:0}
+#pics img{display:block;width:auto;max-width:min(320px,100%);max-height:320px;background:var(--tile);border-radius:6px;font-size:12px;color:#5b5c63}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,76px);gap:10px}
 .pics img{display:block;width:76px;height:76px;object-fit:contain;background:var(--tile);border-radius:6px;font-size:12px;color:#5b5c63}
 figcaption{font-size:12.5px;line-height:1.35;margin-top:4px;color:var(--soft)}
@@ -121,6 +122,9 @@ td.none{padding:34px 0;text-align:center;color:var(--soft)}
   <div id="boards"></div>
   <h2>사내 게시판 <span id="postsN"></span></h2>
   <table class="notes"><thead><tr><th>작성자</th><th>글</th><th>관리</th></tr></thead><tbody id="posts"></tbody></table>
+  <h2>신고된 문자 사진 <span id="picsN"></span></h2>
+  <p class="sub">받은 사원이 신고한 사진만 보여요. 나머지 문자와 사진은 관리자도 볼 수 없어요.</p>
+  <table class="notes"><thead><tr><th>보낸 사원</th><th>사진</th><th>관리</th></tr></thead><tbody id="pics"></tbody></table>
   <h2>3F 기록 <span id="notesN"></span></h2>
   <table class="notes"><thead><tr><th>작성자</th><th>내용</th><th>관리</th></tr></thead><tbody id="notes"></tbody></table>
 </main>
@@ -313,6 +317,15 @@ function writingRow({ name, at, hidden }, content, ask, remove) {
   return tr;
 }
 
+// 문자로 보낸 사진 가운데 받은 사원이 신고한 것만 온다
+function picRow(p) {
+  const img = el('img');
+  img.alt = '신고된 사진';
+  img.dataset.path = '/api/admin/pic/' + p.id;
+  watcher.observe(img);
+  return writingRow(p, [img, el('div', p.reason, 'sub')], { label: '사진 삭제', text: '이 사진을 삭제할까요? 받은 사원도 더는 볼 수 없어요.' }, () => api('/api/admin/delete-pic', { id: p.id }));
+}
+
 function emptyRow(text, cols) {
   const tr = el('tr');
   const td = el('td', text, 'none');
@@ -324,12 +337,13 @@ function emptyRow(text, cols) {
 async function load(message = '') {
   say('불러오는 중이에요.');
   try {
-    const [reported, all, notes, { boards }, posts] = await Promise.all([
+    const [reported, all, notes, { boards }, posts, pics] = await Promise.all([
       api('/api/admin/list?filter=reported').then((r) => r.json()),
       api('/api/admin/list?filter=all').then((r) => r.json()),
       api('/api/admin/notes').then((r) => r.json()),
       api('/api/admin/boards').then((r) => r.json()),
       api('/api/admin/posts').then((r) => r.json()),
+      api('/api/admin/pics').then((r) => r.json()),
     ]);
     watcher.disconnect();
     urls.forEach((u) => URL.revokeObjectURL(u));
@@ -349,6 +363,8 @@ async function load(message = '') {
     $('posts').replaceChildren(...(posts.list.length ? posts.list.map((p) => writingRow(
       p, [el('div', p.k, 'name'), el('div', p.m, 'body')], { label: '글 삭제', text: '"' + p.k + '" 글을 삭제할까요? 되돌릴 수 없어요.' }, () => api('/api/admin/delete-post', { id: p.id }),
     )) : [emptyRow('올린 글이 없어요.', 3)]));
+    $('picsN').textContent = pics.list.length + '장';
+    $('pics').replaceChildren(...(pics.list.length ? pics.list.map(picRow) : [emptyRow('신고된 문자 사진이 없어요.', 3)]));
     show(true);
     say(message);
   } catch (err) {
