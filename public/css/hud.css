@@ -487,3 +487,7 @@ body.grab,body.grab #view{cursor:grabbing}
 }
 /* 자판 위에 남은 자리가 아주 낮으면 말하기 칸과 마지막 대화만 남긴다 */
 .kbTiny .touch.talking .hTop{visibility:hidden}
+/* 아이폰은 자판 위에 화살표와 완료가 있는 줄을 하나 더 얹고, 웹에서는 그 줄을 지울 수 없다. 우리 줄은 얇게, 틈 없이 붙인다 */
+.kbOpen #hud.touch.talking #say :is(button,#msg){min-height:44px;height:44px}
+.kbOpen #hud.touch.talking:not(.chatting) #say{left:0;right:0;bottom:0;border-width:1px 0 0;border-radius:0;box-shadow:none}
+.kbOpen #hud.touch.talking:not(.chatting) #chatlog{bottom:52px}
