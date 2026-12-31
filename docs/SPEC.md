@@ -39,8 +39,10 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `DELETE /api/sprite/:state` | `{profile}`, 방송. 없는 그림이어도 200 |
 | `GET /api/sprite/:id/:state?v=N` | 그림. `v`가 현재 버전이면 7일 캐시, 아니면 no-cache. 가려졌거나 없으면 404 |
 | `GET /api/pack/:id?v=<packKey(sp)>` | 걷는 데 쓰는 그림(`SPRITES`)을 한 번에. `application/octet-stream` = 4바이트 LE 길이 + JSON 머리 `[[상태, mime, 길이], …]`(`SPRITES` 순서) + 그림들. `v`가 맞으면 7일 캐시, 아니면 no-cache. 가려졌거나 차단됐거나 그림이 없으면 404 |
-| `POST /api/report` | `{id, reason, board, post}`. 같은 사람은 1건. `board`(화이트보드 id)나 `post`(그 사원이 쓴 게시판 글 번호)가 있으면 사유 앞에 어느 판, 어느 글인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
+| `POST /api/report` | `{id, reason, board, post, pic}`. `pic`은 그 사원에게서 받은 문자 사진의 번호로, 사유 앞에 "[문자 사진]"이 붙고 관리자가 그 사진을 볼 수 있게 된다. 같은 사람은 1건. `board`(화이트보드 id)나 `post`(그 사원이 쓴 게시판 글 번호)가 있으면 사유 앞에 어느 판, 어느 글인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
 | `POST /api/share?kind=pass\|log\|photo` | 본문 image/jpeg 또는 png(`LIMITS.shareBytes` 이하) → `{url:'/s/<sid>'}`. 사람당 최근 10개 보관, 분당 20회 |
+| `POST /api/pic` | 문자 사진. multipart: to, m(선택, 문자와 같은 규칙), w, h, img(image/jpeg, `LIMITS.picBytes` 이하) → `{m, x:[번호, w, h], at}`. 받는 사람에게만 `dm`이 간다(보낸 쪽은 이 답이 확인이다). 문자의 제한에 더해 분당 6장, 하루 40장. 못 보내면 409 `dm`, 가려진 사원은 못 보낸다 |
+| `GET /api/pic/:번호` | 보낸 사원과 받은 사원만(`Authorization`). 10분 `private` 캐시. 지워졌으면 404 `pic_old`, 보낸 사원이 가려지거나 차단됐으면 403 `pic_off`, 남이면 404 |
 | `GET /s/:sid` | 트위터 카드가 있는 HTML. 제목 "○○ 님의 출입증 / 근무일지 / 사옥 사진" |
 | `GET /api/share/:sid.jpg` | 공유 그림 |
 
@@ -50,7 +52,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 그림 올리기와 지우기는 한 사람 하루 400회까지.
 - 그림이 가려진 사람이 새로 올린 그림도 관리자가 복구할 때까지 보이지 않는다.
 - 저장소가 900MB를 넘으면(무료 플랜은 객체 하나에 1GB) 그림과 공유를 받지 않는다(507 `storage`).
-- 오류 코드: bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
+- 오류 코드: pic_old, pic_off, bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
 
 ### 관리자 (헤더 `x-admin-key`, 틀린 시도는 IP당 분당 10회)
 - `GET /api/admin/list?filter=reported|all` → `{users:[{...프로필, sprites:[상태…], hidden, banned, reports:[{reason, at}], created}]}`. `sprites`와 `things`는 가려져도 전부.
@@ -62,6 +64,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `POST /api/admin/delete-note {id}`
 - `GET /api/admin/posts` → `{list:[{...게시판 글, hidden}]}` 새 글부터 전부. `hidden`은 쓴 사원이 가려졌거나 차단돼서 남에게 안 보이는 글
 - `POST /api/admin/delete-post {id}`
+- `GET /api/admin/pics` → 받은 사원이 신고한 문자 사진의 목록, `GET /api/admin/pic/:번호` 그 그림. 신고하지 않은 사진은 관리자도 볼 수 없다. `POST /api/admin/delete-pic {id}` 그림만 지운다(두 사원에게는 기간이 지난 사진으로 보인다)
 
 ## WebSocket `/ws`
 같은 출처만. 한 메시지 = JSON 하나, 4KB까지. 문자열 `ping`에는 `pong` 자동응답. 모르는 메시지와 깨진 JSON은 무시.
@@ -136,8 +139,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'wbd', b, s:[번호…], old}` 빠진 선. `old`는 자리가 모자라 덜어 냈다는 뜻. `{t:'wbc', b, id, by}` 판을 비움(`id` 지우자고 한 사원, `by` 좋다고 한 사원)
 - `{t:'wbat', id, b}` 펜을 쥐거나 놓음. 본인에게 `b:null`이 오면 그리는 화면을 닫는다(`no`: far 멀다, hidden 가려졌다). 이미 쥐고 있는 사람은 위치 정보(`place`)에 `d`(판)가 붙는다
 - `{t:'wbq', b, id}` 전부 지워도 되는지 묻기(물어본 사람에게는 `n`명에게 물었다고), `{t:'wbn', b, id, by}` 그대로 두기
-- `{t:'dm', id:상대, me, m, at, q, p}` `me:1`은 내가 보낸 것이 저장됐다는 답(`q` 포함), `me:0`은 `id`가 나에게 보낸 것(`p`는 보낸 사원 프로필). 못 보내면 `{t:'error', code:'dm', message, to, q}`
-- `{t:'dms', l:[{p:상대 프로필, me, m:마지막 말, at, n:안 읽은 수}]}` `{t:'dmo', id, p, l:[[me, m, at]…], r}` 최근 60개, 오래된 것부터. `r`은 상대가 읽은 때(없으면 0)
+- `{t:'dm', id:상대, me, m, at, q, x, p}` `me:1`은 내가 보낸 것이 저장됐다는 답(`q` 포함), `me:0`은 `id`가 나에게 보낸 것(`p`는 보낸 사원 프로필). 못 보내면 `{t:'error', code:'dm', message, to, q}`
+- `{t:'dms', l:[{p:상대 프로필, me, m:마지막 말, at, x, n:안 읽은 수}]}` `{t:'dmo', id, p, l:[[me, m, at, x]…], r}` 최근 60개, 오래된 것부터. `r`은 상대가 읽은 때(없으면 0). `x`는 사진이 붙은 말에만 있는 `[번호, 가로, 세로]`이고 이때 `m`은 비어 있을 수 있다
 - `{t:'dmr', id:읽은 사원, at}` 이때까지 보낸 말을 읽었다. 안 읽은 말이 있었을 때만 온다. `{t:'dmx', id}` 내 목록에서 지웠다
 - `{t:'profile', p}` `{t:'error', code, message}`(게시판의 `post`에는 `q`도) `{t:'kick', message}`
 
@@ -188,7 +191,9 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 프로필, 내려놓은 물건, 기록, 게시판, 화이트보드는 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
 - 화이트보드는 판마다 `boards` 한 행이다. 바뀐 판만 5초에 한 번 통째로 다시 쓴다(가득 차면 70KB쯤). 판이 하나이던 때의 `board`, `strokes` 표는 켜질 때 크리에이티브팀 판으로 옮기고 지운다. 내려놓은 물건은 `drops`에 한 행씩 쓰고 번호는 다시 쓰지 않는다.
 - 게시판은 `posts(id, user_id, k, m, at)`에 글 하나가 한 행이다. 번호는 다시 쓰지 않는다. 이름과 부서는 적지 않고 보낼 때 프로필에서 붙인다. 한 번 쓰는 데 2행쯤, 넘쳐서 지우면 지운 만큼 더 든다.
-- 문자는 두 사원의 대화가 `texts(a, b, v, at)` 한 행이다(a < b). `v`는 `{l:[[말한 쪽 0|1, 말, 때]…최근 60개], r:[읽은 때], x:[지운 때], y:[말한 적 있나]}`. 바뀐 쌍만 5초에 한 번 쓰고, 메모리에는 1500쌍까지 둔다. 60일 동안 새 말이 없는 쌍은 하루에 한 번 서버가 켜질 때 지운다(`meta`의 `texts`에 치운 날짜). 둘 다 지운 말은 저장소에서도 없앤다. 한쪽이 퇴사하면 그 사원의 쌍은 모두 지운다. 내용은 관리자 화면에 내보내지 않는다.
+- 문자는 두 사원의 대화가 `texts(a, b, v, at)` 한 행이다(a < b). `v`는 `{l:[[말한 쪽 0|1, 말, 때, 사진]…최근 60개], r:[읽은 때], x:[지운 때], y:[말한 적 있나]}`. 바뀐 쌍만 5초에 한 번 쓰고, 메모리에는 1500쌍까지 둔다. 60일 동안 새 말이 없는 쌍은 하루에 한 번 서버가 켜질 때 지운다(`meta`의 `texts`에 치운 날짜). 둘 다 지운 말은 저장소에서도 없앤다. 한쪽이 퇴사하면 그 사원의 쌍은 모두 지운다. 내용은 관리자 화면에 내보내지 않는다.
+- 문자 사진은 `pics(id, a, b, by_id, at, n, bad, img)`에 한 장이 한 행이고(`src/pics.js`), 문자에는 번호와 크기만 남는다. 화면이 빈 판에 새로 그려 긴 쪽 1200px, `LIMITS.picBytes` 아래의 JPEG로 보내므로 원본 파일의 위치와 기기 정보는 올라오지 않는다. 30일이 지나면 서버가 켜질 때 지우고, 모두 합쳐 240MB를 넘으면 오래된 것부터 지운다. 60개를 넘겨 밀려난 말, 둘 다 지운 말, 퇴사한 사원의 사진은 바로 지운다.
+- 1GB를 나누는 셈: 트위터 공유 그림 400MB(2200장), 문자 사진 240MB(2000장쯤), 캐릭터 그림 260MB(220명이면 한 사람 1.1MB). 900MB를 넘으면 그림은 받지 않는다.
 - 주머니는 `users.bag`에 JSON으로 적는다(접속할 때 어차피 읽는 행이라 읽기가 늘지 않는다). 바뀐 사람들의 것을 30초마다, 또 누가 물건을 내려놓거나 집을 때 모두 한꺼번에 쓴다. 따로 쓰면 갑자기 꺼졌을 때 건넨 물건이 양쪽에 남기 때문이다. 나간 사람의 것도 쓸 때까지 메모리(`pockets`)에 있다. 갑자기 꺼지면 30초를 잃을 수 있다. 한 사람 하루 300번, 전체 5만 행을 넘으면 쓰지 않고 서버가 깨어 있는 동안만 기억한다. 혼자 보기에서는 브라우저의 사원증마다 `bag`에 둔다.
 - 나중에 생긴 열(`users.no`, `users.things`, `users.bag`, `reports.ip`)은 켜질 때 없으면 붙인다.
 - 분당, 하루 제한은 메모리에만 있어 서버가 잠들면 초기화된다.

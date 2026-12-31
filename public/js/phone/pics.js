@@ -1,5 +1,6 @@
 // 문자에 붙이는 사진: 보내기 전에 새로 그려 줄이고, 받은 사진을 받아 두고, 기기에 저장한다
 import { LIMITS } from '../shared.js';
+import { inApp, keepImage } from '../inapp.js';
 const SIDES = [1200, 1000, 820, 640, 480], QUALITY = [0.84, 0.74, 0.64], KEEP = 80, FILE_MAX = 40 * 1024 * 1024;
 const NO = '사진을 열 수 없어요. 다른 사진을 골라 주세요.';
 
@@ -32,8 +33,9 @@ export function createPics(G, changed) {
   return { load, get: (pid) => all.get(pid), keep(pid, blob, url) { all.set(pid, { blob, url }); trim(); }, clear() { for (const e of all.values()) if (e.url) URL.revokeObjectURL(e.url); all.clear(); } };
 }
 
-// 아이폰은 앱 안의 브라우저에서 내려받기가 막혀 있어 공유 창의 이미지 저장을 쓴다
+// 트위터 같은 앱 안에서는 내려받기가 막혀 있어 길게 눌러 저장하는 창을 띄우고, 아이폰은 공유 창의 이미지 저장을 쓴다
 export async function savePic(blob) {
+  if (inApp) { const img = await decode(blob), c = document.createElement('canvas'); c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height; c.getContext('2d').drawImage(img, 0, 0); return keepImage(c, '사진 저장'); }
   const name = '사내폰_사진.jpg', file = new File([blob], name, { type: 'image/jpeg' }), ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
   if (ios && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (x) { if (x.name !== 'AbortError') throw new Error('저장하지 못했어요. 사진을 길게 눌러 저장해 주세요.'); } return; }
   const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
