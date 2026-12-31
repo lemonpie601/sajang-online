@@ -25,7 +25,7 @@ const dlg = $('#dlg'); let onClose = null, turn = 0, sfx = () => {};
 const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
 const fin = () => { const f = onClose; onClose = null; f?.(); };
 export function open(title, kids, { wide = false, close: done, sound = 'ui_open', kind = '' } = {}) {
-  fin(); onClose = done || null; turn++; if (document.pointerLockElement) document.exitPointerLock?.();
+  fin(); onClose = done || null; turn++;
   $('#dlgTitle').textContent = title; $('#dlgBody').replaceChildren(...[].concat(kids).filter(Boolean)); dlg.className = `${wide ? 'wide' : ''} ${kind}`.trim();
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = $('#dlgBody').scrollTop = 0; if (sound) sfx(sound);
 }
@@ -271,7 +271,7 @@ export function elevator(G, { floors, onPick }) {
 }
 
 /* ── 설정 ── */
-const DEF = { master: 0.8, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, invertDrag: false, shake: true, quality: 'mid', theme: 'auto' };
+const DEF = { master: 0.8, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, sensFps: 1, invertY: false, invertDrag: false, shake: true, quality: 'mid', theme: 'auto' };
 export const defaultSettings = () => ({ ...DEF });
 let uid = 0;
 export function seg(options, cur, pick, label) { const name = `seg${++uid}`; return h('div', { className: 'seg', role: 'radiogroup', 'aria-label': label }, ...options.map(([v, n]) => h('label', {}, h('input', { type: 'radio', name, value: String(v), checked: cur === v, onchange: () => pick(v) }), h('span', { textContent: n })))); }
@@ -281,7 +281,7 @@ export function settings(G) {
   const pct = (v) => (v ? `${Math.round(v * 100)}` : '끔'), check = (k, n, sub) => h('label', { className: 'check' }, h('input', { type: 'checkbox', role: 'switch', checked: !!val(k), onchange: (e) => { G.setSetting(k, e.target.checked); sfx('ui_click'); } }), h('span', {}, n, h('small', { textContent: sub })));
   open('설정', [
     h('section', { className: 'group' }, h('h3', { textContent: '소리' }), range('master', '전체', 0, 1, 0.05, pct), range('sfx', '효과음', 0, 1, 0.05, pct), range('ambient', '주변 소리', 0, 1, 0.05, pct), range('music', '음악', 0, 1, 0.05, pct)),
-    h('section', { className: 'group' }, h('h3', { textContent: '조작' }), range('sens', '마우스 감도', 0.2, 2.5, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertDrag', '드래그 방향 반대로', '1인칭과 3인칭은 기본 방향이 서로 달라요. 켜면 둘 다 기본과 반대로 돌아요.'), check('shake', '카메라 흔들림', '걸을 때 화면이 살짝 흔들려요. 어지러우면 꺼 주세요.')),
+    h('section', { className: 'group' }, h('h3', { textContent: '조작' }), range('sensFps', '1인칭 마우스 감도', 0.2, 3, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertY', '1인칭 위아래 반대로', '마우스를 위로 움직이면 아래를 봐요.'), range('sens', '끌어서 볼 때 감도', 0.2, 2.5, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertDrag', '끄는 방향 반대로', '3인칭과 2인칭, 터치로 끌어서 볼 때만 바뀌어요.'), check('shake', '카메라 흔들림', '걸을 때 화면이 살짝 흔들려요. 어지러우면 꺼 주세요.')),
     h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['lite', '아주 낮음'], ['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
     links(['keys', '조작법 보기', () => keys(G)], G.hidden?.size && ['view1', `가린 사원 ${G.hidden.size}명 다시 보이기`, () => { G.unhideAll(); close(); }])], { kind: 'set' });
 }
@@ -289,9 +289,9 @@ export function settings(G) {
 /* ── 조작법 ── */
 export function keys(G) {
   use(G); const k = (...a) => a.map((t) => h('kbd', { textContent: t })), table = (title, rows) => h('section', { className: 'group' }, h('h3', { textContent: title }), h('dl', { className: 'keymap' }, ...rows.map(([a, b]) => h('div', {}, h('dt', {}, ...[].concat(a)), h('dd', { textContent: b })))));
-  const kb = table('키보드와 마우스', [[k('W', 'A', 'S', 'D'), '걷기 (방향키도 돼요)'], [k('Shift'), '누르고 있으면 달리기'], [k('Space'), '점프'], [k('E', '2', '3', '4'), '앞에 있는 것 고르기. 앉기, 줍기, 말 걸기. 1은 E와 같아요'], [k('1', '2', '3', '4'), '대화할 때 대답 고르기'], [k('Esc'), '대화 마치기'], [k('R'), '들고 있는 것 마시기, 먹기'], [k('G'), '들고 있는 것 내려놓기'], [k('T'), '감정 창 열고 닫기. 열려 있을 때 숫자를 누르면 그 동작을 해요'], [k('V'), '시점 바꾸기'], [k('Y', 'N'), '건네받기, 거절하기'], [k('Enter'), '말하기'], ['마우스로 끌기', '둘러보기. 도는 방향은 아래 시점에 적혀 있어요'], ['휠', '카메라 거리'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
+  const kb = table('키보드와 마우스', [[k('W', 'A', 'S', 'D'), '걷기 (방향키도 돼요)'], [k('Shift'), '누르고 있으면 달리기'], [k('Space'), '점프'], [k('E', '2', '3', '4'), '앞에 있는 것 고르기. 앉기, 줍기, 말 걸기. 1은 E와 같아요'], [k('1', '2', '3', '4'), '대화할 때 대답 고르기'], [k('Esc'), '대화 마치기'], [k('R'), '들고 있는 것 마시기, 먹기'], [k('G'), '들고 있는 것 내려놓기'], [k('T'), '감정 창 열고 닫기. 열려 있을 때 숫자를 누르면 그 동작을 해요'], [k('V'), '시점 바꾸기'], [k('Y', 'N'), '건네받기, 거절하기'], [k('Enter'), '말하기'], ['마우스 움직이기', '1인칭에서 둘러보기. 별이 가리키는 것을 클릭하면 골라요'], [k('Alt'), '1인칭에서 누르고 있는 동안 커서 꺼내기. Esc로도 나와요'], ['마우스로 끌기', '3인칭과 2인칭에서 둘러보기'], ['휠', '카메라 거리'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
   const tc = table('터치', [['왼쪽 아래 원', '걷기, 끝까지 밀면 달리기'], ['오른쪽 화면 끌기', '둘러보기. 도는 방향은 시점에 적혀 있어요'], ['오른쪽 아래', '점프. 뭔가 들고 있으면 옆에 마시기와 내려놓기가 나와요'], ['점프 위 버튼', '지금 할 수 있는 일. 맨 아래가 가장 가까운 것이고, 할 일이 없으면 안 보여요'], ['대화할 때', '오른쪽 버튼으로 대답하고, X로 마쳐요'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
-  const vw = table('시점', [['1인칭', '내 눈으로 봐요. 끌면 눈앞의 장면이 손을 따라와요.'], ['3인칭', '뒤에서 따라가며 봐요. 끄는 쪽으로 시점이 돌아요.'], ['2인칭', '앞에서 내 얼굴을 보며 걸어요. 끄는 방향은 3인칭과 같아요.'], ['반대가 편하면', '설정에서 드래그 방향 반대로를 켜세요.']]);
+  const vw = table('시점', [['1인칭', '내 눈으로 봐요. 마우스를 움직이는 쪽을 봐요. 터치로 끌면 눈앞의 장면이 손을 따라와요.'], ['3인칭', '뒤에서 따라가며 봐요. 끄는 쪽으로 시점이 돌아요.'], ['2인칭', '앞에서 내 얼굴을 보며 걸어요. 끄는 방향은 3인칭과 같아요.'], ['반대가 편하면', '설정의 조작에서 바꿀 수 있어요.']]);
   const tips = h('section', { className: 'group' }, h('h3', { textContent: '알아 두면 좋아요' }), h('ul', { className: 'tips' }, ...['명함이나 물건을 건네면 상대가 받을지 고를 수 있어요.', '내려놓은 물건은 30분 동안 그 자리에 있고, 지나가던 사원이 집어 갈 수 있어요.', '메뉴의 내 물건에서 직접 그린 물건을 올려 들고 다닐 수 있어요.', '감정 버튼에서 앉기, 기쁨, 슬픔 같은 동작을 고를 수 있어요. 움직이면 풀려요.', '밤 10시부터 새벽 5시까지는 사옥이 밤이 되고 간부들의 자리와 대사가 달라져요.'].map((t) => h('li', { textContent: t }))));
   const [first, ...rest] = matchMedia('(pointer:coarse)').matches ? [tc, vw, kb] : [kb, vw, tc]; open('조작법', h('div', { className: 'manual' }, h('div', {}, first), h('div', {}, ...rest.slice(0, 1), tips, ...rest.slice(1))), { wide: true, kind: 'keysheet' });
 }

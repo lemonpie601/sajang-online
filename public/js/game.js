@@ -1,4 +1,5 @@
 // 게임 본체: 화면, 조작, 시점, 문, 할 일, 온라인을 하나로 묶는다.
+import { makeAim } from './aim.js';
 import * as THREE from 'three';
 import { buildSteps, stepSound, CAB } from './world/building.js';
 import { Lighting, setupRenderer } from './world/light.js';
@@ -108,8 +109,12 @@ addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 // 1인칭은 화면을 잡고 끄는 느낌(왼쪽으로 끌면 오른쪽을 본다). 3인칭과 2인칭은 끄는 쪽으로 시점이 돈다. 설정은 시점마다의 기본값을 뒤집는다
 function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1) * (view === 1 ? 1 : -1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
+// 1인칭에서 마우스를 붙잡았을 때: 왼쪽으로 움직이면 왼쪽, 위로 움직이면 위를 본다
+const aim = makeAim(canvas, { first: () => view === 1 && !!me.prof, free: () => busy() || typing() || !!chat || hud.popOpen, look(dx, dy) { const k = 0.0022 * (settings.sensFps ?? 1); yaw = wrap(yaw - dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch - dy * k * (settings.invertY ? -1 : 1))); },
+  change(on, mine) { hud.setLocked(on); choices = []; hud.setActions([]); if (on) { if (!store.get().aimed) { store.set({ aimed: 1 }); hud.toast('마우스를 움직이면 둘러봐요. 별이 가리키는 것을 클릭하거나 E로 골라요. 커서는 Alt나 Esc로 꺼내요.', 7000); } } else if (!mine && view === 1 && !busy()) hud.toast('화면을 클릭하면 다시 둘러봐요.', 2600); },
+  refused(off) { hud.toast(off ? '이 브라우저는 마우스를 붙잡지 못해요. 화면을 끌어서 둘러보세요.' : '화면을 한 번 클릭하면 마우스로 둘러봐요.', 4000); } });
 let drag = null; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-canvas.addEventListener('pointerdown', (e) => { audio.unlock(); document.activeElement?.blur?.(); if (busy()) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, d: 0, t: performance.now() }; try { canvas.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('grab'); });
+canvas.addEventListener('pointerdown', (e) => { audio.unlock(); document.activeElement?.blur?.(); if (busy()) return; if (aim.locked) { if (e.button === 0) shoot(); return; } if (view === 1 && e.pointerType === 'mouse' && aim.able && !chat && aim.ask()) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, d: 0, t: performance.now() }; try { canvas.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('grab'); });
 canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.d += Math.abs(dx) + Math.abs(dy); look(dx, dy); });
 const drop = (e) => { if (!drag || drag.id !== e.pointerId) return; const t = drag; drag = null; document.body.classList.remove('grab'); if (e.type === 'pointerup' && t.d < 7 && performance.now() - t.t < 450) tap(e.clientX, e.clientY); }; canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(1.3, Math.min(7, dist * (1 + Math.sign(e.deltaY) * 0.12))); }, { passive: false });
@@ -119,7 +124,9 @@ function tap(x, y) {
   const list = []; for (const e of IA.drops.values()) if (e.b) list.push([e.b.mesh, () => { if (Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.4) G.pickDrop(e); else hud.toast('조금 더 가까이 가야 해요.'); }]); for (const e of people.values()) if (e.actor && e.actor.root.visible) list.push([e.actor.mesh, () => openPerson(e)]); for (const n of npcs.list) if (n.ok) list.push([n.b.mesh, () => { if (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 3.4) talkTo(n); else hud.toast('조금 더 가까이 가야 해요.', 1800); }]);
   let best = null; for (const [m, fn] of list) { const h = ray.intersectObject(m)[0]; if (h && h.distance < 14 && (!best || h.distance < best.d)) best = { d: h.distance, p: h.point, fn }; } if (best && space.ray(camera.position.x, camera.position.y, camera.position.z, best.p.x, best.p.y, best.p.z, 0, 1.5) > 0.96) best.fn();
 }
-function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); }
+// 조준점이 가리키는 것을 한다. 가까이 할 일이 없으면 그 자리의 사람이나 엘리베이터 버튼을 누른 것으로 본다
+function shoot() { const a = choices.find((c) => c.id !== 'up' && c.id !== 'cop'); if (a) choose(a.id); else tap(innerWidth / 2, innerHeight / 2); }
+function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); if (n === 1) aim.ask(); }
 function jump() { if (busy() || me.air) return; if (me.seat) return stand(); setPose(null); me.vy = 4.6; me.air = true; audio.play('jump', { gain: 0.6 }); }
 function setPose(k, seat) { if (k === me.pose && !seat) k = me.seat ? 'sit' : null; me.pose = k; me.actor?.setPose(k); net.send({ t: 'pose', a: k, ...(me.seat && k ? { s: me.seat.n } : {}) }); if (k && k !== 'sit') { audio.play('emote_' + k); fired('pose'); } if (view === 1 && k && k !== 'sit') hud.toast('3인칭이나 2인칭으로 바꾸면 표정이 보여요.', 2500); }
 function stand(quiet) { const s = me.seat; if (!s) return; me.seat = null; let [x, z] = s.back; if (Math.hypot(x - s.x, z - s.z) > 1.6 || !clearAt(x, z)) for (let i = 0; i < 24; i++) { const a = s.h + (i >> 1) * (i % 2 ? 1 : -1) * 0.55, d = 0.55 + (i / 8 | 0) * 0.3; if (clearAt(s.x + Math.sin(a) * d, s.z + Math.cos(a) * d)) { x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; break; } } me.pos.x = x; me.pos.z = z; me.pos.y = space.ground(x, z, 0.3); setPose(null); if (!quiet) audio.play('chair', { gain: 0.5 }); }
@@ -143,10 +150,15 @@ function findActs() {
   fl.acts.forEach((a, i) => { const need = a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true; if (need) put(a.x, a.z, a.r + 0.25, { id: 'a' + i, label: a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : -0.25 }); }); IA.find(put, me.seat);
   for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.9, { id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.6, { id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
   for (const e of people.values()) if (e.f === me.f && e.actor && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.7, { id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.7, { id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
-  list.sort((a, b) => a.s - b.s); if (me.seat) list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); return list.slice(0, 9);
+  if (aim.locked) return aimed(list); list.sort((a, b) => a.s - b.s); if (me.seat) list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); return list.slice(0, 9);
+}
+// 1인칭에서 붙잡은 동안에는 조준점 가까이에 있는 것만 남긴다
+const sight = new THREE.Vector3(); function aimed(list) {
+  camera.getWorldDirection(sight); const c = camera.position, out = []; for (const a of list) { const x = a.x - c.x, y = a.y - c.y, z = a.z - c.z, t = x * sight.x + y * sight.y + z * sight.z; if (t < 0.05 && Math.hypot(x, z) > 0.45) continue; const k = Math.max(0, t), dy = y - sight.y * k, off = Math.hypot(x - sight.x * k, z - sight.z * k, dy * 0.45); if (off < 0.62) { a.s = off + (a.w || 0) * 0.3; out.push(a); } }
+  out.sort((a, b) => a.s - b.s); const l = out.filter((a) => a.s < out[0].s + 0.32); if (me.seat) l.push({ id: 'up', label: '일어나기', x: me.pos.x, z: me.pos.z, y: me.pos.y + 1.2, run: () => stand() }); return l.slice(0, 4);
 }
 function choose(id) { if (busy()) return; const a = choices.find((q) => q.id === id); if (!a) return; a.run(); choices = []; hud.setActions([]); }
-function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || a.id === 'cop' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
+function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; if (aim.locked) return hud.placeActions(innerWidth / 2, innerHeight / 2, 1); const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || a.id === 'cop' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
 function doing(a) {
   const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { const r = lifts.call(); audio.play('elevator_call', at); if (r === 'busy') hud.toast('두 대 모두 다른 층으로 가는 중이에요.'); return; }
   release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: ui.board, pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: ui.whiteboard })[a.type]?.(G);
@@ -263,7 +275,7 @@ function updateTags(dt) {
 /* ---------- 한 걸음 ---------- */
 let tick = 0;
 let sub = false; function step(dt) {
-  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 9 : 5); const now = Date.now();
+  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; aim.tick(); made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 9 : 5); const now = Date.now();
   if (!paused) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night }); music(); }
     if (tick % 6 === 0) { choices = busy() || chat ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); } send(now);
@@ -324,7 +336,7 @@ function leaveWorld() { paused = true; for (const e of people.values()) { e.acto
 function enter(profile, first) {
   me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); hud.setItem(null); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();
-  if (net.solo) hud.banner('미리보기예요. 서버에 올리면 다른 사원도 보여요.', [], 7000); else connect(); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
+  if (!net.solo) connect(); if (view === 1 && aim.able) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
 }
 // 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
 let slowN = 0, slowT = 0, ups = 0, warm = 0; function adapt(dt) {

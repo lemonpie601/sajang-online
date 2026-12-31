@@ -218,6 +218,6 @@ export function createHud(G, handlers = {}) {
     // state: 'on' | 'solo' | 'down'
     setOnline(state, count = 1) { const b = $('#hOnline'); b.replaceChildren(icon(NET[state]?.[0] || 'online'), NET[state]?.[1] || `접속 ${count}명`); setNet(state); $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
     show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; } else { closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
-    setLocked(b) { root.classList.toggle('locked', !!b); },
+    setLocked(b) { root.classList.toggle('locked', !!b); }, get popOpen() { return pops.some((p) => !p.box.hidden); },
   };
 }
