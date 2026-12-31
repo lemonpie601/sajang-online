@@ -1,6 +1,7 @@
 /* ── 뷰파인더 ── 찍는 동안 게임 화면 위의 다른 것은 감춘다. 조이스틱과 둘러보기 자리만 남는다 */
 .finding #tags,#hud.finding>:not(#vf,#hStick,#hLook){visibility:hidden}
 #hud.finding{--bar:140px}
+#hud.finding>#phPing{visibility:visible;z-index:6;top:calc(12px + var(--st))}
 #vf{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
 #hud.touch>#vf{z-index:1}
 /* 단추가 없는 자리. 네모는 이 안에서 가장 크게 놓인다(viewfinder.js 가 잰다) */

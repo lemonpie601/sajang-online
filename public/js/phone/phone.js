@@ -1,5 +1,5 @@
 // 사내폰: 오른쪽 아래에 떠오르는 개인 휴대폰. 켜 둔 채 걸을 수 있고, 세로 폰에서는 화면을 다 쓴다
-import { h, isOpen } from '../ui.js';
+import { close as closeWindow, h, isOpen } from '../ui.js';
 import { icon } from '../icons.js';
 import { kst } from '../time.js';
 import { badge } from '../ui.js';
@@ -32,16 +32,26 @@ export function createPhone(G) {
   function count(id, n) { counts.set(id, n); const all = [...counts.values()].reduce((a, b) => a + b, 0); dot.hidden = !all; dot.textContent = all > 99 ? '99+' : String(all); btn.setAttribute('aria-label', all ? `사내폰, 새 소식 ${all}개` : '사내폰'); const e = box.querySelector(`[data-app="${id}"] em`); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : String(n); } }
 
   /* 위에서 내려오는 알림 한 장. 누르면 그 화면이 열린다 */
-  const ping = h('button', { type: 'button', id: 'phPing', hidden: true }); box.after(ping); let pt = 0;
+  const ping = h('button', { type: 'button', id: 'phPing', className: 'dark', hidden: true }); box.after(ping); let pt = 0;
   function ring({ app, arg, title, text, pic, sound = 'chat_pop' }) {
-    clearTimeout(pt); ping.hidden = true; ping.replaceChildren(pic || h('i', { className: 'tile' }, icon(APPS[app]?.icon || 'phone')), h('span', {}, h('b', { textContent: title }), h('small', { textContent: text }))); ping.onclick = () => { ping.hidden = true; open(app, arg); }; void ping.offsetWidth; ping.hidden = false; pt = setTimeout(() => { ping.hidden = true; }, 6500); if (sound) G.sfx?.(sound);
+    clearTimeout(pt); ping.hidden = true; ping.replaceChildren(pic || h('i', { className: 'tile' }, icon(APPS[app]?.icon || 'phone')), h('span', {}, h('b', { textContent: title }), h('small', { textContent: text }))); ping.onclick = () => answer(app, arg); place(); void ping.offsetWidth; ping.hidden = false; pt = setTimeout(() => { ping.hidden = true; }, 6500); if (sound) G.sfx?.(sound);
+  }
+
+  // 창(dialog)이 열려 있으면 바깥은 눌리지 않으므로 알림을 창 안으로 옮긴다
+  const dlg = $('#dlg'), place = () => { if (isOpen()) { if (ping.parentNode !== dlg) dlg.append(ping); } else if (ping.previousElementSibling !== box) box.after(ping); };
+  new MutationObserver(place).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+  // 알림을 누르면 앞을 가린 것을 치우고 그 화면을 연다. 컴퓨터나 카메라를 보던 중이면 뒤로 눌러 돌아간다
+  function answer(app, arg) {
+    ping.hidden = true; let ret = null; const pc = G.pc?.on && [G.pc.app, G.pc.shell.arg], front = G.finder?.on && G.finder.self;
+    if (pc) ret = () => G.pc.open(...pc); else if (G.finder?.on) { ret = () => G.finder.open(front); G.finder.off(); }
+    if (isOpen()) closeWindow(); open(app, arg, ret && (() => { close(); ret(); }));
   }
 
   function set(o) {
     if (o === on) return; on = o; box.hidden = !o; btn.setAttribute('aria-expanded', String(o)); $('#hud').classList.toggle('phoning', o); clearInterval(clock);
     if (o) { G.release?.(); tick(); clock = setInterval(tick, 1000); G.sfx?.('ui_open'); } else { if (box.contains(document.activeElement)) document.activeElement.blur(); shell.stop(); G.sfx?.('ui_close'); }
   }
-  function open(id, arg) { if (!G.me?.prof) return; const was = on; set(true); if (id !== undefined && APPS[id]) { if (shell.empty) shell.go(null); if (was && shell.app === id && JSON.stringify(shell.arg) === JSON.stringify(arg)) return; ping.hidden = true; shell.go(id, arg); } else if (!was) shell.resume(); }
+  function open(id, arg, ret) { if (!G.me?.prof) return; const was = on; set(true); if (id !== undefined && APPS[id]) { if (shell.empty) shell.go(null); if (was && shell.app === id && JSON.stringify(shell.arg) === JSON.stringify(arg)) return; ping.hidden = true; shell.go(id, arg, { ret }); } else if (!was) shell.resume(); }
   const close = () => set(false), toggle = () => (on ? close() : open());
   btn.addEventListener('click', (e) => { e.currentTarget.blur(); toggle(); });
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
@@ -55,5 +65,7 @@ export function createPhone(G) {
   for (const t of ['keydown', 'keyup', 'keypress']) box.addEventListener(t, (e) => { if (typing() && e.key !== 'Escape') e.stopPropagation(); });
   G.inbox = createInbox(G);
   btn.setAttribute('aria-label', '사내폰'); btn.dataset.tip = '사내폰 (P)';
+  // 앱 파일은 처음 열 때 받는데, 노는 사이에 새 버전이 올라오면 먼저 받은 파일과 짝이 안 맞아 열리지 않는다. 들어온 뒤에 미리 받아 둔다
+  setTimeout(() => { for (const a of Object.values(APPS)) a.load().catch(() => {}); }, 3000);
   return { open, close, toggle, ring, count, shell, get on() { return on; }, get app() { return on ? shell.app : null; }, tell: (n, d) => (on ? shell.tell(n, d) : undefined), reset() { close(); shell.clear(); G.inbox.reset(); counts.clear(); count(PHONE[0], 0); clearTimeout(pt); ping.hidden = true; } };
 }

@@ -77,6 +77,8 @@
 #phone ::-webkit-scrollbar-thumb:hover{background:var(--silver);background-clip:padding-box}
 /* 내려오는 알림 */
 #phPing{position:absolute;top:calc(74px + var(--st));right:calc(var(--gap) + var(--sr));z-index:7;width:min(330px,calc(100% - 24px));justify-content:flex-start;gap:12px;padding:10px 14px 10px 10px;background:#17181cf5;border:1px solid var(--silver);border-radius:16px;box-shadow:var(--lift);text-align:left;animation:phDrop .3s var(--ease)}
+/* 창이 열려 있으면 알림은 그 창 안으로 들어가 화면 위쪽에 뜬다 */
+dialog>#phPing{position:fixed;top:calc(12px + var(--vt) + var(--st));right:calc(12px + var(--sr))}
 @keyframes phDrop{from{opacity:0;translate:0 -18px}}
 #phPing .tile,#phPing img{flex:none;width:42px;height:42px;border-radius:11px}
 #phPing .tile .ic{width:21px;height:21px}

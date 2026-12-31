@@ -9,7 +9,8 @@ async function shots(c, G) {
   });
 }
 export const SAMPLES = {
-  all(c, G) { G.phone.count('camera', 3); },
+  // ring 을 붙이면 화면을 연 뒤에 문자 알림이 내려온다
+  all(c, G, q) { G.phone.count('camera', 3); if (q.has('ring')) for (const t of [1500, 7000, 12500]) setTimeout(() => G.phone.ring({ app: 'texts', arg: { to: 'x0' }, title: '초코', text: '오늘 옥상에서 점심 먹을래요?' }), t); },
   // 문자. crowd 와 같이 쓴다: phone.html?do=phone:texts&crowd  대화는 a={"to":"x0"}, 받을 사람은 a={"pick":true}. bad 를 붙이면 보내지 못한 말도 보인다
   texts(c, G) { if (G.net.solo) return; const now = Date.now(), p = (id) => G.people.get(id).prof; G.net.emit('dms', { l: [{ p: p('x0'), me: 0, m: '그럼 3시에 카페에서 만나요', at: now - 4 * 6e4, n: 2 }, { p: p('x1'), me: 1, m: '종이는 제가 채워 둘게요', at: now - 95 * 6e4, n: 0 }, { p: { ...p('x2'), id: 'y1', name: '이름이아주긴사원입니다' }, me: 0, m: '빌려 간 서류철은 퇴근 전에 돌려주세요.\n표지에 붙은 번호까지 맞는지 한 번만 더 봐 주세요', at: now - 26 * 36e5, n: 120 }, { p: p('x3'), me: 1, m: '네', at: now - 9 * 864e5, n: 0 }] }); },
   // pic 을 붙이면 사진이 오간 대화, clip 을 더하면 붙여 놓은 사진, from 을 더하면 고르는 줄, big 을 더하면 크게 보기
