@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
 import { createChatlog } from './chatlog.js';
 import { Avatar } from './avatar.js';
+import { createRange, rangeTag } from './range.js';
 const $ = (s) => document.querySelector(s);
 const VIEWS = [[1, '1인칭', 'view1'], [3, '3인칭', 'view3'], [2, '2인칭', 'view2']];
 const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
@@ -105,7 +106,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   function measure(now) {
     wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoto', '#hViews', '#say', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoto', '#hViews', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
@@ -193,7 +194,8 @@ export function createHud(G, handlers = {}) {
   msg.maxLength = LIMITS.chat; msg.addEventListener('focus', () => talking(true)); msg.addEventListener('blur', () => talking(false));
   for (const t of ['keydown', 'keyup', 'keypress']) msg.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape' && !e.isComposing) msg.blur(); });
   // 한글은 마지막 글자를 짜 맞추는 중에 Enter 가 온다. 글자가 다 맞춰진 뒤에 한 번만 보내고, 비운 칸에 그 글자가 되살아나면 지운다
-  let making = false, waitT = 0, sentM = ''; const sayNow = () => { clearTimeout(waitT); waitT = 0; const m = msg.value.trim().slice(0, LIMITS.chat); sentM = making ? m : ''; msg.value = ''; if (m) on('onChat', m); if (!isTouch() || !m) msg.blur(); };
+  const range = createRange({ G, msg, pop, tapOn, isTouch });
+  let making = false, waitT = 0, sentM = ''; const sayNow = () => { clearTimeout(waitT); waitT = 0; const m = msg.value.trim().slice(0, LIMITS.chat); if (m && !range.ready()) return; sentM = making ? m : ''; msg.value = ''; if (m) on('onChat', m, range.value); if (!isTouch() || !m) msg.blur(); };
   msg.addEventListener('compositionstart', () => { making = true; sentM = ''; }); msg.addEventListener('compositionend', () => { making = false; if (sentM && msg.value && sentM.endsWith(msg.value.trim())) msg.value = ''; sentM = ''; if (waitT) { clearTimeout(waitT); waitT = setTimeout(sayNow); } });
   $('#say').addEventListener('submit', (e) => { e.preventDefault(); if (waitT) return; if (making) waitT = setTimeout(sayNow, 80); else sayNow(); });
   $('#sayGo').addEventListener('mousedown', (e) => e.preventDefault()); // 누르는 순간 자판이 내려가 버튼이 달아나지 않게
@@ -243,9 +245,9 @@ export function createHud(G, handlers = {}) {
     talk,
     setPeople(l) { people = [...(l || [])]; renderPeople(); },
     // who: 말한 사원 {id, prof}. 가린 사원의 줄은 나오지 않는다
-    log(name, text, sys = false, who = null) {
-      const mine = !!who && who.id === G.me?.id; chat.add(sys ? { kind: 'sys', name, text, who: who && { id: who.id, prof: who.prof } } : { kind: 'say', text, who: mine ? self() : { id: who?.id ?? name, name, prof: who?.prof }, jump: mine }); if (who && !mine && G.hidden.has(who.id)) return;
-      const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
+    log(name, text, sys = false, who = null, r = null) {
+      const mine = !!who && who.id === G.me?.id; chat.add(sys ? { kind: 'sys', name, text, who: who && { id: who.id, prof: who.prof } } : { kind: 'say', text, who: mine ? self() : { id: who?.id ?? name, name, prof: who?.prof }, jump: mine, range: r }); if (who && !mine && (G.hidden.has(who.id) || !chat.hears(r))) return;
+      const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, r && rangeTag(r), name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
     },
     // 간부가 대화 창 밖에서 한 말(헤어지는 인사). 기록에만 남는다
     said, refreshChat: () => chat.refresh(), chat,

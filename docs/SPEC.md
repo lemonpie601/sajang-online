@@ -78,7 +78,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `{t:'pose', a, s}` | `POSES` 키 또는 null. `s`는 앉은 의자 번호(0~299, 선택). 같은 층에서 남이 앉은 의자면 `error` `seat`이고 자세는 그대로다. 앉은 채 표정을 바꿀 때도 `s`를 같이 보내야 자리가 유지된다 | 4/초 |
 | `{t:'lift', c, f}` | 엘리베이터 c호기(0, 1)에서 f층 버튼. 못 가는 층이면 무시 | 3/초 |
 | `{t:'floor', f, x, y, z, h}` | 층 이동. 자세는 풀린다. 못 가는 층이면 `error` `floor` | 5/초 |
-| `{t:'chat', m}` | | 5/10초, 넘으면 `error` `chat_rate` 1회 |
+| `{t:'chat', m, r}` | `r`은 `RANGES` 키. `near` 같은 층에서 6m(`NEAR`) 안, `floor` 같은 층, `all` 사옥 전체. 없거나 틀리면 `floor`. 듣는 사람은 서버가 아는 위치로 서버가 고른다 | 5/10초, 넘으면 `error` `chat_rate` 1회. `all`은 한 사람이 8초(`ALL_GAP`)에 한 번, 사옥을 통틀어 10초에 40번, 넘으면 `error` `chat_all` |
 | `{t:'emote', e}` | `EMOTES` 키 | 3/초 |
 | `{t:'hold', i}` | `ITEM` 키, 내 물건 `'thing1'`~`'thing4'`(서버가 객체로 바꾼다. 그림이 없거나 가려졌으면 무시), null(든 것을 없앤다). 주머니가 있으면 들고 있던 것은 제 칸에 남고, 빈 칸이 없으면 `error` `bag`. 이미 가진 내 물건이면 그 칸을 새것으로 꺼낸다. 주머니가 없으면 들고 있던 것은 없어진다 | 5/초 |
 | `{t:'use'}` | 한 모금, 한 입. `u`가 0이 되면 `LEFTOVER[종류]`를 들게 된다 | 5/초 |
@@ -111,7 +111,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'moves', l:[[id, x, y, z, h, a], …]}` 층마다 120ms 동안 움직인 사람만, 사람마다 마지막 값. 본인 것도 들어 있으니 화면이 건너뛴다. (예전 `move` 방송은 없앴다)
 - `{t:'pose', id, a}` `{t:'lift', id, c, f}`
 - 앉은 사람은 위치 정보(`place`)와 `pose`에 `s`(의자 번호)가 붙는다
-- `{t:'chat', id, m}` `{t:'emote', id, e}` `{t:'hold', id, i, u}` `{t:'use', id, u}`
+- `{t:'chat', id, m, r}` `{t:'emote', id, e}` `{t:'hold', id, i, u}` `{t:'use', id, u}`
 - `{t:'bag', l:[[i, u] 또는 null, 네 칸], n, q, got}` 내 주머니 전부. 바뀔 때마다 본인에게만 온다. `n`은 손에 든 칸(-1 빈손), `got:1`은 새로 얻은 것, `q`는 `take`의 답. 주머니가 있는 사람에게는 자기 `hold`가 오지 않는다. 남에게는 손만 `hold`로 보인다
 - `{t:'put', d}` d = `{id:번호, f, x, y, z, h, i, u, by:내려놓은 사람 id, at}`. `{t:'gone', d:번호, id}` `id`는 집은 사람, 그냥 사라졌으면 없다.
 - `{t:'offer', from, kind, i}` card면 `i`는 null. `{t:'refused', id:거절한 사람, kind}` `{t:'gave', from, to, kind, i}`
@@ -126,7 +126,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 
 방송 범위
 - moves: 본인 포함 같은 층
-- pose, lift, chat, emote, do: 같은 층의 다른 사람
+- pose, lift, emote, do: 같은 층의 다른 사람
+- chat: 범위에 따라 6m 안, 같은 층, 전체의 다른 사람. 화면은 다른 층의 말에 말풍선을 띄우지 않는다
 - use, cheer: 본인 포함 같은 층
 - wbs, wbat: 같은 층의 다른 사람. wbd, wbc, wbn: 본인 포함 같은 층. wbq: 같은 층에서 판 12m 안에 있거나 그 판에 그린 사원
 - floor: 다른 사람 전원. 옮긴 사람은 새 층에 있던 사람마다 `floor` 하나씩을 받아 위치와 자세를 맞춘다.

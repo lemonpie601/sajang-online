@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { DROPS, OFFER_MS, SPRITES, packKey } from '../public/js/shared.js';
+import { DROPS, NEAR, OFFER_MS, SPRITES, packKey } from '../public/js/shared.js';
 import { BOARDS, CAP } from '../public/js/boardcore.js';
 import { devServer, sleep } from './dev.mjs';
 
@@ -641,6 +641,53 @@ async function items() {
 
 // 의자, 움직임 묶음, 그림 묶음
 // 주머니: 손까지 네 칸. hello 의 g:1 이 있는 화면만 쓴다.
+// 말하기 범위: 듣는 사람은 서버가 고른다
+async function ranges() {
+  const [A, B, C, D] = await Promise.all(['말하기1', '말하기2', '말하기3', '말하기4'].map((n) => hire(n)));
+  const a = await enter(A, { x: 1000, y: 1000 });
+  const b = await enter(B, { x: 1000 + NEAR, y: 1000 });
+  const c = await enter(C, { x: 1001 + NEAR, y: 1000 });
+  const d = await enter(D, { f: '3F', x: 1000, y: 1000 });
+  const got = async (m) => {
+    await sleep(300);
+    return [a, b, c, d].map((x) => x.inbox.filter((k) => k.t === 'chat' && k.m === m).map((k) => k.r).join());
+  };
+  await check('말하기 범위: 주변은 6m 안, 같은 층, 전체', async () => {
+    a.send({ t: 'chat', m: '가까이', r: 'near' });
+    assert.deepEqual(await got('가까이'), ['', 'near', '', '']);
+    a.send({ t: 'chat', m: '층', r: 'floor' });
+    assert.deepEqual(await got('층'), ['', 'floor', 'floor', '']);
+    a.send({ t: 'chat', m: '모두', r: 'all' });
+    assert.deepEqual(await got('모두'), ['', 'all', 'all', 'all']);
+    for (const [m, r] of [['없음'], ['틀림', 'toString'], ['틀린2', ['near']]]) {
+      b.send({ t: 'chat', m, r });
+      assert.deepEqual(await got(m), ['floor', '', 'floor', '']); // 범위를 모르는 예전 화면
+    }
+  });
+  await check('말하기 범위: 움직이면 주변도 바뀌고, 높이가 다르면 주변이 아니다', async () => {
+    c.send({ t: 'move', x: 1000, y: 1100, z: 0, h: 0, a: 0 });
+    b.send({ t: 'move', x: 1000, y: 1000, z: 700, h: 0, a: 0 });
+    await sleep(200);
+    a.send({ t: 'chat', m: '움직임', r: 'near' });
+    assert.deepEqual(await got('움직임'), ['', '', 'near', '']);
+  });
+  await check('전체 말하기는 한 사람이 8초에 한 번', async () => {
+    d.send({ t: 'chat', m: '첫째', r: 'all' });
+    d.send({ t: 'chat', m: '둘째', r: 'all' });
+    assert.equal((await d.wait('error')).code, 'chat_all');
+    assert.deepEqual([await got('첫째'), await got('둘째')], [['all', 'all', 'all', ''], ['', '', '', '']]);
+    d.send({ t: 'chat', m: '층은 된다', r: 'floor' });
+    await d.none('error');
+    const again = await enter(D, { f: '3F' }); // 다시 들어와도 이어서 센다
+    again.send({ t: 'chat', m: '셋째', r: 'all' });
+    assert.equal((await again.wait('error')).code, 'chat_all');
+    await sleep(7500);
+    again.send({ t: 'chat', m: '넷째', r: 'all' });
+    assert.deepEqual((await got('넷째')).slice(0, 3), ['all', 'all', 'all']);
+    for (const x of [a, b, c, again]) x.ws.close();
+  });
+}
+
 async function pocket() {
   const P = await hire('주머니1', { things: '{"thing1":{"n":"머그컵","k":"drink"}}' });
   const Q = await hire('주머니2');
@@ -1798,7 +1845,7 @@ async function run() {
   });
   await check('hello 가 없으면 10초 뒤 끊김', async () => {
     const c = await connect();
-    const end = Date.now() + 14_000;
+    const end = Date.now() + 23_000; // 앞의 접속이 걸어 둔 알람과 겹치면 20초까지 걸린다
     // 로컬 런타임은 TCP 종료가 늦을 수 있어, 서버의 close 프레임을 받았는지(CLOSING 이상)만 본다.
     while (c.ws.readyState < 2 && Date.now() < end) await sleep(200);
     assert.ok(c.ws.readyState >= 2);
@@ -1816,6 +1863,7 @@ async function run() {
     c.ws.close();
   });
   await items();
+  await ranges();
   await pocket();
   await whiteboards();
   await crowd();

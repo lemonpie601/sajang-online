@@ -1,0 +1,40 @@
+/* 말하기 범위: 입력칸 왼쪽의 단추와 위로 펴지는 목록, 줄 앞의 표시, 대화 기록의 골라 보기 */
+#hud #say #rangeBtn{gap:5px;padding:0 7px 0 11px;font-size:13.5px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+#rangeBtn>.ic{width:17px;height:17px;color:var(--silver)}
+#rangeBtn>.ic-open{width:13px;height:13px;color:var(--soft);rotate:180deg}
+#rangeBtn::after{content:"";position:absolute;right:0;top:10px;bottom:10px;width:1px;background:var(--in)}
+#hud #say #rangeBtn[aria-expanded=true]{background:var(--ink);color:var(--paper)}
+#rangeBtn[aria-expanded=true]>.ic{color:inherit}
+#ranges{position:absolute;left:0;bottom:calc(100% + 8px);z-index:4;display:grid;gap:2px;width:min(292px,calc(100vw - 16px));padding:5px;background:#101013;border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift);animation:rise .16s var(--ease)}
+#hud #say #ranges button{justify-content:flex-start;gap:12px;min-height:52px;padding:6px 12px;border-radius:4px;text-align:left;white-space:normal;line-height:1.3}
+#ranges button>span{flex:1;min-width:0}
+#ranges b{display:block;font-size:15px;font-weight:700}
+#ranges small{display:block;font-size:12.5px;font-weight:500;color:var(--soft)}
+#ranges .ic{width:21px;height:21px}
+#ranges .ic-check{width:18px;height:18px;visibility:hidden}
+#hud #say #ranges [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#ranges [aria-pressed=true] small{color:inherit;opacity:.8}
+#ranges [aria-pressed=true] .ic-check{visibility:visible}
+#hud #say #ranges button.down{background:var(--in)}
+#ranges .keyHint{margin:3px 8px 4px;font-size:12px;color:var(--soft)}
+.touch #ranges .keyHint{display:none}
+/* 떠 있는 줄과 대화 기록의 표시 */
+.rTag{display:inline-flex;align-items:center;gap:3px;flex:none;padding:1px 6px 1px 4px;border:1px solid var(--line);border-radius:9px;font:650 11px/1.45 var(--sans);letter-spacing:-.01em;white-space:nowrap;color:#dadbe0}
+.rTag .ic{width:12px;height:12px;stroke-width:2}
+.rTag.r-all{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+#chatlog .rTag{margin-right:7px;vertical-align:1px}
+#hcSift{flex:none;display:flex;gap:6px;padding:7px 12px;border-bottom:1px solid var(--in)}
+#hud #hcSift button{flex:1 1 auto;gap:5px;min-height:34px;padding:0 8px;background:none;border:1px solid var(--rim);border-radius:17px;font-size:13px;font-weight:650;color:var(--soft);white-space:nowrap}
+#hcSift .ic{width:15px;height:15px}
+#hud #hcSift [aria-pressed=true]{border-color:var(--silver);color:var(--ink)}
+#hud #hcSift [aria-pressed=false]{border-style:dashed;text-decoration:line-through;text-decoration-thickness:1px}
+#hcSift [aria-pressed=false] .ic-check{display:none}
+#hud #hcSift button:hover{background:var(--in)}
+.touch #hud #hcSift button,#hud.touch #hcSift button{min-height:44px;border-radius:22px;font-size:14px}
+#hud:has(#hcTabs:not([hidden]) [aria-selected=true]:not(:first-child)) #hcSift{display:none}
+/* 자리: 쓰지 않을 때는 이름만 짧게, 쓰는 동안 폰에서는 감정과 기록 단추를 비켜 입력칸을 넓힌다 */
+@media (min-width:700px) and (min-height:521px){#hud:not(.touch):not(.chatting) #say:not(:focus-within){width:316px}}
+.touch.talking #emoBtn,.touch.talking #chatBtn{display:none}
+@media (max-width:699px){#hud #say #rangeBtn{padding:0 6px 0 9px}#emoBtn span{display:none}#msg{padding-inline:9px}#ranges{left:calc(8px + var(--sl))}}
+@media (max-height:520px){#hud #say #ranges button{min-height:46px;padding-block:3px}#ranges{bottom:calc(100% + 5px)}#hcSift{padding-block:5px}#hud.touch #hcSift button{min-height:38px}}
+@media (max-height:260px){#ranges small{display:none}#hud #say #ranges button{min-height:38px}}

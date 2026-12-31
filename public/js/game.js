@@ -16,7 +16,7 @@ import { Net, store } from './net.js';
 import { setupEntry } from './entry.js';
 import { createHud } from './hud.js';
 import { withSprites, clearSprites } from './localdb.js';
-import { EMOTES, POSES, OPEN_FLOORS, canEnter, eul, itemOf } from './shared.js';
+import { EMOTES, POSES, RANGES, OPEN_FLOORS, canEnter, eul, itemOf } from './shared.js';
 import { kst, newYear } from './time.js';
 import { LOGO } from './config.js';
 import * as daily from './daily.js';
@@ -308,7 +308,7 @@ function music() { audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roo
 /* ---------- 화면 표시 ---------- */
 const pic = () => { if (busy() || !renderer) return; const act0 = me.actor; void act0; shot = (c) => { audio.play('camera_shutter'); fired('photo'); if (room) fired('photo:' + room.id); if (fl.F.roof) fired('photo:roof'); release(); ui.photo(G, c); }; };
 const hud = createHud(G, {
-  onChat(m) { me.say = m; me.sayT = 6; hud.log(me.prof.name, m, false, me); net.send({ t: 'chat', m }); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }, onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump, onPhoto: pic,
+  onChat(m, r) { me.say = m; me.sayT = 6; hud.log(me.prof.name, m, false, me, r); net.send({ t: 'chat', m, r }); if (r === 'near' && !net.solo && ![...people.values()].some((e) => e.f === me.f && e.pos.distanceTo(me.pos) < 7)) hud.toast('주변에 듣는 사원이 없어요.', 2200); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }, onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump, onPhoto: pic,
   onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), swap: () => G.swap(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); }, onSlot: (n) => { if (!busy()) IA.slot(n); }, onStow: () => { if (!busy()) IA.toggle(); },
 });
 const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p) }));
@@ -324,7 +324,7 @@ net.on('moves', (m) => { for (const [id, x, y, z, h, a] of m.l) { const e = P(id
 net.on('pose', (m) => { const e = P(m.id); if (!e) return; e.pose = m.a; e.s = m.s ?? null; if (m.a) e.move = 0; if (e.s === null && m.a === null) e.to.y = Math.max(0, e.to.y); if (m.a && e.f === me.f && !hidden.has(e.id) && m.a !== 'sit') audio.play('emote_' + m.a, { x: e.pos.x, z: e.pos.z }); });
 net.on('floor', (m) => { const e = P(m.id); if (!e) return; const came = m.f === me.f && e.f !== me.f; e.f = m.f; e.pose = m.a ?? null; e.s = m.s ?? null; e.move = 0; setAt(e, m, true); if (came) lifts.arrive(e.pos.x, e.pos.z); refreshPeople(); });
 net.on('lift', (m) => { const c = lifts.cars[m.c]; if (c && inCab() === c && canEnter(me.prof.rank, m.f)) { c.next = ORDER.indexOf(m.f); if (c.state === 'idle') lifts.go(c, c.next); else if (c.state !== 'moving') lifts.close(c); hud.toast(`${P(m.id)?.prof.name || '다른'} 사원이 ${m.f} 버튼을 눌렀어요.`, 2500); } });
-net.on('chat', (m) => { const e = P(m.id); if (!e || hidden.has(m.id)) return; if (e.pos.distanceTo(me.pos) < 6) G.met(e.prof); e.say = m.m; e.sayT = 6; hud.log(e.prof.name, m.m, false, e); audio.play('chat_pop', { x: e.pos.x, z: e.pos.z }); });
+net.on('chat', (m) => { const e = P(m.id); if (!e || hidden.has(m.id)) return; const here = e.f === me.f; if (here) { if (e.pos.distanceTo(me.pos) < 6) G.met(e.prof); e.say = m.m; e.sayT = 6; } hud.log(e.prof.name, m.m, false, e, RANGES[m.r] ? m.r : 'floor'); if (hud.chat.hears(m.r)) audio.play('chat_pop', here ? { x: e.pos.x, z: e.pos.z } : { gain: 0.35 }); });
 net.on('emote', (m) => { const e = P(m.id); if (e && !hidden.has(m.id)) { e.stamp = EMOTES[m.e] || ''; e.stT = 3; audio.play('stamp', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } });
 net.on('hold', (m) => { if (m.id === me.id) return IA.got(m.i, m.u); const e = P(m.id); if (e) { if (e.actor) IA.setHand(e, m.i, m.u); else { e.i = m.i; e.u = m.u; } } });
 for (const [k, f] of Object.entries(IA.on)) net.on(k, f);

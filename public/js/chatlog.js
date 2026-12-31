@@ -5,6 +5,8 @@ import { icon } from './icons.js';
 import { kst } from './time.js';
 import { paperUrl } from './cardtap.js';
 import { Avatar } from './avatar.js';
+import { RANGES } from './shared.js';
+import { isRange, rangeTag } from './range.js';
 export const CAP = 500, HOME = 'house';
 const GAP = 3 * 60_000, NEAR = 24; // 같은 사람의 말을 한 묶음으로 보는 사이, 맨 아래로 치는 거리
 const FW = 80, FH = 96, faces = new Map(); // 얼굴 그림은 모습마다 한 번만 그려 같이 쓴다. 늦게 오는 그림은 다 받은 뒤에 채운다
@@ -22,8 +24,8 @@ function picOf(who) { // 증명사진은 자르지 않고 그대로, 없으면 �
 // host: { root, G, before, btn, tapOn, press(who, 글쇠로), change(열림) }
 export function createChatlog({ root, G, before, btn, tapOn, press, change }) {
   const rooms = new Map(); let open = false, cur = null, back = false;
-  const title = h('h2', { id: 'hcTitle' }), shut = h('button', { type: 'button', id: 'hcClose', 'aria-label': '대화 기록 닫기' }, icon('close')), head = h('header', {}, title, shut), tabs = h('nav', { id: 'hcTabs', role: 'tablist', 'aria-label': '대화방', hidden: true }), body = h('div', { id: 'hcBody' }), more = h('button', { type: 'button', id: 'hcNew', className: 'main', hidden: true }, icon('open'), h('span'));
-  const pane = h('section', { id: 'hChat', 'aria-labelledby': 'hcTitle', hidden: true }, head, tabs, body); body.append(more); before.before(pane); const badge = h('em', { hidden: true, 'aria-hidden': 'true' }); btn.append(badge);
+  const title = h('h2', { id: 'hcTitle' }), shut = h('button', { type: 'button', id: 'hcClose', 'aria-label': '대화 기록 닫기' }, icon('close')), head = h('header', {}, title, shut), tabs = h('nav', { id: 'hcTabs', role: 'tablist', 'aria-label': '대화방', hidden: true }), body = h('div', { id: 'hcBody' }), sift = h('div', { id: 'hcSift', role: 'group', 'aria-label': '골라 보기' }), more = h('button', { type: 'button', id: 'hcNew', className: 'main', hidden: true }, icon('open'), h('span'));
+  const pane = h('section', { id: 'hChat', 'aria-labelledby': 'hcTitle', hidden: true }, head, sift, tabs, body); body.append(more); before.before(pane); const badge = h('em', { hidden: true, 'aria-hidden': 'true' }); btn.append(badge);
 
   function room(id, name) {
     let r = rooms.get(id); if (r) return r; const el = h('div', { className: 'hcList', role: 'log', 'aria-live': 'polite', 'aria-label': name, tabindex: '0', hidden: true }, h('p', { className: 'hcTop', textContent: id === HOME ? '들어온 뒤에 나눈 대화가 여기 남아요. 새로고침하면 사라져요.' : '' }));
@@ -39,20 +41,29 @@ export function createChatlog({ root, G, before, btn, tapOn, press, change }) {
     more.hidden = !(open && t); more.lastChild.textContent = `새 대화 ${t}개`; for (const r of rooms.values()) r.tab.classList.toggle('new', r !== cur && r.unread > 0);
   }
 
+  /* 범위마다 켜고 끈다. 끈 범위의 말은 떠 있는 줄에도 나오지 않고 새 대화로도 세지 않는다. 고른 것은 기기에 남는다 */
+  const off = new Set((G.settings?.chatOff || []).filter(isRange)), hears = (r) => !off.has(r);
+  const chips = Object.entries(RANGES).map(([k, n]) => h('button', { type: 'button', 'data-r': k }, icon(k), n, icon('check')));
+  function sifted() { for (const b of chips) { const on = hears(b.dataset.r); b.setAttribute('aria-pressed', String(on)); b.title = on ? `${RANGES[b.dataset.r]} 말 숨기기` : `${RANGES[b.dataset.r]} 말 보기`; } }
+  function mute(r, o) { if (o === off.has(r) || (o && off.size > 1)) return; o ? off.add(r) : off.delete(r); sifted(); G.setSetting?.('chatOff', [...off]); refresh(); } // 하나는 늘 켜 둔다
+  sift.append(...chips); sifted(); tapOn(sift, 'button', (b) => { b.blur(); mute(b.dataset.r, hears(b.dataset.r)); });
+
   /* 줄 쌓기 */
-  const gone = (l) => !!l.id && G.hidden.has(l.id), veil = (l) => { l.p.hidden = gone(l); }, veilGroup = (g) => { g.hidden = ![...g.body.children].some((p) => !p.hidden); };
+  const gone = (l) => (!!l.id && G.hidden.has(l.id)) || !!l.r && off.has(l.r), veil = (l) => { l.p.hidden = gone(l); }, veilGroup = (g) => { g.hidden = ![...g.body.children].some((p) => !p.hidden); };
   function group(r, o, at, hm) {
-    const { who, kind } = o, time = h('time', { textContent: hm }), g = h('div', { className: `hcG ${kind}` }); g.body = h('div', { className: 'hcLines' }); Object.assign(g, { key: who?.id, kind, at, hm }); r.last = g;
+    const { who, kind } = o, time = h('time', { textContent: hm }), g = h('div', { className: `hcG ${kind}` }); g.body = h('div', { className: 'hcLines' }); Object.assign(g, { key: who?.id, kind, at, hm, r: o.range }); r.last = g;
     if (kind === 'sys') { g.append(g.body, time); return g; }
     if (o.quiet) g.setAttribute('aria-live', 'off'); // 간부와의 대화는 대화 창이 이미 읽어 준다
     const name = who.name + (who.me ? ' (나)' : ''), pic = picOf(who); g.who = who;
     g.append(who.prof ? h('button', { type: 'button', className: 'hcPic', 'aria-label': who.me ? '내 출입증 보기' : `${who.name} 명함 보기` }, pic) : h('span', { className: 'hcPic' }, pic),
-      h('p', { className: 'hcWho' }, who.prof ? h('button', { type: 'button', tabindex: '-1', textContent: name }) : h('b', { textContent: name }), kind === 'npc' && h('span', { className: 'npcMark', textContent: 'NPC' }), time), g.body); return g;
+      h('p', { className: 'hcWho' }, who.prof ? h('button', { type: 'button', tabindex: '-1', textContent: name }) : h('b', { textContent: name }), kind === 'npc' && h('span', { className: 'npcMark', textContent: 'NPC' }), o.range && rangeTag(o.range), time), g.body); return g;
   }
   // kind: say 사원의 말, npc 간부의 말, sys 출퇴근과 방송. who: {id, name, prof?, img?, me?}. sys 의 who 는 가린 사원을 거를 때만 쓴다
+  // range: 말한 범위. 간부와 나눈 말에는 없다
   function add(o, id = HOME) {
-    const r = rooms.get(id) || room(id, id), at = Date.now(), hm = kst(at).hm, w = o.who, g0 = r.last, same = g0 && g0.kind === o.kind && (o.kind === 'sys' ? g0.hm === hm : g0.key === w.id && at - g0.at < GAP), g = same ? g0 : group(r, o, at, hm); g.at = at;
-    const l = { id: w?.prof && !w.me ? w.id : null, g, p: h('p', {}, o.name && h('b', { textContent: o.name }), o.text) }; veil(l); g.body.append(l.p); if (!same) r.el.append(g); if (o.kind === 'sys' || !same) veilGroup(g); r.lines.push(l);
+    if (o.jump && off.has(o.range)) mute(o.range, false); // 끈 범위로 내가 말하면 다시 켠다
+    const r = rooms.get(id) || room(id, id), at = Date.now(), hm = kst(at).hm, w = o.who, g0 = r.last, same = g0 && g0.kind === o.kind && (o.kind === 'sys' ? g0.hm === hm : g0.key === w.id && g0.r === o.range && at - g0.at < GAP), g = same ? g0 : group(r, o, at, hm); g.at = at;
+    const l = { id: w?.prof && !w.me ? w.id : null, r: o.range, g, p: h('p', {}, o.name && h('b', { textContent: o.name }), o.text) }; veil(l); g.body.append(l.p); if (!same) r.el.append(g); if (o.kind === 'sys' || !same) veilGroup(g); r.lines.push(l);
     if (r.lines.length > CAP) { const was = r.el.scrollHeight; while (r.lines.length > CAP) { const x = r.lines.shift(); x.p.remove(); if (!x.g.body.children.length) x.g.remove(); else veilGroup(x.g); } if (!r.end) r.el.scrollTop -= was - r.el.scrollHeight; } // 오래된 줄이 빠진 만큼 올려 읽던 자리를 지킨다
     if (l.p.hidden) return; const here = open && r === cur; if (here && (r.end || o.jump)) return seen(r); if (o.kind === 'npc' ? here : o.kind === 'say' && !w.me) { r.unread++; marks(); }
   }
@@ -79,5 +90,5 @@ export function createChatlog({ root, G, before, btn, tapOn, press, change }) {
   head.addEventListener('pointermove', (e) => { if (e.pointerId !== grab?.id) return; grab.d = Math.max(0, grab.a === 'y' ? e.clientY - grab.y : e.clientX - grab.x); slide(grab.d); });
   const let0 = (e) => { if (e.pointerId !== grab?.id) return; const { d, t } = grab, fast = d > 30 && d / (performance.now() - t) > 0.5; slide(0); grab = null; if (e.type === 'pointerup' && (d > 80 || fast)) set(false); }; head.addEventListener('pointerup', let0); head.addEventListener('pointercancel', let0);
   room(HOME, '사옥 대화'); marks();
-  return { add, room, show, set, refresh, clear, yieldTo, pane, toggle: (o) => set(!open, o), get open() { return open; }, get rooms() { return rooms; } };
+  return { add, hears, room, show, set, refresh, clear, yieldTo, pane, toggle: (o) => set(!open, o), get open() { return open; }, get rooms() { return rooms; } };
 }

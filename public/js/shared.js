@@ -42,6 +42,10 @@ export const OFFER_MS = 20_000;
 // 신분 서류 그림
 export const PAPERS = { photo: '증명사진', card: '사원증' };
 export const NO_RE = /^[A-Z]{1,4}(-\d{1,4}){1,3}$/;   // 사번. 예: SC-05-002
+// 말하기 범위. near 는 같은 층에서 NEAR(cm) 안에 있는 사원만 듣는다. 듣는 사람은 서버가 고른다. 전체는 한 사람이 ALL_GAP(ms)에 한 번
+export const RANGES = { near: '주변', floor: '같은 층', all: '전체' };
+export const NEAR = 600;
+export const ALL_GAP = 8000;
 export const EMOTES = { ok: '승인', no: '반려', hi: '안녕', off: '퇴근', over: '야근', what: '?', love: '♥', clap: '짝짝' };
 export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 100, spriteBytes: 300 * 1024, shareBytes: 700 * 1024 };
 export const eul = (w) => w + (((w.charCodeAt(w.length - 1) - 0xac00) % 28) ? '을' : '를');

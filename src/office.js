@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
-  LIMITS, HANDLE_RE, canEnter, itemOf, packKey, readBag,
+  LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, readBag,
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
@@ -41,6 +41,7 @@ const NOTE_GAP = 30_000;
 const REACH = 300; // 물건을 내려놓고 집을 수 있는 거리(cm)
 const CHEER_REACH = 400;
 const SWITCHES = 40; // 한 층의 전등 스위치 수
+const ALL_PER_10S = 40; // 전체 말하기는 사옥을 통틀어 10초에 이만큼까지
 const SEATS = 300; // 의자 번호 범위
 const CHEERS = ['toast', 'five'];
 // 그림을 올릴 수 있는 자리 전부: 동작, 신분 서류, 물건
@@ -1481,7 +1482,24 @@ const HANDLERS = {
 
   chat(ws, a, msg) {
     const m = clean(msg.m, LIMITS.chat);
-    if (m) this.broadcast({ t: 'chat', id: a.id, m }, { floor: a.f, except: ws });
+    if (!m) return;
+    const r = isKey(RANGES, msg.r) ? msg.r : 'floor'; // 범위를 모르는 예전 화면은 같은 층
+    const out = { t: 'chat', id: a.id, m, r };
+    if (r === 'near') {
+      const text = JSON.stringify(out);
+      for (const p of this.people()) if (p.ws !== ws && p.a.f === a.f && near(a, p.a, NEAR)) this.post(p, text);
+      return;
+    }
+    if (r === 'all') {
+      const last = `all:${a.id}`; // 다시 접속해도 이어서 센다. 화면이 재는 시간과 조금 어긋나도 막지 않게 1초 봐준다
+      const mine = this.tooMany(last, 1, ALL_GAP - 1000);
+      if (mine || this.tooMany('all', ALL_PER_10S, 10_000)) {
+        if (!mine) this.hits.delete(last);
+        this.send(ws, { t: 'error', code: 'chat_all', message: mine ? `전체 말하기는 ${ALL_GAP / 1000}초에 한 번 할 수 있어요.` : '지금은 전체 대화가 붐벼요. 잠시 뒤에 다시 보내 주세요.' });
+        return;
+      }
+    }
+    this.broadcast(out, { floor: r === 'all' ? undefined : a.f, except: ws });
   },
 
   emote(ws, a, msg) {
