@@ -144,6 +144,18 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'dmr', id:읽은 사원, at}` 이때까지 보낸 말을 읽었다. 안 읽은 말이 있었을 때만 온다. `{t:'dmx', id}` 내 목록에서 지웠다
 - `{t:'profile', p}` `{t:'error', code, message}`(게시판의 `post`에는 `q`도) `{t:'kick', message}`
 
+### 놀거리 (`src/play/`, `public/js/play/`)
+게임마다 파일 하나이고 `src/play/index.js`와 `public/js/play/play.js`가 묶는다. 판은 모두 메모리에만 있고(배포하면 사라진다) 승패는 서버가 정한다. 제한은 각 파일의 `rates`.
+| 메시지 | 내용 |
+|---|---|
+| `{t:'pl'}` → `{t:'pl', hide, omok, hunt}` | 들어온 직후 한 번. 진행 중인 판과 오늘의 보물 |
+| `{t:'rps', to}` `{t:'rpsa', from, ok}` `{t:'rpsp', h, n}` → `{t:'rps', k:'ask'\|'no'\|'go'\|'end'\|'off'}` | 가위바위보. `h` 0 가위, 1 바위, 2 보. `end`는 같은 층 모두에게 |
+| `{t:'lad', k:'open'\|'in'\|'go'\|'off'}` → `{t:'lad', k:'open'\|'who'\|'run'\|'off'\|'no'}` | 사다리타기. 연 자리에서 9m 안 |
+| `{t:'hide', k:'open'\|'in'\|'go'\|'off'}` `{t:'hidec', id}` → `{t:'hide', k:'on'\|'me'\|'got'\|'at'\|'end'\|'no'}` | 숨바꼭질. `on`은 안 낀 사원, `me`는 낀 사원. 시험에서만 `HIDE_FAST`로 시간을 줄인다 |
+| `{t:'omk', to}` `{t:'omka', from, ok}` `{t:'omkp', k:'put'\|'quit'\|'more'\|'bye'\|'see'\|'unsee'}` → `{t:'omk', …}` | 오목. 판 전체는 처음과 다시 들어왔을 때만, 그 뒤로는 둔 수만 |
+| `{t:'stp', k:'top'\|'go'\|'end'\|'off'}` → `{t:'stp', …}` | 도장 찍기. 서버가 씨앗을 주고 찍은 순서로 다시 채점한다(`stampdeck.js`). 표 `stamps`는 오늘의 최고 점수만 |
+| `{t:'hunt', n, d}` → `{t:'hunt', …}` | 보물찾기. 자리는 날짜로 정해진다(`spots.js`). 표 `hunt`는 사원마다 한 행 |
+
 방송 범위
 - moves: 본인 포함 같은 층, 그 층을 CCTV로 보는 사람
 - pose: 같은 층의 다른 사람, 그 층을 CCTV로 보는 사람
