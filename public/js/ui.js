@@ -242,7 +242,7 @@ export function elevator(G, { floors, onPick }) {
 }
 
 /* ── 설정 ── */
-const DEF = { master: 0.8, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, sensFps: 1, invertY: false, invertDrag: false, shake: true, quality: 'mid', theme: 'auto' };
+const DEF = { master: 0.8, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, sensFps: 1, invertY: false, invertDrag: false, shake: true, quality: 'mid', theme: 'auto', real: true };
 export const defaultSettings = () => ({ ...DEF });
 let uid = 0;
 export function seg(options, cur, pick, label) { const name = `seg${++uid}`; return h('div', { className: 'seg', role: 'radiogroup', 'aria-label': label }, ...options.map(([v, n]) => h('label', {}, h('input', { type: 'radio', name, value: String(v), checked: cur === v, onchange: () => pick(v) }), h('span', { textContent: n })))); }
@@ -253,7 +253,7 @@ export function settings(G) {
   open('설정', [
     h('section', { className: 'group' }, h('h3', { textContent: '소리' }), range('master', '전체', 0, 1, 0.05, pct), range('sfx', '효과음', 0, 1, 0.05, pct), range('ambient', '주변 소리', 0, 1, 0.05, pct), range('music', '음악', 0, 1, 0.05, pct)),
     h('section', { className: 'group' }, h('h3', { textContent: '조작' }), range('sensFps', '1인칭 마우스 감도', 0.2, 3, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertY', '1인칭 위아래 반대로', '마우스를 위로 움직이면 아래를 봐요.'), range('sens', '끌어서 볼 때 감도', 0.2, 2.5, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertDrag', '끄는 방향 반대로', '3인칭이나 터치로 끌어서 볼 때만 바뀌어요.'), check('shake', '카메라 흔들림', '걸을 때 화면이 살짝 흔들려요. 어지러우면 꺼 주세요.')),
-    h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['lite', '아주 낮음'], ['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
+    h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['lite', '아주 낮음'], ['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), check('real', '실감 그래픽', '부드러운 그림자와 창으로 드는 햇빛이 보여요. 보통부터는 바닥 반사와 빛 번짐도 켜져요.'), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
     links(['keys', '조작법 보기', () => keys(G)], G.hidden?.size && ['view1', `가린 사원 ${G.hidden.size}명 다시 보이기`, () => { G.unhideAll(); close(); }])], { kind: 'set' });
 }
 

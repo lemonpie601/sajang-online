@@ -1,0 +1,55 @@
+// 마지막 손질. 장면을 한 번 그림판에 담은 뒤, 구석과 맞닿은 곳을 어둡게 하고(그늘), 전등에서 빛이 번지게 하고, 색을 살짝 눌러 화면에 옮긴다.
+// 화면에 바로 그릴 때와 같은 재질을 그대로 쓴다(isXRRenderTarget). 캐릭터 그림의 색이 달라지지 않고, 켜고 끌 때 재질을 새로 짓지 않는다.
+// 스스로 빛나는 재질은 투명도 자리에 '나는 빛이다'라고 적어 둔다(materials.js 의 GLOW). 그래서 흰 벽은 번지지 않고 전등만 번진다.
+import * as THREE from 'three';
+import { GLOW } from './world/materials.js';
+
+const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const AO = `varying vec2 vUv; uniform sampler2D uD; uniform mat4 uPi, uP; uniform vec2 uPx; uniform float uR;
+vec3 px(ivec2 t) { ivec2 z = textureSize(uD, 0); t = clamp(t, ivec2(0), z - 1); vec4 p = uPi * vec4(vec3((vec2(t) + .5) / vec2(z), texelFetch(uD, t, 0).r) * 2. - 1., 1.); return p.xyz / p.w; } // 점의 한가운데에서 잰다. 어긋나면 비스듬한 면에 줄이 생긴다
+void main() {
+  ivec2 me = ivec2(gl_FragCoord.xy) * 2; vec3 p = px(me); if (p.z < -45.) { gl_FragColor = vec4(1., 1., 1., 1.); return; }
+  vec3 a = px(me + ivec2(1, 0)) - p, b = p - px(me - ivec2(1, 0)), c = px(me + ivec2(0, 1)) - p, d = p - px(me - ivec2(0, 1)); if (me.x == 0) b = a; if (me.y == 0) d = c; vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));
+  float rot = 6.2832 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .005837)))), s = 0., w = 0., k = uR * uP[1][1] * .5 / -p.z, far = smoothstep(45., 20., -p.z); vec2 asp = vec2(uPx.x / uPx.y, 1.); k = clamp(k, uPx.y * 3., .24);
+  for (int i = 0; i < TAPS; i++) { float r = (float(i) + .5) / float(TAPS), t = rot + float(i) * 2.39996; vec2 u = vUv + asp * k * r * vec2(cos(t), sin(t)); if (u != clamp(u, 0., 1.)) continue; vec3 q = px(ivec2(u / uPx)) - p; float l = length(q), v = dot(q, n) / (l + 1e-4); s += max(0., v - .09 - .02 / (l + .1)) * smoothstep(uR * 1.6, uR * .3, l); }
+  float dz = clamp(-p.z / 60., 0., .999) * 255.; gl_FragColor = vec4(clamp(1. - s * 2.5 / float(TAPS) * far, 0., 1.), floor(dz) / 255., fract(dz), 1.); // 거리는 두 칸에 나눠 적는다. 한 칸으로는 띠가 생긴다
+}`;
+const BLUR = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx, uDir;
+vec4 at(int i) { return texelFetch(uT, clamp(ivec2(gl_FragCoord.xy) + ivec2(uDir) * i, ivec2(0), textureSize(uT, 0) - 1), 0); } float dist(vec4 c) { return c.g + c.b / 255.; }
+void main() { vec4 c = at(0); float s = c.r, w = 1., z = dist(c), a = dist(at(1)) - z, b = z - dist(at(-1)), k = abs(a) < abs(b) ? a : b; // k: 비스듬한 벽도 한 면으로 보고 섞는다
+  for (int i = -4; i < 5; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .14); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
+const PICK = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx;
+vec3 g(vec2 u) { vec4 c = texture2D(uT, u); vec3 l = pow(c.rgb, vec3(2.2)); return l * clamp(1. - c.a, 0., 1.); }
+void main() { gl_FragColor = vec4((g(vUv + uPx * vec2(-1., -1.)) + g(vUv + uPx * vec2(1., -1.)) + g(vUv + uPx * vec2(-1., 1.)) + g(vUv + uPx)) * .25, 1.); }`;
+const DOWN = 'varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = texture2D(uT, vUv).rgb * .5; for (int i = 0; i < 4; i++) c += texture2D(uT, vUv + uPx * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.)).rgb * .125; gl_FragColor = vec4(c, 1.); }';
+const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, vUv + uPx * vec2(float(x), float(y))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
+const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl; uniform vec2 uPx; uniform vec3 uK; uniform float uAsp;
+void main() {
+  vec4 t = texture2D(uT, vUv); vec3 c = t.rgb; float o = texture2D(uAo, vUv).r; o = mix(1., o, uK.x * t.a); c *= mix(vec3(.2, .21, .25), vec3(1.), o); // 그늘은 까맣지 않고 조금 푸르다
+  vec3 b = texture2D(uBl, vUv).rgb * uK.y; c = 1. - (1. - c) * (1. - clamp(pow(b, vec3(.4545)), 0., 1.));
+  c = mix(c, c * c * (3. - 2. * c), uK.z * .34); float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1. + uK.z * .07); vec2 v = (vUv - .5) * vec2(min(uAsp, 1.6) / 1.6, 1.); c *= 1. - uK.z * .2 * smoothstep(.3, .95, length(v) * 1.25);
+  c += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837)))) - .5) / 255.; gl_FragColor = vec4(c, 1.);
+}`;
+export class Fx {
+  constructor(r) {
+    this.r = r; this.on = false; this.ao = true; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.quad = new THREE.Mesh(g); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad); this.eye = new THREE.Camera(); const mk = (f, u, d) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: Object.fromEntries(Object.entries({ uPx: new THREE.Vector2(), ...u }).map(([k, v]) => [k, { value: v }])), defines: d || {}, depthTest: false, depthWrite: false, toneMapped: false });
+    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 11 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.8 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1 }) };
+    this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
+  }
+  make(w, h) {
+    this.dispose(); this.w = w; this.h = h; const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
+    this.main = T(w, h, { depthBuffer: true, samples: 4, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
+    this.d = [4, 8, 16, 32].map((k) => T(w / k, h / k, HF)); this.t = [4, 8, 16].map((k) => T(w / k, h / k, HF));
+  }
+  dispose() { for (const t of [this.main, this.a, this.b, ...(this.d || []), ...(this.t || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.main = this.a = this.b = null; this.d = this.t = null; this.w = 0; }
+  pass(m, to, u) { for (const k in u) { const v = m.uniforms[k]; if (k === 'uPx' || k === 'uDir') v.value.set(u[k][0], u[k][1]); else v.value = u[k]; } this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }
+  // scene 을 cam 으로 그려 화면에 옮긴다
+  render(scene, cam) {
+    const r = this.r, s = r.getDrawingBufferSize(this.sz ||= new THREE.Vector2()); if (s.x !== this.w || s.y !== this.h) this.make(s.x, s.y); const { m, main } = this, w = this.w, h = this.h, ac = r.shadowMap.autoUpdate;
+    GLOW.value = 1; r.setRenderTarget(main); r.render(scene, cam); GLOW.value = 0; r.shadowMap.autoUpdate = false; const t0 = r.autoClear; r.autoClear = false;
+    if (this.ao) { this.pass(m.ao, this.a, { uD: main.depthTexture, uPi: cam.projectionMatrixInverse, uP: cam.projectionMatrix, uPx: [1 / w, 1 / h] }); this.pass(m.blur, this.b, { uT: this.a.texture, uPx: [2 / w, 2 / h], uDir: [1, 0] }); this.pass(m.blur, this.a, { uT: this.b.texture, uPx: [2 / w, 2 / h], uDir: [0, 1] }); }
+    const { d, t } = this; this.pass(m.pick, d[0], { uT: main.texture, uPx: [1 / w, 1 / h] }); for (let i = 1; i < 4; i++) this.pass(m.down, d[i], { uT: d[i - 1].texture, uPx: [1 / d[i - 1].width, 1 / d[i - 1].height] }); let up = d[3]; for (let i = 2; i >= 0; i--) { this.pass(m.up, t[i], { uT: up.texture, uB: d[i].texture, uPx: [1 / up.width, 1 / up.height] }); up = t[i]; }
+    this.pass(m.last, null, { uT: main.texture, uAo: this.ao ? this.a.texture : this.white, uBl: up.texture, uAsp: w / h }); r.autoClear = t0; r.shadowMap.autoUpdate = ac;
+  }
+}

@@ -1,6 +1,7 @@
 // 3D 사옥 속에 서 있는 2D 캐릭터. 그림 한 장을 잘게 나눈 판으로 만들어 숨쉬고, 걷고, 뛰고, 앉고, 감정에 맞춰 휘어지게 한다.
 import * as THREE from 'three';
 import { Avatar, sharp } from './avatar.js';
+import { LF, SUN, sunTaps } from './world/materials.js';
 const TAU = Math.PI * 2, wrap = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; }, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export { wrap, damp };
 export const BODY = 1.58; // 캐릭터 키(m)
@@ -21,7 +22,7 @@ export function sweepTextures(now = performance.now()) { for (const [k, t] of te
 const boxes = new WeakMap();
 function bodyBox(img) { let b = boxes.get(img); if (b) return b; if (img.like) { const s = bodyBox(img.like); b = { w: img.width, h: img.height, top: s.top, bot: s.bot }; boxes.set(img, b); return b; } const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, 96 / h), c = document.createElement('canvas'); c.width = Math.max(1, w * k | 0); c.height = Math.max(1, h * k | 0); const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height); let y0 = c.height, y1 = 0; try { const d = g.getImageData(0, 0, c.width, c.height).data; for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 40) { if (y < y0) y0 = y; if (y > y1) y1 = y; } } catch { y0 = 0; y1 = c.height; } if (y1 <= y0) { y0 = 0; y1 = c.height - 1; } b = { w, h, top: y0 / c.height, bot: (y1 + 1) / c.height }; boxes.set(img, b); return b; }
 
-const VERT = `uniform float uT, uWalk, uPh, uLean, uSquash, uSway, uDroop, uShake, uHop, uLeg, uSit; varying vec2 vUv; varying float vY;
+const VERT = `uniform float uT, uWalk, uPh, uLean, uSquash, uSway, uDroop, uShake, uHop, uLeg, uSit; varying vec2 vUv; varying float vY; varying vec3 vW;
 #include <fog_pars_vertex>
 void main() {
   vUv = uv; vec3 p = position; float y = p.y; vY = y;
@@ -30,23 +31,25 @@ void main() {
   p.y -= uDroop * up * .06; p.x += uDroop * sin(uT * 1.1) * .012 * up;
   float s = sign(p.x + .0001), low = smoothstep(.34, .02, y); p.y += low * uLeg * max(0., sin(uPh + (s > 0. ? 3.1416 : 0.))) * .075; p.x += low * uLeg * sin(uPh) * s * .05;
   p.x += sin(uT * 46.) * uShake * .012; p.y += uHop; p.z += uSit * smoothstep(.37, .19, y) * .4;
-  vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
+  vW = (modelMatrix * vec4(p, 1.)).xyz; vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-const FRAG = `uniform sampler2D map; uniform vec3 tint; uniform float uFade; varying vec2 vUv; varying float vY;
+const FRAG = `uniform sampler2D map; uniform vec3 tint; uniform float uFade; varying vec2 vUv; varying float vY; varying vec3 vW;
+${SUN}
 #include <fog_pars_fragment>
 vec3 lin(vec3 c) { return c * (c * (c * .305306 + .682171) + .012523); }
 void main() {
   // 가장자리만 둘레를 같이 읽어 계단을 누그러뜨린다. 그림은 투명도를 곱해 둔 채라서 다시 나누면 테두리에 밝거나 어두운 줄이 생기지 않는다
   vec4 c = texture2D(map, vUv); vec2 dx = dFdx(vUv), dy = dFdy(vUv);
   if (c.a < .996) { vec2 t = .7 / vec2(textureSize(map, 0)), s = vec2(t.x, -t.y); c = c * .2 + .2 * (textureGrad(map, vUv + t, dx, dy) + textureGrad(map, vUv - t, dx, dy) + textureGrad(map, vUv + s, dx, dy) + textureGrad(map, vUv - s, dx, dy)); }
-  float a = clamp((c.a - .44) / max(fwidth(c.a), .36) + .5, 0., 1.) * uFade; if (a < .01) discard; vec3 col = lin(clamp(c.rgb / max(c.a, .004), 0., 1.)); gl_FragColor = vec4(col * tint * mix(.86, 1., smoothstep(0., .35, vY)), a);
+  float a = clamp((c.a - .44) / max(fwidth(c.a), .36) + .5, 0., 1.) * uFade; if (a < .01) discard; vec3 col = lin(clamp(c.rgb / max(c.a, .004), 0., 1.)); vec3 li = tint; if (uSunC.x > 0.) li += uSunC * .06 * sunAt(vW); // 창가에서는 햇빛이 몸에도 든다
+  gl_FragColor = vec4(col * li * mix(.86, 1., smoothstep(0., .35, vY)), a);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 export class Billboard {
   constructor(scene) {
-    this.scene = scene; this.root = new THREE.Group(); this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide, uniforms: { map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, ...Object.fromEntries(['uT', 'uWalk', 'uPh', 'uLean', 'uSquash', 'uSway', 'uDroop', 'uShake', 'uHop', 'uLeg', 'uSit'].map((k) => [k, { value: 0 }])) } }); this.u = this.mat.uniforms;
+    this.scene = scene; this.root = new THREE.Group(); this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: sunTaps() + FRAG, transparent: true, side: THREE.DoubleSide, uniforms: { uSunD: LF.uSunD, uSunM: LF.uSunM, uSunC: LF.uSunC, uSunV: LF.uSunV, map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, ...Object.fromEntries(['uT', 'uWalk', 'uPh', 'uLean', 'uSquash', 'uSway', 'uDroop', 'uShake', 'uHop', 'uLeg', 'uSit'].map((k) => [k, { value: 0 }])) } }); this.u = this.mat.uniforms;
     this.mesh = new THREE.Mesh(plane, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = -2; this.root.add(this.mesh); SH ||= new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }); this.shadow = new THREE.Mesh(shGeo, SH.clone()); this.shadow.renderOrder = -3; scene.add(this.root, this.shadow); this.flip = 1; this.flipTo = 1; this.t = Math.random() * 10;
   }
   image(img, pxPerM, feet) { this.img = img; this.u.map.value = texOf(img); const b = bodyBox(img); this.pw = b.w / pxPerM; this.ph = b.h / pxPerM; this.dy = -(1 - (feet ?? b.bot)) * this.ph; }

@@ -1,13 +1,37 @@
-// 그림을 더 진짜처럼 보이게 하는 것들을 한데 모은다. 화질마다 무엇을 얼마나 할지도 여기서만 정한다.
+// 그림을 더 진짜처럼 보이게 하는 것들을 한데 모은다: 거울, 부드러운 그늘과 햇빛, 사람 그림자, 바닥 반사, 빛 번짐. 화질마다 무엇을 얼마나 할지도 여기서만 정한다.
+// 거울은 늘 비친다. 나머지는 설정의 '실감 그래픽'(settings.real)을 따른다. 느려지면 ease() 가 무거운 것부터 하나씩 끈다.
 import { createMirrors } from './world/mirror.js';
+import { Shade } from './world/shade.js';
+import { createFalls } from './falls.js';
+import { Fx } from './fx.js';
+import { kst } from './time.js';
 
-const MIRROR = { lite: { max: 384, k: 0.5, gap: 90, ms: 0 }, low: { max: 512, k: 0.7, gap: 40, ms: 0 }, mid: { max: 1024, k: 1, gap: 0, ms: 4 }, high: { max: 1280, k: 1, gap: 0, ms: 4 } };
+const MIRROR = { lite: { max: 384, k: 0.5, gap: 90, ms: 0 }, low: { max: 512, k: 0.7, gap: 40, ms: 0 }, mid: { max: 1024, k: 1, gap: 0, ms: 4 }, high: { max: 1280, k: 1, gap: 0, ms: 4 } }, FALLS = { lite: 8, low: 14, mid: 30, high: 45 };
 export function createGfx(host) {
-  const mirrors = createMirrors(host);
+  const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches; let fl = null, look = 0; if (shade) shade.touch = touch;
+  const real = () => !!settings.real;
+  // 화면 전체에 드는 효과. 2 전부, 1 빛 번짐과 색만, 0 없음. 폰과 낮은 화질에서는 쓰지 않는다
+  const level = () => (real() && !touch && (settings.quality === 'mid' || settings.quality === 'high') ? Math.max(0, 2 - (settings.ease || 0)) : 0);
+  // 사람 그림자. 1인칭에서도 내 발밑의 그림자는 보인다
+  const who = []; function cast(dt) {
+    who.length = 0; if (!fl) return; if (real() && !fl.F.roof) {
+      const add = (b, y) => { if (y < 1e6) who.push({ b, y, d: b.root.position.distanceToSquared(camera.position) }); }; if (me.actor?.img) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
+      for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); who.length = Math.min(who.length, FALLS[settings.quality]);
+    }
+    falls.update(dt, who, fl.lightmap, (x, z) => fl.f === '1F' && z > fl.d / 2, host.light.sun.position.clone().normalize());
+  }
   return {
-    mirrors,
-    apply() { mirrors.set(MIRROR[host.settings.quality]); },
-    floor(fl, cars) { mirrors.floor(fl, cars); },
-    tick(dt) { mirrors.tick(dt); },
+    mirrors, shade, falls, fx,
+    get level() { return level(); }, get busy() { return !!shade?.job; },
+    apply() { const n = level(), q = settings.quality; mirrors.set(MIRROR[q]); if (shade) shade.on = real(); reflect.wide = q === 'high' ? 900 : 640; reflect.on = q === 'high' || n > 1; if (fx) { const ao = n > 1; if (!n || ao !== fx.ao) fx.dispose(); fx.on = n > 0; fx.ao = ao; } },
+    floor(f, cars) { fl = f; mirrors.floor(fl, cars); },
+    // 층을 옮기거나 시간대가 바뀔 때. 그늘을 이 층과 이 시각에 맞춘다. 햇빛과 그늘이 살도록 고르게 깔린 빛은 조금 낮춘다
+    dress(ph) { if (!shade || !fl) return; shade.on = real(); const k = kst(); shade.floor(fl, ph, k.h + k.m / 60); if (real() && !fl.F.roof) { const day = ph === 'day'; light.lampGain *= day ? 0.82 : 0.88; light.sun.intensity *= 0.72; scene.environmentIntensity *= day ? 0.86 : 0.92; } },
+    tick(dt) { mirrors.tick(dt); shade?.tick(shade.small() ? 1 : 2); if (--look < 0) { look = 6; reflect.look(camera, space()); } },
+    before(dt) { cast(dt); },
+    draw() { reflect.render(camera); if (fx?.on) fx.render(scene, camera); else renderer.render(scene, camera); },
+    // 느릴 때 무거운 것부터 하나 끈다. 껐으면 참
+    ease() { if (!level()) return false; settings.ease = (settings.ease || 0) + 1; this.apply(); return true; },
+    lend: (x) => shade?.lend(x),
   };
 }

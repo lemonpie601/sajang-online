@@ -35,18 +35,27 @@ const KINDS = {
 };
 // rgb = 전등 빛의 제곱근, a = 주변광 배율(불 끈 방은 낮다).
 // 층마다 미리 계산한 '조명 지도'. 위에서 본 평면에 전등 빛을 벽에 막히게 칠해 두고, 모든 재질이 제 자리의 빛을 읽는다.
+// 빛 번짐을 그릴 때만 1. 스스로 빛나는 재질이 투명도 자리에 제 밝기를 적는다 (fx.js)
+export const GLOW = { value: 0 };
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
-export const LF = { uLF: { value: blank }, uLFr: { value: new THREE.Vector4(0, 0, 1, 1) }, uLFk: { value: 1 }, uLFh: { value: 3 } };
-export function patchLight(m, even) {
+export const LF = { uLF: { value: blank }, uLFr: { value: new THREE.Vector4(0, 0, 1, 1) }, uLFk: { value: 1 }, uLFh: { value: 3 }, uSunD: { value: blank }, uSunM: { value: new THREE.Matrix4() }, uSunC: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uFl: { value: blank }, uFlB: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlK: { value: 0 } };
+Object.defineProperty(LF, 'none', { value: blank });
+// 창으로 드는 햇빛이 이 자리에 닿는 만큼 (world/shade.js). 여러 군데를 재서 가장자리를 부드럽게 한다
+export const SUN = `uniform sampler2D uSunD; uniform mat4 uSunM; uniform vec3 uSunC; uniform vec3 uSunV;
+float sunAt(vec3 w) { vec3 p = (uSunM * vec4(w, 1.)).xyz * .5 + .5; if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || p.z > 1.) return 0.; p.z -= .0016; float t = 1. / float(textureSize(uSunD, 0).x), s = 0., a = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+  for (int i = 0; i < SUNTAPS; i++) { float r = sqrt((float(i) + .5) / float(SUNTAPS)) * SUNBLUR * t, q = a + float(i) * 2.39996; s += step(p.z, texture2D(uSunD, p.xy + r * vec2(cos(q), sin(q))).r); } return s / float(SUNTAPS); }
+`, sunTaps = () => (MODE.lite ? '#define SUNTAPS 2\n#define SUNBLUR 1.1\n' : '#define SUNTAPS 7\n#define SUNBLUR 3.4\n');
+export function patchLight(m, even, floor) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LF); s.vertexShader = 'varying vec3 vWp; varying vec3 vWn;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
-    let f = 'varying vec3 vWp; varying vec3 vWn; uniform sampler2D uLF; uniform vec4 uLFr; uniform float uLFk; uniform float uLFh;\n' + s.fragmentShader;
+    let f = (floor ? '' : sunTaps() + SUN + 'uniform sampler2D uFl; uniform vec4 uFlB; uniform float uFlK;\n') + 'varying vec3 vWp; varying vec3 vWn; uniform sampler2D uLF; uniform vec4 uLFr; uniform float uLFk; uniform float uLFh;\n' + s.fragmentShader;
     if (even) f = f.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-    { vec3 wn = vWn; vec2 q = (vWp.xz + wn.xz * 0.28 - uLFr.xy) / uLFr.zw; vec4 lf = texture2D(uLF, q); vec3 L = lf.rgb * lf.rgb; reflectedLight.directDiffuse *= lf.a; reflectedLight.directSpecular *= lf.a; reflectedLight.indirectDiffuse *= lf.a; reflectedLight.indirectSpecular *= lf.a; float up = clamp(vWp.y / uLFh, 0., 1.2); float side = 0.62 + 0.38 * wn.y; if (wn.y < -0.5) side = 0.95 * min(up, 1.); reflectedLight.indirectDiffuse += L * uLFk * side * mix(0.78, 1.12, up) * BRDF_Lambert(diffuseColor.rgb); }`);
+    { vec3 wn = vWn; vec2 q = (vWp.xz + wn.xz * 0.28 - uLFr.xy) / uLFr.zw; vec4 lf = texture2D(uLF, q); vec3 L = lf.rgb * lf.rgb; reflectedLight.directDiffuse *= lf.a; reflectedLight.directSpecular *= lf.a; reflectedLight.indirectDiffuse *= lf.a; reflectedLight.indirectSpecular *= lf.a; float up = clamp(vWp.y / uLFh, 0., 1.2); float side = 0.62 + 0.38 * wn.y; if (wn.y < -0.5) side = 0.95 * min(up, 1.); reflectedLight.indirectDiffuse += L * uLFk * side * mix(0.78, 1.12, up) * BRDF_Lambert(diffuseColor.rgb);
+      ${floor ? '' : 'if (uFlK > 0. && vWp.y > -.05) { vec2 fq = (vWp.xz + wn.xz * .1 - uFlB.xy) / uFlB.zw; float fo = .2 + .8 * smoothstep(.02, .8, textureLod(uFl, vec2(fq.x, 1. - fq.y), 1.).r); fo = mix(1., fo, wn.y > .8 ? smoothstep(.1, .05, vWp.y) : smoothstep(1.1, 0., vWp.y) * .8); reflectedLight.indirectDiffuse *= fo; reflectedLight.directDiffuse *= mix(1., fo, .6); reflectedLight.indirectSpecular *= mix(1., fo, .5); }\n      float sd = dot(wn, uSunV); if (uSunC.x > 0. && sd > 0.) reflectedLight.directDiffuse += sunAt(vWp + wn * .02) * smoothstep(0., .12, sd) * sd * uSunC * BRDF_Lambert(diffuseColor.rgb);'} }`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (even ? 'lfe' : 'lf'); return m;
+  m.customProgramCacheKey = () => (floor ? 'lfg' : even ? 'lfe' : 'lf'); return m;
 }
 // 저사양에는 비침이 없어서 거울이 회색 판으로 보인다. 방이 흐릿하게 비친 듯한 작은 그림을 대신 쓴다
 const sheen = () => {
@@ -63,7 +72,7 @@ export const MODE = { lite: false, fine: false };
 export function material(kind) {
   if (matCache.has(kind)) return matCache.get(kind);
   const s = KINDS[kind]; if (!s) throw new Error('없는 재질: ' + kind); let m;
-  if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; }
+  if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; m.onBeforeCompile = (q) => { q.uniforms.uGlow = GLOW; q.fragmentShader = 'uniform float uGlow;\n' + q.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1. - uGlow;'); }; m.customProgramCacheKey = () => 'glow'; }
   else if (MODE.lite) {
     const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : kind === 'mirror' ? sheen() : {}, o = { vertexColors: true, map: t.map || null };
     if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }

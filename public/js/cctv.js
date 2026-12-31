@@ -84,13 +84,13 @@ export function createCctv(host) {
     x.used = performance.now(); const { ph, night, lamp, mood } = host.now(), F = x.F, roof = !!F.roof, tint = tintOf(x, ph, night); crowd(x, dt, tint);
     const s = light.sun, h = light.hemi, sh = s.shadow, sc = sh.camera, keep = { env: scene.environment, ei: scene.environmentIntensity, bg: scene.background, p: s.position.clone(), c: s.color.clone(), i: s.intensity, hc: h.color.clone(), hg: h.groundColor.clone(), hi: h.intensity, g: light.lampGain, need: sh.needsUpdate, si: sh.intensity, box: [sc.left, sc.right, sc.top, sc.bottom], lf: LF.uLF.value, r: LF.uLFr.value.clone(), k: LF.uLFk.value, h: LF.uLFh.value };
     const off = scene.children.filter((o) => o.visible && !o.isLight && o !== sky.group && o !== s.target); for (const o of off) o.visible = false;
-    try {
+    let unlend = null; try {
       light.set({ night, outdoor: roof, basement: !!F.basement, w: x.w, d: x.d }); if (!roof) { h.color.set(mood.color); h.intensity = (night ? 0.28 : 0.5) * mood.hemi + (MODE.lite ? 0.75 : 0); } sh.needsUpdate = false; sh.intensity = 0; // 그림자는 내 층의 것이라 쓰지 않는다
-      LF.uLF.value = x.lightmap.tex; LF.uLFr.value.set(...x.lightmap.rect); LF.uLFh.value = x.h; LF.uLFk.value = light.lampGain * (roof || F.basement ? 1 : lamp); for (const m of x.group.children) if (m.material?.userData.refl) m.material.userData.refl.value = 0;
+      LF.uLF.value = x.lightmap.tex; LF.uLFr.value.set(...x.lightmap.rect); LF.uLFh.value = x.h; LF.uLFk.value = light.lampGain * (roof || F.basement ? 1 : lamp); for (const m of x.group.children) if (m.material?.userData.refl) m.material.userData.refl.value = 0; unlend = host.shade?.(x);
       sky.set(ph, host.UP[x.f], true); scene.background = new THREE.Color('#9fb4c6'); x.group.visible = true; scene.add(x.group, cast); shoot();
     } finally {
       scene.remove(x.group, cast); for (const o of off) o.visible = true; scene.environment = keep.env; scene.environmentIntensity = keep.ei; scene.background = keep.bg; s.position.copy(keep.p); s.color.copy(keep.c); s.intensity = keep.i; h.color.copy(keep.hc); h.groundColor.copy(keep.hg); h.intensity = keep.hi; light.lampGain = keep.g; sh.needsUpdate = keep.need; sh.intensity = keep.si; [sc.left, sc.right, sc.top, sc.bottom] = keep.box; sc.updateProjectionMatrix();
-      LF.uLF.value = keep.lf; LF.uLFr.value.copy(keep.r); LF.uLFk.value = keep.k; LF.uLFh.value = keep.h; sky.set(ph, host.UP[me.f], me.f !== 'B1');
+      LF.uLF.value = keep.lf; LF.uLFr.value.copy(keep.r); LF.uLFk.value = keep.k; LF.uLFh.value = keep.h; unlend?.(); sky.set(ph, host.UP[me.f], me.f !== 'B1');
     }
   }
   // 자리의 빛을 사람 그림에도 준다 (game.js 의 lightAt 과 같은 셈, 다른 층용)
