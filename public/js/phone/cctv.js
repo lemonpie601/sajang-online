@@ -27,6 +27,6 @@ export default function cctv({ G, wide, sfx }, arg) {
   function show(c) {
     cam = c; recent = c.id; name.replaceChildren(h('i', { textContent: c.f }), c.name); pic.setAttribute('aria-label', `${FLOOR[c.f]} ${c.name} CCTV 화면`); const f = document.activeElement?.dataset?.cam; lists(); if (f) list.querySelector(`[data-cam="${c.id}"]`)?.focus(); live = G.cctv.open(pic, c.id, told); tick();
   }
-  const el = h('div', { className: wide ? 'cv wide' : 'cv' }, ...(wide ? [list, screen] : [screen, tabs, list])); show(cam); clock = setInterval(tick, 1000);
+  const el = h('div', { className: wide ? 'cv wide' : 'cv' }, ...(wide ? [list, screen] : [screen, tabs, list])); show(cam); clock = setInterval(tick, 1000); if (wide) requestAnimationFrame(() => list.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }));
   return { el, fixed: wide, close() { clearInterval(clock); live?.close(); } };
 }
