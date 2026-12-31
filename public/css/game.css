@@ -50,7 +50,7 @@ kbd{display:inline-block;background:var(--paper);color:var(--ink);font:700 13px/
 .hTodo{position:relative}
 #hTasksBtn{padding:0 12px;font-size:14px;white-space:nowrap}
 #hTasksBtn span{margin-left:6px;font-variant-numeric:tabular-nums}
-#hTasks{position:absolute;top:calc(100% - 1px);left:0;width:min(270px,72vw);background:var(--paper);border:1px solid var(--line);padding:4px 12px;font-size:14px;z-index:2}
+#hTasks{margin-top:-1px;width:min(270px,72vw);background:var(--paper);border:1px solid var(--line);padding:4px 12px;font-size:14px;z-index:2}
 #hTasks li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--hair);line-height:1.4}
 #hTasks li:last-child{border:0}
 #hTasks .done span{color:var(--soft);text-decoration:line-through}
@@ -218,7 +218,7 @@ kbd{display:inline-block;background:var(--paper);color:var(--ink);font:700 13px/
 /* 낮은 가로 화면(휴대폰을 눕힘): 대화창은 두 엄지 사이, 시점 버튼은 한 줄 */
 @media (min-width:560px) and (max-height:520px){
   #hud{--gap:10px;gap:6px}
-  .hLeft{display:flex;gap:6px}
+  .hLeft{display:flex;gap:6px}#hTasks{position:absolute;top:100%;left:0}
   .hSide{display:flex;gap:6px;width:auto}
   #hViews{display:flex}
   #hViews button,#hPhoto{width:56px}
