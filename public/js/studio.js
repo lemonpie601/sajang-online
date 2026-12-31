@@ -1,9 +1,11 @@
 // 그림 작업실: 올린 자캐 그림을 다듬고, 동작별 그림의 크기를 맞추고, 공유 이미지를 그린다.
 import { LIMITS, ALL_FLOORS, canEnter } from './shared.js';
+import { png8, canPng8 } from './png8.js';
 
 const MAX_FILE = 20 * 1024 * 1024;
 const MAX_SIDE = 900;
-const SPRITE_H = 640; // 올리는 그림의 최대 높이와 너비
+const SPRITE_H = 880; // 올리는 그림의 최대 높이와 너비
+const SET_BYTES = 1_100_000; // 한 사람의 그림 한 벌. 넘으면 예전 높이(640)까지만 줄여 본다
 const SPRITE_W = 900;
 const PAD = 6;
 const W = 1200;
@@ -315,7 +317,9 @@ async function encode(canvas, flat) {
     let blob = await blobOf(canvas, 'image/webp', q);
     if (blob.type !== 'image/webp') blob = await blobOf(canvas, flat ? 'image/jpeg' : 'image/png', q); // 사파리
     if (blob.size <= LIMITS.spriteBytes) return blob;
-    if (blob.type === 'image/png') break;
+    if (blob.type !== 'image/png') continue;
+    for (const n of canPng8() ? [256, 144] : []) if ((blob = await png8(canvas, n)).size <= LIMITS.spriteBytes) return blob;
+    break;
   }
   return null;
 }
@@ -330,7 +334,10 @@ export async function exportSet(map, onStep) {
       out.set(key, blob);
       onStep?.(out.size, map.size);
     }
-    if (out.size === map.size) return out;
+    if (out.size === map.size) {
+      const tall = Math.max(...[...map.values()].map((c) => c.height)) * k;
+      if (tall <= 650 || [...out.values()].reduce((n, b) => n + b.size, 0) <= SET_BYTES) return out;
+    }
     if (k < 0.12) throw new Error('그림 용량을 줄이지 못했어요. 다른 그림으로 올려 주세요.');
   }
 }
