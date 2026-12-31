@@ -1468,7 +1468,7 @@ async function run() {
     assert.equal(ok.data.profile.motto, '충성');
     assert.equal(ok.data.profile.name, evil);
     assert.deepEqual(ok.data.profile.look, { hair: 3, hairColor: '#a1B2c3' });
-    const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`k${String.fromCharCode(97 + i)}`, 1]));
+    const many = Object.fromEntries(Array.from({ length: 26 }, (_, i) => [`k${String.fromCharCode(97 + i)}`, 1]));
     for (const look of [
       '', '{', '[]', 'null', '3', '{"a":100}', '{"a":-1}', '{"a":1.5}', '{"a":"red"}', '{"a":"#12345"}', '{"a":{"b":1}}', '{"a":[1]}', '{"a":true}',
       '{"a_b":1}', '{"__proto__":1}', '{"abcdefghijklm":1}', '{"a":"#000000\\n"}', JSON.stringify(many), '['.repeat(10_000),

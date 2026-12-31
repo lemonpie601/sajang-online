@@ -3,7 +3,7 @@
 // host: { first() 1인칭인가, free() 커서가 필요한 때인가, look(dx, dy), change(잠김, 내가 풀었나), refused() }
 export function makeAim(canvas, host) {
   let locked = false, mouse = matchMedia('(any-hover:hover) and (pointer:fine)').matches, bad = 0, off = false, resume = false, mine = false, alt = false, freed = -1e9, asked = false;
-  const now = () => performance.now(), fail = () => { if (!asked) return; asked = false; if (now() - freed > 1600 && document.hasFocus()) { if (++bad >= 2) { off = true; } host.refused(off); } };
+  const now = () => performance.now(), fail = () => { if (!asked) return; asked = false; if (now() - freed > 1600 && document.hasFocus()) { if (++bad >= 2) { off = true; bad = 0; setTimeout(() => { off = false; }, 20000); } host.refused(off); } };
   function ask() { if (off ||= !canvas.requestPointerLock) return false; if (locked || asked || !mouse || !host.first() || host.free() || alt) return false; asked = true; try { const p = canvas.requestPointerLock(); p?.catch?.(fail); } catch { fail(); } return !off; }
   document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; asked = false; if (l === locked) return; locked = l; if (l) { bad = 0; resume = false; } else { freed = now(); if (!mine) resume = false; } host.change(l, mine); mine = false; });
   document.addEventListener('pointerlockerror', fail);
