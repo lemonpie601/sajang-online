@@ -8,8 +8,8 @@
 .cvPic figcaption{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:space-between;padding:8px 11px;color:#fff;font-size:13.5px;font-weight:650;text-shadow:0 0 3px #000,0 1px 2px #000;pointer-events:none}
 .cvPic figcaption p{display:flex;justify-content:space-between;gap:12px}
 .cvPic figcaption time{font-variant-numeric:tabular-nums}
-.cvPic i,.cvCams h3 i{margin-right:7px;font:600 13px/1 var(--caps);font-style:normal}
-.cvNote{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:0 18px;color:#f4f4f6;font-weight:650;text-align:center}
+.cvPic i,.cvCams h3 i{margin-right:7px;font-style:normal;font-variant-numeric:lining-nums}
+.cvNote{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:0 18px;color:#f4f4f6;font-weight:650;text-align:center;word-break:keep-all;text-wrap:balance}
 .cvNote .ic{width:30px;height:30px}
 .cvFloors{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .cvFloors button{min-height:46px;padding:0;border:0;border-radius:0;background:none}
@@ -28,4 +28,3 @@
 .cv.wide .cvCams button[aria-pressed=true]{background:var(--ink)}
 .cv.wide .cvPic{align-self:center;justify-self:center;width:min(100%,calc((100vh - 210px)*16/9));max-height:100%;border:0;border-radius:0}
 .cv.wide figcaption{padding:14px 18px;font-size:16px}
-.cv.wide figcaption i{font-size:16px}
