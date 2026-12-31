@@ -163,7 +163,9 @@ function findActs() {
   const pc = nearestPc(fl.acts, p); fl.acts.forEach((a, i) => { const need = a.type === 'pc' ? a === pc : a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true; if (need) put(...spotOf(a, p), a.on ? (a.type === 'draw' ? 1.25 : a.type === 'pc' && me.seat ? 1.15 : ARM) : 0.8, { id: 'a' + i, low: true, label: a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : -0.25 }); }); IA.find(put, me.seat);
   for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.35, { over: 2.1, id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.3, { over: 2, id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
   for (const e of people.values()) if (e.f === me.f && e.actor && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.35, { over: 2, id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.3, { over: 2, id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
-  if (aim.locked) return aimed(list); list.sort((a, b) => a.s - b.s); if (me.seat) list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); return list.slice(0, 9);
+  if (aim.locked) return aimed(list); list.sort((a, b) => a.s - b.s); if (me.seat) { // 컴퓨터 앞에 앉으면 켜기가 먼저다. 일어나기는 걷기만 해도 된다
+    list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); const j = pc ? list.findIndex((q) => q.id === 'a' + fl.acts.indexOf(pc)) : -1; if (j > 0) list.unshift(...list.splice(j, 1));
+  } return list.slice(0, 9);
 }
 // 1인칭에서 붙잡은 동안에는 조준점 가까이에 있는 것만 남긴다
 const sight = new THREE.Vector3(); function aimed(list) {
