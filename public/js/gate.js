@@ -2,6 +2,7 @@
 // 차례: 고른다 → 사원증이 리더기로 간다 → 불이 켜진다 → 문 두 짝이 열리고 진짜 3D 정문이 보인다
 import { store } from './net.js';
 import * as db from './localdb.js';
+import { clear as clearPhotos } from './phone/photos.js';
 import { Avatar } from './avatar.js';
 import { DEPTS } from './shared.js';
 import { paperUrl } from './cardtap.js';
@@ -72,10 +73,10 @@ export function setupGate(host) {
   function remove(c) {
     const n = c.profile.name, solo = c.profile.id === 'me', para = (textContent, className = '') => h('p', { className, textContent });
     const copy = async () => { try { await navigator.clipboard.writeText(c.token); toast('코드를 복사했어요. 다른 사람에게 보내지 마세요.'); } catch { toast('복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); } };
-    const yes = async (e) => { e.currentTarget.disabled = true; store.drop(c.id); if (solo) await db.clearSprites(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
+    const yes = async (e) => { e.currentTarget.disabled = true; store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
     openDlg('사원증 빼기', [
-      para(solo ? `${n} 사원은 이 브라우저에만 저장돼 있어요. 빼면 캐릭터와 올린 그림, 근무일지, 명함첩이 모두 사라지고 되돌릴 수 없어요.` : `${n} 사원증을 이 브라우저에서만 빼요. 퇴사가 아니라서 캐릭터와 올린 그림은 서버에 그대로 있어요.`, 'lead'),
-      !solo && para('다시 출근하려면 이어 하기 코드가 있어야 해요. 코드를 잃어버리면 이 사원으로 다시 들어올 수 없으니 먼저 복사해 두세요. 근무일지와 명함첩은 이 브라우저에만 있어서 함께 사라져요.', 'note'),
+      para(solo ? `${n} 사원은 이 브라우저에만 저장돼 있어요. 빼면 캐릭터와 올린 그림, 근무일지, 명함첩, 사진첩이 모두 사라지고 되돌릴 수 없어요.` : `${n} 사원증을 이 브라우저에서만 빼요. 퇴사가 아니라서 캐릭터와 올린 그림은 서버에 그대로 있어요.`, 'lead'),
+      !solo && para('다시 출근하려면 이어 하기 코드가 있어야 해요. 코드를 잃어버리면 이 사원으로 다시 들어올 수 없으니 먼저 복사해 두세요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.', 'note'),
       !solo && h('div', { className: 'row' }, h('button', { type: 'button', onclick: copy }, icon('copy'), '이어 하기 코드 복사')),
       h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', textContent: '그대로 두기', onclick: closeDlg }), h('button', { type: 'button', textContent: solo ? '모두 지우고 빼기' : '이 브라우저에서 빼기', onclick: yes }))], { close: () => { if (api.on && !busy) focus(c.id); } });
   }

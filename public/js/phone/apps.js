@@ -11,6 +11,7 @@
 export const APPS = {
   texts: { name: '문자', icon: 'talk', load: () => import('./texts.js') },
   camera: { name: '카메라', icon: 'camera', load: () => import('./camera.js') },
+  album: { name: '사진첩', icon: 'image', load: () => import('./album.js') },
   x: { name: '트위터', icon: 'x', load: () => import('./x.js') },
 };
 // 폰의 첫 화면에 놓이는 차례

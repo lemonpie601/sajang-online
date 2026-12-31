@@ -116,7 +116,6 @@ dialog .seg input:checked+span{background:var(--ink);color:var(--paper);font-wei
 
 /* 그림 한 장 */
 .shot{width:auto!important;height:auto!important;max-width:100%;max-height:clamp(220px,calc(100dvh - 370px),500px);display:block;border-radius:3px;box-shadow:0 10px 24px -8px rgba(0,0,0,.6)}
-.shot.print{border:8px solid #fff;border-radius:2px}
 .idbox{display:grid;place-items:center;min-height:200px;width:100%}
 .idcard{display:block;max-width:100%;max-height:calc(100dvh - 300px);object-fit:contain;border-radius:4px}
 
