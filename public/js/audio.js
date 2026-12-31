@@ -1136,14 +1136,14 @@ export class GameAudio {
   }
 
   /* ---- 목소리 하나 ---- */
-  _voice(name, buf, { pos, gain, rate, loop, bus, wet, fadeIn = 0, lp }) {
+  _voice(name, buf, { pos, gain, rate, loop, bus, wet, fadeIn = 0, lp, at = 0 }) {
     const c = this.ctx, t = c.currentTime;
     while (this._voices.size >= CAP) { // 오래되고 작은 소리부터 뺀다
       let worst = null, ws = Infinity;
       for (const v of this._voices) { const w = (v.level + 0.01) * v.loud * (v.loop ? 6 : 1) / (1 + (t - v.t) * 1.5); if (w < ws) { ws = w; worst = v; } }
       this._voices.delete(worst); this._kill(worst, 0.03); worst.onEvict?.();
     }
-    const v = { name, t, gain, pos, loop, level: gain, loud: 10 ** ((R[name].db + 40) / 20) };
+    const v = { name, t, gain, pos, loop, level: gain, loud: 10 ** (((R[name]?.db ?? -27) + 40) / 20) };
     const src = (v.src = c.createBufferSource()); src.buffer = buf; src.playbackRate.value = rate; if (loop) src.loop = true;
     const fade = (v.fade = c.createGain()), amp = (v.amp = c.createGain());
     if (fadeIn) { fade.gain.setValueAtTime(0, t); fade.gain.setTargetAtTime(1, t, fadeIn / 4); } else fade.gain.value = 1;
@@ -1158,7 +1158,7 @@ export class GameAudio {
       amp.connect(bus);
     }
     src.onended = () => { this._voices.delete(v); for (const n of v.nodes) quiet(() => n.disconnect()); src.onended = null; };
-    if (loop) src.start(t, Math.random() * buf.duration); else src.start(t);
+    if (loop) src.start(t, Math.random() * buf.duration); else src.start(t + Math.max(0, at), Math.max(0, -at));
     this._voices.add(v); return v;
   }
   _kill(v, fade = 0.3) {
@@ -1179,6 +1179,10 @@ export class GameAudio {
     } catch { /* 소리 때문에 게임이 멈추면 안 된다 */ }
     return undefined;
   }
+
+  // 녹음한 소리(foley.js). 풀면서 크기를 다른 소리에 맞춘다
+  async decode(data, db = -27) { const c = this.ctx; if (!c) return null; const b = await c.decodeAudioData(data), ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)); return { b, g: Math.min(8, 10 ** (db / 20) / Math.max(1e-4, loudness(new Kit(b.sampleRate, 0.01, 1), ch))) }; }
+  record({ b, g }, { x, z, gain = 1, rate = 1, at = 0 } = {}) { quiet(() => { if (!this._live()) return; const pos = num(x, null) !== null && num(z, null) !== null ? { x, z } : null; if (pos && this._spot(x, z).g <= 0.0005) return; this._voice('record', b, { pos, gain: clamp(gain * g, 0, 8), rate, bus: this._sfx, wet: true, at }); }); }
 
   // 계속 도는 소리. unlock 전에 불러도 기억해 두었다가 켜지면 시작한다.
   loop(name, opts) {

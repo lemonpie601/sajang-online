@@ -5,6 +5,7 @@ import { itemCanvas } from './itemart.js';
 import { BAG, DROPS, LEFTOVER, OFFER_MS, THINGS, USES, eul, itemOf, readBag } from './shared.js';
 import { store } from './net.js';
 import * as daily from './daily.js';
+import { createFoley } from './foley.js';
 // 손에 들었을 때의 키(m)
 const SIZE = { box: 0.42, umbrella: 0.62, sparkler: 0.42, flower: 0.4, doc: 0.33, book: 0.28, beardoll: 0.32, noodle: 0.24, cake: 0.22, bread: 0.2, pen: 0.19, stamp: 0.18, wrapper: 0.17, candy: 0.25, icecream: 0.25 }, sizeOf = (i) => (typeof i === 'string' ? SIZE[i] || 0.23 : 0.36);
 const cm = (v) => Math.max(0, Math.min(8000, Math.round((v + 40) * 100))), m = (v) => v / 100 - 40, rand = (a) => a[Math.floor(Math.random() * a.length)];
@@ -13,18 +14,19 @@ const USE = { doc: ['paper', '결재란이 아직 비어 있다.'], book: ['book
 
 export function createInteract(c) {
   const { scene, camera, audio, hud, net, me, people, marks, lightAt, fired } = c, drops = new Map(), offs = {}, tvs = new Map(); let source = null, making = null, nextId = 1, dead = null;
+  const foley = createFoley(audio);
   const snd = (n, p, o = {}) => audio.play(n, p ? { x: p.x, z: p.z, ...o } : o), name = (i) => itemOf(i)?.n || '물건', who = (id) => (id === me.id ? me : people.get(id));
 
   /* ── 손에 든 물건 ── */
   function setHand(e, i, u) {
-    e.i = i || null; e.u = u ?? USES[itemOf(i)?.k] ?? 0; const key = itemOf(i)?.key; if (e.hand && e.hand.key !== key) { e.hand.dispose(); e.hand = null; }
+    if (i && itemOf(i)?.key !== itemOf(e.i)?.key) foley.warm(i); e.i = i || null; e.u = u ?? USES[itemOf(i)?.k] ?? 0; const key = itemOf(i)?.key; if (e.hand && e.hand.key !== key) { e.hand.dispose(); e.hand = null; }
     if (i && !e.hand) { const b = (e.hand = new Billboard(scene)); b.key = key; b.show(false); art(b, i, e.prof); } }
   function art(b, i, prof) { const cv = itemCanvas(i, 256, typeof i === 'object' && i && i.o === me.prof?.id ? me.prof.src : prof?.src); b.image(cv, 256 / sizeOf(i), 1); b.u.uT.value = 0; if (!cv.ready) cv.onready = () => { if (b.mat) b.image(itemCanvas(i, 256), 256 / sizeOf(i), 1); }; }
   const act = (e, k) => { e.acting = { k, t: 0 }; }, V = new THREE.Vector3(), R = new THREE.Vector3();
   function hands(dt, view) {
     for (const e of [me, ...people.values()]) {
       const h = e.hand; if (e.acting && (e.acting.t += dt) > 1.05) e.acting = null; if (!h) continue; if (e.wb) { h.show(false); continue; } const first = e === me && view === 1, a = e.actor; if (!a || (!first && !a.root.visible)) { h.show(false); continue; } h.show(true); h.shadow.visible = false; h.t += dt;
-      const t = e.acting ? Math.sin(Math.min(1, e.acting.t / 1.05) * Math.PI) : 0, up = Math.min(1, t * 1.5), k = e.acting?.k; h.scale = 1; h.u.tint.value.setRGB(...lightAt(e.pos.x, e.pos.z)); if (first) { // 1인칭: 화면 오른쪽 아래, 마실 때는 입 쪽으로
+      const t = e.acting ? Math.sin(Math.max(0, Math.min(1, e.acting.t / 1.05)) * Math.PI) : 0, up = Math.min(1, t * 1.5), k = e.acting?.k; h.scale = 1; h.u.tint.value.setRGB(...lightAt(e.pos.x, e.pos.z)); if (first) { // 1인칭: 화면 오른쪽 아래, 마실 때는 입 쪽으로
         const bob = me.move ? Math.sin(a.ph0) * 0.012 : 0; V.set(0.27 - up * (k === 'use' ? 0.2 : 0.08), -0.36 + up * (k === 'use' ? 0.16 : 0.2) + bob, -0.62).applyQuaternion(camera.quaternion).add(camera.position); h.scale = 0.62; h.root.position.copy(V); h.root.quaternion.copy(camera.quaternion); h.mesh.scale.set(h.pw * 0.62, h.ph * 0.62, 1); h.mat.depthTest = false; h.mesh.renderOrder = 50; h.u.tint.value.multiplyScalar(1.02); continue; }
       h.mat.depthTest = true; h.mesh.renderOrder = 0; const dx = camera.position.x - e.pos.x, dz = camera.position.z - e.pos.z, l = Math.hypot(dx, dz) || 1; R.set(dz / l, 0, -dx / l); const side = a.isBack ? -1 : 1, f = a.flipTo * side, off = 0.27 * f * (1 - up * (k === 'use' ? 0.86 : -0.35)), z = a.isBack ? -0.05 : 0.07, y = e.pos.y + (e.pose === 'sit' ? 0.62 : 0.55) + up * (k === 'use' ? 0.42 : 0.5) + a.u.uHop.value; h.place(e.pos.x + R.x * off + dx / l * z, y, e.pos.z + R.z * off + dz / l * z, camera.position.x, camera.position.z); h.shadow.visible = false; h.u.uSway.value = a.u.uSway.value;
       if (HOT.test(e.i) && (e.steam = (e.steam || 0) + dt) > 0.7) { e.steam = 0; marks.add(h.root.position.x, y + 0.24, h.root.position.z, 'steam', 0, 0.22, 0, 1.2, 0.16); }
@@ -59,7 +61,7 @@ export function createInteract(c) {
   }
   // 내 물건의 그림이나 이름을 고쳤을 때(혼자 보기). 지운 것은 주머니에서도 사라진다
   function refit() { const p = me.prof; if (!net.solo || !p) return; let hit = false; l = l.map((e) => { if (typeof e?.i !== 'object' || !e) return e; const { s } = e.i, t = p.things?.[s] || {}, i = { ...e.i, v: p.sp?.[s], ...t }; if (i.v === e.i.v && i.n === e.i.n && i.k === e.i.k) return e; hit = true; return i.v ? { i, u: i.k === e.i.k ? e.u : USES[i.k] || 0 } : null; }); if (hit) { wear(n); keep(); } }
-  function useFx(e) { const it = itemOf(e.i); if (!it) return; act(e, 'use'); const p = e === me ? null : e.pos; if (it.k === 'drink') snd('sip', p); else if (it.k === 'food') snd('bite', p); else { const [s] = USE[e.i] || ['emote_joy']; snd(s, p, { gain: 0.7 }); const y = e.pos.y + 1.3, k = { flower: '♥', sparkler: '★', stamp: '★' }[e.i] || (typeof e.i === 'object' ? '★' : null); if (e.i === 'sparkler') marks.burst(e.pos.x, y, e.pos.z, '★', 14); else if (k) for (let n = 0; n < 4; n++) marks.float(e.pos.x, y, e.pos.z, k); if (e.i === 'stamp') { e.stamp = '승인'; e.stT = 2.5; } } }
+  function useFx(e) { const it = itemOf(e.i); if (!it) return; act(e, 'use'); const p = e === me ? null : e.pos; if (it.k === 'drink' || it.k === 'food') { const at = p ? { x: p.x, z: p.z } : {}; const wait = foley.use(e.i, e.u, at); if (wait === false) snd(it.k === 'drink' ? 'sip' : 'bite', p); else e.acting.t = -wait; } else { const [s] = USE[e.i] || ['emote_joy']; snd(s, p, { gain: 0.7 }); const y = e.pos.y + 1.3, k = { flower: '♥', sparkler: '★', stamp: '★' }[e.i] || (typeof e.i === 'object' ? '★' : null); if (e.i === 'sparkler') marks.burst(e.pos.x, y, e.pos.z, '★', 14); else if (k) for (let n = 0; n < 4; n++) marks.float(e.pos.x, y, e.pos.z, k); if (e.i === 'stamp') { e.stamp = '승인'; e.stT = 2.5; } } }
   function use() {
     const it = itemOf(me.i); if (!it) return hud.toast('손에 든 것이 없어요.'); if (me.acting) return; if (it.k === 'trash') return hud.toast('다 썼다. 쓰레기통에 버리자.'); if (it.k === 'thing') { useFx(me); net.send({ t: 'do', k: 'use', n: 0 }); fired('use'); const s = USE[me.i]; return hud.toast(s ? s[1] : `${eul(it.n)} 높이 들어 보였다.`, 2600); }
     if (!net.solo) { flush(); return void net.send({ t: 'use' }); } useFx(me); used(me, me.u - 1); if (!me.u) after(l[n]); keep();
@@ -76,7 +78,7 @@ export function createInteract(c) {
     if (!me.i) return false; if (c.inCab()) { hud.toast('엘리베이터에 두고 내리면 안 돼요.'); return false; } if (me.air) return false; const s = spot() || [me.pos.x, me.pos.y, me.pos.z]; fired('drop'); { const rm = c.room(); if (rm && typeof me.i === 'string') fired(`drop:${rm.id}:${me.i}`); } if (!quiet) hud.toast(`${eul(name(me.i))} ${s[3] ? '올려놓았어요' : '내려놓았어요'}.`, 2200);
     const d = { x: cm(s[0]), y: cm(s[2]), z: Math.round(s[1] * 100), h: 0 }; if (!net.solo) { flush(); c.sendNow(); net.send({ t: 'drop', ...d }); return true; } put({ ...d, id: nextId++, f: me.f, i: me.i, u: me.u, by: me.id, at: Date.now() }); l[n] = null; wear(-1); keep(); const old = [...drops.values()].filter((x) => x.d.f === me.f); if (old.length > DROPS.floor) gone(old[0].d.id); return true;
   }
-  function put(d, quiet) { if (drops.has(d.id)) gone(d.id); const e = { d, x: m(d.x), z: m(d.y), y: d.z / 100, b: null }; drops.set(d.id, e); show(e); if (!quiet && d.f === me.f) snd(/cup|americano|latte|cocoa|mix|tea/.test(d.i) ? 'cup' : 'plastic_rustle', e, { gain: 0.7 }); }
+  function put(d, quiet) { if (drops.has(d.id)) gone(d.id); const e = { d, x: m(d.x), z: m(d.y), y: d.z / 100, b: null }; drops.set(d.id, e); show(e); if (!quiet && d.f === me.f && !(/cup|americano|latte|cocoa|mix|tea|juice/.test(d.i) && foley.one('cup_down', e, 0.9))) snd(/cup|americano|latte|cocoa|mix|tea/.test(d.i) ? 'cup' : 'plastic_rustle', e, { gain: 0.7 }); }
   function show(e) { const on = e.d.f === me.f; if (on && !e.b) { e.b = new Billboard(scene); art(e.b, e.d.i); e.b.show(true); } else if (!on && e.b) { e.b.dispose(); e.b = null; } }
   function gone(id) { const e = drops.get(id); if (!e) return; e.b?.dispose(); drops.delete(id); return e; }
   function pick(e) { if (!room()) return; const d = e.d; if (!net.solo) { flush(); c.sendNow(); return net.send({ t: 'pick', d: d.id }); } gone(d.id); gain(d.i, d.u); fired('pick'); }
