@@ -28,10 +28,11 @@ async function enter(name, pos = {}, extra = {}) {
 
 async function link(who, pos = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
-  const c = { token: who.token, id: who.id, name: who.name, ws, inbox: [], at: [] };
+  const c = { token: who.token, id: who.id, name: who.name, ws, inbox: [], at: [], seen: [] }; // seen: CCTV 로 온 것
   ws.addEventListener('message', (e) => {
     if (e.data === 'pong') return;
     for (const m of [JSON.parse(e.data)].flat()) {
+      if (m.t === 'cam' || m.t === 'moves') c.seen.push(m);
       if (m.t !== 'hide' && m.t !== 'pl' && m.t !== 'welcome') continue;
       c.inbox.push(m);
       c.at.push([Date.now(), m]);
@@ -257,6 +258,41 @@ try {
     assert.equal((await T.phase('hide')).it.length, 1);
     T.say('off');
     await U.wait('end');
+  });
+
+  await check('CCTV: 술래는 못 본다. 보고 있었어도 꺼지고, 잡힌 때부터도 막히고, 끝나면 다시 된다', async () => {
+    await calm();
+    const W = await enter('위층', { f: '3F' });
+    const l = [await enter('하나'), await enter('두리'), await enter('세찬')];
+    all.push(W, ...l);
+    const look = async (c) => {
+      c.seen.length = 0;
+      c.send({ t: 'cam', f: '3F' });
+      await sleep(200);
+      return c.seen.some((m) => m.t === 'cam');
+    };
+    let x = 2000;
+    const sees = async (...who) => {
+      for (const c of who) c.seen.length = 0;
+      W.send({ t: 'move', x: x += 10, y: 1000, z: 0, h: 0, a: 1 });
+      await sleep(300);
+      return who.map((c) => c.seen.some((m) => m.t === 'moves' && m.l.some(([id]) => id === W.id)));
+    };
+    for (const c of l) assert.equal(await look(c), true);
+    assert.deepEqual(await sees(...l), [true, true, true]);
+    const { it, hid } = await begin(...l);
+    assert.deepEqual(await sees(it, ...hid), [false, true, true]);
+    assert.deepEqual([await look(it), await look(hid[0])], [false, true]);
+    await it.phase('seek', 5000);
+    it.take(hid[0]);
+    await hid[0].wait('got');
+    assert.deepEqual(await sees(it, ...hid), [false, false, true]);
+    assert.deepEqual([await look(hid[0]), await look(hid[1])], [false, true]);
+    it.take(hid[1]);
+    assert.equal((await it.wait('end')).why, 'all');
+    for (const c of l) assert.equal(await look(c), true);
+    assert.deepEqual(await sees(...l), [true, true, true]);
+    await calm();
   });
 
   await check('열둘이면 술래 둘', async () => {

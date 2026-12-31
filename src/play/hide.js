@@ -47,7 +47,7 @@ export class Hide {
       this.no(ws, 'far');
       return;
     }
-    g.it.add(b.id);
+    this.mark(b.id);
     g.got.set(a.id, (g.got.get(a.id) || 0) + 1);
     this.tell({ k: 'got', id: b.id, by: a.id, ms: this.ms() }, null, this.hint());
     if (g.it.size === g.who.size) this.end('all');
@@ -131,9 +131,22 @@ export class Hide {
     const on = this.here().filter((a) => !g.it.has(a.id));
     const staff = on.filter((a) => a.rank === 'staff');
     for (const a of shuffle(staff.length ? staff : on).slice(0, n)) {
-      g.it.add(a.id);
+      this.mark(a.id);
       g.got.set(a.id, 0);
     }
+  }
+
+  // 술래가 된다. 보고 있던 CCTV 는 꺼지고, 판이 끝나거나 빠질 때까지 다시 켤 수 없다(office.js 의 cam)
+  mark(id) {
+    this.g.it.add(id);
+    const p = this.o.online.get(id);
+    if (!p?.a.v) return;
+    p.a.v = null;
+    this.o.save(p.ws, p.a);
+  }
+
+  seeks(id) {
+    return !!this.g?.it.has(id);
   }
 
   drop(id) {

@@ -4,13 +4,14 @@
 .cvPic canvas{display:block;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.14) brightness(1.04)}
 .cvPic::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(rgba(0,0,0,.2) 0 1px,transparent 1px 3px)}
 .cvPic[data-s=wait] canvas{opacity:.22}
-.cvPic[data-s=off] canvas{display:none}
+.cvPic[data-s=off] canvas,.cvPic[data-s=shut] canvas{display:none}
 .cvPic figcaption{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:space-between;padding:8px 11px;color:#fff;font-size:13.5px;font-weight:650;text-shadow:0 0 3px #000,0 1px 2px #000;pointer-events:none}
 .cvPic figcaption p{display:flex;justify-content:space-between;gap:12px}
 .cvPic figcaption time{font-variant-numeric:tabular-nums}
 .cvPic i,.cvCams h3 i{margin-right:7px;font-style:normal;font-variant-numeric:lining-nums}
 .cvNote{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:0 18px;color:#f4f4f6;font-weight:650;text-align:center;word-break:keep-all;text-wrap:balance}
 .cvNote .ic{width:30px;height:30px}
+.cvNote small{color:#c4c6cc;font-size:13.5px;font-weight:550;font-variant-numeric:tabular-nums}
 .cvFloors{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .cvFloors button{min-height:46px;padding:0;border:0;border-radius:0;background:none}
 .cvFloors button+button{border-left:1px solid var(--line)}

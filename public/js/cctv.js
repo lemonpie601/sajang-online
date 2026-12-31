@@ -23,7 +23,7 @@ export const camsOf = (rank) => CAMS.filter((c) => canEnter(rank, c.f));
 
 const PIC = [480, 270], WALK = [0, 2.35, 4.7, 0], TELL_MS = 700;
 
-// host: 게임의 {장면, 그리개, 조명, 하늘, 간부, 엘리베이터, 반사, 물건(IA), 서버, 나, 사원들, 지어 둔 층(built)…}. things() 는 내 층에 놓인 물건 그림, now() 는 지금의 {ph, night, view, lamp, mood}
+// host: 게임의 {장면, 그리개, 조명, 하늘, 간부, 엘리베이터, 반사, 물건(IA), 서버, 나, 사원들, 지어 둔 층(built)…}. things() 는 내 층에 놓인 물건 그림, now() 는 지금의 {ph, night, view, lamp, mood}, shut() 은 술래라 CCTV 가 닫혀 있나
 export function createCctv(host) {
   const { scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built } = host, V3 = THREE.Vector3;
   const eye = new THREE.PerspectiveCamera(62, PIC[0] / PIC[1], 0.08, 260), cast = new THREE.Group(), others = new Npcs(cast), set = createSet({ net, hidden, IA: host.IA, cast, eye }), folk = new Map(); // folk: 다른 층 화면에 나오는 사원들 {id: {a 사람, hand 손에 든 것}}
@@ -33,15 +33,15 @@ export function createCctv(host) {
   /* ── 서버에 어느 층을 보고 있는지 알린다. 내 층은 이미 다 받고 있다 ── */
   function tell(now, force) {
     if (net.solo) return; if (me.f !== home) { home = me.f; told = null; } // 층을 옮기면 서버가 잊는다
-    const want = on && !document.hidden && on.cam.f !== me.f ? on.cam.f : null; if (want === told || !net.live || (!force && now - toldAt < TELL_MS)) return; if (want || told) net.send({ t: 'cam', f: want }); told = want; toldAt = now;
+    const want = on && !document.hidden && !host.shut() && on.cam.f !== me.f ? on.cam.f : null; if (want === told || !net.live || (!force && now - toldAt < TELL_MS)) return; if (want || told) net.send({ t: 'cam', f: want }); told = want; toldAt = now;
   }
   net.on('cam', ({ f, l }) => { for (const [id, x, y, z, h, a, s] of l || []) { const e = people.get(id); if (!e) continue; e.f = f; host.setAt(e, { x, y, z, h }, true); e.pose = a; e.s = s ?? null; e.move = 0; folk.get(id)?.a.pos.copy(e.pos); } });
   net.on('welcome', () => { told = null; toldAt = 0; }); net.on('down', () => { told = null; });
   document.addEventListener('visibilitychange', () => tell(performance.now(), true));
 
-  /* ── 보기 시작하고 그만두기 ── canvas 는 앱의 2D 그림판, state(말) 은 wait 여는 중 | live 나오는 중 | off 3D 를 못 그림 */
+  /* ── 보기 시작하고 그만두기 ── canvas 는 앱의 2D 그림판, state(말) 은 wait 여는 중 | live 나오는 중 | off 3D 를 못 그림 | shut 숨바꼭질의 술래라 닫힘 */
   function open(canvas, id, tellState) {
-    const cam = CAMS.find((c) => c.id === id) || CAMS[0], my = { canvas, g: canvas.getContext('2d', { alpha: false }), cam, state: tellState }; if (on?.cam.f !== cam.f) clear(); on = my; state = ''; last = 0; ready = null; aim(cam); set.watch(cam.f === me.f ? null : cam.f); canvas.width = PIC[0]; canvas.height = PIC[1]; say(renderer ? 'wait' : 'off'); tell(performance.now(), true);
+    const cam = CAMS.find((c) => c.id === id) || CAMS[0], my = { canvas, g: canvas.getContext('2d', { alpha: false }), cam, state: tellState }; if (on?.cam.f !== cam.f) clear(); on = my; state = ''; last = 0; ready = null; aim(cam); set.watch(host.shut() || cam.f === me.f ? null : cam.f); canvas.width = PIC[0]; canvas.height = PIC[1]; say(host.shut() ? 'shut' : renderer ? 'wait' : 'off'); tell(performance.now(), true);
     return { cam, close() { if (on !== my) return; on = null; clear(); tell(performance.now(), true); }, count: () => count(cam.f) };
   }
   const bye = (q) => { q.a.dispose(); q.hand?.dispose(); };
@@ -51,7 +51,7 @@ export function createCctv(host) {
 
   /* ── 한 프레임을 시작할 때마다 부른다. 때가 되었으면 한 장 그린다 ── */
   function tick() {
-    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); set.watch(f === me.f ? null : f); if (!renderer) return;
+    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); if (host.shut()) { if (state !== 'shut') { clear(); ready = null; on.g.fillRect(0, 0, ...PIC); say('shut'); } return; } if (state === 'shut') say(renderer ? 'wait' : 'off'); set.watch(f === me.f ? null : f); if (!renderer) return;
     if (!on.canvas.isConnected) { if (on.seen) { on = null; clear(); } return; } on.seen = true; let x = built.get(f);
     if (!x) { say('wait'); ready = null; if (!lifts.riding) host.prepare(f); return; } // 엘리베이터가 움직이는 동안에는 그 층이 먼저다
     const gap = Math.max(MODE.lite ? 480 : 205, cost * 7), age = Math.min(0.6, (now - last) / 1000); if (now - last < gap) return;

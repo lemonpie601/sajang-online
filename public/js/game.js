@@ -343,7 +343,7 @@ const phone = (G.phone = createPhone(G)); G.posts = createPosts(G); G.pc = creat
 const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e) }));
 lifts = new Lifts(scene, { audio, inCab, locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, others: () => [...people.values()].filter((e) => e.f === me.f).map((e) => e.pos), refreshColliders });
 G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab });
-G.cctv = createCctv({ scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built, prepare, seatAt, setAt, UP, IA, things: () => [...IA.drops.values()].flatMap((e) => e.b || []), now: () => ({ ph, night, view, lamp, mood }) });
+G.cctv = createCctv({ scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built, prepare, seatAt, setAt, UP, IA, things: () => [...IA.drops.values()].flatMap((e) => e.b || []), now: () => ({ ph, night, view, lamp, mood }), shut: () => G.play.seeking > 0 });
 { const pick = lifts.pick.bind(lifts); lifts.pick = (c, f) => { const ok = pick(c, f); if (ok && inCab() === c) net.send({ t: 'lift', c: c.i, f }); return ok; }; }
 
 /* ---------- 서버에서 온 소식 ---------- */

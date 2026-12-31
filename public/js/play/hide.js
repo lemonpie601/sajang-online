@@ -1,5 +1,5 @@
 // 숨바꼭질: 사옥 전체에서 한 판. 안 낀 사원에게는 치울 수 있는 진행 줄 하나만 보인다. 잡혔는지는 서버가 정하고, 화면은 가까이 온 사원에게 '잡기' 만 띄운다.
-const NEAR = 2, HIGH = 1.2, MARK = '술래', RULES = ['술래는 여섯 명마다 한 명이에요. 40초 동안 숨고, 3분 동안 찾아요.', '술래는 2m 안에 있는 사원을 잡을 수 있어요. 잡힌 사원도 술래가 돼요.', '어느 층에 숨어도 돼요. CCTV와 접속 명단은 단서로 써도 돼요.'];
+const NEAR = 2, HIGH = 1.2, MARK = '술래', RULES = ['술래는 여섯 명마다 한 명이에요. 40초 동안 숨고, 3분 동안 찾아요.', '술래는 2m 안에 있는 사원을 잡을 수 있어요. 잡힌 사원도 술래가 돼요.', '어느 층에 숨어도 돼요. 술래는 CCTV를 볼 수 없고, 접속 명단은 단서로 써도 돼요.'];
 const NO = { often: '숨바꼭질은 2분에 한 번 부를 수 있어요.', late: '지금은 낄 수 없어요. 다음 판에 낄 수 있어요.', full: '자리가 다 찼어요. 다음 판에 낄 수 있어요.', few: '두 명부터 시작할 수 있어요.', far: '조금 더 가까이 가야 해요.' };
 const FLOORS = ['RF', '4F', '3F', '2F', '1F', 'B1'], floorName = (f) => ({ RF: '옥상', B1: '지하 1층' }[f] || f.replace('F', '층')), clock = (s) => (s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`);
 export function createHide(c) {
@@ -68,6 +68,8 @@ export function createHide(c) {
     else if (m.k === 'no') { c.snd(m.why === 'far' ? 'ui_click' : 'door_locked', { gain: 0.6 }); c.toast(m.why === 'rest' ? `조금 전에 끝났어요. ${Math.max(1, Math.ceil(m.ms / 1000))}초 뒤에 부를 수 있어요.` : NO[m.why] || NO.late); }
   });
   return {
+    // 술래인 동안 CCTV 가 닫혀 있을 시간(초). 술래가 아니면 0. 숨는 동안이면 찾는 3분을 더한다
+    get seeking() { return seeker() && g.ph !== 'open' ? left() + (g.ph === 'hide' ? 180 : 0) || 1 : 0; },
     items: [{ id: 'hide', icon: 'seek', n: '숨바꼭질', d: () => (!g ? '사옥 전체에서 숨고 찾기' : g.in ? '지금 하고 있어요' : g.ph === 'seek' ? '하는 중이에요. 다음 판에 낄 수 있어요' : `${g.n}명이 모였어요. 지금 낄 수 있어요`), run() { if (g?.in) show(); else if (!g) setup(); else if (g.ph === 'seek') c.toast(NO.late); else say('in'); } }],
     state(s) { const m = s.hide; if (was === me.id && m?.k !== 'me') c.toast('연결이 끊긴 사이에 숨바꼭질에서 빠졌어요.'); was = null; if (m?.k === 'me') mine(m); else if (m) other(m); },
     reset() { if (g?.in) was = me.id; g = null; clear(); line(null); },

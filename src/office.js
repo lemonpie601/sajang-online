@@ -1592,9 +1592,9 @@ const HANDLERS = {
     }
   },
 
-  // 다른 층을 CCTV 로 본다. 지금 있는 사람들과 화이트보드의 그림을 한 번 주고, 그다음은 그 층의 moves, pose, 그림이 바뀐 것이 함께 온다. 못 보는 층이면 끈다.
+  // 다른 층을 CCTV 로 본다. 지금 있는 사람들과 화이트보드의 그림을 한 번 주고, 그다음은 그 층의 moves, pose, 그림이 바뀐 것이 함께 온다. 못 보는 층이거나 숨바꼭질의 술래면 끈다.
   cam(ws, a, msg) {
-    const f = canEnter(a.rank, msg.f) && msg.f !== a.f ? msg.f : null;
+    const f = canEnter(a.rank, msg.f) && msg.f !== a.f && !this.play.hide.seeks(a.id) ? msg.f : null;
     a.v = f;
     this.save(ws, a);
     if (!f) return;
