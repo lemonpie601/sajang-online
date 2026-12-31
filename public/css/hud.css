@@ -2,9 +2,9 @@
 #hud{--gap:12px;--plate:rgba(13,13,16,.92);--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);position:fixed;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;padding:calc(var(--gap) + var(--st)) calc(var(--gap) + var(--sr)) 0 calc(var(--gap) + var(--sl))}
 #hud button,#hud input,#hud aside,#emotes,#hStick{pointer-events:auto}
 /* 판 하나의 모양. 판 안의 단추는 테두리 없이 얹힌다 */
-.hSign,#hMenuBtn,#banner,#hNet,.hTodo,#hItem,.hTools,#hViews,#say,#hActs,#hTalk,#hOffer,#emotes{background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift)}
-#hud :is(#hNet,.hTodo,#hItem,#hViews,#say,#hActs,#tkReplies,#hMenuNav,#hPeople) button,#tkClose,#hMenuClose{background:none;border:0;border-radius:0}
-#hud :is(#hNet,.hTodo,#hItem,#hViews,#say,#hActs,#tkReplies,#hMenuNav,#hPeople) button:focus-visible{outline-offset:-3px;border-radius:var(--r)}
+.hSign,#hMenuBtn,#banner,#hNet,.hTodo,#hItem,.hTools,#say,#hActs,#hTalk,#hOffer,#emotes{background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift)}
+#hud :is(#hNet,.hTodo,#hItem,#say,#hActs,#tkReplies,#hMenuNav,#hPeople) button,#tkClose,#hMenuClose{background:none;border:0;border-radius:0}
+#hud :is(#hNet,.hTodo,#hItem,#say,#hActs,#tkReplies,#hMenuNav,#hPeople) button:focus-visible{outline-offset:-3px;border-radius:var(--r)}
 #hud svg{pointer-events:none}
 @keyframes rise{from{opacity:0;translate:0 8px}}
 @keyframes drawer{from{opacity:0;translate:28px 0}}
@@ -99,13 +99,6 @@
 @media (max-width:1199px){#hud.chatting:not(.touch) #hItem .nm{flex:1 0 100%;max-width:none;padding-block:7px 4px}}
 
 /* 시점 고르기: 단추 아래로 펴진다 */
-#hViews{position:absolute;top:calc(100% + 7px);right:0;z-index:6;display:grid;gap:2px;padding:5px;min-width:158px;background:#101013;animation:show .14s var(--ease)}
-#hud #hViews button{display:flex;justify-content:flex-start;gap:11px;min-height:44px;padding:0 14px 0 11px;border-radius:4px;font-size:14.5px;font-weight:650;color:#dadbe0}
-#hViews .ic{width:20px;height:20px}
-#hud #hViews button:hover{background:var(--in);color:var(--ink)}
-#hud #hViews [aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:750}
-#hViews .keyHint{margin:3px 8px 4px;font-size:12px;color:var(--soft)}
-.touch #hViews .keyHint{display:none}
 #hCross{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;display:none}
 #hCross .ic{display:block;width:16px;height:16px;overflow:visible;color:#fff}
 #hCross path{stroke:#0c0c0f;stroke-width:3;paint-order:stroke}

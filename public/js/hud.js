@@ -7,7 +7,7 @@ import { createChatlog } from './chatlog.js';
 import { Avatar } from './avatar.js';
 import { createRange, rangeTag } from './range.js';
 const $ = (s) => document.querySelector(s);
-const VIEWS = [[1, '1인칭', 'view1'], [3, '3인칭', 'view3'], [2, '2인칭', 'view2']];
+const VIEWS = { 1: ['1인칭', 'view1', '3인칭'], 2: ['마주 보기', 'view2', '1인칭'], 3: ['3인칭', 'view3', '1인칭'] }; // 2는 고를 수 없고, 얼굴을 마주 보는 카메라가 필요할 때만 쓴다
 const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
 // 할 일의 이름을 보고 아이콘을 고른다. 위에서부터 먼저 맞는 것. 없으면 아이콘 없이 쓴다
 const ACT_ICONS = [[/말 걸기$/, 'talk'], [/건네기$/, 'give'], [/명함첩/, 'cards'], [/명함 보기$/, 'card'], [/출입증/, 'pass'], [/^앉기$/, 'sit'], [/^일어나기$/, 'person'], [/층 버튼|엘리베이터/, 'lift'], [/버리기$/, 'trash'], [/퇴근/, 'exit'], [/불 켜고/, 'bulb'], [/화면 켜고/, 'tv'], [/화이트보드|게시판/, 'board'], [/화분|꽃/, 'leaf'], [/출력|인쇄/, 'print'], [/커피|물 따르기|음료/, 'cup'], [/간식|다과|컵라면|아이스크림/, 'eat'], [/기록 읽고|책|잡지|서류철/, 'book'], [/집기$|꺼내기$|고르기$|들기$|뽑기$|챙기기$|열기$|가기$/, 'take'], [/^더 보기$/, 'more'], [/^처음으로$/, 'undo']];
@@ -43,9 +43,8 @@ export function createHud(G, handlers = {}) {
   }
 
   /* 시점 */
-  const views = VIEWS.map(([n, t, ic]) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => { e.currentTarget.blur(); click(); viewPop.set(false); on('onView', n); } }, icon(ic), h('span', { textContent: t })));
-  const viewBtn = $('#hViewBtn'), viewPop = pop(viewBtn, $('#hViews')); $('#hLook').parentElement.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.hTools')) viewPop.set(false); }); $('#view')?.addEventListener('pointerdown', () => viewPop.set(false));
-  $('#hViews').append(...views, h('p', { className: 'keyHint', 'aria-hidden': 'true' }, h('kbd', { textContent: 'V' }), '로도 바뀌어요'));
+  // 시점은 1인칭과 3인칭 둘뿐이라 한 번 누르면 바로 바뀐다
+  const viewBtn = $('#hViewBtn'); viewBtn.addEventListener('click', () => { viewBtn.blur(); click(); on('onView', view === 1 ? 3 : 1); });
 
   /* 할 일 */
   const tasksBtn = $('#hTasksBtn'), tasks = $('#hTasks');
@@ -106,7 +105,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   function measure(now) {
     wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#hViews', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
@@ -254,7 +253,7 @@ export function createHud(G, handlers = {}) {
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
-    setView(n) { view = n; wallsAt = 0; views.forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === n))); const v = VIEWS.find((q) => q[0] === n); viewBtn.replaceChildren(icon(v[2])); viewBtn.setAttribute('aria-label', `시점: ${v[1]}. 바꾸기`); viewBtn.dataset.tip = `${v[1]} (V)`; },
+    setView(n) { view = n; wallsAt = 0; const [t, ic, next] = VIEWS[n]; viewBtn.replaceChildren(icon(ic)); viewBtn.setAttribute('aria-label', `시점: ${t}. ${next}으로 바꾸기`); viewBtn.dataset.tip = `${next}으로 바꾸기 (V)`; },
     setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
     setTasks(l) { l ||= []; { const n = l.filter((t) => t.done).length; if (l.length && n !== doneN) { if (doneN < 0) peek(9000); else if (n > doneN) peek(6000); doneN = n; } } tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < l.filter((t) => t.done).length ? 'on' : '' }))); tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
     // 주머니. l: 칸 넷 {i: 물건 값, u: 남은 횟수} 또는 null, n: 손에 든 칸(-1 빈손). 비었으면 상자도 없다

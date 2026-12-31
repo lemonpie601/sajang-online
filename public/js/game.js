@@ -58,7 +58,7 @@ function lost(e) {
 canvas.addEventListener('webglcontextlost', lost);
 function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, { lite: 1, low: 1, mid: 1.5, high: 2 }[settings.quality], Math.sqrt({ lite: 0.9e6, low: 1.3e6, mid: 1.9e6, high: 4.2e6 }[settings.quality] / (w * h))) * fine); renderer.setSize(w, h, false); reflect.size(w, h); }
 const baseFov = () => { const p = innerWidth < innerHeight; return view === 1 ? (p ? 78 : 68) : p ? 72 : 58; };
-let view = [1, 2, 3].includes(saved.view) ? saved.view : 3, yaw = 0, pitch = -0.12, dist = 3.6, shownDist = 3.6; addEventListener('resize', resize);
+let view = [1, 3].includes(saved.view) ? saved.view : 3, yaw = 0, pitch = -0.12, dist = 3.6, shownDist = 3.6; addEventListener('resize', resize);
 
 let tight = false; const R = 0.24, SEAT_DROP = 0.43; // 몸 반지름, 앉은 그림의 엉덩이 높이
 /* ---------- 상태 ---------- */
@@ -107,10 +107,10 @@ const fader = $('#fade'); let fading = false; function fade(fn) { if (fading) re
 /* ---------- 조작 ---------- */
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), busy = () => paused || ui.isOpen() || document.body.classList.contains('entering');
 const release = () => { keys.clear(); stick.x = stick.y = 0; };
-addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyQ') IA.toggle(); else if (c === 'KeyV') setView({ 1: 3, 3: 2, 2: 1 }[view]); });
+addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyQ') IA.toggle(); else if (c === 'KeyV') setView(view === 1 ? 3 : 1); });
 // 뗀 글쇠는 말하기 칸이나 폰 안에서 떼더라도 꼭 받는다. 놓치면 걷기가 눌린 채로 남아 다른 글쇠까지 엉뚱한 쪽으로 간다
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.key === 'Meta') release(); }, true); addEventListener('focusin', () => { if (typing()) release(); }); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-// 1인칭은 화면을 잡고 끄는 느낌(왼쪽으로 끌면 오른쪽을 본다). 3인칭과 2인칭은 끄는 쪽으로 시점이 돈다. 설정은 시점마다의 기본값을 뒤집는다
+// 1인칭은 화면을 잡고 끄는 느낌(왼쪽으로 끌면 오른쪽을 본다). 3인칭은 끄는 쪽으로 시점이 돈다. 설정은 시점마다의 기본값을 뒤집는다
 function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1) * (view === 1 ? 1 : -1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
 // 1인칭에서 마우스를 붙잡았을 때: 왼쪽으로 움직이면 왼쪽, 위로 움직이면 위를 본다
 const aim = makeAim(canvas, { first: () => view === 1 && !!me.prof, free: () => busy() || typing() || !!chat || hud.popOpen || boards.on || phone.on, look(dx, dy) { const k = 0.0022 * (settings.sensFps ?? 1); yaw = wrap(yaw - dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch - dy * k * (settings.invertY ? -1 : 1))); },
@@ -129,9 +129,9 @@ function tap(x, y) {
 }
 // 조준점이 가리키는 것을 한다. 가까이 할 일이 없으면 그 자리의 사람이나 엘리베이터 버튼을 누른 것으로 본다
 function shoot() { if (hud.runPicked()) return; const a = choices.find((c) => c.id !== 'up' && c.id !== 'cop'); if (a) choose(a.id); else tap(innerWidth / 2, innerHeight / 2); }
-function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); if (n === 1) aim.ask(); }
+function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); if (n !== 2) store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); if (n === 1) aim.ask(); }
 function jump() { if (busy() || me.air) return; if (boards.on) return boards.stop(); if (me.seat) return stand(); setPose(null); me.vy = 4.6; me.air = true; audio.play('jump', { gain: 0.6 }); }
-function setPose(k, seat) { if (k === me.pose && !seat) k = me.seat ? 'sit' : null; me.pose = k; me.actor?.setPose(k); net.send({ t: 'pose', a: k, ...(me.seat && k ? { s: me.seat.n } : {}) }); if (k && k !== 'sit') { audio.play('emote_' + k); fired('pose'); } if (view === 1 && k && k !== 'sit') hud.toast('3인칭이나 2인칭으로 바꾸면 표정이 보여요.', 2500); }
+function setPose(k, seat) { if (k === me.pose && !seat) k = me.seat ? 'sit' : null; me.pose = k; me.actor?.setPose(k); net.send({ t: 'pose', a: k, ...(me.seat && k ? { s: me.seat.n } : {}) }); if (k && k !== 'sit') { audio.play('emote_' + k); fired('pose'); } if (view === 1 && k && k !== 'sit') hud.toast('3인칭으로 바꾸면 표정이 보여요.', 2500); }
 function stand(quiet) { const s = me.seat; if (!s) return; me.seat = null; let [x, z] = s.back; if (Math.hypot(x - s.x, z - s.z) > 1.6 || !clearAt(x, z)) for (let i = 0; i < 24; i++) { const a = s.h + (i >> 1) * (i % 2 ? 1 : -1) * 0.55, d = 0.55 + (i / 8 | 0) * 0.3; if (clearAt(s.x + Math.sin(a) * d, s.z + Math.cos(a) * d)) { x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; break; } } me.pos.x = x; me.pos.z = z; me.pos.y = space.ground(x, z, 0.3); setPose(null); if (!quiet) audio.play('chair', { gain: 0.5 }); }
 const clearAt = (x, z) => { const q = { x, y: 0, z }; space.push(q, R); return Math.hypot(q.x - x, q.z - z) < 0.02; };
 // 고른 의자에 누가 있으면 조용히 바로 옆 빈 의자에 앉는다. 누구의 자리도 아니다
@@ -139,7 +139,7 @@ function sit(s) {
   if (me.seat) return; if (IA.taken(s.n)) { let best = null, bd = 3.2; fl.seats.forEach((q, n) => { const d = Math.hypot(q.x - s.x, q.z - s.z); if (n !== s.n && d < bd && Math.abs(q.y - s.y) < 0.4 && !IA.taken(n) && space.ray(me.pos.x, 1.2, me.pos.z, q.x, 1.2, q.z, 0, 1.6) >= 0.99) { bd = d; best = { ...q, n }; } }); if (!best) return; s = best; }
   me.vel.set(0, 0, 0); me.seat = { ...s, back: [me.pos.x, me.pos.z] }; seatAt(me.pos, s); me.heading = s.h; yaw = wrap(s.h + Math.PI + (view === 3 ? 0.6 : 0)); if (view === 2) roomyYaw(); setPose('sit', true); audio.play(s.y > 0.455 ? 'chair' : 'sofa', { x: s.x, z: s.z }); fired('sit');
 }
-// 2인칭: 얼굴 앞이 막혀 있으면 덜 막힌 옆쪽으로 카메라를 돌린다
+// 얼굴을 마주 보는 카메라(고를 수는 없다): 얼굴 앞이 막혀 있으면 덜 막힌 옆쪽으로 카메라를 돌린다
 function roomyYaw() { let best = 0, bd = -1; for (const o of [0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]) { const a = me.heading + Math.PI + o, t = space.ray(me.pos.x, me.pos.y + 1.2, me.pos.z, me.pos.x - Math.sin(a) * 2.6, me.pos.y + 1.45, me.pos.z - Math.cos(a) * 2.6, 0.14); if (t > bd + 0.12) { bd = t; best = o; } if (t > 0.92) break; } yaw = wrap(me.heading + Math.PI + best); }
 const seatAt = (p, s) => p.set(s.x + Math.sin(s.h) * 0.14, s.y - SEAT_DROP, s.z + Math.cos(s.h) * 0.14);
 
