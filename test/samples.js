@@ -50,6 +50,9 @@ export const SAMPLES = {
   async boardAfter(c, G, q) { for (const t of (q.get('press') || '').split(',').filter(Boolean)) { await new Promise((ok) => setTimeout(ok, 500)); [...c.document.querySelectorAll('#phone button, #dlg button')].find((b) => b.offsetParent && (b.textContent + (b.getAttribute('aria-label') || '')).includes(t))?.click(); } },
 
   async log(c) { Object.assign((await load(c, 'daily')).today(), { in: '09:02', minutes: 134, rooms: ['1F 로비', '1F 사내 카페', '2F 크리에이티브팀', 'RF 옥상정원'], jobs: ['카페에서 음료 받기', '화이트보드에 그리기', '다른 사원에게 명함 건네기'], met: ['한별', '도윤'], items: ['카페라테', '결재 서류'], cards: 2, given: 1, memo: '라테가 맛있었다' }); },
+
+  // 고른 카메라(a={"cam":"cafe"}) 앞에 사원 셋을 세운다
+  async cctv(c, G, q) { const load = (n) => c.eval('(u) => import(u)')(new URL(`js/${n}.js`, c.location.href).href), { CAMS } = await load('cctv'), { planOf } = await load('world/building'), k = CAMS.find((v) => v.id === JSON.parse(q.get('a') || '{}').cam) || CAMS[0], P = planOf(k.f), a = k.yaw * Math.PI / 180; G.net.solo = false; G.net.live = true; [[0, 3.6, 180], [-1, 4.4, 0], [1.1, 4.9, 90]].forEach(([side, far, turn], i) => G.net.emit('join', { p: { ...G.me.prof, id: 'v' + i, name: ['한별', '도윤', '세아'][i], look: { hairBack: i, outfit: i }, f: k.f, x: Math.round((P.x(k.px) + Math.sin(a) * far - Math.cos(a) * side + 40) * 100), y: Math.round((P.z(k.py) + Math.cos(a) * far + Math.sin(a) * side + 40) * 100), z: 0, h: ((k.yaw + turn) % 360 + 360) % 360 } })); },
 };
 const WHO = [['한별', 'strategy', '3기'], ['이름이아주긴사원입니다', 'creative', '5기'], ['도윤', 'records', '1기'], ['세아', 'special', '4기'], ['모카', 'creative', '스태프']];
 const WORDS = [

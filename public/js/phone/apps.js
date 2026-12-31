@@ -12,10 +12,11 @@ export const APPS = {
   texts: { name: '문자', icon: 'talk', load: () => import('./texts.js') },
   camera: { name: '카메라', icon: 'camera', load: () => import('./camera.js') },
   board: { name: '사내게시판', icon: 'board', load: () => import('./board.js') },
+  cctv: { name: 'CCTV', icon: 'cctv', load: () => import('./cctv.js') },
   log: { name: '근무일지', icon: 'book', load: () => import('./log.js') },
   notice: { name: '회사 공지', icon: 'all', load: () => import('./notice.js') },
   album: { name: '사진첩', icon: 'image', load: () => import('./album.js') },
   x: { name: '트위터', icon: 'x', load: () => import('./x.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['texts', 'camera', 'album', 'x', 'board'];
+export const PHONE = ['texts', 'camera', 'album', 'x', 'board', 'cctv'];
