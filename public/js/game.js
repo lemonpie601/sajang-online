@@ -363,7 +363,7 @@ const lobby = setupGate({ sfx: G.sfx, unlock: () => audio.unlock(), ready: () =>
 async function recall() {
   await hired; const s = store.get(), p = s.profile; net.token = s.token || null; net.solo = !served || p.id === 'me'; hidden.clear(); for (const i of s.hidden || []) hidden.add(i); daily.forget(); if (p.id === 'me') return withSprites(p);
   if (!served) { net.solo = false; await net.probe(); if (net.solo) throw new Error('서버에 연결하지 못했어요. 잠시 뒤에 다시 찍어 주세요.'); return again(); }
-  try { return (await net.api('/api/me')).profile; } catch (x) { throw x.status === 401 ? new Error('더는 쓸 수 없는 사원증이에요. 이미 퇴사한 사원이에요.') : x; }
+  try { return (await net.api('/api/me')).profile; } catch (x) { throw x.status === 401 ? new Error('더는 쓸 수 없는 사원증이에요. 퇴사했거나 지워진 사원이에요.') : x; }
 }
 // 이어 하기 코드로 들어온 사원도 사원증 한 장이 된다. 이미 있는 사원이면 그 사원증을 쓴다
 function takeOver() {

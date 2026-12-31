@@ -17,8 +17,8 @@ export function isAgain() { try { const v = sessionStorage.getItem(STRAIGHT); se
 /* host: { recall() 고른 사원을 불러온다, enter(사원) 닫힌 문 뒤에서 사옥에 세운다, opened(찍은 뒤 지난 시간), ready() 3D가 다 됐나, world() 다 될 때까지, register(돌아갈 곳이 있나), resume(), sfx(이름), unlock() } */
 export function setupGate(host) {
   const root = $('#gate'), list = $('#gCards'), reader = $('#gReader'), sayEl = $('#gSay'), go = $('#gGo'), more = $('#gMore'), out = $('#gOut'), still = matchMedia('(prefers-reduced-motion: reduce)');
-  let cards = [], items = new Map(), busy = false, taking = false, skipped = false, wake = null, t0 = 0, stage = '사옥을 짓고 있어요', waiting = false, turn = 0;
-  const api = { on: false, shut: false, hold: '', open, pass: () => pick(cards[0]?.id, true), served(on) { more.hidden = !on; }, stage(text) { stage = text; if (waiting) say(`확인했어요. ${stage}`); } };
+  let cards = [], items = new Map(), busy = false, taking = false, skipped = false, wake = null, t0 = 0, stage = '사옥을 짓고 있어요', waiting = false, online = false, turn = 0;
+  const api = { on: false, shut: false, hold: '', open, pass: () => pick(cards[0]?.id, true), served(on) { online = on; more.hidden = !on; for (const i of items.values()) i.tag(); }, stage(text) { stage = text; if (waiting) say(`확인했어요. ${stage}`); } };
   const say = (text, lamp = '') => { sayEl.textContent = text; reader.dataset.lamp = lamp; };
   const ask = () => say(taking ? '뺄 사원증을 골라 주세요' : cards.length > 1 ? '출근할 사원증을 골라 주세요' : '사원증을 찍어 주세요');
   const wait = (ms) => (skipped ? Promise.resolve() : new Promise((ok) => { const id = setTimeout(done, ms); function done() { clearTimeout(id); wake = null; ok(); } wake = done; })), frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
@@ -33,8 +33,9 @@ export function setupGate(host) {
   function item(c) {
     const p = c.profile, btn = h('button', { type: 'button', className: 'gCard', 'aria-label': `${p.name} 사원증, ${p.rank === 'trainee' ? DEPTS.trainee : badge(p)}`, onclick: () => (taking ? remove(c) : pick(c.id)) }), cap = h('p', { className: 'gCap', 'aria-hidden': 'true' }), li = h('li', {}, btn, cap);
     const fill = (q) => { const url = paperUrl(q, 'card'), plain = () => { btn.replaceChildren(face(q)); cap.replaceChildren(); }; if (!url) return plain(); btn.replaceChildren(h('img', { className: 'gPic', src: url, alt: '', draggable: false, onerror: plain })); cap.replaceChildren(h('b', { textContent: q.name }), h('span', { textContent: q.rank === 'trainee' ? DEPTS.trainee : badge(q) })); };
-    if (p.id === 'me') { const my = turn; db.withSprites(p, c.id).then((q) => { if (my === turn) fill(q); }); } else fill(p); // 서버 없이 만든 사원의 그림은 이 브라우저에서 꺼내 온다
-    items.set(c.id, { li, btn }); return li;
+    const tag = () => { if (online && p.id === 'me' && !li.querySelector('.gOnly')) cap.append(h('span', { className: 'gOnly', textContent: '혼자 둘러보는 사원증' })); }; // 서버가 있어도 이 사원은 이 브라우저에만 있다
+    if (p.id === 'me') { const my = turn; db.withSprites(p, c.id).then((q) => { if (my === turn) { fill(q); tag(); } }); } else fill(p); // 서버 없이 만든 사원의 그림은 이 브라우저에서 꺼내 온다
+    items.set(c.id, { li, btn, tag }); tag(); return li;
   }
   function render() { turn++; cards = store.list(); items = new Map(); taking = false; list.replaceChildren(...cards.map(item)); go.hidden = cards.length !== 1; mode(); }
   function mode() { root.classList.toggle('taking', taking); out.textContent = taking ? '그만두기' : '사원증 빼기'; out.setAttribute('aria-pressed', String(taking)); ask(); }

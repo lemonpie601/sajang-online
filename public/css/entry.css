@@ -233,8 +233,6 @@
   .tabs button{min-height:44px;font-size:14.5px}
   .pane{padding:16px var(--p) 20px}
   .cells{gap:14px 20px}
-  .cells>.third{grid-column:span 2}
-  .cells>.third:not(.staffOnly){grid-column:span 2}
   .lookBar{top:-16px;padding:10px 0;margin-top:-10px}
   .actions{padding:6px var(--p) calc(6px + var(--sb))}
   #entryGo,#entrySkip{min-height:44px;font-size:15.5px;padding-block:4px}
@@ -246,6 +244,9 @@
   #entryForm{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
   .booth{display:none}
 }
+
+/* 신청서와 사원증 화면에서는 알림을 아래에 띄워 리더기와 제목을 가리지 않는다 */
+body.entering #toast{top:auto;bottom:calc(92px + var(--sb))}
 
 /* ── 사원증 화면 ── 검은 문 두 짝 앞의 리더기. 문이 양쪽으로 열리면 뒤에 진짜 3D 정문이 있다 */
 #gate{--door:#0d0d10;--rim:rgba(201,204,211,.34);--h:clamp(170px,calc(100dvh - 506px),330px);position:fixed;inset:0;z-index:20;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -283,7 +284,7 @@
 .gCap{padding-top:9px;text-align:center;line-height:1.35}
 .gCap:empty{display:none}
 .gCap b{display:block;font-size:15px;font-weight:750}
-.gCap span{font-size:13px;color:var(--soft)}
+.gCap span{display:block;font-size:13px;color:var(--soft)}
 .gFace{display:flex;flex-direction:column;width:calc(var(--h)*5/7);height:var(--h);padding:calc(var(--h)*.045) calc(var(--h)*.05) calc(var(--h)*.04);background:#1d1e24;border:1px solid var(--silver);border-radius:10px;box-shadow:var(--lift);color:var(--ink);text-align:left;line-height:1.3}
 .gCo{display:flex;align-items:center;gap:5px;font:700 max(11.5px,calc(var(--h)*.042))/1.3 var(--serif);color:var(--silver)}
 .gCo .ic{width:10px;height:10px}
