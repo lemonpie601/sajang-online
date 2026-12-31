@@ -1,0 +1,22 @@
+/* 숨바꼭질: 줄 치우기 단추, 작은 창, 술래가 세는 동안의 검은 화면 */
+#hud .plLine .hideX{width:36px;padding:0;margin-left:-4px;background:none;border:0;color:var(--soft)}
+#hud .plLine .hideX:hover{color:var(--ink)}
+.plLine .hideX .ic{width:16px;height:16px}
+#hud.touch .plLine .hideX{width:44px}
+.hideRules{margin:0;padding:0 0 0 17px;font-size:13px;line-height:1.5;color:#c3c5cc}
+.hideRules li+li{margin-top:3px}
+.hideWho{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.hideGot{list-style:none;margin:0;padding:0}
+.hideGot li{display:flex;justify-content:space-between;gap:12px;padding:7px 2px;border-top:1px solid var(--rim);font-size:14.5px;line-height:1.4}
+.hideGot span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hideGot b{flex:none;font-variant-numeric:tabular-nums}
+.hideGot .me span{font-weight:750;color:#f2b632}
+#hud .plHide .plBtns button:disabled{background:none;color:var(--soft);border-color:var(--rim);opacity:1}
+/* 폰과 자판까지 모두 덮는다 */
+#hud>.hideBlind{position:fixed;inset:0;width:auto;max-height:none;border:0;border-radius:0;box-shadow:none;background:#000;z-index:20;animation:none;touch-action:none;cursor:default}
+#hud .hideBlind>header{display:none}
+#hud .hideBlind .plBody{flex:1;place-content:center;justify-items:center;gap:clamp(8px,3vmin,20px);padding:calc(16px + var(--st)) calc(20px + var(--sr)) calc(16px + var(--sb)) calc(20px + var(--sl));text-align:center}
+.hideBlind .hideN{font:900 clamp(96px,38vmin,220px)/1 var(--serif);font-variant-numeric:tabular-nums}
+.hideBlind .plNote{max-width:32em;font-size:14.5px}
+#hud .hideBlind .plBtns button{min-width:120px}
+#hud.touch>.hideBlind{z-index:20}

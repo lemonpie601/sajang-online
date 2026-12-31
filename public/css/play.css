@@ -1,0 +1,89 @@
+/* 놀거리: 왼쪽 단추와 진행 줄, 고르는 판, 게임 창. 창은 컴퓨터에서 오른쪽 아래, 폰에서 화면 아래에 붙는다 */
+#hud #plBtn{pointer-events:auto;min-height:40px;gap:8px;padding:0 11px 0 12px;background:var(--plate);border:1px solid var(--rim);box-shadow:var(--lift);color:var(--ink);font-size:14px;font-weight:700}
+#hud #plBtn:hover{background:#26272d}
+#hud #plBtn[aria-expanded=true]{background:var(--ink);color:var(--paper)}
+#plBtn kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch #plBtn kbd{display:none}
+#hud.touch #plBtn{min-height:44px}
+#plLines{display:grid;gap:6px;max-width:min(300px,78vw)}
+#plLines:empty{display:none}
+.plLine{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 6px 5px 12px;background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift);font-size:13.5px;line-height:1.35}
+.plLine.hot{border-color:#f2b632}
+.plLine p{flex:1;min-width:0}
+.plLine b{display:block;font-weight:750;font-variant-numeric:tabular-nums}
+.plLine small{display:block;font-size:12.5px;color:#c3c5cc;overflow-wrap:anywhere}
+#hud .plLine button{flex:none;min-height:36px;padding:2px 11px;font-size:13.5px;background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#hud.touch .plLine button{min-height:44px}
+
+.plPane{position:absolute;right:calc(var(--gap) + var(--sr));bottom:calc(var(--gap) + var(--sb));width:min(360px,calc(100% - var(--gap)*2));max-height:calc(100% - 84px - var(--st));display:flex;flex-direction:column;background:#101013;border:1px solid var(--silver);border-radius:var(--R);box-shadow:var(--lift);pointer-events:auto;z-index:4;overflow:hidden;animation:rise .18s var(--ease)}
+.plPane.wide{width:min(460px,calc(100% - var(--gap)*2))}
+#hud.touch>.plPane{z-index:5}
+#plMenu{left:calc(var(--gap) + var(--sl));right:auto;top:calc(116px + var(--st));bottom:auto;max-height:calc(100% - 190px - var(--st));z-index:5}
+.plPane>header{flex:none;display:flex;align-items:center;gap:4px;min-height:48px;padding:0 4px 0 16px;border-bottom:1px solid var(--rim)}
+.plPane>header b{flex:1;min-width:0;font:900 17px/1.3 var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hud .plPane>header button{width:44px;min-height:44px;padding:0;background:none;border:0;color:var(--soft)}
+#hud .plPane>header button:hover{color:var(--ink)}
+#hud .plPane>header button:first-child{margin-left:-14px}
+.plBody{min-height:0;overflow:auto;padding:12px 14px 14px;display:grid;gap:8px;align-content:start}
+#hud .plBody::-webkit-scrollbar{width:10px}
+#hud .plBody::-webkit-scrollbar-track{background:none}
+#hud .plBody::-webkit-scrollbar-thumb{background:#5e6069;background-clip:padding-box;border:3px solid transparent;border-radius:5px}
+.plBody h2{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;font-weight:700;color:var(--soft);margin:6px 0 0}
+.plBody h2 small{font-weight:600}
+.plMoves{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#hud .plMoves button{min-height:46px;padding:2px 4px;font-size:14.5px;background:none;border:1px solid var(--line);color:var(--ink)}
+#hud .plMoves button:is(:hover,:active){background:var(--ink);color:var(--paper)}
+#hud .plRow{display:flex;width:100%;justify-content:flex-start;gap:13px;min-height:54px;padding:6px 10px 7px 12px;text-align:left;background:none;border:1px solid var(--rim);color:var(--ink)}
+#hud .plRow:hover{background:var(--in);border-color:var(--silver)}
+#hud .plRow:active{background:var(--ink);color:var(--paper)}
+#hud .plRow:disabled{opacity:.55}
+.plRow span{flex:1;min-width:0;line-height:1.3}
+.plRow b{display:block;font-size:15.5px;font-weight:700}
+.plRow small{display:block;font-size:12.5px;font-weight:500;color:#c3c5cc}
+.plRow:active small{color:inherit}
+.plRow .ic-go{width:15px;height:15px;color:var(--soft)}
+.plMute{display:flex;align-items:center;gap:9px;min-height:44px;font-size:13px;color:#c3c5cc;cursor:pointer}
+.plMute input{width:20px;height:20px;margin:0;accent-color:var(--ink);pointer-events:auto}
+.plSay{text-align:center;font-size:16px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.plSay.big{font:900 20px/1.4 var(--serif)}
+.plNote{font-size:13px;line-height:1.5;color:#c3c5cc;overflow-wrap:anywhere}
+.plBtns{display:flex;gap:8px}
+#hud .plBtns button{flex:1;min-height:48px;background:none;border-color:var(--line);color:var(--ink)}
+#hud .plBtns button:hover{background:var(--in)}
+#hud .plBtns .main{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#hud .plBtns .main:hover{background:var(--silver)}
+#hud .plBody input[type=text]{width:100%;min-height:46px;padding:0 12px;font-size:16px;background:var(--wash);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);pointer-events:auto}
+.plChips{display:flex;flex-wrap:wrap;gap:6px}
+#hud .plChips button{min-height:40px;padding:2px 11px;font-size:13.5px;font-weight:600;background:none;border:1px solid var(--line);color:var(--ink)}
+.plStep{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600}
+.plStep span{flex:1}
+.plStep b{min-width:42px;text-align:center}
+#hud .plStep button{width:46px;min-height:44px;padding:0;font-size:20px;background:none;border-color:var(--line);color:var(--ink)}
+/* 가위바위보 */
+.plHands{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#hud .plHand{position:relative;flex-direction:column;gap:5px;min-height:98px;padding:8px 4px;background:none;border:1px solid var(--line);color:var(--ink)}
+.plHand .ic{width:42px;height:42px;stroke-width:1.3}
+.plHand kbd{position:absolute;left:6px;top:6px;margin:0;min-width:18px;padding:0 3px;font-size:11.5px;line-height:16px}
+.touch .plHand kbd{display:none}
+#hud .plHand:hover:not(:disabled),#hud .plHand.on{background:var(--ink);color:var(--paper);opacity:1}
+#hud .plHand:disabled:not(.on){opacity:.4;background:none}
+.plLeft{display:block;height:3px;background:var(--silver);transform-origin:left;animation:drain linear forwards}
+.plVs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.plVs span{display:grid;justify-items:center;gap:4px;padding:10px 4px;border:1px solid var(--rim);border-radius:var(--r);color:var(--soft);min-width:0}
+.plVs span.on{border-color:#f2b632;color:var(--ink)}
+.plVs .ic{width:44px;height:44px;stroke-width:1.3}
+.plVs b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.plLad canvas{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain}
+
+/* 폰: 세로는 말하기 줄 위에 붙은 판, 가로는 오른쪽 */
+@media (max-width:559px),(max-width:699px) and (min-height:521px){
+  .plPane,.plPane.wide,#plMenu{left:0;right:0;top:auto;bottom:calc(50px + var(--sb));width:auto;max-height:calc(100% - 130px - var(--st));border-width:1px 0 0;border-radius:var(--R) var(--R) 0 0;box-shadow:0 -10px 28px -10px rgba(0,0,0,.5)}
+  #plMenu{max-height:min(560px,calc(100% - 120px - var(--st)))}
+}
+@media (min-width:560px) and (max-height:520px){
+  .plPane,.plPane.wide,#plMenu{left:auto;right:calc(8px + var(--sr));top:calc(8px + var(--st));bottom:calc(8px + var(--sb));max-height:none;width:min(360px,52vw)}
+  #hud.touch #plBtn{min-height:44px}
+  #plLines{max-width:min(260px,40vw)}
+  .plHand{min-height:84px}
+  .plLad canvas{max-height:58vh}
+}

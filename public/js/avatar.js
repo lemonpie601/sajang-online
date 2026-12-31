@@ -4,7 +4,7 @@ import { SPRITES, packKey } from './shared.js';
 import { DIR_RE, dirOf, guessDir, rearOf } from './rear.js';
 export { DOLL_W, DOLL_H };
 // 그림이 없는 동작은 앞에서부터 차례로 대신할 그림을 찾는다
-const FALLBACK = { idle: [], walk1: ['idle'], walk2: ['walk1', 'idle'], run: ['walk1', 'idle'], back: ['idle'], backwalk1: ['back', 'idle'], backwalk2: ['back', 'idle'], jump: ['run', 'idle'], sit: ['idle'], joy: ['idle'], sad: ['idle'], angry: ['idle'], surprise: ['idle'], shy: ['joy', 'idle'], sleep: ['sad', 'idle'], dance: ['joy', 'idle'], bow: ['idle'], wave: ['joy', 'idle'] };
+const FALLBACK = { idle: [], walk1: ['idle'], walk2: ['walk1', 'idle'], run: ['walk1', 'idle'], back: ['idle'], backwalk1: ['back', 'idle'], backwalk2: ['back', 'idle'], jump: ['run', 'idle'], sit: ['idle'], joy: ['idle'], sad: ['idle'], angry: ['idle'], surprise: ['idle'], shy: ['joy', 'idle'], sleep: ['sad', 'idle'], dance: ['joy', 'idle'], bow: ['idle'], wave: ['joy', 'idle'], clap: ['joy', 'idle'], cheer: ['joy', 'idle'], five: ['wave', 'joy', 'idle'] };
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const dolls = new Map(); let bytes = 0, budget = 2; // 같은 모습은 한 번만 그린다. 오래 안 쓴 것부터 버린다
 const small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, MAX = (small ? 50 : 130) * 1048576;
@@ -21,7 +21,7 @@ const queue = []; let busy = 0; // 한꺼번에 네 사람까지만 받는다
 function pack(url) { let p = packs.get(url); if (p) return p; p = new Promise((ok, no) => { const go = () => { busy++; readPack(url).then(ok, (e) => { packs.delete(url); no(e); }).finally(() => { busy--; queue.shift()?.(); }); }; busy < 4 ? go() : queue.push(go); }); packs.set(url, p); if (packs.size > 260) packs.delete(packs.keys().next().value); return p; }
 /* 다른 사원은 작은 그림(키 420)으로 두고, 화면에서 크게 보이는 가까운 몇 사람만 저장된 크기 그대로 푼다.
    people: 한 번에 크게 푸는 사람 수, bytes: 큰 그림에 쓰는 메모리(그림판과 3D 그림을 합친 어림값). game.js 가 품질에 맞춰 정한다 */
-const SMALL = 420, BIG = 900, hot = new Set(), bigs = new Set(); let beat = 0, held = 0, opening = 0;
+const SMALL = 420, BIG = 900, MINE = small ? 640 : BIG, hot = new Set(), bigs = new Set(); let beat = 0, held = 0, opening = 0;
 export const sharp = { people: 8, bytes: 140 * 1048576, drop: null, get stats() { return { people: hot.size, pics: bigs.size, mb: Math.round(held / 1048576) }; } };
 const cost = (c) => c.width * c.height * 4 * 2.34;
 export function setSharp(q) { const [n, mb] = small ? { lite: [2, 28], low: [3, 40], mid: [4, 56], high: [5, 72] }[q] : { lite: [4, 64], low: [6, 96], mid: [8, 140], high: [12, 220] }[q]; sharp.people = n; sharp.bytes = mb * 1048576; }
@@ -39,7 +39,7 @@ export class Avatar {
   load(k) {
     const e = this.images.get(k); if (!e || e.ok || e.busy) return; e.busy = true; const { id, src, key } = this.p, done = (img) => { e.busy = false; if (this.images.get(k) !== e) return img.close?.(); e.img = img; e.ok = true; e.at = Date.now(); this.version++; }, fail = () => { if (this.images.get(k) === e) { this.images.delete(k); this.version++; } };
     if (src?.[k]) { const i = new Image(); i.onload = () => done(i); i.onerror = fail; i.src = src[k]; return; }
-    pack(`/api/pack/${id}?v=${encodeURIComponent(key)}`).then(async (m) => (m[k] ? done(await decode(m[k], this.lazy ? SMALL : BIG)) : fail())).catch(fail);
+    pack(`/api/pack/${id}?v=${encodeURIComponent(key)}`).then(async (m) => (m[k] ? done(await decode(m[k], this.lazy ? SMALL : MINE)) : fail())).catch(fail);
   }
   // 화면에서 키가 몇 점(px)으로 보이는지 매 화면 알려 준다. 커지면 큰 그림으로, 작아지면 작은 그림으로. 경계에서 왔다 갔다 하지 않게 사이를 띄운다
   seen(px) {
