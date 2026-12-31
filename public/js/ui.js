@@ -164,7 +164,7 @@ export async function dayLog(G, { leaving = false } = {}) {
 // 근무일지 한 장
 function logSheet(l) {
   const cell = (k, v) => h('div', {}, h('dt', { textContent: k }), h('dd', { textContent: v })), some = (a) => (a.length ? a.join(', ') : '없음');
-  return h('section', { className: 'report' }, h('p', { className: 'date' }, h('strong', { textContent: longDate(l.date) }), l.duty && h('span', { textContent: l.duty })),
+  return h('section', { className: 'report' }, h('p', { className: 'date' }, h('strong', { textContent: longDate(l.date) }), l.duty && h('span', { textContent: `오늘 당직 ${l.duty}` })),
     h('dl', { className: 'clock' }, cell('출근', l.in || '기록 없음'), cell('퇴근', l.out || '근무 중'), cell('머문 시간', span(l.minutes))),
     h('h3', {}, '처리한 업무', h('small', { textContent: `${l.jobs.length}건` })), l.jobs.length ? h('ol', { className: 'done' }, ...l.jobs.map((j) => h('li', {}, h('span', { textContent: j }), h('em', { textContent: '승인' })))) : h('p', { className: 'note', textContent: '아직 처리한 업무가 없어요. 화면 왼쪽 위 오늘의 업무를 확인해 보세요.' }),
     h('dl', { className: 'facts' }, cell('다닌 곳', some(l.rooms)), cell('만난 사원', l.met.length ? `${l.met.length}명. ${l.met.slice(-6).join(', ')}` : '없음'), cell('건넨 것', `명함 ${+l.cards || 0}장, 물건 ${+l.given || 0}개`), cell('챙긴 물건', some(l.items))));
@@ -181,7 +181,7 @@ export function items(z, G) {
   use(G); const list = (z.act.items || SHELF[z.act.type] || []).filter((i) => itemOf(i)), held = itemOf(G.me.i), own = myList(G.me.prof), kinds = new Set(list.map((i) => itemOf(i).k));
   const goods = (l) => h('div', { className: 'goods' }, ...l.map((i) => h('button', { onclick: () => { close(); G.hold(i); } }, itemIcon(i), h('span', { textContent: itemOf(i).n }))));
   const shelf = list.length > 8 && kinds.size > 1 ? ['drink', 'food', 'thing', 'trash'].filter((k) => kinds.has(k)).map((k) => h('section', { className: 'group' }, h('h3', { textContent: KIND[k] || '치울 것' }), goods(list.filter((i) => itemOf(i).k === k)))) : [goods(list)];
-  open(z.name, [z.act.note && h('p', { textContent: z.act.note }), ...shelf, note(held ? `새로 고르면 들고 있던 ${eul(held.n)} 치우고 바꿔 들어요.` : `${kinds.has('drink') || kinds.has('food') ? '손에 들고 R을 누르면 마시거나 먹어요. ' : ''}다른 사원에게 건넬 수도 있어요.`), (own.length > 0 || held) && h('div', { className: 'row pair' }, own.length > 0 && ib('bag', '내 물건에서 고르기', { onclick: () => myThings(G) }), held && ib('trash', `${held.n} 치우기`, { onclick: () => { close(); G.hold(null); } }))], { wide: list.length > 8, kind: 'shop' });
+  open(z.name, [z.act.note && h('p', { textContent: z.act.note }), ...shelf, note(held ? `새로 고르면 들고 있던 ${eul(held.n)} 치우고 바꿔 들어요.` : `${kinds.has('drink') || kinds.has('food') ? matchMedia('(pointer:coarse)').matches ? '손에 들면 점프 옆에 마시기나 먹기 단추가 나와요. ' : '손에 들고 R을 누르면 마시거나 먹어요. ' : ''}다른 사원에게 건넬 수도 있어요.`), (own.length > 0 || held) && h('div', { className: 'row pair' }, own.length > 0 && ib('bag', '내 물건에서 고르기', { onclick: () => myThings(G) }), held && ib('trash', `${held.n} 치우기`, { onclick: () => { close(); G.hold(null); } }))], { wide: list.length > 8, kind: 'shop' });
 }
 
 /* ── 내 물건: 직접 올린 그림을 손에 든다 ── */
@@ -253,7 +253,7 @@ export function whiteboard(G) {
   cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture?.(e.pointerId); down = true; pts = at(e); }); cv.addEventListener('pointermove', (e) => { if (!down) return; const p = at(e), n = pts.length; if (Math.hypot(p[0] - pts[n - 2], p[1] - pts[n - 1]) < 3) return; pts.push(...p); if (pts.length >= 24) flush(); });
   const up = () => { if (!down) return; down = false; flush(); pts = []; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   const pens = h('div', { className: 'pens' }), inks = [['#111111', '검정'], ['#c1272d', '빨강'], ['#1f5fbf', '파랑'], ['#2f8f4e', '초록'], ['#e7a800', '노랑'], ['#ffffff', '지우개']];
-  const paint = () => pens.replaceChildren(...inks.map(([c, n]) => h('button', { className: c === '#ffffff' ? '' : 'ink', style: c === '#ffffff' ? null : `background:${c}`, 'aria-label': n, title: n, 'aria-pressed': String(color === c), onclick: () => { color = c; paint(); } }, ...(c === '#ffffff' ? [icon('eraser'), n] : []))), ...[[4, '가늘게'], [10, '보통'], [22, '굵게']].map(([v, n]) => h('button', { className: 'nib', 'aria-pressed': String(w === v), onclick: () => { w = v; paint(); } }, h('i', { style: `height:${Math.max(2, v / 2)}px` }), n))); paint();
+  const paint = () => pens.replaceChildren(h('div', { role: 'group', 'aria-label': '펜 색' }, ...inks.map(([c, n]) => h('button', { className: c === '#ffffff' ? 'rub' : 'ink', style: c === '#ffffff' ? null : `background:${c}`, 'aria-label': n, title: n, 'aria-pressed': String(color === c), onclick: () => { color = c; paint(); } }, ...(c === '#ffffff' ? [icon('eraser'), n] : [])))), h('div', { role: 'group', 'aria-label': '굵기' }, ...[[4, '가늘게'], [10, '보통'], [22, '굵게']].map(([v, n]) => h('button', { className: 'nib', 'aria-pressed': String(w === v), onclick: () => { w = v; paint(); } }, h('i', { style: `height:${Math.max(2, v / 2)}px` }), n)))); paint();
   G.onBoard = () => { g.drawImage(G.boardCv, 0, 0); };
   open('크리에이티브팀 화이트보드', [desk(h('div', { className: 'wbframe' }, cv)), pens, h('p', { className: 'note', textContent: '그린 내용은 모두에게 바로 보이고, 2F 벽에 걸린 화이트보드에도 나타나요.' })], { wide: true, kind: 'draw', close: () => { up(); G.onBoard = null; } });
 }

@@ -76,7 +76,7 @@ dialog :is(.field,.line) :is(input:not([type=radio]),select):hover{border-color:
 .field option{background:var(--paper);color:var(--ink)}
 .line{display:flex;gap:8px}
 .line button{white-space:nowrap;min-height:46px}
-.line.stick{position:sticky;top:0;z-index:2;background:var(--paper);margin:calc(var(--p)*-1) calc(var(--p)*-1) 0;padding:16px var(--p) 14px;border-bottom:1px solid var(--hair)}
+.line.stick{position:sticky;top:calc(var(--p)*-1);z-index:2;background:var(--paper);margin:calc(var(--p)*-1) calc(var(--p)*-1) 0;padding:16px var(--p) 14px;border-bottom:1px solid var(--hair)}
 dialog .slide{display:grid;grid-template-columns:86px minmax(0,1fr) 46px;gap:12px;align-items:center;font-weight:600;font-size:15px;min-height:46px}
 dialog .slide output{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 dialog input[type=range]{appearance:none;-webkit-appearance:none;background:none;height:44px;cursor:pointer;--track:linear-gradient(var(--ink),var(--ink)) 0/var(--v,50%) 100% no-repeat var(--hair)}
@@ -218,18 +218,19 @@ dialog .things .empty button:hover{background:var(--wash);color:var(--ink)}
 /* 화이트보드: 알루미늄 테두리와 펜 */
 .wbframe{padding:7px;border-radius:7px;background:linear-gradient(#eceef1,#a9adb5);box-shadow:0 10px 22px -8px rgba(0,0,0,.6);width:min(100%,calc((100dvh - 330px)*1.667));min-width:min(100%,280px)}
 #wb{width:100%;aspect-ratio:5/3;background:#fff;border-radius:2px;touch-action:none;display:block;cursor:crosshair}
-.pens{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pens,.pens>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pens{justify-content:space-between}
+.pens>div:first-child{gap:4px;margin-left:-4px}
 .pens button{min-height:44px;padding:0 13px}
 .pens .ink{width:36px;height:36px;min-height:0;min-width:0;padding:0;margin:4px;border:1px solid rgba(127,127,135,.55);border-radius:50%}
 .pens .ink[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
 .pens .nib i{display:block;width:22px;border-radius:9px;background:currentColor}
-.pens .nib:first-of-type{margin-left:auto}
 
 /* 엘리베이터 버튼판: 결을 낸 철판, 검은 유리 표시기, 불이 들어오는 둥근 단추 */
 dialog.lift{width:min(410px,calc(100vw - 32px))}
 .lift #dlgBody{padding:0;background:#b9bdc4}
 .lift #dlgBody::after{display:none}
-.cop{position:relative;padding:30px 28px calc(20px + var(--sb));color:#15161a;background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 1px,transparent 1px 2px,rgba(0,0,0,.035) 2px 3px,transparent 3px 5px),linear-gradient(170deg,#dfe2e6,#b7bbc2 46%,#cdd0d6)}
+.cop{position:relative;padding:30px 28px calc(20px + var(--sb));color:#15161a;background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 1px,transparent 1px 2px,rgba(0,0,0,.022) 2px 3px,transparent 3px 4px),linear-gradient(170deg,#dfe2e6,#b7bbc2 46%,#cdd0d6)}
 .cop::before,.cop::after,.plate::before,.plate::after{content:"";position:absolute;width:11px;height:11px;border-radius:50%;background:linear-gradient(38deg,transparent 43%,#4d5057 43% 57%,transparent 57%),radial-gradient(circle at 40% 35%,#f6f7f9,#8d9199);box-shadow:0 1px 1px rgba(255,255,255,.7)}
 .cop::before,.cop::after{top:10px}.plate::before,.plate::after{bottom:calc(10px + var(--sb))}
 .cop::before,.plate::before{left:10px}.cop::after,.plate::after{right:10px}
@@ -281,8 +282,9 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .things .row button:not(.main,.quiet){flex:.6}
   .thingForm{grid-template-columns:minmax(0,1fr)}
   .thingPic{grid-template-columns:116px 1fr;align-items:center;gap:14px}
-  .pens .nib:first-of-type{margin-left:0}
-  .pens .nib{flex:1}
+  .pens>div{width:100%}
+  .pens .nib,.pens .rub{flex:1;padding-inline:8px}
+  .pens .rub{margin-left:4px}
   .wbframe{width:100%}
 }
 @media (max-width:380px){
