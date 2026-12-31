@@ -1,0 +1,15 @@
+// 사내폰과 사내 컴퓨터에 들어가는 앱의 목록. 앱 하나는 파일 하나이고 처음 열 때 받아 온다. 넣는 법:
+//   1. public/js/phone/이름.js 를 만들고 APPS 에 한 줄, 폰 첫 화면에 놓을 차례를 PHONE 에 적는다. 모양은 css/phone.css 의 dv* 조각을 같이 쓰고, 앱만의 것은 css 파일을 따로 둔다.
+//   2. 앱은 기본 내보내기 함수 하나: (ctx, arg) => 화면. 화면은 { el, title, acts, fixed, close, back, focus, on }
+//      el 보여 줄 요소  title 머리 글(없으면 앱 이름)  acts 머리 오른쪽 단추 [[아이콘, 이름, 누르면]]  fixed 화면이 스스로 스크롤한다(대화, 영상)
+//      close() 떠날 때 멈출 것  back() true 를 돌려주면 뒤로를 스스로 처리했다  focus() 열린 뒤 초점  on { 이름(자료) } 은 G.phone.tell(이름, 자료) 로 온 소식
+//   3. ctx { G, wide 컴퓨터인가, go(앱, arg, { replace }), back(), home(), exit() 기기 닫기, title(글), acts(목록), sfx(이름), end() 맨 아래로, on 아직 이 화면인가 }
+//      같은 앱의 다른 화면은 go(앱, arg) 로 간다. 뒤로 가면 앞 화면을 그때의 arg 로 다시 만든다. 서버 소식은 앱이 아니라 앱 옆의 한 곳에서 받아 둔다(앱은 닫히면 사라진다).
+// 바깥에서: G.phone.open(앱, arg)  close()  count(앱, 수) 앱 그림과 위쪽 폰 단추의 숫자  ring({ app, arg, title, text }) 위에서 내려오는 알림  on, app 지금 상태
+// 컴퓨터: 넓은 화면에서도 같은 앱을 쓴다. const shell = createShell(G, { wide: true, exit }) 의 el 을 창에 넣고 shell.go('board') 로 앱을 연다.
+//      왼쪽 메뉴처럼 바깥 틀은 컴퓨터 쪽이 만들고, 앱은 ctx.wide 로 두 단 배치를 고른다. 닫을 때 shell.clear().
+export const APPS = {
+  camera: { name: '카메라', icon: 'camera', load: () => import('./camera.js') },
+};
+// 폰의 첫 화면에 놓이는 차례
+export const PHONE = ['camera'];

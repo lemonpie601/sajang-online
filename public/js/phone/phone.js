@@ -1,0 +1,57 @@
+// 사내폰: 오른쪽 아래에 떠오르는 개인 휴대폰. 켜 둔 채 걸을 수 있고, 세로 폰에서는 화면을 다 쓴다
+import { h, isOpen } from '../ui.js';
+import { icon } from '../icons.js';
+import { kst } from '../time.js';
+import { badge } from '../ui.js';
+import { APPS, PHONE } from './apps.js';
+import { createShell } from './shell.js';
+const $ = (s) => document.querySelector(s);
+
+export function createPhone(G) {
+  const btn = $('#hPhoneBtn'), box = $('#phone'), counts = new Map(); let on = false, clock = 0;
+  const time = h('time'), where = h('span'), sig = h('i'), bar = h('div', { className: 'phBar' }, time, h('p', {}, where, sig), h('button', { type: 'button', className: 'phOff', 'aria-label': '사내폰 넣기', onclick: () => close() }, icon('close')));
+  const shell = createShell(G, { home: homeScreen, exit: () => close(), change: (id) => { box.classList.toggle('atHome', id === null); } });
+  const foot = h('button', { type: 'button', className: 'phHome', 'aria-label': '첫 화면으로', onclick: () => { G.sfx?.('ui_click'); if (shell.app === null) close(); else shell.home(); } });
+  box.append(h('div', { className: 'phScreen' }, bar, shell.el, foot));
+
+  /* 첫 화면: 큰 시계, 내 이름, 앱 */
+  let big = null, day = null;
+  function homeScreen() {
+    big = h('b'); day = h('span'); const p = G.me?.prof;
+    const el = h('div', { className: 'phFront' }, h('div', { className: 'phTime' }, big, day), h('ul', { className: 'phApps' }, ...PHONE.map((id) => { const a = APPS[id], n = counts.get(id) || 0; return h('li', {}, h('button', { type: 'button', 'data-app': id, 'aria-label': n ? `${a.name}, 새 소식 ${n}개` : a.name, onclick: () => { G.sfx?.('ui_click'); shell.go(id); } }, h('i', { className: 'tile' }, icon(a.icon), h('em', { hidden: !n, textContent: n > 99 ? '99+' : String(n) })), h('span', { textContent: a.name }))); })), p && h('p', { className: 'phMine' }, icon('star'), h('span', { textContent: `${p.rank === 'trainee' ? '예비사원' : badge(p)} ${p.name}` })));
+    tick(); return el;
+  }
+  function tick() {
+    const k = kst(), [y, m, d] = String(k.date).split(/\D+/).map(Number); time.textContent = k.hm; if (big) { big.textContent = k.hm; day.textContent = `${m}월 ${d}일 ${'일월화수목금토'[new Date(y, m - 1, d).getDay()]}요일`; }
+    const live = !G.net.solo && G.net.live; where.textContent = G.net.solo ? '혼자 보기' : live ? G.floor : '연결 끊김'; if (sig.dataset.s !== String(live)) { sig.dataset.s = String(live); sig.replaceChildren(icon(live ? 'online' : 'alone')); }
+  }
+
+  /* 새 소식: 앱마다 센 수를 앱 그림과 위쪽 폰 단추에 붙인다 */
+  const dot = h('em', { hidden: true, 'aria-hidden': 'true' }); btn.append(dot);
+  function count(id, n) { counts.set(id, n); const all = [...counts.values()].reduce((a, b) => a + b, 0); dot.hidden = !all; dot.textContent = all > 99 ? '99+' : String(all); btn.setAttribute('aria-label', all ? `사내폰, 새 소식 ${all}개` : '사내폰'); const e = box.querySelector(`[data-app="${id}"] em`); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : String(n); } }
+
+  /* 위에서 내려오는 알림 한 장. 누르면 그 화면이 열린다 */
+  const ping = h('button', { type: 'button', id: 'phPing', hidden: true }); box.after(ping); let pt = 0;
+  function ring({ app, arg, title, text, pic, sound = 'chat_pop' }) {
+    clearTimeout(pt); ping.hidden = true; ping.replaceChildren(pic || h('i', { className: 'tile' }, icon(APPS[app]?.icon || 'phone')), h('span', {}, h('b', { textContent: title }), h('small', { textContent: text }))); ping.onclick = () => { ping.hidden = true; open(app, arg); }; void ping.offsetWidth; ping.hidden = false; pt = setTimeout(() => { ping.hidden = true; }, 6500); if (sound) G.sfx?.(sound);
+  }
+
+  function set(o) {
+    if (o === on) return; on = o; box.hidden = !o; btn.setAttribute('aria-expanded', String(o)); $('#hud').classList.toggle('phoning', o); clearInterval(clock);
+    if (o) { G.release?.(); tick(); clock = setInterval(tick, 1000); G.sfx?.('ui_open'); } else { if (box.contains(document.activeElement)) document.activeElement.blur(); shell.stop(); G.sfx?.('ui_close'); }
+  }
+  function open(id, arg) { if (!G.me?.prof) return; const was = on; set(true); if (id !== undefined && APPS[id]) { if (shell.empty) shell.go(null); if (was && shell.app === id && JSON.stringify(shell.arg) === JSON.stringify(arg)) return; ping.hidden = true; shell.go(id, arg); } else if (!was) shell.resume(); }
+  const close = () => set(false), toggle = () => (on ? close() : open());
+  btn.addEventListener('click', (e) => { e.currentTarget.blur(); toggle(); });
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  // Esc 는 쓰던 글칸, 앱, 폰 차례로 놓는다. P 로 꺼내고 넣는다
+  addEventListener('keydown', (e) => {
+    if (e.isComposing || isOpen() || $('#hud').hidden || document.body.classList.contains('entering')) return;
+    if (e.key === 'Escape' && on && !(typing() && !box.contains(document.activeElement))) { e.stopPropagation(); e.preventDefault(); if (typing()) document.activeElement.blur(); else if (shell.depth > 1) shell.back(); else close(); return; }
+    if (e.code === 'KeyP' && !e.repeat && !typing() && !e.ctrlKey && !e.metaKey && !e.altKey) toggle();
+  }, true);
+  // 폰 안에서 쓰는 글이 게임 글쇠로 새지 않게
+  for (const t of ['keydown', 'keyup', 'keypress']) box.addEventListener(t, (e) => { if (typing() && e.key !== 'Escape') e.stopPropagation(); });
+  btn.setAttribute('aria-label', '사내폰'); btn.dataset.tip = '사내폰 (P)';
+  return { open, close, toggle, ring, count, shell, get on() { return on; }, get app() { return on ? shell.app : null; }, tell: (n, d) => (on ? shell.tell(n, d) : undefined), reset() { close(); shell.clear(); counts.clear(); count(PHONE[0], 0); clearTimeout(pt); ping.hidden = true; } };
+}

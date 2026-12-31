@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/panel.css">
 <link rel="stylesheet" href="css/board.css">
 <link rel="stylesheet" href="css/range.css">
+<link rel="stylesheet" href="css/phone.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -47,7 +48,7 @@
   <i id="hCross" aria-hidden="true"><i data-ic="star"></i></i>
   <div class="hTop">
     <div class="hSign"><b id="hFloor">1F</b><p><strong id="hRoom">로비</strong><span id="hFloorName">공용시설</span></p><time id="hClock"></time></div>
-    <div class="hTools"><button type="button" id="hViewBtn" aria-controls="hViews"></button><button type="button" id="hPhoto" aria-label="사진 찍기" data-tip="사진 찍기"><i data-ic="camera"></i></button><button type="button" id="hMenuBtn" aria-controls="hMenu" aria-label="메뉴" data-tip="메뉴"><i data-ic="menu"></i><span id="hOnline">접속</span></button><div id="hViews" role="group" aria-label="시점" hidden></div></div>
+    <div class="hTools"><button type="button" id="hViewBtn" aria-controls="hViews"></button><button type="button" id="hPhoneBtn" aria-controls="phone" aria-expanded="false" aria-label="사내폰"><i data-ic="phone"></i></button><button type="button" id="hMenuBtn" aria-controls="hMenu" aria-label="메뉴" data-tip="메뉴"><i data-ic="menu"></i><span id="hOnline">접속</span></button><div id="hViews" role="group" aria-label="시점" hidden></div></div>
   </div>
   <div id="banner" role="status" hidden></div>
   <div class="hMid">
@@ -86,6 +87,7 @@
     <ul id="hPeople"></ul>
     <p class="legal">비공식 팬 사이트입니다. 캐릭터와 도면은 사장컴퍼니 운영자에게 저작권이 있습니다.</p>
   </aside>
+  <section id="phone" aria-label="사내폰" hidden></section>
 </div>
 
 <!-- 사원증 화면: 이 브라우저에 사원증이 있을 때. 뒤의 문 두 짝이 열리면 3D 정문이 나온다 -->
