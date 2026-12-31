@@ -18,10 +18,10 @@ function planOf(slot) {
 export class Npcs {
   constructor(scene) { this.scene = scene; this.list = []; }
   setFloor(fl, space) { for (const e of this.list) e.b.dispose(); this.list = []; this.fl = fl; this.space = space; this.slot = -1; }
-  // 의자, 문, 물건 앞, 계단과 통로 한가운데를 피해 벽 쪽에 선다
+  // 의자, 문, 물건 앞, 엘리베이터 버튼 앞, 계단과 통로 한가운데를 피해 벽 쪽에 선다
   stand(x, z) {
     const k = `${x.toFixed(1)},${z.toFixed(1)}`; this.fl.stands ||= new Map(); if (this.fl.stands.has(k)) return this.fl.stands.get(k); const g = this.space.nav(), [ci, cj] = this.space.cell(...this.space.snap(x, z)), F = this.fl, R0 = F.roomAt(...this.space.snap(x, z)); let best = this.space.snap(x, z), bs = 1e9;
-    for (let i = -14; i <= 14; i++) for (let j = -14; j <= 14; j++) { const a = ci + i, b = cj + j; if (a < 1 || b < 1 || a >= g.W - 1 || b >= g.D - 1 || g.b[b * g.W + a]) continue; const px = (a + 0.5) * g.s - g.hw, pz = (b + 0.5) * g.s - g.hd; if (F.roomAt(px, pz) !== R0) continue; let s = Math.hypot(i, j) * g.s * 0.55; for (const q of F.seats) { const d = Math.hypot(q.x - px, q.z - pz); if (d < 1.1) s += (1.1 - d) * 6; } for (const q of F.acts) { const d = Math.hypot(q.x - px, q.z - pz); if (d < 1.2) s += (1.2 - d) * 6; } for (const q of F.doors) { const d = Math.hypot(q.x - px, q.z - pz); if (d < 2) s += (2 - d) * 6; } for (const q of F.cabs) { const d = Math.hypot(q.x - px, q.front - pz); if (d < 2.4) s += (2.4 - d) * 6; }
+    for (let i = -14; i <= 14; i++) for (let j = -14; j <= 14; j++) { const a = ci + i, b = cj + j; if (a < 1 || b < 1 || a >= g.W - 1 || b >= g.D - 1 || g.b[b * g.W + a]) continue; const px = (a + 0.5) * g.s - g.hw, pz = (b + 0.5) * g.s - g.hd; if (F.roomAt(px, pz) !== R0) continue; let s = Math.hypot(i, j) * g.s * 0.55; for (const q of F.seats) { const d = Math.hypot(q.x - px, q.z - pz); if (d < 1.1) s += (1.1 - d) * 6; } for (const q of F.acts) { const d = Math.hypot(q.x - px, q.z - pz), m = q.type === 'call' ? 3 : 1.2; if (d < m) s += (m - d) * 6; } for (const q of F.doors) { const d = Math.hypot(q.x - px, q.z - pz); if (d < 2) s += (2 - d) * 6; } for (const q of F.cabs) { const d = Math.hypot(q.x - px, q.front - pz); if (d < 2.4) s += (2.4 - d) * 6; }
       let wall = 0; for (const [u, v] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) if (g.b[(b + v) * g.W + a + u]) wall++; s -= Math.min(2, wall) * 0.6; if (s < bs) { bs = s; best = [px, pz]; } }
     this.fl.stands.set(k, best); return best;
   }
