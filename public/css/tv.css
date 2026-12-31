@@ -107,6 +107,8 @@ dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb)
 .twSay button{flex:none;width:48px;min-height:46px;padding:0}
 .watching #toast{inset:auto 12px calc(74px + var(--sb)) auto;transform:none;max-width:288px}
 
+.tvBox:not(:has(>.tvRight.is-home)) .tvActs{display:none}
+
 @media (max-width:759px){
   dialog:is(.tv,.tw){width:100vw;height:calc(100dvh - var(--kb) - var(--vt));max-height:none;margin:0;border-radius:0;padding:0 var(--sr) 0 var(--sl)}
   dialog:is(.tv,.tw)>header{padding-top:calc(9px + var(--st))}

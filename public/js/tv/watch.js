@@ -41,7 +41,7 @@ export function open(tv, G, id, bind) {
   function moved(s) {
     if (s === 1) { if (first) { first = false; catchUp(); } note(''); if (!told && !y.n) { const d = Math.ceil(player.getDuration?.() || 0); if (d > 0 && !live()) { told = true; tv.length(id, y.v, Math.min(d, 43_200)); } } } else if (s === 0) ended('영상이 끝났어요. 리모컨으로 다음 영상을 틀 수 있어요.'); else if (s === 2) first = true; // 멈췄다가 다시 틀면 모두의 자리로
   }
-  function tick() { if (!y) return; const n = tv.viewers(id), t = place(); at.textContent = `${over ? '' : `${mmss(t)}${y.n ? ` / ${mmss(y.n)}` : ''}  `}${n}명이 보는 중`; }
+  function tick() { if (!y) return; const n = tv.viewers(id), t = place(); at.textContent = `${over ? '' : `${mmss(t)}${y.n ? ` / ${mmss(y.n)}` : ''}, `}${n}명이 보는 중`; }
   // 벽 화면이 바뀌었다: 다른 영상이면 이어서 틀고, 다른 채널이면 멈춘다
   function changed(s) { const was = y?.v, wasAt = y?.at; if (s.on && s.c === 'tube' && s.y) { y = s.y; names(); if (y.v !== was || y.at !== wasAt) start(); return; } if (over) return; try { player?.pauseVideo?.(); } catch { /* 아직 안 뜬 재생기 */ } ended(s.on ? `${s.name || '다른'} 사원이 화면을 다른 채널로 바꿨어요.` : '화면이 꺼졌어요.'); }
 

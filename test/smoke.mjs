@@ -1794,7 +1794,7 @@ async function tvs() {
       const say = () => reply(code || 200, { title: ` 제목\u202E ${v} ${'가'.repeat(120)}`, author_name: '채널'.repeat(40), html: '<iframe>' });
       return v === video('slow') ? setTimeout(say, 700) : say();
     }
-    if (google.status !== 200) return reply(google.status, { error: { message: `key ${url.searchParams.get('key')} blocked` } });
+    if (google.status !== 200) return reply(google.status, { error: { message: `key ${url.searchParams.get('key')} blocked`, errors: [{ reason: google.why }], details: [{ reason: url.searchParams.get('key') }] } });
     const items = [...Array(14)].map((_, n) => ({ id: { videoId: video(`v${n}`) }, snippet: { title: `R&amp;B &quot;노래&quot; &#39;${n}&#39; &#x1F600; &amp;lt; &bad;`, channelTitle: 'A &amp; B' } }));
     return reply(200, { items: [{ id: { channelId: 'x' } }, { id: { videoId: '<b>' } }, ...items] });
   });
@@ -2044,7 +2044,9 @@ async function tvs() {
     for (const [who, q, text] of [[D, '노래', /정식 사원/], [A, ' 가 ', /두 글자/], [A, '', /두 글자/]]) assert.match((await find(who, q)).data.message, text);
     google.status = 500;
     assert.deepEqual(await find(A, '고장').then((x) => [x.status, x.data.error]), [409, 'tv']);
-    google.status = 403;
+    Object.assign(google, { status: 403, why: 'accessNotConfigured' });
+    assert.match((await find(B, '열쇠')).data.message, /검색 키를 받아 주지 않아요/);
+    google.why = 'quotaExceeded';
     const over = await find(A, '한도');
     assert.deepEqual([over.status, over.data.error], [429, 'tv']);
     assert.match(over.data.message, /오늘 검색은 다 썼어요/);
@@ -2147,7 +2149,7 @@ async function tvs() {
       assert.equal(JSON.parse(db.prepare("SELECT v FROM tvs WHERE s = 'meet3'").get().v).m, '남을 글');
       db.prepare('UPDATE tvpics SET at = at - ? WHERE id = ?').run(TV.days * 86_400_000, kept[0]);
       const spent = JSON.parse(db.prepare("SELECT v FROM meta WHERE k = 'tubes'").get().v);
-      assert.equal(spent.n, TUBE.finds + 1);
+      assert.equal(spent.n, TUBE.finds + 2);
       db.prepare("UPDATE meta SET v = ? WHERE k = 'tubes'").run(JSON.stringify({ ...spent, n: TUBE.all - 1 }));
     });
     d = await enter(D, at('lounge'));
