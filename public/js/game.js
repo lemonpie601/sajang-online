@@ -108,7 +108,8 @@ const fader = $('#fade'); let fading = false; function fade(fn) { if (fading) re
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), busy = () => paused || ui.isOpen() || document.body.classList.contains('entering');
 const release = () => { keys.clear(); stick.x = stick.y = 0; };
 addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyQ') IA.toggle(); else if (c === 'KeyV') setView({ 1: 3, 3: 2, 2: 1 }[view]); });
-addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+// 뗀 글쇠는 말하기 칸이나 폰 안에서 떼더라도 꼭 받는다. 놓치면 걷기가 눌린 채로 남아 다른 글쇠까지 엉뚱한 쪽으로 간다
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.key === 'Meta') release(); }, true); addEventListener('focusin', () => { if (typing()) release(); }); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 // 1인칭은 화면을 잡고 끄는 느낌(왼쪽으로 끌면 오른쪽을 본다). 3인칭과 2인칭은 끄는 쪽으로 시점이 돈다. 설정은 시점마다의 기본값을 뒤집는다
 function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1) * (view === 1 ? 1 : -1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
 // 1인칭에서 마우스를 붙잡았을 때: 왼쪽으로 움직이면 왼쪽, 위로 움직이면 위를 본다
@@ -215,7 +216,7 @@ G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out
 /* ---------- 나 움직이기 ---------- */
 
 function updateMe(dt) {
-  let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
+  let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (view === 2) ix = -ix; /* 카메라가 마주 보므로 화면의 오른쪽은 캐릭터의 왼쪽이다 */ if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
   if (me.seat) { if (len > 0.3) stand(); else { me.move = 0; return; } }
   if (boards.on && len > 0.3) boards.stop(); // 걸으면 그리기를 그만둔다
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
