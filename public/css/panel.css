@@ -33,7 +33,7 @@ dialog h3{font:900 17px/1.4 var(--serif)}
 .quiet{border-color:transparent;background:none;font-weight:600;color:var(--soft);padding:8px 10px}
 .quiet:hover{border-color:transparent!important;background:none!important;color:var(--ink)!important;text-decoration:underline;text-underline-offset:3px}
 dialog button .ic{width:19px;height:19px}
-dialog .pair button{flex:1 1 150px;min-height:46px}
+dialog .pair button{flex:1 1 auto;min-height:46px;white-space:nowrap;padding-inline:12px}
 dialog .tail{gap:4px;margin-inline:-10px;margin-top:8px!important}
 dialog .tail button{font-size:14px;min-height:44px}
 dialog .foot{position:sticky;bottom:0;z-index:2;margin:22px calc(var(--p)*-1) 0;padding:12px var(--p) calc(14px + var(--sb));background:var(--paper);border-top:1px solid var(--hair)}
@@ -287,6 +287,14 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .pens .rub{margin-left:4px}
   .wbframe{width:100%}
 }
+@media (max-height:700px) and (min-height:521px){
+  .cop{padding:26px 26px calc(14px + var(--sb))}
+  .ind{min-height:66px}
+  .keys{margin-top:16px;gap:7px}
+  .key{width:48px;height:48px}
+  .keys li{grid-template-columns:48px 1fr}
+  .plate{margin-top:13px}
+}
 @media (max-width:380px){
   dialog .seg span{font-size:13.5px}
   .pins{grid-template-columns:minmax(0,1fr)}
@@ -306,7 +314,16 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .blank{padding-block:16px}
   /* 명함은 왼쪽에 카드, 오른쪽에 할 일 */
   dialog.card #dlgBody:has(.bizcard){display:grid;grid-template-columns:47% minmax(0,1fr);column-gap:18px;align-content:start}
-  dialog.card #dlgBody:has(.bizcard)>.desk{grid-row:1/span 6;margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:18px;align-content:center;min-height:min(236px,calc(100dvh - 126px))}
+  dialog.card #dlgBody:has(.bizcard)>.desk{grid-row:1/span 6;margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:18px;align-content:start}
+  /* 화이트보드는 오른쪽에 펜 */
+  .draw #dlgBody{display:grid;grid-template-columns:minmax(0,1fr) 152px;column-gap:16px}
+  .draw #dlgBody>.desk{margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:14px;align-content:center;grid-row:1/span 2}
+  .draw #dlgBody>.pens{margin-top:0;align-content:start;gap:10px}
+  .draw .pens>div{width:100%;gap:2px;margin:0}
+  .draw .pens .nib{flex:1 1 100%;justify-content:flex-start;margin-top:5px}
+  .draw .pens .rub{flex:1 1 100%;margin:4px 0 0}
+  .draw #dlgBody>.note{font-size:12.5px;margin-top:10px}
+  .draw #dlgBody::after{height:0}
   dialog.card #dlgBody:has(.bizcard)>:nth-child(2){margin-top:0}
   dialog.card #dlgBody:has(.bizcard)>.foot{grid-column:1/-1;margin-top:0}
   dialog.lift{width:min(700px,calc(100vw - 24px))}
