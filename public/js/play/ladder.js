@@ -10,7 +10,7 @@ export function createLadder(c) {
   }
   const names = () => now.who.map((id) => c.nameOf(id)).join(', ');
   function wait() {
-    if (!now) return; const mine = now.id === me.id, s = Math.max(0, Math.ceil((now.until - Date.now()) / 1000)); c.status('lad', `사다리타기 ${now.who.length}명`, { sub: `${now.m}  ${s}초 뒤 시작`, go: mine ? { text: '바로 시작', run: () => c.send({ t: 'lad', k: 'go' }) } : { text: '빠지기', run: quit } });
+    if (!now) return; const mine = now.id === me.id, s = Math.max(0, Math.ceil((now.until - Date.now()) / 1000)); c.status('lad', `사다리타기 ${now.who.length}명`, { sub: `${now.m}, ${s}초 뒤 시작`, go: mine ? { text: '바로 시작', run: () => c.send({ t: 'lad', k: 'go' }) } : { text: '빠지기', run: quit } });
     if (p?.wait) { p.wait.textContent = `${s}초 뒤 시작`; p.list.textContent = names(); return; }
     const w = h('p', { className: 'plSay', textContent: `${s}초 뒤 시작` }), l = h('p', { className: 'plNote', textContent: names() }); p = c.pane({ key: 'lad', title: now.m, cls: 'plLad', free: mine, body: [w, l, h('div', { className: 'plBtns' }, mine && h('button', { type: 'button', className: 'main', textContent: '바로 시작', onclick: () => { c.click(); c.send({ t: 'lad', k: 'go' }); } }), h('button', { type: 'button', textContent: mine ? '그만두기' : '빠지기', onclick: () => { c.click(); quit(); p?.close(true); p = null; } }))] }); p.wait = w; p.list = l;
   }

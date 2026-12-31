@@ -105,7 +105,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   function measure(now) {
     wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
