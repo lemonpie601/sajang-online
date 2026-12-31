@@ -51,7 +51,7 @@ export class Net extends EventTarget {
   connect(where) {
     this.where = where; this.stop = false; clearTimeout(this.timer);
     const ws = (this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', token: this.token, b: 1, ...this.where() })); };
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', token: this.token, b: 1, g: 1, ...this.where() })); };
     const one = (m) => { if (m.t === 'welcome') { this.tries = 0; this.live = true; } if (m.t === 'kick') this.stop = true; this.emit(m.t, m); };
     ws.onmessage = (e) => { if (e.data === 'pong' || this.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch { return; } for (const x of Array.isArray(m) ? m : [m]) one(x); };
     ws.onclose = () => { if (this.ws !== ws) return; this.live = false; clearInterval(this.beat); if (this.stop) return; this.emit('down', {}); this.timer = setTimeout(() => this.connect(this.where), Math.min(15000, 800 * 2 ** this.tries++)); };

@@ -27,6 +27,17 @@ export const THING_KINDS = { thing: '그냥 물건', drink: '마실 것', food: 
 export const itemOf = (i) => (!i ? null : typeof i === 'string' ? (ITEM[i] ? { key: i, n: ITEM[i][0], k: ITEM[i][1], url: null } : null) : { key: `${i.o}/${i.s}/${i.v}`, n: i.n, k: i.k, url: `/api/sprite/${i.o}/${i.s}?v=${i.v}` });
 // 바닥이나 책상에 내려놓은 물건: 한 사람 5개, 한 층 40개, 30분이 지나면 사라진다
 export const DROPS = { mine: 5, floor: 40, ttl: 30 * 60_000 };
+// 주머니. 칸은 넷이고 손에 든 것도 그중 한 칸을 쓴다. l: [[i, u] 또는 null], n: 든 칸(-1 빈손)
+export const BAG = 4;
+// 저장해 둔 주머니를 읽는다. 모르는 물건은 버리고 횟수는 넘치지 않게 자른다. alive(i): 올린 물건의 그림이 아직 있나
+export function readBag(raw, alive) {
+  const l = Array.from({ length: BAG }, (_, k) => {
+    const [i, u] = Array.isArray(raw?.l?.[k]) ? raw.l[k] : [], it = itemOf(i), max = USES[it?.k] || 0;
+    if (!it || (typeof i === 'object' && !(THINGS.includes(i.s) && THING_KINDS[i.k] && typeof i.n === 'string' && alive(i)))) return null;
+    return max && !(u >= 1) ? [LEFTOVER[it.k], 0] : [i, max && Math.min(max, Math.floor(u))]; // 다 마신 채 저장됐으면 빈 컵
+  });
+  return { l, n: Number.isInteger(raw?.n) && l[raw.n] ? raw.n : -1 };
+}
 export const OFFER_MS = 20_000;
 // 신분 서류 그림
 export const PAPERS = { photo: '증명사진', card: '사원증' };

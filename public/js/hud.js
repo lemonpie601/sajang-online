@@ -1,5 +1,5 @@
 // 게임 화면 위에 떠 있는 표시와 버튼. 3D는 모른다. 누른 것은 handlers로 넘긴다.
-import { ALL_FLOORS, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf } from './shared.js';
+import { ALL_FLOORS, BAG, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf } from './shared.js';
 import { h, toast, personCard, figure, itemIcon, isOpen, useWord, badge } from './ui.js';
 import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
@@ -146,7 +146,22 @@ export function createHud(G, handlers = {}) {
 
   const press = (b, f) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); f(); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down')); b.addEventListener('click', (e) => { if (e.detail === 0) f(); }); };
   press($('#hJump'), () => on('onJump'));
-  const useBtn = $('#hUse'), dropBtn = $('#hDrop'), putDown = () => { click(); handlers.onDrop ? on('onDrop') : G.hold?.(null); }, useIt = () => on('onUse'); press(useBtn, useIt); press(dropBtn, putDown);
+  /* 손과 주머니: 윗줄은 든 것, 아랫줄은 칸 넷. 터치에서는 윗줄만 보이고 개수 단추로 칸을 편다. 칸과 두 단추는 다시 만들지 않아 글쇠 초점이 남는다 */
+  function createBag() {
+    const box = $('#hItem'), info = h('div', { className: 'hInfo' }), stowText = h('span'), stowIc = h('i'), stow = h('button', { type: 'button', 'data-k': 'stow' }, stowIc, stowText, h('kbd', { textContent: 'Q' })), count = h('b'), more = h('button', { type: 'button', className: 'hMore', 'data-k': 'more', 'aria-controls': 'hBag' }, count, icon('open')), row = h('div', { id: 'hBag', role: 'group', 'aria-label': '주머니' });
+    const cells = Array.from({ length: BAG }, (_, n) => ({ key: '', el: h('button', { type: 'button', 'data-n': n }) })); row.append(...cells.map((x) => x.el)); box.append(h('div', { className: 'hHeld' }, info, stow, more), row); let sum = 0, stowName = '';
+    const name = () => more.setAttribute('aria-label', `주머니 ${box.classList.contains('open') ? '접기' : '펴기'}, 물건 ${sum}개`), fold = { get hidden() { return !box.classList.contains('open'); } }, p = { btn: more, box: fold, set(o) { if (o === !fold.hidden && more.hasAttribute('aria-expanded')) return; box.classList.toggle('open', o); more.setAttribute('aria-expanded', String(o)); name(); wallsAt = 0; if (o) for (const q of pops) if (q !== p) q.set(false); } }; pops.push(p); p.set(false);
+    tapOn(box, 'button', (b) => { if (b.disabled) return; const k = b.dataset.k; if (k === 'use') useIt(); else if (k === 'drop') putDown(); else if (k === 'stow') { click(); on('onStow'); } else if (k === 'more') { click(); p.set(fold.hidden); } else { p.set(false); on('onSlot', +b.dataset.n); } });
+    const pips = (left, max) => h('em', { role: 'img', 'aria-label': `${left}번 남음` }, ...Array.from({ length: max }, (_, n) => h('i', { className: n < left ? 'on' : '' })));
+    return function draw(l, n) {
+      const e = l[n], v = e?.i || null, it = itemOf(v), word = it && useWord(v), max = USES[it?.k] || 0, left = Math.max(0, Math.min(max, e?.u ?? max)); sum = l.filter(Boolean).length; root.classList.toggle('holding', !!v); useBtn.hidden = !word; useBtn.replaceChildren(...(word ? [icon(USE_ICONS[it.k] || 'star'), h('span', { textContent: word })] : [])); dropBtn.hidden = !v; box.hidden = !sum; wallsAt = 0;
+      const small = (text, key, k) => h('button', { type: 'button', 'data-k': k }, text, h('kbd', { textContent: key })); info.replaceChildren(v && it ? itemIcon(v, 72) : icon('five'), h('span', { className: 'nm' }, h('b', { textContent: it?.n || (v ? String(v) : '빈손') }), max > 0 && pips(left, max)), ...(word ? [small(word, 'R', 'use')] : []), ...(v ? [small('내려놓기', 'G', 'drop')] : []));
+      const say = v ? '빈손' : '꺼내기'; if (say !== stowName) { stowName = stowText.textContent = say; const ic = icon(v ? 'five' : 'take'); stow.querySelector('svg,i').replaceWith(ic); stow.title = v ? '든 것을 주머니에 넣어요' : '방금 넣은 것을 다시 들어요'; } count.textContent = sum; name();
+      cells.forEach((x, k) => { const o = itemOf(l[k]?.i), key = o?.key || '', m = USES[o?.k]; if (x.key !== key) { x.key = key; x.el.replaceChildren(...(o ? [itemIcon(l[k].i, 72)] : [])); } x.el.disabled = !o; x.el.setAttribute('aria-pressed', String(!!o && k === n)); x.el.setAttribute('aria-label', o ? `${o.n}${m ? `, ${l[k].u ?? m}번 남음` : ''}` : '빈 칸'); x.el.title = o ? o.n : ''; });
+      if (!sum) p.set(false);
+    };
+  }
+  const useBtn = $('#hUse'), dropBtn = $('#hDrop'), putDown = () => { click(); handlers.onDrop ? on('onDrop') : G.hold?.(null); }, useIt = () => on('onUse'), bag = createBag(); press(useBtn, useIt); press(dropBtn, putDown);
 
   /* 건네받기: 게임을 막지 않는 쪽지. 여럿이 한꺼번에 건네면 차례로 보여 준다 */
   const offerBox = $('#hOffer'), waiting = []; let offer = null, offerT = 0; tapOn(offerBox, 'button', (b) => { if (offer) settle(offer, b.dataset.how); });
@@ -225,12 +240,10 @@ export function createHud(G, handlers = {}) {
     setView(n) { view = n; wallsAt = 0; views.forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === n))); },
     setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
     setTasks(l) { l ||= []; tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < l.filter((t) => t.done).length ? 'on' : '' }))); tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
-    // i: 든 물건 값(ITEM 키, 올린 물건, 예전처럼 이름도 됨), u: 남은 횟수. 비우면 가득 찬 것으로 본다
-    setItem(i, u) {
-      const box = $('#hItem'), v = typeof i === 'string' && !ITEMS[i] ? Object.keys(ITEMS).find((k) => ITEMS[k] === i) || i : i || null, it = itemOf(v), word = it && useWord(v), max = USES[it?.k] || 0, left = Math.max(0, Math.min(max, u ?? max)); root.classList.toggle('holding', !!v); box.hidden = !v; useBtn.hidden = !word; useBtn.replaceChildren(...(word ? [icon(USE_ICONS[it.k] || 'star'), h('span', { textContent: word })] : [])); dropBtn.hidden = !v; box.replaceChildren(); if (!v) return;
-      const small = (text, key, f) => h('button', { type: 'button', onclick: (e) => { e.currentTarget.blur(); f(); } }, text, h('kbd', { textContent: key }));
-      box.append(...(it ? [itemIcon(v, 72)] : []), h('span', {}, h('b', { textContent: it?.n || String(v) }), max > 0 && h('em', { role: 'img', 'aria-label': `${left}번 남음` }, ...Array.from({ length: max }, (_, n) => h('i', { className: n < left ? 'on' : '' })))), ...(word ? [small(word, 'R', useIt)] : []), small('내려놓기', 'G', putDown));
-    },
+    // 주머니. l: 칸 넷 {i: 물건 값, u: 남은 횟수} 또는 null, n: 손에 든 칸(-1 빈손). 비었으면 상자도 없다
+    setBag: (l, n) => bag(l, n),
+    // 손에 든 것 하나만 있을 때. i는 ITEM 키, 올린 물건, 예전처럼 이름. u를 비우면 가득 찬 것으로 본다
+    setItem(i, u) { const v = typeof i === 'string' && !ITEMS[i] ? Object.keys(ITEMS).find((k) => ITEMS[k] === i) || i : i || null; bag([v ? { i: v, u } : null, ...Array(BAG - 1).fill(null)], v ? 0 : -1); },
     // 건네받기 쪽지. {name, text, onYes, onNo, onLate?, ms, i?: 물건 그림, yes?, no?} null이면 모두 치운다. 돌려받은 함수를 부르면 그 쪽지만 조용히 치운다
     offer(o) { if (!o) { waiting.length = 0; nextOffer(); return () => {}; } const x = { ...o, ms: o.ms || OFFER_MS }; x.until = Date.now() + x.ms; waiting.push(x); if (!offer) nextOffer(); return () => settle(x); },
     // state: 'on' | 'solo' | 'down'
