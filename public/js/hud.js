@@ -49,10 +49,11 @@ export function createHud(G, handlers = {}) {
   tasksBtn.addEventListener('click', () => { click(); setTasksOpen(tasks.hidden); });
 
   /* 접속 상태 알림: 단추를 누르면 접었다 편다 */
-  const netBox = $('#hNet'), netBtn = $('#hNetBtn'), netText = $('#hNetText'); let net = 'on', netIc = $('#hNetIc');
+  const netBox = $('#hNet'), netBtn = $('#hNetBtn'), netText = $('#hNetText'); let net = 'on', netIc = $('#hNetIc'), netBack = false;
   function setNetOpen(o) { netText.hidden = !o; netBtn.setAttribute('aria-expanded', String(o)); wallsAt = 0; }
-  netBtn.addEventListener('click', () => { click(); setNetOpen(netText.hidden); });
-  function setNet(state) { if (state === net) return; net = state; const n = NET[state]; netBox.hidden = !n; if (!n) return; const ic = icon(n[0]); netIc.replaceWith(ic); netIc = ic; $('#hNetName').textContent = n[1]; netText.textContent = n[2]; setNetOpen(state === 'solo'); }
+  netBtn.addEventListener('click', () => { click(); netBack = false; setNetOpen(netText.hidden); });
+  function setNet(state) { if (state === net) return; net = state; const n = NET[state]; netBox.hidden = !n; if (!n) return; const ic = icon(n[0]); netIc.replaceWith(ic); netIc = ic; $('#hNetName').textContent = n[1]; netText.textContent = n[2]; netBack = false; setNetOpen(state === 'solo'); }
+  const netYield = (o) => { if (o && !netText.hidden && isTouch()) { setNetOpen(false); netBack = true; } else if (!o && netBack) { netBack = false; setNetOpen(true); } }; // 좁은 화면에서 대화하는 동안만 접어 둔다
 
   /* 누르기. 조이스틱을 잡은 채 다른 손가락으로 누르면 click이 오지 않으므로 터치는 손을 뗄 때 직접 처리하고, 뒤따르는 가짜 click은 막는다(막 열린 창이 눌리지 않게).
      단추 위에서 끌기 시작하면 누른 것으로 치지 않고 둘러보기로 넘긴다 */
@@ -115,8 +116,8 @@ export function createHud(G, handlers = {}) {
     const k = Math.min(picBox.width / w, picBox.height / ht); g.imageSmoothingQuality = 'high'; g.drawImage(img, (picBox.width - w * k) / 2, picBox.height - ht * k, w * k, ht * k);
   }
   function talk(o) {
-    if (!o) { if (!conv) return; conv = null; convBox.hidden = true; reps.replaceChildren(); root.classList.remove('conv'); drawPic(null); showActs(); return; }
-    if (!conv) closeAll(); conv = o; answered = false; convAt = performance.now(); convBox.hidden = false; root.classList.add('conv'); showActs(); const mine = reps.contains(document.activeElement);
+    if (!o) { if (!conv) return; conv = null; convBox.hidden = true; reps.replaceChildren(); root.classList.remove('conv'); drawPic(null); netYield(false); showActs(); return; }
+    if (!conv) { closeAll(); netYield(true); } conv = o; answered = false; convAt = performance.now(); convBox.hidden = false; root.classList.add('conv'); showActs(); const mine = reps.contains(document.activeElement);
     $('#tkName').textContent = o.name || ''; $('#tkDept').textContent = o.dept || ''; $('#tkLine').textContent = o.line || ''; drawPic(o.img || null);
     reps.replaceChildren(...(o.replies || []).map((r, n) => { const b = h('button', { type: 'button' }, h('kbd', { textContent: String(n + 1) }), h('span', {}, h('b', { textContent: r.text }), r.sub && h('small', { textContent: r.sub }))); b.dataset.n = n; return b; })); reps.dataset.n = reps.children.length; reps.scrollTop = 0; if (mine) reps.firstElementChild?.focus();
   }

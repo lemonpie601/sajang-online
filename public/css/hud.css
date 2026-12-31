@@ -30,6 +30,8 @@
 #banner{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 14px;padding:9px 18px;max-width:min(560px,100%);text-align:center;font-size:14px;font-weight:600;line-height:1.45;animation:rise .2s var(--ease)}
 #banner button{min-height:36px;padding:4px 14px;background:var(--ink);color:var(--paper);border-color:var(--ink)}
 #banner button:hover{background:var(--silver)}
+#banner button~button{background:none;color:var(--ink);border-color:var(--line)}
+#banner button~button:hover{background:var(--in);border-color:var(--silver)}
 .hMid{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .hLeft{display:grid;gap:8px;justify-items:start;min-width:0}
 
@@ -111,7 +113,7 @@
 /* 대화. 왼쪽에 그 사람의 사진과 대사, 오른쪽에 내 대답 */
 #hTalk{position:absolute;left:max(calc(50% - 380px),324px);right:calc(var(--gap) + var(--sr));max-width:780px;bottom:calc(var(--gap) + 60px + var(--sb));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);pointer-events:auto;z-index:3;animation:rise .2s var(--ease)}
 .tkSay{position:relative;display:flex;min-width:0;min-height:150px}
-#tkPic{width:104px;flex:none;align-self:stretch;height:auto;min-height:100%;object-fit:contain;object-position:50% 100%;background:var(--tile);border-radius:5px 0 0 5px;padding:8px 6px 0}
+#tkPic{width:128px;flex:none;align-self:stretch;height:auto;min-height:100%;object-fit:contain;object-position:50% 100%;background:var(--tile);border-radius:5px 0 0 5px;padding:8px 6px 0}
 .tkText{min-width:0;flex:1;padding:13px 18px 16px}
 .tkWho{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;border-bottom:1px solid var(--rim);padding-bottom:8px;margin:0 30px 10px 0}
 .tkWho b{font:900 19px/1.3 var(--serif)}
@@ -145,7 +147,7 @@
 .touch #hOffer kbd{display:none}
 
 /* 감정 창 */
-#emotes{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + 58px + var(--sb));width:392px;max-width:calc(100% - var(--gap)*2);max-height:calc(100% - var(--gap)*2 - 68px);overflow:auto;padding:12px 14px 14px;z-index:4;animation:rise .18s var(--ease)}
+#emotes{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + 58px + var(--sb));width:392px;max-width:calc(100% - var(--gap)*2);max-height:calc(100% - var(--gap)*2 - 68px);overflow:auto;padding:12px 14px 14px;background:#101013;z-index:4;animation:rise .18s var(--ease)}
 #emotes h2{font-size:13px;font-weight:700;color:var(--soft);margin:0 0 7px}
 #hPoses{display:grid;grid-template-columns:repeat(5,1fr);gap:8px 7px;margin-bottom:14px}
 #hud #hPoses button{position:relative;display:block;padding:0;border:0;border-radius:var(--r);background:none;font-size:12.5px;font-weight:600;line-height:1.2;color:var(--ink);min-width:0;min-height:0}
@@ -162,8 +164,12 @@
 .touch #hPoses kbd,.touch #emoBtn kbd,.touch #hActs kbd,.touch #tkReplies kbd{display:none}
 
 /* 메뉴 서랍 */
-#hMenu{position:absolute;top:0;right:0;bottom:0;width:min(336px,100%);background:rgba(13,13,16,.97);border-left:1px solid var(--rim);box-shadow:-14px 0 34px -10px rgba(0,0,0,.5);padding:0 calc(18px + var(--sr)) calc(16px + var(--sb)) 18px;display:flex;flex-direction:column;overflow:auto;z-index:6;animation:drawer .2s var(--ease)}
+#hMenu{position:absolute;top:0;right:0;bottom:0;width:min(336px,100%);background:#101013;border-left:1px solid var(--rim);box-shadow:-14px 0 34px -10px rgba(0,0,0,.5);padding:0 calc(18px + var(--sr)) calc(16px + var(--sb)) 18px;display:flex;flex-direction:column;overflow:auto;z-index:6;animation:drawer .2s var(--ease)}
 #hMenu>*{flex:none}
+#hud :is(#hMenu,#emotes)::-webkit-scrollbar{width:10px}
+#hud :is(#hMenu,#emotes)::-webkit-scrollbar-track{background:none}
+#hud :is(#hMenu,#emotes)::-webkit-scrollbar-thumb{background:#5e6069;background-clip:padding-box;border:3px solid transparent;border-radius:5px}
+#hud :is(#hMenu,#emotes)::-webkit-scrollbar-thumb:hover{background:var(--silver);background-clip:padding-box}
 #hMenu header{display:flex;align-items:center;gap:14px;padding:calc(16px + var(--st)) 44px 16px 0;border-bottom:1px solid var(--rim)}
 #hMePic{width:56px;height:68px;flex:none;background:var(--tile);border-radius:var(--r)}
 #hMenu header p{min-width:0;line-height:1.35}
@@ -173,8 +179,8 @@
 #hMeNo:empty{display:none}
 #hud #hMenuClose{position:absolute;right:calc(8px + var(--sr));top:calc(10px + var(--st));width:46px;height:46px;padding:0;color:var(--soft)}
 #hud #hMenuClose:hover{color:var(--ink)}
-#hMenuNav{display:grid;padding:8px 0;border-bottom:1px solid var(--rim);margin-inline:-10px}
-#hud #hMenuNav button{justify-content:flex-start;gap:13px;min-height:46px;padding:0 10px;font-size:15.5px;font-weight:600;color:var(--ink);border-radius:var(--r)}
+#hMenuNav{display:grid;padding:8px 0;border-bottom:1px solid var(--rim)}
+#hud #hMenuNav button{margin-inline:-10px;justify-content:flex-start;gap:13px;min-height:46px;padding:0 10px;font-size:15.5px;font-weight:600;color:var(--ink);border-radius:var(--r)}
 #hMenuNav .ic{color:var(--silver)}
 #hud :is(#hMenuNav,#hPeople) button:hover{background:var(--in)}
 #hud :is(#hMenuNav,#hPeople) button:active{background:var(--ink);color:var(--paper)}
@@ -208,7 +214,7 @@
 .touch .hThumbs{display:flex;align-items:flex-end;gap:9px;position:absolute;right:calc(12px + var(--sr));bottom:calc(74px + var(--sb));z-index:2}
 #hud .hThumbs button{flex:none;flex-direction:column;gap:1px;width:58px;height:58px;padding:0;border-radius:50%;background:var(--plate);border-color:var(--rim);box-shadow:var(--lift);color:var(--ink);font-size:11.5px;font-weight:700;line-height:1.2;letter-spacing:-.02em;touch-action:none;user-select:none;-webkit-user-select:none}
 #hud .hThumbs #hJump{width:68px;height:68px;border-color:var(--silver);font-size:12.5px}
-#hud .hThumbs #hDrop{width:54px;height:54px;font-size:11px}
+#hud .hThumbs #hDrop{font-size:11px}
 #hJump .ic{width:25px;height:25px}
 #hud .hThumbs .down{background:var(--ink);color:var(--paper)}
 .touch #hActs{--w:min(208px,calc(50vw - 28px - var(--sr)));left:auto;top:auto;right:calc(12px + var(--sr));bottom:calc(152px + var(--sb));flex-direction:column-reverse;gap:8px;width:auto;max-width:var(--w);padding:0;background:none;border:0;box-shadow:none;touch-action:none;will-change:auto;user-select:none;-webkit-user-select:none}
@@ -270,7 +276,7 @@
 @media (min-width:560px) and (max-height:520px){
   #hud{--gap:10px;gap:6px}
   .hSign,#hMenuBtn{min-height:46px}
-  .hLeft{display:flex;flex-wrap:wrap;gap:6px}
+  .hLeft{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
   .hTodo #hTasks{position:absolute;top:calc(100% + 5px);left:-1px;background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift)}
   .hTodo #hTasks li:first-child{border-top:0}
   .hSide{display:flex;gap:6px;width:auto}
@@ -278,7 +284,6 @@
   #hud #hViews button{width:50px;min-height:44px}
   #hPhoto{width:52px;min-height:50px}
   #hItem canvas{width:44px;height:44px}
-  #hNet:has(#hNetText:not([hidden])){flex:0 1 auto}
   #hNetText{padding:0 12px 9px 14px;font-size:13px;line-height:1.4;margin-top:-4px}
   #chatlog{max-height:92px;width:min(250px,30vw)}
   .touch #chatlog{bottom:calc(140px + var(--sb))}
@@ -300,7 +305,7 @@
   .tkText{padding:9px 14px 11px 13px}
   .tkWho{padding-bottom:5px;margin-bottom:6px}.tkWho b{font-size:16.5px}
   #tkLine{font-size:15px;line-height:1.42}
-  .touch.conv #chatlog,.touch.conv #hNetText{display:none}
+  .touch.conv #chatlog,#banner:not([hidden])~.hMid #hNetText{display:none}
   .touch #emotes{left:0;right:0;margin-inline:auto;bottom:calc(64px + var(--sb));width:min(660px,calc(100vw - 24px));max-width:none;max-height:calc(100% - 74px)}
   .touch #hPoses{grid-template-columns:repeat(10,1fr);gap:6px;margin-bottom:10px}
   .touch #hStamps{grid-template-columns:repeat(8,1fr);gap:6px}
@@ -311,7 +316,7 @@
 @media (min-width:560px) and (max-width:739px) and (max-height:520px){#hItem>span{max-width:104px}#hTasksBtn .t{font-size:13.5px}#hTasksBar{display:none}#sayGo span{display:none}.touch #tkPic{display:none}}
 @media (min-width:560px) and (max-height:350px){#chatlog{max-height:62px}}
 /* 짧은 세로 화면: 단추를 낮추지 않고 설명 줄과 틈만 줄인다 */
-@media (max-width:559px) and (max-height:719px){.touch #hActs small{display:none}#hud.touch #tkReplies[data-n="5"] button{min-height:48px}}
+@media (max-width:559px) and (max-height:719px){.touch.conv #hPhoto{display:none}.touch #hActs{gap:6px;bottom:calc(148px + var(--sb))}#hud.touch #hActs button:first-child:not(.lite){min-height:54px}.touch #hActs small{display:none}#hud.touch #tkReplies[data-n="5"] button{min-height:46px}}
 /* 터치로 글을 쓰는 동안에는 조작 버튼을 치운다. 화면 자판이 올라오면 높이가 얼마 없다 */
 .touch.talking #hStick,.touch.talking .hThumbs,.touch.talking #hActs,.touch.talking #hTalk{display:none}
 .touch.talking #chatlog{bottom:calc(66px + var(--sb))}
@@ -321,6 +326,8 @@
 #toast{background:rgba(13,13,16,.95);color:var(--ink);border:1px solid rgba(201,204,211,.5);border-radius:var(--r);box-shadow:var(--lift);padding:10px 18px 11px;font-size:14.5px;line-height:1.45}
 #toast:not([hidden]){animation:show .18s var(--ease)}
 @media (max-width:559px) and (min-height:521px){#toast{top:calc(286px + var(--st))}}
+@media (max-width:559px) and (min-height:720px){.conv~#toast{top:calc(286px + var(--st))}}
+@media (max-height:520px){#toast{top:calc(158px + var(--st))}}
 
 /* ── 3D 화면 위의 이름표, 암전, 사원증 찍기 ── 순서: 화면 < 이름표 2 < 암전 4 < 표시와 버튼 5 < 사원증 7 < 신청서 10 */
 #view{cursor:grab}
