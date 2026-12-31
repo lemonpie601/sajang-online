@@ -51,8 +51,15 @@ const HEAD = new Set(['h2', 'h3', 'brow']);
 const even = (s) => { let out = s; for (const k of ['**', '==', '~~']) if (out.split(k).length % 2 === 0) out += k; return out; };
 const reopen = (a, b) => { for (const k of ['**', '==', '~~']) if (a.split(k).length % 2 === 0) b = k + b; return b; };
 // box 는 한 쪽 크기의 보이지 않는 자리. 조각을 하나씩 넣어 보고 넘치면 다음 쪽으로 넘긴다
-// 돌려주는 값: 쪽마다 {nodes, from(첫 조각의 번호), solo(가운데 놓을 글뿐인 쪽)}
+// 돌려주는 값: 쪽마다 {nodes, from(첫 조각의 번호), solo(가운데 놓을 글뿐인 쪽), k(글씨 크기 배율)}
+// 새 쪽에서 시작하는 묶음(===)마다 나누고, 끝에 몇 줄만 남으면 글씨를 조금 줄여 앞쪽에 담는다
 export function paginate(blocks, box, jot) {
+  const out = [], runs = [[]]; blocks.forEach((b, i) => { runs.at(-1).push([b, i]); if (b.t === 'break') runs.push([]); });
+  const left = (p) => { box.replaceChildren(...p.nodes); const e = p.nodes.at(-1).getBoundingClientRect().bottom - box.getBoundingClientRect().top; return e / box.clientHeight; };
+  for (const run of runs) { if (!run.length) continue; box.style.setProperty('--k', 1); let best = cutRun(run, box, jot); if (best.length > 1 && !best.at(-1).solo && left(best.at(-1)) < 0.34) for (const k of [0.97, 0.94, 0.91]) { box.style.setProperty('--k', k); const t = cutRun(run, box, jot); if (t.length < best.length) { best = t.map((p) => ({ ...p, k })); break; } } out.push(...best); }
+  box.style.removeProperty('--k'); box.replaceChildren(); return out;
+}
+function cutRun(run, box, jot) {
   const pages = []; let cur = []; const fits = () => box.scrollHeight <= box.clientHeight + 1;
   const flush = (hard) => { let carry = []; while (!hard && cur.length > 1 && HEAD.has(cur.at(-1).b.t)) carry.unshift(cur.pop()); if (cur.length) pages.push({ nodes: cur.map((c) => c.e), from: cur[0].i, solo: cur.every((c) => ['mid', 'lines', 'pic', 'small', 'rule', 'scrawl'].includes(c.b.t)) && cur.some((c) => c.b.t === 'mid') }); box.replaceChildren(...carry.map((c) => c.e)); cur = carry; };
   const put = (b, i) => { const e = build(b, i, jot); box.append(e); if (fits()) { cur.push({ b, e, i }); return true; } e.remove(); return false; };
@@ -61,7 +68,7 @@ export function paginate(blocks, box, jot) {
     if (b.t === 'table' && b.rows.length > 4) { for (let n = b.rows.length - 2; n >= 3; n--) { const e = build({ ...b, rows: b.rows.slice(0, n) }, i, jot); box.append(e); const ok = fits(); e.remove(); if (ok) return [{ ...b, rows: b.rows.slice(0, n) }, { ...b, rows: [b.rows[0], ...b.rows.slice(n)] }]; } }
     return null; };
   box.replaceChildren();
-  blocks.forEach((b, i) => {
+  run.forEach(([b, i]) => {
     if (b.t === 'break') return flush(true); let rest = b; for (let guard = 0; rest && guard < 12; guard++) {
       if (put(rest, i)) return; const cut = split(rest, i); if (cut) { put(cut[0], i); flush(); rest = cut[1]; continue; }
       if (cur.length && !cur.every((c) => HEAD.has(c.b.t))) { flush(); continue; } const e = build(rest, i, jot); box.append(e); cur.push({ b: rest, e, i }); flush(); return; // 혼자서도 넘치면 그대로 둔다

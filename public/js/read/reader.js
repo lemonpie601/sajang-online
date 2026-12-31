@@ -35,7 +35,7 @@ export function createReader(host) {
   }
   function lay(anchor) { // 지금 크기에 맞춰 쪽을 나눈다. anchor: 보고 있던 조각의 번호
     const m = face('tx0', h('div', { className: 'tx' })); m.classList.add('measure'); book.append(m); const pages = paginate(blocks, m.firstChild, jot); m.remove();
-    const list = pages.map((p, i) => { const e = face(p.solo ? 'solo' : '', h('div', { className: 'tx' }, ...p.nodes), h('span', { className: 'fo', textContent: i + 1 })); e.from = p.from; e.no = i + 1; return e; }), blank = () => face('blank'), end = () => face('end');
+    const list = pages.map((p, i) => { const e = face(p.solo ? 'solo' : '', h('div', { className: 'tx' }, ...p.nodes), h('span', { className: 'fo', textContent: i + 1 })); if (p.k) e.style.setProperty('--k', p.k); e.from = p.from; e.no = i + 1; return e; }), blank = () => face('blank'), end = () => face('end');
     faces = single ? [cover('front'), ...list, cover('back', true)] : [cover('front'), end(), ...list, ...(list.length % 2 ? [blank()] : []), end(), cover('back', true)]; last = list.length;
     faces.forEach((f, i) => f.classList.add(single || i % 2 === 0 ? 'right' : 'left')); const k = Math.max(0, list.findLastIndex((e) => e.from <= anchor)); return single ? k + 1 : Math.ceil((k + 2) / 2);
   }
