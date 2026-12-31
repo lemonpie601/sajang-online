@@ -49,8 +49,10 @@ export function createOmok(c) {
     if (s?.g !== m.g) return; const win = m.w === me.id, [a, z] = WHY[m.why] || WHY.five; s.over = m.w === null ? '판이 가득 차서 비겼어요.' : s.see ? `${name(s, m.w)} 사원이 이겼어요.` : `${win ? '이겼어요!' : '졌어요.'}${(win ? a : z) && ' ' + (win ? a : z)}`; s.line = m.line || null; s.away = null; s.pick = s.hover = -1; if (m.w) c.snd(win || s.see ? 'clap' : 'emote_sad');
     const rec = s.see ? `${s.names[0]} 사원과 ${s.names[1]} 사원의 오목: ${s.over}` : `${name(s, foe(s))} 사원과 둔 오목: ${s.over}`; c.hud.log('오목', rec, true); if (!s.see) c.fired(win ? 'win' : 'play'); c.status('omok', null); if (!p) { if (s.see) { s = null; return; } show(); return; } keys(); tell(); draw();
   }
-  const lost = { far: '너무 멀어져서 구경을 마쳤어요.', late: '이미 끝난 판이에요.', full: '구경하는 사원이 많아서 더 볼 수 없어요.' }, list = (l) => { on.clear(); for (const [g, ...ids] of l) on.set(g, ids); };
+  const lost = { far: '너무 멀어져서 구경을 마쳤어요.', late: '이미 끝난 판이에요.', full: '구경하는 사원이 많아서 더 볼 수 없어요.' }, tidy = () => { if (floor !== me.f) { floor = me.f; on.clear(); } }, list = (l) => { on.clear(); for (const [g, ...ids] of l) on.set(g, ids); };
+  let floor = me.f; // 층을 옮기면 앞 층의 판은 잊는다. 새 층에 판이 있을 때만 서버가 알려 준다
   net.on('omk', (m) => {
+    tidy();
     if (m.k === 'ask') return c.asked(m, '오목 한 판 두재요.', (ok) => c.send({ t: 'omka', from: m.from, ok })); if (m.k === 'no') { if (s?.over) { s.asked = false; keys(); } return c.refused(m); } if (m.k === 'on') return on.set(m.g, m.ids); if (m.k === 'list') return list(m.l); if (m.k === 'end') return ended(m);
     if (m.k === 'go') { take(m); if (!m.see) c.toast(m.ids[0] === me.id ? '흑이에요. 먼저 두세요.' : '백이에요. 상대가 먼저 둬요.'); return; } if (m.k === 'nosee') { if (m.g && s?.g !== m.g) return; if (s?.see) drop(); return c.toast(lost[m.why] || lost.late); } if (s?.g !== m.g) return;
     if (m.k === 'put') placed(m); else if (m.k === 'more') { s.want = true; tell(); c.snd('chat_pop'); } else if (m.k === 'bye') { s.bye = true; keys(); tell(); } else if (m.k === 'away') { s.away = m.id; tell(); } else if (m.k === 'back') { s.away = null; s.until = Date.now() + m.ms; tell(); }
@@ -60,7 +62,7 @@ export function createOmok(c) {
     state(m) { if (!m.omok) return; list(m.omok.l); if (m.omok.my) take(m.omok.my, was); was = true; },
     // 8m 안에서 두고 있는 판. 손이 닿는 거리에만 뜨는 자리라서, 그 사원 쪽으로 한 걸음 앞에 띄운다
     find(put) { if (s || !on.size) return; for (const e of c.here(8)) for (const [g, ids] of on) { if (!ids.includes(e.id) || ids.some((id) => hidden.has(id))) continue; const k = Math.min(1, 1.3 / Math.max(0.01, c.dist(e))), { x, z } = me.pos; put(x + (e.pos.x - x) * k, z + (e.pos.z - z) * k, 1.5, { over: 2, turn: 0.2, id: 'omk' + g, label: `${c.nameOf(ids[0])} 사원과 ${c.nameOf(ids[1])} 사원의 오목 구경하기`, y: 1.35, w: 0.08, run: () => c.send({ t: 'omkp', k: 'see', id: e.id }) }); return; } },
-    update(dt) { if (!s || (t += dt) < 0.25) return; t = 0; if (s.see && !s.over && !c.here(12).some((e) => s.ids.includes(e.id))) { s.far = (s.far || 0) + 1; if (s.far > 8 && !s.away) { c.send({ t: 'omkp', k: 'unsee' }); drop(); return c.toast(lost.far); } } else s.far = 0; tell(); if (p && p.cv.clientWidth !== p.w) { p.w = p.cv.clientWidth; draw(); } },
+    update(dt) { tidy(); if (!s || (t += dt) < 0.25) return; t = 0; if (s.see && !s.over && !c.here(12).some((e) => s.ids.includes(e.id))) { s.far = (s.far || 0) + 1; if (s.far > 8 && !s.away) { c.send({ t: 'omkp', k: 'unsee' }); drop(); return c.toast(lost.far); } } else s.far = 0; tell(); if (p && p.cv.clientWidth !== p.w) { p.w = p.cv.clientWidth; draw(); } },
     key(e) {
       if (!p || !myTurn()) return false; const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[e.code]; if (!d) { if (!/^(Enter|NumpadEnter)$/.test(e.code) || s.pick < 0 || !s.key) return false; put(s.pick); return true; }
       s.key = true; let i = s.pick >= 0 ? s.pick : s.last >= 0 ? s.last : 97; for (let k = 0; k < N; k++) { const n = i + d; if (n < 0 || n >= N * N || (Math.abs(d) === 1 && Math.floor(n / N) !== Math.floor(i / N))) break; i = n; if (!s.b[i]) break; } if (free(i)) choose(i); return true;

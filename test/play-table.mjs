@@ -257,7 +257,7 @@ try {
     await put(x, 97, 2, [x, y, C]);
     C.send({ t: 'floor', f: '3F', x: 1000, y: 1000 });
     assert.equal((await C.wait('omk', (m) => m.k === 'nosee')).why, 'far');
-    assert.deepEqual((await C.wait('omk', (m) => m.k === 'list')).l, []);
+    await C.none('omk', (m) => m.k === 'list');
     const e = await x.wait('omk', (m) => m.k === 'end', 43_000);
     assert.deepEqual([e.w, e.why], [x.id, 'time']);
     assert.ok(Date.now() - t0 > 39_500);

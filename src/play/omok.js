@@ -246,7 +246,8 @@ export class Omok {
     this.unsee(a.id, 'far');
     const g = this.live(a.id);
     if (g) this.show(g, a.f);
-    this.o.send(ws, { t: 'omk', k: 'list', l: this.list(a.f) });
+    const l = this.list(a.f);
+    if (l.length) this.o.send(ws, { t: 'omk', k: 'list', l });
   }
 }
 
