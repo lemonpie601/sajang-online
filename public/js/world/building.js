@@ -195,7 +195,7 @@ function handrail(b, wall, s, pts) {
 }
 const floorMats = new Map();
 // 벽에 거는 것들. 도면 좌표가 조금 어긋나도 벽 면에 딱 붙인다
-const HUNG = new Set(['frame', 'wallScreen', 'fireAlarm', 'elecPanel', 'keyCabinet', 'towelBox', 'urinal', 'wallClock', 'cctvWall', 'toolBoard']);
+const HUNG = new Set(['frame', 'wallScreen', 'fireAlarm', 'elecPanel', 'keyCabinet', 'towelBox', 'urinal', 'wallClock', 'cctvWall', 'toolBoard', 'wallMirror']);
 function solidWalls(F, X, Z) {
   const out = []; for (const [x0, y0, x1, y1, o = {}] of F.walls) { const ax = y0 === y1 ? 'x' : 'z', c = ax === 'x' ? Z(y0) : X(x0), t = o.ext ? 0.15 : 0.08, T = ax === 'x' ? X : Z; out.push({ ax, c, t, a: T(ax === 'x' ? x0 : y0) - t, e: T(ax === 'x' ? x1 : y1) + t, ops: (o.ops || []).map((q) => [T(q[1]), T(q[2])]) }); }
   const s = F.shaft, [a, b, c, d] = [X(s.r[0]), Z(s.r[1]), X(s.r[2]), Z(s.r[3])], f = Z(s.at); out.push({ ax: 'x', c: f, t: 0, a, e: c, ops: [] }, { ax: 'x', c: s.door === 'S' ? b : d, t: 0, a, e: c, ops: [] }, { ax: 'z', c: a, t: 0, a: b, e: d, ops: [] }, { ax: 'z', c, t: 0, a: b, e: d, ops: [] }); return out;

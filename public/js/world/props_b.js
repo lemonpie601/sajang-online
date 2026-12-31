@@ -151,7 +151,7 @@ const R = {
     // 화장지 묶음, 쓰레기통 대신 아래 선반 물건
     for (let i = 0; i < 3 * n; i++) b.cyl('paper:#f4f3ee', 0.055, 0.055, 0.1, -w / 2 + 0.16 + (i % 3) * 0.118, 0.18 + (i / 3 | 0) * 0.1, -0.1, { seg: 16 });
     // 거울과 조명
-    const my = 1.05, mh = 0.92, mw = w - 0.06, mz = zb + 0.018; b.box('paint:#3b3a38', mw, mh, 0.03, 0, my, mz); b.plane('mirror:#dfe7ea', mw - 0.05, mh - 0.05, 0, my + mh / 2, mz + 0.0165); for (const s of [-1, 1]) { b.box('metal:#4a4a49', 0.025, mh, 0.045, s * (mw / 2 - 0.0125), my, mz + 0.004, { r: 0.004 }); b.box('metal:#4a4a49', mw, 0.025, 0.045, 0, s > 0 ? my + mh - 0.025 : my, mz + 0.004, { r: 0.004 }); }
+    const my = 1.05, mh = 0.92, mw = w - 0.06, mz = zb + 0.018; b.box('paint:#3b3a38', mw, mh, 0.03, 0, my, mz); b.mirror(mw - 0.05, mh - 0.05, 0, my + mh / 2, mz + 0.0165); for (const s of [-1, 1]) { b.box('metal:#4a4a49', 0.025, mh, 0.045, s * (mw / 2 - 0.0125), my, mz + 0.004, { r: 0.004 }); b.box('metal:#4a4a49', mw, 0.025, 0.045, 0, s > 0 ? my + mh - 0.025 : my, mz + 0.004, { r: 0.004 }); }
     for (let i = 1; i < n; i++) b.box('paint:#5f676a', 0.002, mh - 0.05, 0.001, (i / n - 0.5) * mw, my + 0.025, mz + 0.017);
     b.box('metal:#cfd1d2', mw * 0.9, 0.05, 0.07, 0, my + mh + 0.03, zb + 0.035, { r: 0.006 }); b.box('bulb:#fff7ec', mw * 0.88, 0.012, 0.05, 0, my + mh + 0.02, zb + 0.04); b.box('bulb:#fff7ec', mw * 0.88, 0.03, 0.004, 0, my + mh + 0.04, zb + 0.0705);
     b.light(0, my + mh - 0.05, zb + 0.2, { color: '#fff6ec', power: 0.9, r: 2.6 }); b.collide(w, d, 0, 0, { h: 0.86 });

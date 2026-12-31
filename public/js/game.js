@@ -33,6 +33,7 @@ import { broadcast, period } from './pa.js';
 import { showCard } from './cardtap.js';
 import { createInteract } from './interact.js';
 import { createMoving } from './moving.js';
+import { createGfx } from './gfx.js';
 import { createBoards } from './boards.js';
 import { hydrate } from './icons.js';
 import { newFrame, setSharp } from './avatar.js';
@@ -91,7 +92,7 @@ const G = (window.SAJANG = {
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
   pickDrop: (e) => IA.pick(e), IA: null, boards: null, phone: null, lens: null, lend, snap, turn(y, p) { yaw = wrap(y); pitch = p; }, release() { release(); }, sit, stand, tap, step, get state() { return { built, fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, prepare, ready, choose, talkTo, setPose, jump,
 });
-function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); reflect.on = settings.quality === 'high'; resize(); }
+function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); reflect.on = settings.quality === 'high'; gfx.apply(); resize(); }
 function theme(force) { const k = kst(), m = settings.theme, n = m === 'night' ? 'night' : m === 'day' ? 'day' : phase(k.h); if (n === ph && !force) return; ph = n; night = n === 'night'; ui.applyTheme(night); if (fl) dress(); }
 
 /* ---------- 층 짓기와 바꾸기 ---------- */
@@ -101,7 +102,7 @@ function work(ms) { const spy = G.cctv?.spy, [f, job] = (spy && jobs.has(spy) ? 
 function evict(keep) { const max = settings.quality === 'high' ? 3 : 2; while (built.size > max) { const [k, x] = [...built].filter(([k]) => k !== keep && k !== me.f).sort((a, b) => a[1].used - b[1].used)[0] || []; if (!k) return; built.delete(k); x.group.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal') { o.material.map?.dispose(); o.material.dispose(); } else if (o.name.startsWith('floor-')) { o.material.aoMap?.dispose(); o.material.dispose(); } }); x.lightmap.tex.dispose(); } }
 function dress() { if (!renderer) return; const F = fl.F; light.set({ night, outdoor: !!F.roof, basement: !!F.basement, w: fl.w, d: fl.d }); LF.uLF.value = fl.lightmap.tex; LF.uLFr.value.set(...fl.lightmap.rect); LF.uLFh.value = fl.h; relight(); sky.set(ph, UP[fl.f], fl.f !== 'B1'); scene.background = new THREE.Color(fl.f === 'B1' ? '#111214' : '#9fb4c6'); reflect.floor(fl); music(); }
 function useFloor(f) {
-  if (!built.has(f)) { prepare(f); while (!built.has(f)) work(50); } if (fl) scene.remove(fl.group); fl = built.get(f); fl.used = performance.now(); space = fl.space; scene.add(fl.group); for (const e of people.values()) if (e.lc != null && me.f !== f) { const [x, z] = lifts.shift(e.lc, me.f, f); e.to.x += x; e.to.z += z; e.pos.x += x; e.pos.z += z; } me.f = f; me.landed = false; lifts.setFloor(fl); refreshColliders(); npcs.setFloor(fl, space); IA.floor(); moving.floor(fl); party.floor(fl); dress(); marks.clear();
+  if (!built.has(f)) { prepare(f); while (!built.has(f)) work(50); } if (fl) scene.remove(fl.group); fl = built.get(f); fl.used = performance.now(); space = fl.space; scene.add(fl.group); for (const e of people.values()) if (e.lc != null && me.f !== f) { const [x, z] = lifts.shift(e.lc, me.f, f); e.to.x += x; e.to.z += z; e.pos.x += x; e.pos.z += z; } me.f = f; me.landed = false; lifts.setFloor(fl); refreshColliders(); npcs.setFloor(fl, space); IA.floor(); moving.floor(fl); gfx.floor(fl, lifts.cars.map((c) => c.mirror)); party.floor(fl); dress(); marks.clear();
   boards.floor(fl); G.tv.floor(fl);
   for (const l of loops) l.stop(0.5); loops = []; const L = { server: ['server_hum', 0.5], fan: ['server_hum', 0.35], generator: ['server_hum', 0.8], hum: ['fridge_hum', 0.5] }; for (const s of fl.sounds.slice(0, 7)) { const [n, g] = L[s.name] || []; if (n) loops.push(audio.loop(n, { x: s.x, z: s.z, gain: g })); } for (const r of fl.F.rooms) if (r.sound === 'cafe') loops.push(audio.loop('cafe_murmur', { x: fl.X((r.r[0] + r.r[2]) / 2), z: fl.Z((r.r[1] + r.r[3]) / 2), gain: 0.7 }));
   room = undefined; hud.setFloor(f, fl.F.title, ''); refreshPeople(); for (const e of people.values()) if (e.f === f) e.snap = true;
@@ -317,7 +318,7 @@ function updateTags(dt) {
 /* ---------- 한 걸음 ---------- */
 let tick = 0;
 let sub = false; function step(dt) {
-  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; aim.tick(); made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 9 : 5); if (!sub && !G.still) G.cctv.tick(); const now = clock();
+  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; aim.tick(); made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 9 : 5); if (!sub && !G.still) { G.cctv.tick(); gfx.tick(dt); } const now = clock();
   if (!paused) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night }); music(); }
     if (tick % 6 === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
@@ -355,6 +356,7 @@ const hud = createHud(G, {
   onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), swap: () => G.swap(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); }, onSlot: (n) => { if (!busy()) IA.slot(n); }, onStow: () => { if (!busy()) IA.toggle(); },
 });
 const phone = (G.phone = createPhone(G)); G.posts = createPosts(G); G.pc = createPc(G);
+const gfx = (G.gfx = createGfx({ scene, renderer, camera, settings, light, sky, reflect, npcs, me, people, hidden, lightAt, space: () => space, things: () => [...IA.drops.values()].flatMap((e) => e.b || []) }));
 const moving = createMoving({ audio, marks, me, people, camera, now: clock });
 const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, toy: (a, e) => moving.touch(a, e), space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e), tv: (id) => { release(); G.tv.open(id); }, fitTv: (x) => G.tv.attach(x) }));
 lifts = new Lifts(scene, { audio, inCab, rides: () => me.prof?.rank === 'staff', locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, eject, refreshColliders, send: (m) => net.send(m), live: () => !net.solo && net.live, clock });

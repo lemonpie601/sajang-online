@@ -219,6 +219,11 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 화면 쪽 파일(`public/js/tv/`): `tv.js`가 상태를 받아 두고 눈에 보이는 벽 화면에만 그린다(한 프레임에 하나, 품질마다 폭 768~1280, 초당 8~15장). 채널 그림은 `work.js`, `fun.js`, `calm.js`에 `{fps|every, draw(g, t, c)}`로 하나씩 있고, 가로 960 세로 540으로 생각하고 그린다. 모두가 같은 장면을 보도록 서버 시각 `t`와 `c`만 써서 그린다(`Math.random`, `Date.now` 금지). 새 채널은 `core.js`의 `CHANNELS`에 한 줄, 그림 파일에 하나를 넣으면 리모컨에 저절로 나온다.
 - `remote.js`는 리모컨 창, `watch.js`는 유튜브 창이다. 유튜브 규칙에 따라 재생기 위에는 아무것도 겹치지 않고, 벽 화면에는 영상 대신 우리가 그린 안내만 나온다. 창을 닫으면 재생기를 없앤다. 창들의 모습은 `test/phone.html?do=tv:이름`(`test/tv-samples.js`)으로 본다.
 
+### 거울 (`world/mirror.js`, `gfx.js`)
+- 거울은 `b.mirror(w, h, x, y, z)` 로 어느 소품에나 붙인다. 벽 거울은 소품 `wallMirror {w, h, y, text}`. 지금 있는 곳: 1F 화장실 둘, 1F 엘리베이터 옆과 정문 쪽, 2F 와 3F 복도, 엘리베이터 안.
+- 거울 뒤에 눈을 두고 거울 테두리만큼만 다시 그린다. 한 번에 눈앞의 거울 하나만 그리고, 나머지는 흐린 유리로 둔다. 화질마다 그림 크기와 쉬는 시간이 다르다(`gfx.js` 의 `MIRROR`). 한 프레임이 길어지면 저절로 띄엄띄엄 그린다.
+- 사람은 그림 한 장이라 거울 쪽 눈으로 돌려 세웠다가 되돌린다. 1인칭에서도 내가 비친다. 화면과 같은 색 규칙으로 담아서(`isXRRenderTarget`) 재질을 새로 짓지 않는다.
+
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)
 - 가구를 만드는 `Batch`는 모두 한 덩어리로 합쳐져 움직일 수 없다. 움직일 부분만 `b.moving(make, run, {r, toy, hum})`으로 뺀다. `make(q)`는 작은 Batch에 그 부품을 제 회전축 둘레로 만들고, 돌려받는 것은 그 덩어리(Group)다. `run`이 null이면 다른 부품의 `run`이 함께 움직인다.
 - `moving.js`는 카메라에서 `r`m 안의 부품만 프레임마다 `run(g, s)`를 부른다. `s`는 하나를 고쳐 쓰므로 담아 두면 안 된다: `t` 한국 시각으로 자정부터 지난 초, `dt`, `hit` 만진 뒤 지난 초(없으면 Infinity), `fresh` 방금 만진 첫 프레임, `n`, `d` 카메라까지, `x z`, `by` 만진 사원이 서 있던 곳, `act`, `audio`, `marks`.

@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { Batch } from './world/batch.js';
 import { Bank, CLOSING, IDLE, MOVE, OPEN, OPENING, ORDER, T, doorOf, full, posOf } from './liftcore.js';
 import { CAB, FONT, planOf } from './world/building.js';
+import { mirrorMesh } from './world/mirror.js';
 export { ORDER };
 const HP = Math.PI / 2, W2 = CAB.w / 2, D2 = CAB.d / 2, PAN = ['RF', '4F', '3F', '2F', '1F', 'B1'], LEAF = 0.315;
 function cabMesh() {
   const b = new Batch(), WD = 'gloss:#1b1b1e', MT = 'metal:#b9bcbf', BR = 'chrome:#d4d7da'; b.box('marbleDark', CAB.w + 0.1, 0.05, CAB.d + 0.1, 0, -0.05, 0); b.box('paint:#e9eaec', CAB.w + 0.1, 0.05, CAB.d + 0.1, 0, CAB.h, 0); b.box('paint:#d3d5d8', CAB.w - 0.3, 0.05, CAB.d - 0.3, 0, CAB.h - 0.09, 0, { r: 0.01 }); for (const x of [-0.45, 0.45]) b.box('glow:#fbf8f2', 0.5, 0.012, CAB.d - 0.7, x, CAB.h - 0.1, 0, { r: 0.004 });
   for (const s of [-1, 1]) { b.box(MT, 0.05, CAB.h, CAB.d, s * (W2 + 0.025), 0, 0); for (const z of [-0.68, 0, 0.68]) { b.box(WD, 0.012, 0.92, 0.6, s * (W2 - 0.006), 0.1, z, { r: 0.004 }); if (s > 0 || z) b.box(WD, 0.012, 1.1, 0.6, s * (W2 - 0.006), 1.14, z, { r: 0.004 }); } b.box(BR, 0.016, 0.02, CAB.d - 0.1, s * (W2 - 0.008), 1.06, 0); b.cyl(BR, 0.019, 0.019, CAB.d - 0.5, s * (W2 - 0.07), 0.9 - (CAB.d - 0.5) / 2, 0, { rx: HP, seg: 12 }); for (const z of [-0.6, 0.6]) b.box(BR, 0.07, 0.02, 0.03, s * (W2 - 0.035), 0.89, z); b.box('rubber:#2c2c2e', 0.02, 0.09, CAB.d, s * (W2 - 0.01), 0, 0); }
-  b.box('chrome:#e4e8ea', 0.008, 1.1, 0.86, -(W2 - 0.012), 1.14, 0, { r: 0.002 }); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, 0.45); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, -0.45);
+  b.box('metal:#7e8286', 0.006, 1.1, 0.86, -(W2 - 0.006), 1.14, 0); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, 0.45); b.box(BR, 0.012, 1.14, 0.03, -(W2 - 0.012), 1.12, -0.45);
   const rw = (CAB.w - CAB.door) / 2; for (const s of [-1, 1]) { for (const q of [-1, 1]) b.box(MT, rw, CAB.h, 0.05, q * (W2 - rw / 2), 0, s * D2); b.box(MT, CAB.door, CAB.h - 2.12, 0.05, 0, 2.12, s * D2); b.box('metal:#7e8286', CAB.door, 0.012, 0.09, 0, 0, s * (D2 + 0.03)); }
   b.at(W2 - 0.012, 1.5, 0, -HP, () => b.decal(0.34, 0.46, (g, w, h) => { g.fillStyle = '#17171a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9ccd0'; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#f3f3f1'; g.textAlign = 'center'; g.font = `900 ${h * 0.09}px "Noto Serif KR", serif`; g.fillText('승강기 이용 안내', w / 2, h * 0.17, w * 0.8); g.font = `600 ${h * 0.055}px ${FONT}`; ['뛰지 않습니다', '문에 기대지 않습니다', '4층을 누르지 않습니다', '음료는 뚜껑을 닫고 탑니다', '문이 닫힐 때 손을 넣지 않습니다'].forEach((t, i) => g.fillText(`${i + 1}. ${t}`, w / 2, h * (0.32 + i * 0.12), w * 0.82)); }, 0, 0, 0.001, { ppm: 900 }));
   const grp = b.build(); grp.traverse((o) => { o.castShadow = false; }); return grp;
@@ -31,7 +32,7 @@ export class Lifts {
   constructor(scene, host) {
     this.scene = scene; this.host = host; this.bank = new Bank(); this.mine = null; this.lag = Infinity; this.asked = null; const base = cabMesh(), cabs = [base.clone(), base];
     this.cars = [0, 1].map((i) => { const g = cabs[i], car = { i, g, b: this.bank.cars[i], door: 0, side: 1, was: IDLE, panels: [] }; for (const s of [-1, 1]) for (const q of [-1, 1]) { const p = panelMesh(LEAF * 2, 2.16, -q); p.position.set(q * LEAF, 0, s * (D2 + 0.045)); g.add(p); car.panels.push({ p, q, s }); }
-      car.cop = new Screen(0.24, 0.72, 240, 720); for (const s of [-1, 1]) { const m = s > 0 ? car.cop.mesh : car.cop.mesh.clone(); m.position.set(s * (W2 - 0.21), 1.22, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; m.userData.cop = car; g.add(m); } car.ind = new Screen(0.42, 0.15, 256, 92); for (const s of [-1, 1]) { const m = s > 0 ? car.ind.mesh : car.ind.mesh.clone(); m.position.set(0, 2.26, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); } scene.add(g); return car; });
+      const mir = mirrorMesh(0.86, 1.1); mir.position.set(-(W2 - 0.0105), 1.69, 0); mir.rotation.y = HP; g.add(mir); car.mirror = mir; car.cop = new Screen(0.24, 0.72, 240, 720); for (const s of [-1, 1]) { const m = s > 0 ? car.cop.mesh : car.cop.mesh.clone(); m.position.set(s * (W2 - 0.21), 1.22, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; m.userData.cop = car; g.add(m); } car.ind = new Screen(0.42, 0.15, 256, 92); for (const s of [-1, 1]) { const m = s > 0 ? car.ind.mesh : car.ind.mesh.clone(); m.position.set(0, 2.26, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); } scene.add(g); return car; });
   }
   // 층마다 한 번: 승강장 문과 층수판, 부른 단추의 불. CCTV 가 다른 층을 비출 때도 쓴다
   land(fl) {

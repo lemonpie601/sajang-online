@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { material, parseMat, isGlass, isGlow, drawKind, patchLight, MODE } from './materials.js';
 import { makeCanvas, CPU } from './textures.js';
+import { mirrorMesh } from './mirror.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
 // 가벼운 모드에서는 둥근 것의 면 수를 줄인다
@@ -59,6 +60,8 @@ export class Batch {
     const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); sh.x += pw + pad; return this;
   }
 
+  // 거울: 가운데가 (x,y,z), 앞이 +Z. 합치지 않고 한 장씩 둔다 (world/mirror.js)
+  mirror(w, h, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.add(mirrorMesh(w, h)); g.applyMatrix4(this.top.clone().multiply(mat4(x, y, z))); this.dynamic.push(g); return this; }
   // 움직이는 부품: make(q) 가 만든 덩어리를 지금 자리에 놓는다. 가까이 있는 동안 moving.js 가 run(g, s) 를 부른다. 돌려주는 값은 그 덩어리
   moving(make, run, o = {}) { const q = new Batch(); make(q); const g = q.build(), h = new THREE.Group(); g.traverse((m) => { m.castShadow = false; }); h.add(g); h.applyMatrix4(this.top); h.name = 'moving'; this.dynamic.push(h); const p = new V().setFromMatrixPosition(this.top); this.movers.push({ x: p.x, y: p.y, z: p.z, g, run, r: o.r || 14, ...o }); return g; }
 
