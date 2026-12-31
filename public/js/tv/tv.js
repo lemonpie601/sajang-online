@@ -26,7 +26,7 @@ export function createTv(c) {
   function shot(p) {
     if (!p) return null; if (p.img) return p.img; let e = shots.get(p.id); if (e) { shots.delete(p.id); shots.set(p.id, e); if (e.img || e.busy || e.gone || performance.now() < e.again) return e.img; } else shots.set(p.id, (e = { img: null }));
     e.busy = true; fetch(`/api/tv/${p.id}`, { headers: { Authorization: `Bearer ${net.token}` } }).then(async (r) => { if (!r.ok) { e.gone = r.status === 404 || r.status === 403; throw 0; } const b = await createImageBitmap(await r.blob()), v = document.createElement('canvas'); v.width = b.width; v.height = b.height; v.getContext('2d').drawImage(b, 0, 0); b.close?.(); e.img = v; poke(); screen?.changed(); }).catch(() => { e.again = performance.now() + 15_000; }).finally(() => { e.busy = false; });
-    while (shots.size > 14) { const [k, o] = shots.entries().next().value; if (o.img) o.img.width = o.img.height = 0; shots.delete(k); } return null;
+    while (shots.size > 14) { const [k, o] = shots.entries().next().value; if (o.img) o.img.width = o.img.height = 1; shots.delete(k); } return null;
   }
 
   /* ── 지금 무엇이 나오나 ── 내가 가린 사원의 것은 내 화면에서만 뺀다 */
@@ -71,7 +71,7 @@ export function createTv(c) {
       const v = { id: q.id, fl, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = () => { v.seen = performance.now(); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
   }
   function power(v, on) { v.on = on; v.mesh.visible = !!on; v.off.visible = !on; v.due = 0; v.ch = null; }
-  function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 0; views.delete(v); }
+  function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 1; views.delete(v); }
   // 한 화면(프레임)에 하나만, 가장 늦은 것부터 그린다. 멀리 있으면 드문드문, 보이지 않으면 그리지 않는다
   function update() {
     const now = performance.now(), t = clock(), cap = c.soft ? 4 : CAP[c.quality()] || 10; let best = null;
@@ -126,7 +126,9 @@ export function createTv(c) {
       const p = me.pos, t = clock(); for (const v of views) { if (v.fl !== c.fl() || !all.get(v.id).on) continue; const q = v.mesh.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 9 || d < 0.1) continue; const sh = shown(v.id), y = sh.c === 'tube' && sh.y && !over(sh.y, t), sit = seated && d < TV.reach / 100 - 0.2; if (!y && !sit) continue; const k = 1 - 0.35 / d; if (c.space().ray(p.x, p.y + 1.35, p.z, p.x + dx * k, p.y + 1.35, p.z + dz * k, 0, 1.9) < 1) continue;
         const at = [p.x + dx / d * 0.3, p.z + dz / d * 0.3]; if (y) put(...at, 1, { id: 'tube', turn: -1, y: p.y + 1.35, label: '영상 같이 보기', w: seated ? -0.6 : 0.4, run: () => tv.watch(v.id) }); if (sit) put(...at, 1, { id: 'tvr', turn: -1, y: p.y + 1.35, label: 'TV 리모컨 들기', w: 0.5, run: () => tv.open(v.id) }); }
     },
-    reset() { for (const s of IDS) all.set(s, blank(s)); for (const e of shots.values()) if (e.img) e.img.width = e.img.height = 0; shots.clear(); for (const a of spare.values()) a.dispose(); spare.clear(); watching.clear(); folkAt = postsAt = -1e9; poke(); },
+    reset() { for (const s of IDS) all.set(s, blank(s)); for (const e of shots.values()) if (e.img) e.img.width = e.img.height = 1; shots.clear(); for (const a of spare.values()) a.dispose(); spare.clear(); watching.clear(); folkAt = postsAt = -1e9; poke(); },
   };
+  // 창과 채널 파일은 처음 쓸 때 받는데, 노는 사이에 새 버전이 올라오면 먼저 받은 파일과 짝이 안 맞는다. 들어온 뒤에 미리 받아 둔다
+  setTimeout(() => { load().catch(() => {}); for (const f of [import('./remote.js'), import('./watch.js')]) f.catch(() => {}); }, 4000);
   return tv;
 }
