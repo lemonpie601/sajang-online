@@ -204,7 +204,7 @@ function updateDoors(dt) {
 }
 // 사원증 찍기: 등록한 사원증 그림이 있으면 그 그림이 나온다
 function tapCard(text) { audio.play('badge_ok'); showCard(me.prof, text); }
-function gate() { tapped = true; setTimeout(() => { const first = daily.clockIn(); tapCard(`${kst().hm} ${first ? '출근' : '다시 입장'}`); fired('clock'); if (first) setTimeout(() => hud.toast(`${me.prof.name} 사원, 출근이 기록되었습니다. 지금은 ${mood.name}입니다.`, 4200), 1500); }, 350); }
+function gate() { const who = me.prof; tapped = true; setTimeout(() => { if (me.prof !== who) return; const first = daily.clockIn(); tapCard(`${kst().hm} ${first ? '출근' : '다시 입장'}`); fired('clock'); if (first) setTimeout(() => me.prof === who && hud.toast(`${who.name} 사원, 출근이 기록되었습니다. 지금은 ${mood.name}입니다.`, 4200), 1500); }, 350); }
 G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out} 퇴근`); fade(() => { if (me.f !== '1F') changeFloor('1F'); me.seat = null; setPose(null); me.pos.set(fl.start[0], 0, fl.d / 2 + 2.2); me.vel.set(0, 0, 0); me.heading = 0; yaw = Math.PI; tapped = false; snapCam(); hud.toast('수고하셨습니다. 조심히 들어가십시오.', 5000); }); };
 
 /* ---------- 나 움직이기 ---------- */
@@ -337,7 +337,7 @@ function leaveWorld() { paused = true; for (const e of people.values()) { e.acto
 function enter(profile, first) {
   store.pin(); me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); hud.setItem(null); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();
-  if (!net.solo) connect(); if (!lobby.on) grab(); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
+  if (!net.solo) connect(); if (!lobby.on) grab(); if (first) { setTimeout(() => me.prof === profile && ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
 }
 // 1인칭이면 마우스를 붙잡는다. 방금(age ms 전) 누른 것이 있으면 그 손짓으로 바로, 아니면 클릭해 달라고 알려 준다
 function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && aim.ask())) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); }

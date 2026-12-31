@@ -64,7 +64,7 @@ export function createInteract(c) {
 
   /* ── 방 안 물건 ── */
   // 만드는 데 시간이 걸리는 것: 그동안 김이 나고 소리가 난다
-  function make(a, i) { if (making) return hud.toast('아직 만드는 중이에요.'); const vend = a.type === 'vend', ms = vend ? 1900 : 2700; making = a; hud.toast(vend ? `${eul(name(i))} 골랐다. 덜컹.` : `${eul(name(i))} 만드는 중이에요.`, ms); play(a); const n = c.floor().acts.indexOf(a), f = me.f; if (n >= 0) net.send({ t: 'do', k: 'act', n }); setTimeout(() => { making = null; if (me.f !== f || Math.hypot(me.pos.x - a.x, me.pos.z - a.z) > 4) return hud.toast('자리를 비운 사이 다른 사원이 가져갔다.'); hold(i); }, ms); }
+  function make(a, i) { if (making) return hud.toast('아직 만드는 중이에요.'); const vend = a.type === 'vend', ms = vend ? 1900 : 2700; making = a; hud.toast(vend ? `${eul(name(i))} 골랐다. 덜컹.` : `${eul(name(i))} 만드는 중이에요.`, ms); play(a); const n = c.floor().acts.indexOf(a), f = me.f, p = me.prof; if (n >= 0) net.send({ t: 'do', k: 'act', n }); setTimeout(() => { making = null; if (me.prof !== p) return; if (me.f !== f || Math.hypot(me.pos.x - a.x, me.pos.z - a.z) > 4) return hud.toast('자리를 비운 사이 다른 사원이 가져갔다.'); hold(i); }, ms); }
   // 나와 남이 똑같이 보고 듣는 연출
   function play(a) {
     const at = { x: a.x, z: a.z }, puff = (k, n, gap, y, up, sz) => { for (let q = 0; q < n; q++) setTimeout(() => marks.add(a.x + (Math.random() - 0.5) * 0.3, y, a.z + (Math.random() - 0.5) * 0.3, k, (Math.random() - 0.5) * 0.15, up, 0, 1.1, sz), q * gap); };
