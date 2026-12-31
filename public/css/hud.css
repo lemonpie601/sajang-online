@@ -476,3 +476,18 @@ body.grab,body.grab #view{cursor:grabbing}
   #hud:not(.touch):not(.chatting) #say:not(:focus-within){width:292px}
   #hud:not(.touch):not(.chatting) #say:not(:focus-within) :is(#sayGo,#emoBtn span){display:none}
 }
+
+/* 쓰는 동안은 입력칸이 줄을 다 쓴다. 감정과 기록 단추는 비키고, 범위와 보내기는 그림만 남는다. 전체로 말할 때는 범위 단추를 희게 뒤집어 알린다 */
+.talking :is(#emoBtn,#chatBtn),.talking #sayGo span,.talking #rangeBtn>.ic-open,.talking #rangeBtn:not(.told)>span{display:none}
+#hud.talking #say :is(#rangeBtn,#sayGo){flex:none;min-width:50px;padding:0 13px;justify-content:center}
+#hud.talking #say #msg{padding:0 12px}
+#hud.talking #rangeBtn>.ic{width:20px;height:20px}
+#hud.talking #say #rangeBtn[data-r=all]{background:var(--ink);color:var(--paper)}
+.talking #rangeBtn[data-r=all]>.ic{color:inherit}
+#hud.talking:not(.touch):not(.chatting) #say{z-index:4}
+@media (min-width:700px){#hud.talking:not(.touch):not(.chatting) #say{width:min(620px,calc(100vw - 2*var(--gap)))}}
+@media (min-width:700px) and (min-height:521px){#hud.talking.chatting{--cw:min(450px,46vw)}}
+@media (min-width:560px) and (max-height:520px){
+  #hud.touch.talking:not(.chatting) #say{left:calc(8px + var(--sl));right:calc(8px + var(--sr));max-width:none}
+  #hud.talking.chatting{--cw:min(450px,64vw)}
+}

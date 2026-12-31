@@ -34,7 +34,6 @@
 #hud:has(#hcTabs:not([hidden]) [aria-selected=true]:not(:first-child)) #hcSift{display:none}
 /* 자리: 쓰지 않을 때는 이름만 짧게, 쓰는 동안 폰에서는 감정과 기록 단추를 비켜 입력칸을 넓힌다 */
 @media (min-width:700px) and (min-height:521px){#hud:not(.touch):not(.chatting) #say:not(:focus-within){width:316px}}
-.touch.talking #emoBtn,.touch.talking #chatBtn{display:none}
 @media (max-width:699px){#hud #say #rangeBtn{padding:0 6px 0 9px}#emoBtn span{display:none}#msg{padding-inline:9px}#ranges{left:calc(8px + var(--sl))}}
 @media (max-height:520px){#hud #say #ranges button{min-height:46px;padding-block:3px}#ranges{bottom:calc(100% + 5px)}#hcSift{padding-block:5px}#hud.touch #hcSift button{min-height:38px}}
 @media (max-height:260px){#ranges small{display:none}#hud #say #ranges button{min-height:38px}}
