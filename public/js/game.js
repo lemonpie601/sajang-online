@@ -38,7 +38,7 @@ const net = new Net(), audio = new GameAudio();
 /* ---------- 화면 ---------- */
 const canvas = $('#view'), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.06, 420); let renderer = null;
 try { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'); if (g) soft = /basic render|swiftshader|llvmpipe|software/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER))); g?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* 알 수 없으면 보통으로 */ }
-{ if (soft && !settings.picked) settings.quality = 'lite'; MODE.lite = settings.quality === 'lite'; if (soft) fine = 0.6; }
+{ if (soft && !settings.picked) settings.quality = 'lite'; MODE.lite = settings.quality === 'lite'; if (soft) { fine = 0.6; document.documentElement.classList.add('soft'); } }
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !soft, powerPreference: 'high-performance' }); setupRenderer(renderer); } catch (e) { console.warn('3D를 켤 수 없음', e); }
 const light = renderer && new Lighting(renderer, scene), sky = new Sky(scene), npcs = new Npcs(scene), marks = new Marks(scene), fire = new Fireworks(scene), reflect = renderer && new Reflect(renderer, scene); scene.fog = new THREE.Fog('#ffffff', 400, 900);
 function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, { lite: 1, low: 1, mid: 1.5, high: 2 }[settings.quality]) * fine); renderer.setSize(w, h, false); reflect.size(w, h); }
@@ -249,8 +249,8 @@ function updateTags(dt) {
 
 /* ---------- 한 걸음 ---------- */
 let tick = 0;
-function step(dt) {
-  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; made = 0; newFrame(); work(paused ? 14 : lifts.riding ? 9 : 5); const now = Date.now();
+let sub = false; function step(dt) {
+  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 9 : 5); const now = Date.now();
   if (!paused) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night }); music(); }
     if (tick % 6 === 0) { choices = busy() || chat ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); } send(now);
@@ -313,12 +313,13 @@ function enter(profile, first) {
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); hud.setItem(null); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();
   if (net.solo) hud.banner('미리보기예요. 서버에 올리면 다른 사원도 보여요.', [], 7000); else connect(); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner('이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
 }
-// 느리면 해상도를 조금씩 낮추고 그림자를 끈다. 한 번 낮추면 화면이 출렁이지 않게 그대로 둔다.
-let slowN = 0, slowT = 0; function adapt(dt) {
-  if (paused || !renderer || dt > 1.5) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 2.5) return; const avg = slowT / slowN; slowN = slowT = 0; if (avg < 0.04) return;
-  if (!tired && !plain()) { tired = true; applyQuality(); } else if (fine > 0.42) { fine = Math.max(0.4, fine * (avg > 0.09 ? 0.7 : 0.82)); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('이 컴퓨터에서는 화면이 느려요. 설정에서 그래픽 품질을 낮춰 보세요.', 7000); }
+// 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
+let slowN = 0, slowT = 0, ups = 0, warm = 0; function adapt(dt) {
+  if (paused || !renderer || dt > 1.5 || jobs.size || (warm += dt) < 5) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 2.5) return; const avg = slowT / slowN; slowN = slowT = 0;
+  if (avg < 0.021 && fine < 1 && ups < 4) { ups++; fine = Math.min(1, fine * 1.18); resize(); return; } if (avg < 0.042) return;
+  if (!tired && !plain()) { tired = true; applyQuality(); } else if (fine > 0.42) { fine = Math.max(0.4, fine * (avg > 0.09 ? 0.7 : 0.84)); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('이 컴퓨터에서는 화면이 느려요. 설정에서 그래픽 품질을 낮춰 보세요.', 7000); }
 }
-let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = last ? (t - last) / 1000 : 0.016; last = t; if (document.hidden) return; if (plain() && dt < 0.012) { last = t - dt * 1000; return; } adapt(dt); try { if (dt > 0.05 && dt < 1.5) { const n = Math.min(8, Math.ceil(dt / 0.05)), st = G.still; G.still = true; for (let i = 1; i < n; i++) step(dt / n); G.still = st; step(dt / n); } else step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } } }
+let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = last ? (t - last) / 1000 : 0.016; last = t; if (document.hidden) return; if (plain() && dt < 0.012) { last = t - dt * 1000; return; } adapt(dt); try { if (dt > 0.05 && dt < 1.5) { const n = Math.min(8, Math.ceil(dt / 0.05)), st = G.still; G.still = sub = true; for (let i = 1; i < n; i++) step(dt / n); G.still = st; sub = false; step(dt / n); } else step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } } }
 setInterval(() => { announce(); const k = kst(), ny = newYear(); hud.setClock(ny?.left ? `새해까지 ${Math.floor(ny.left / 60)}분 ${String(ny.left % 60).padStart(2, '0')}초` : `${k.hm} ${mood.name}`); if (k.s === 0) theme(); if (me.prof && ny?.left && ny.left <= 600 && ny.left > 30 && !G.toldNY) { G.toldNY = true; hud.toast(`${Math.ceil(ny.left / 60)}분 뒤면 새해예요. 옥상에서 같이 봐요.`, 9000); } if (ny?.fire && !G.cheered && me.prof) { G.cheered = true; hud.toast(`${ny.year}년입니다. 새해 복 많이 받으십시오.`, 12000); } }, 1000);
 setInterval(() => { if (me.prof && !document.hidden) daily.bump('minutes'); }, 60_000);
 

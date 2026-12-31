@@ -5,6 +5,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+/* 그래픽 장치 없이 그리는 크롬에서는 불투명한 상자가 3D 화면에 흰 구멍을 낸다. 아주 조금 비치게 하면 나지 않는다 */
+.soft :is(#hud,#tags,#toast,dialog){opacity:.999}
 /* 스크롤바: 은색 선 레일 위의 먹색 막대. 마우스에서는 잡기 쉽게, 손가락 화면에서는 가늘게 */
 ::-webkit-scrollbar{width:16px;height:16px}
 ::-webkit-scrollbar-track{background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
