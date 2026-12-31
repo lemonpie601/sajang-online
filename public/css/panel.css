@@ -271,7 +271,7 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .bizcard{max-width:400px}
   .binder{grid-template-columns:minmax(0,1fr)}
   .goods{--w:96px}
-  .slide{grid-template-columns:78px minmax(0,1fr) 44px}
+  dialog .slide{grid-template-columns:78px minmax(0,1fr) 44px}
   .keymap>div{grid-template-columns:116px 1fr}
   .clock{gap:14px}.clock dd{font-size:18px}
   .pins li:first-child a{font-size:18px}
