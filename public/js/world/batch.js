@@ -2,7 +2,7 @@
 // 단위 m. y는 "바닥에서 물건 밑면까지" 높이. 앞쪽은 +Z.
 import * as THREE from 'three';
 import { material, parseMat, isGlass, isGlow, patchLight, MODE } from './materials.js';
-import { makeCanvas } from './textures.js';
+import { makeCanvas, CPU } from './textures.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
 // 가벼운 모드에서는 둥근 것의 면 수를 줄인다
@@ -52,8 +52,8 @@ export class Batch {
   plane(name, w, h, x = 0, y = 0, z = 0, o = {}) { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(); if (!o.uv01) uvScale(g, w, h); return this.geo(name, g, mat4(x, y, z, o)); }
   // 그림판: draw(ctx, 폭px, 높이px) 로 직접 그린 그림을 붙인다(간판, 화면, 책등, 포스터). o.glow=1 이면 스스로 빛난다
   decal(w, h, draw, x = 0, y = 0, z = 0, o = {}) {
-    const ppm = o.ppm || Math.min(420, 640 / Math.max(w, h)), pw = Math.max(8, Math.min(1000, Math.round(w * ppm))), ph = Math.max(8, Math.min(1000, Math.round(h * ppm))), glow = o.glow ? 1 : 0, S = 2048, pad = 4;
-    let pg = this.pages.find((p) => p.glow === glow && p.fit(pw, ph)); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d'), glow, shelves: [], y: 0, geos: [], fit(a, b) { return this.shelves.some((s) => s.h >= b + pad && s.h <= (b + pad) * 1.5 && s.x + a + pad <= S) || this.y + b + pad <= S; } }; this.pages.push(pg); }
+    const ppm = (o.ppm || Math.min(420, 640 / Math.max(w, h))) * (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8), pw = Math.max(8, Math.min(1000, Math.round(w * ppm))), ph = Math.max(8, Math.min(1000, Math.round(h * ppm))), glow = o.glow ? 1 : 0, S = 2048, pad = 4;
+    let pg = this.pages.find((p) => p.glow === glow && p.fit(pw, ph)); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d', CPU), glow, shelves: [], y: 0, geos: [], fit(a, b) { return this.shelves.some((s) => s.h >= b + pad && s.h <= (b + pad) * 1.5 && s.x + a + pad <= S) || this.y + b + pad <= S; } }; this.pages.push(pg); }
     let sh = pg.shelves.find((s) => s.h >= ph + pad && s.h <= (ph + pad) * 1.5 && s.x + pw + pad <= S); if (!sh) { sh = { y: pg.y, h: ph + pad, x: 0 }; pg.y += sh.h; pg.shelves.push(sh); }
     const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore();
     const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); sh.x += pw + pad; return this;
@@ -76,10 +76,15 @@ export class Batch {
   *steps() {
     const group = new THREE.Group();
     for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1), material(kind)); mesh.name = kind; const solid = !isGlass(kind) && !isGlow(kind); mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
-    for (const p of this.pages) { yield; const t = new THREE.CanvasTexture(p.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : MODE.lite ? new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.35 }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = -1; for (const list of split(p.geos)) { const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; group.add(mesh); } }
+    for (const p of this.pages) { yield; const src = trim(p), t = new THREE.CanvasTexture(src); t.userData = { w: src.width, h: src.height }; t.onUpdate = () => { t.onUpdate = null; src.width = src.height = 1; }; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : MODE.lite ? new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.35 }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = -1; for (const list of split(p.geos)) { const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; group.add(mesh); } }
     for (const d of this.dynamic) group.add(d);
     return group;
   }
+}
+// 그림판에서 안 쓴 아래쪽을 잘라 낸다. 층마다 수십 MB 가 줄어든다
+function trim(p) {
+  const S = p.c.width, H = Math.min(S, Math.max(64, Math.ceil(p.y / 64) * 64)); if (H > S - 64) return p.c; const c = makeCanvas(S, H); c.getContext('2d', CPU).drawImage(p.c, 0, 0); p.c.width = p.c.height = 1;
+  for (const { g } of p.geos) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * S / H); } return c;
 }
 // 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
 const CELL_X = 11.5, CELL_Z = 9;
