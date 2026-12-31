@@ -1,0 +1,31 @@
+/* CCTV: 흑백 감시 화면. 색은 여기서 빼므로 그리는 쪽은 그대로다 */
+.cv{display:grid;gap:14px}
+.cvPic{position:relative;margin:0;overflow:hidden;aspect-ratio:16/9;background:#0a0a0c;border:1px solid var(--line);border-radius:var(--r)}
+.cvPic canvas{display:block;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.14) brightness(1.04)}
+.cvPic::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(rgba(0,0,0,.2) 0 1px,transparent 1px 3px)}
+.cvPic[data-s=wait] canvas{opacity:.22}
+.cvPic[data-s=off] canvas{display:none}
+.cvPic figcaption{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:space-between;padding:8px 11px;color:#fff;font-size:13.5px;font-weight:650;text-shadow:0 0 3px #000,0 1px 2px #000;pointer-events:none}
+.cvPic figcaption p{display:flex;justify-content:space-between;gap:12px}
+.cvPic figcaption time{font-variant-numeric:tabular-nums}
+.cvPic i,.cvCams h3 i{margin-right:7px;font:600 13px/1 var(--caps);font-style:normal}
+.cvNote{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;padding:0 18px;color:#f4f4f6;font-weight:650;text-align:center}
+.cvNote .ic{width:30px;height:30px}
+.cvFloors{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.cvFloors button{min-height:46px;padding:0;border:0;border-radius:0;background:none}
+.cvFloors button+button{border-left:1px solid var(--line)}
+.cvFloors button[aria-pressed=true]{background:var(--ink)}
+.cvFloors button:focus-visible,.cvCams button:focus-visible{outline-offset:-3px}
+.cvCams{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cvCams button{min-height:50px;padding:6px 10px;border-color:var(--hair);background:var(--wash);font-size:15px}
+.cvCams button[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}
+/* 컴퓨터: 왼쪽에 카메라 목록, 오른쪽에 큰 화면 */
+.cv.wide{height:100%;grid-template-columns:minmax(170px,210px) minmax(0,1fr);gap:0}
+.cv.wide .cvCams{display:block;overflow:auto;overscroll-behavior:contain;padding:4px 0 14px;border-right:1px solid var(--line)}
+.cv.wide h3{padding:14px 16px 6px;font-size:13.5px;font-weight:650;color:var(--soft)}
+.cv.wide .cvCams button{display:flex;justify-content:flex-start;width:100%;min-height:44px;padding:0 16px;border:0;border-radius:0;background:none;font-weight:600}
+.cv.wide .cvCams button:hover{background:var(--wash)}
+.cv.wide .cvCams button[aria-pressed=true]{background:var(--ink)}
+.cv.wide .cvPic{align-self:center;justify-self:center;width:min(100%,calc((100vh - 210px)*16/9));max-height:100%;border:0;border-radius:0}
+.cv.wide figcaption{padding:14px 18px;font-size:16px}
+.cv.wide figcaption i{font-size:16px}

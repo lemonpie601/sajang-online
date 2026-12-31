@@ -26,8 +26,10 @@ export class Lifts {
     this.cars = [0, 1].map((i) => { const g = cabs[i], car = { i, g, at: i ? 3 : 1, pos: i ? 3 : 1, state: 'idle', door: 0, side: 1, t: 0, target: null, calls: [], panels: [], copC: null }; for (const s of [-1, 1]) for (const q of [-1, 1]) { const p = panelMesh(CAB.door / 2, 2.12, -q); p.position.set(q * CAB.door / 4, 0, s * (D2 + 0.045)); g.add(p); car.panels.push({ p, q, s }); }
       car.cop = new Screen(0.24, 0.72, 240, 720); for (const s of [-1, 1]) { const m = s > 0 ? car.cop.mesh : car.cop.mesh.clone(); m.position.set(s * (W2 - 0.21), 1.22, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; m.userData.cop = car; g.add(m); } car.ind = new Screen(0.42, 0.15, 256, 92); for (const s of [-1, 1]) { const m = s > 0 ? car.ind.mesh : car.ind.mesh.clone(); m.position.set(0, 2.26, s * (D2 - 0.028)); m.rotation.y = s > 0 ? Math.PI : 0; g.add(m); } scene.add(g); return car; });
   }
+  // 층마다 한 번: 승강장 문과 층수판. CCTV 가 다른 층을 비출 때도 쓴다
+  land(fl) { if (!fl.landing) { fl.landing = fl.cabs.map((c) => { const g = new THREE.Group(), panels = []; for (const q of [-1, 1]) { const p = panelMesh(CAB.door / 2, 2.2, -q); p.position.set(q * CAB.door / 4, 0, 0); g.add(p); panels.push({ p, q }); } g.position.set(c.x, 0, c.front - c.side * 0.13); const s = new Screen(0.5, 0.17, 256, 88); s.mesh.position.set(0, 2.42, c.side * 0.155); if (c.side < 0) s.mesh.rotation.y = Math.PI; g.add(s.mesh); fl.group.add(g); return { panels, s }; }); } }
   setFloor(fl) {
-    this.fl = fl; this.fi = ORDER.indexOf(fl.f); if (!fl.landing) { fl.landing = fl.cabs.map((c) => { const g = new THREE.Group(), panels = []; for (const q of [-1, 1]) { const p = panelMesh(CAB.door / 2, 2.2, -q); p.position.set(q * CAB.door / 4, 0, 0); g.add(p); panels.push({ p, q }); } g.position.set(c.x, 0, c.front - c.side * 0.13); const s = new Screen(0.5, 0.17, 256, 88); s.mesh.position.set(0, 2.42, c.side * 0.155); if (c.side < 0) s.mesh.rotation.y = Math.PI; g.add(s.mesh); fl.group.add(g); return { panels, s }; }); }
+    this.fl = fl; this.fi = ORDER.indexOf(fl.f); this.land(fl);
     this.cars.forEach((c) => { const q = fl.cabs[c.i]; c.g.position.set(q.x, 0, q.z); c.side = q.side; this.shut(c); });
   }
   shut(c) { for (const { p, q, s } of c.panels) p.position.x = q * (CAB.door / 4 + (s === c.side ? c.door : 0) * CAB.door / 2 * 0.98); }
