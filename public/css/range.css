@@ -38,3 +38,6 @@
 @media (max-width:699px){#hud #say #rangeBtn{padding:0 6px 0 9px}#emoBtn span{display:none}#msg{padding-inline:9px}#ranges{left:calc(8px + var(--sl))}}
 @media (max-height:520px){#hud #say #ranges button{min-height:46px;padding-block:3px}#ranges{bottom:calc(100% + 5px)}#hcSift{padding-block:5px}#hud.touch #hcSift button{min-height:38px}}
 @media (max-height:260px){#ranges small{display:none}#hud #say #ranges button{min-height:38px}}
+/* 펴 둔 동안은 조이스틱과 엄지 단추 위로 */
+#hud:has(#ranges:not([hidden]))>#say{z-index:5}
+@media (min-width:560px) and (max-width:739px) and (max-height:520px){#rangeBtn>.ic-open{display:none}#hud #say #rangeBtn{padding-right:9px}}
