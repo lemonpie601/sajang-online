@@ -159,8 +159,8 @@ export function* buildSteps(f, { logo = null } = {}) {
       if (L === 'grand' && w > 6) { const cx = a + w / 2, cz = c + dd / 2; for (const s of [-1, 1]) { sk.box('paint:#d9dadd', w * 0.8, 0.1, 0.24, cx, H - 0.1, cz + s * dd * 0.28, { r: 0.01 }); sk.box('bulb:#fffaf2', w * 0.78, 0.012, 0.12, cx, H - 0.108, cz + s * dd * 0.28); for (let u = -0.36; u <= 0.37; u += 0.12) sk.light(cx + u * w, H - 0.3, cz + s * dd * 0.28, { color: '#fff6ea', power: 0.86, r: 4.2 }); } } } }
 
   /* 가구 */
-  const solids = solidWalls(F, X, Z);
-  for (const [name, px, py, deg = 0, o = {}] of F.props) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.live) q.blank = (bb, w, h) => { bb.boardAt = bb.top.clone(); bb.boardSize = [w, h]; }; b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
+  const solids = solidWalls(F, X, Z), boards = []; // 그릴 수 있는 화이트보드: {id, m:판 한가운데의 자리, w:폭}
+  for (const [name, px, py, deg = 0, o = {}] of F.props) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.id) q.blank = (bb) => { boards.push({ id: o.id, m: bb.top.clone(), w: o.w }); bb.act(0, 0.7, { label: '화이트보드 그리기', type: 'draw', board: o.id, r: 1.1 }); }; b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
 
   /* 건물 바깥 */
   if (F.out) outside(b, X, Z, F, d, sk); if (F.roof) roofTops(b, F, RX);
@@ -172,7 +172,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
   for (const [mat, rects] of floorParts) group.add(floorMesh(mat, rects, ao, d));
   yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), setScreen = screens(acts, group);
-  return { switches: switches.map(({ rm, ...q }) => q), setLight, setScreen, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, lights: b.lights, board: b.boardAt ? { m: b.boardAt, size: b.boardSize } : null, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
+  return { switches: switches.map(({ rm, ...q }) => q), setLight, setScreen, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
 function stallDoor(b, { w = 0.95, d = 1.45, col = '#2f5a4a' }, doors) {

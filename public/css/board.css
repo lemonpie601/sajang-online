@@ -1,0 +1,43 @@
+/* ── 화이트보드에 그리는 동안 ── 판 위에 겹친 그림판, 펜 굵기 고리, 도구. 마우스면 도구가 위에, 터치면 엄지 쪽인 아래에 있다 */
+.drawing #view{cursor:crosshair}
+.drawing :is(.hTop,.hMid,#hActs,#hTick,#hCross,#hStick,.hThumbs,#hLook,#hTalk),.drawing .touch :is(#say,#chatlog){display:none!important}
+.drawing #tags .nm{visibility:hidden}
+.drawing #banner{position:absolute;top:auto;bottom:calc(66px + var(--gap) + var(--sb));left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 24px))}
+#wbHold{position:fixed;z-index:1;pointer-events:none}
+.soft #wbHold{opacity:.999}
+#wbHold canvas{display:block;width:100%;height:100%}
+#wbHold b{position:absolute;transform:translate(12px,-130%);padding:2px 8px 3px;border-radius:4px;background:rgba(13,13,16,.86);color:#fff;font-size:12.5px;font-weight:700;line-height:1.35;white-space:nowrap;transition:left .14s linear,top .14s linear}
+#wbRing{position:fixed;left:0;top:0;z-index:1;pointer-events:none;border:1px solid #fff;outline:1px solid #111114;border-radius:50%}
+#wbTools{position:absolute;z-index:3;left:50%;top:calc(var(--gap) + var(--st));transform:translateX(-50%);display:flex;align-items:center;padding:5px;max-width:calc(100vw - 16px);background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift);pointer-events:auto;animation:show .18s var(--ease)}
+#wbTools>div{display:flex;align-items:center;gap:2px;padding-right:7px;margin-right:7px;border-right:1px solid var(--in)}
+#hud #wbTools button:not(.main){min-width:44px;min-height:44px;padding:0 9px;gap:6px;background:none;border:0;border-radius:4px;color:var(--ink);font-size:13.5px;font-weight:650;white-space:nowrap}
+#hud #wbTools button:not(.main):hover{background:var(--in)}
+#hud #wbTools button:not(.main):active{background:#33343c}
+#wbTools button:focus-visible{outline-offset:-2px}
+#hud #wbTools :is(.ink,.nib){padding:0}
+.ink i{display:block;width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1px var(--soft)}
+/* 고른 펜은 흰 고리와 아래 줄로 알린다 */
+.ink[aria-pressed=true] i{box-shadow:0 0 0 3px #17181c,0 0 0 5px #fff}
+.nib i{display:block;width:22px;border-radius:9px;background:var(--soft)}
+#hud #wbTools .nib[aria-pressed=true]{background:var(--in);box-shadow:inset 0 -2px #fff}
+.nib[aria-pressed=true] i{background:#fff}
+#hud #wbTools .pens>button:last-child[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#wbLeave{min-height:44px;padding:0 16px;gap:4px;white-space:nowrap}
+.touch #wbTools{top:auto;bottom:calc(8px + var(--sb))}
+/* 폭이 모자라면 글자 없이 아이콘만 */
+@media (max-width:1023px){#wbTools :is(.pens,.ops) button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#wbLeave{padding:0 12px}}
+/* 세로 휴대폰: 두 줄. 윗줄에 펜과 나가기, 아랫줄에 굵기와 할 일 */
+@media (max-width:699px){
+  #wbTools{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px;width:min(420px,calc(100vw - 16px))}
+  #wbTools>div{border:0;padding:0;margin:0;gap:0}
+  #wbTools .pens{grid-area:1/1}#wbTools .nibs{grid-area:2/1}#wbTools .ops{grid-area:2/2}
+  #wbLeave{grid-area:1/2;justify-self:end;gap:4px}
+}
+@media (max-width:399px){#wbLeave span{display:none}}
+/* 그린 사원 목록 */
+.wbWho li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--hair)}
+.wbWho p{flex:1;min-width:0;line-height:1.4}
+.wbWho strong{display:block;font-weight:750;overflow-wrap:anywhere}
+.wbWho small{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+.wbWho .row{flex:none;margin:0;gap:6px;flex-wrap:nowrap}
+.wbWho .row button{min-height:44px;padding:6px 13px;font-size:14px;white-space:nowrap}
