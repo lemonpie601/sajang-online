@@ -31,7 +31,7 @@ export class Avatar {
   load(k) {
     const e = this.images.get(k); if (!e || e.ok || e.busy) return; e.busy = true; const { id, src, key } = this.p, done = (img) => { e.busy = false; if (this.images.get(k) !== e) return img.close?.(); e.img = img; e.ok = true; e.at = Date.now(); this.version++; }, fail = () => { if (this.images.get(k) === e) { this.images.delete(k); this.version++; } };
     if (src?.[k]) { const i = new Image(); i.onload = () => done(i); i.onerror = fail; i.src = src[k]; return; }
-    pack(`/api/pack/${id}?v=${encodeURIComponent(key)}`).then(async (m) => { if (!m[k]) return fail(); let b = await createImageBitmap(m[k]); const H = this.lazy ? 420 : 900; if (b.height > H) { const c = mk(Math.max(1, Math.round(b.width * H / b.height)), H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close(); b = c; } done(b); }).catch(fail);
+    pack(`/api/pack/${id}?v=${encodeURIComponent(key)}`).then(async (m) => { if (!m[k]) return fail(); const b = await createImageBitmap(m[k]), q = Math.min(1, (this.lazy ? 420 : 900) / b.height), c = mk(Math.max(1, Math.round(b.width * q)), Math.max(1, Math.round(b.height * q))), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close(); done(c); }) /* 크기와 상관없이 꼭 캔버스에 옮긴다. ImageBitmap을 그대로 3D 그림으로 쓰면 위아래가 뒤집힌다 */.catch(fail);
   }
   free(e) { e?.img?.close?.(); if (e?.back) e.back.width = e.back.height = 0; }
   // 그림이 보는 쪽: 고른 값, 없으면 짐작, 그것도 없으면 오른쪽
