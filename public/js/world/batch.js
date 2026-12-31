@@ -27,7 +27,7 @@ function boxGeo(w, h, d, r = 0, seg = 1) {
 const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
 
 export class Batch {
-  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.solid = true; }
+  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; }
   get top() { return this.stack[this.stack.length - 1]; }
   // 위치를 옮겨 놓고 fn 안에서 그린다
   at(x, y, z, ry, fn) { this.stack.push(this.top.clone().multiply(mat4(x, y, z, { ry }))); try { fn(this); } finally { this.stack.pop(); } return this; }
@@ -58,6 +58,9 @@ export class Batch {
     const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore();
     const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); sh.x += pw + pad; return this;
   }
+
+  // 움직이는 부품: make(q) 가 만든 덩어리를 지금 자리에 놓는다. 가까이 있는 동안 moving.js 가 run(g, s) 를 부른다. 돌려주는 값은 그 덩어리
+  moving(make, run, o = {}) { const q = new Batch(); make(q); const g = q.build(), h = new THREE.Group(); g.traverse((m) => { m.castShadow = false; }); h.add(g); h.applyMatrix4(this.top); h.name = 'moving'; this.dynamic.push(h); const p = new V().setFromMatrixPosition(this.top); this.movers.push({ x: p.x, y: p.y, z: p.z, g, run, r: o.r || 14, ...o }); return g; }
 
   /* 놀이에 쓰는 정보 (위치는 자동으로 세계 좌표가 된다) */
   // 부딪히는 영역. h: 높이(이보다 높이 뛰면 넘는다, 1.6 이상이면 시야도 막는다)

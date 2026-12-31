@@ -172,7 +172,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
   for (const [mat, rects] of floorParts) group.add(floorMesh(mat, rects, ao, d));
   yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), setScreen = screens(acts, group);
-  return { switches: switches.map(({ rm, ...q }) => q), setLight, setScreen, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
+  return { switches: switches.map(({ rm, ...q }) => q), setLight, setScreen, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
 function stallDoor(b, { w = 0.95, d = 1.45, col = '#2f5a4a' }, doors) {
