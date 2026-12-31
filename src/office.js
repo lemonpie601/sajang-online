@@ -1018,6 +1018,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.boards.purge(id);
     this.posts.remove((p) => p.by === id);
     this.texts.purge(id);
+    this.play.forget(id);
     this.clearDrops((d) => d.by_id === id);
     this.rows('DELETE FROM reports WHERE target = ? OR reporter = ?', id, id);
     this.rows('DELETE FROM shares WHERE user_id = ?', id);
