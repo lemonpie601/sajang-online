@@ -147,7 +147,22 @@ export const LIFE = {
     ['coatHooks', 1360, 715, -90, { w: 1.3, seed: 6, pal: ['#c98a2c', '#4e5e6d', '#2b2c30'] }], ['gearRack', 1353, 818, -90, { w: 1.2, seed: 4 }], ['cones', 1348, 893, 90, { n: 3, seed: 5 }], ['cart', 1322, 735, 25, { kind: 'tool', seed: 6, col: 'paint:#b8322f' }], ['ladder', 1296, 926, 90], ['spool', 1330, 928, 0, { r: 0.3, col: '#a9622f' }],
     ['planBoard', 1010, 940, 180, { w: 2.4, h: 1, y: 1.6, seed: 9, heads: ['점검할 것', '고치는 중', '이상 없음'] }], ['tops', 1010, 929, 180, { up: 1.3, w: 2, kind: 'gear', seed: 5 }], ['wallShelf', 1210, 940, 180, { w: 2.2, kind: 'gear', seed: 8, y: 1.6, m: 'metal:#8d9093' }], ['posters', 1318, 940, 180, { l: [9], w: 0.46, y: 1.35 }], ['clipboards', 929, 765, 90, { n: 4, y: 1.35 }], ['wallCal', 929, 812, 90, { w: 0.5, y: 1.4, seed: 4 }],
   ],
-  RF: [],
+  RF: [
+    // 서쪽 데크: 텃밭, 그림 그리는 자리, 누워 쉬는 자리
+    ['veggieBox', 480, 250, 0, { w: 1.9, seed: 1 }], ['veggieBox', 480, 300, 0, { w: 1.9, seed: 2 }], ['gardenKit', 470, 335, 0], ['easel', 560, 262, 0, { k: 4, seed: 3, ry: 0.5 }], ['barStool', 574, 284, 0, { h: 0.5, col: '#2b2c30' }],
+    ['deckChair', 520, 470, -90], ['deckChair', 520, 520, -90, { col: '#d8a13c', stripe: '#f4f3ef' }], ['sideTable', 512, 495, 0], ['slippers', 492, 470, 0, { col: '#6b6e74', ry: 1.4 }], ['coolBox', 540, 552, 20],
+    ['catHouse', 487, 815, 90], ['plantBox', 444, 711, 180, { w: 1.6, h: 0.9, seed: 36 }],
+    // 동쪽 모서리: 난간 앞 전망 자리
+    ['telescope', 1464, 660, 0, { ry: 1.3 }], ['bench', 1420, 708, 180, { w: 2 }], ['wallText', 1420, 717, 180, { t: '하늘은 결재 없이\n보셔도 됩니다', w: 2.8, h: 0.85, y: 1.45, col: '#ffffff' }],
+    // 흡연 구역
+    ['wallText', 1420, 308, 0, { t: '연기는 짧게,\n숨은 길게', w: 2.3, h: 0.85, y: 1.5, col: '#2f3b30' }], ['plantBox', 1420, 318, 0, { w: 1.9, h: 0.9, seed: 31 }], ['plantBox', 1186, 384, 90, { w: 1.5, h: 0.9, seed: 32 }], ['plantBox', 1186, 520, 90, { w: 1.5, h: 0.9, seed: 33 }], ['parkBench', 1418, 470, -90], ['tops', 1356, 356, 0, { up: 1.07, w: 0.6, kind: 'cups', seed: 5 }],
+    // 승강장과 그 바깥벽
+    ['directory', 767, 723, 90, { f: 'RF' }], ['umbrellaStand', 775, 698, 0], ['bench', 1044, 828, 90, { w: 1.4 }], ['poster', 1037, 828, 90, { k: 3, w: 0.5, frame: 1, y: 1.25 }], ['plantBox', 750, 835, -90, { w: 2, h: 0.95, seed: 34 }], ['wallText', 757, 835, -90, { t: 'RF', w: 1.5, h: 0.86, y: 1.72, col: '#ffffff' }], ['wallText', 757, 835, -90, { t: '바람은 무료입니다', w: 1.9, h: 0.24, y: 1.42, col: '#ffffff' }],
+    // 동남쪽
+    ['plantBox', 1342, 818, -90, { w: 1.6, h: 0.9, seed: 35 }], ['tripod', 1100, 866, 0, { kind: 'cam', ry: 0.5 }], ['patioTable', 1215, 775, 45, { parasol: true, cloth: '#2b2c30' }], ['tops', 1215, 782, 0, { up: 0.745, w: 0.4, kind: 'cups', seed: 7 }],
+    // 창고
+    ['wallShelf', 1420, 298, 180, { w: 1.8, kind: 'gear', seed: 9, y: 1.5 }], ['clipboards', 1332, 200, 90, { n: 2, y: 1.35 }], ['coatHooks', 1484, 215, -90, { w: 1.1, seed: 2 }], ['hazard', 1375, 298, 180, { k: 1 }], ['stepStool', 1435, 284, 180, { col: 'paint:#e0a526' }],
+  ],
 };
 // 방마다 책상 살림의 종류
 const KIND = { strategy: 'strat', creative: 'art', special: 'case', records: 'rec', secr: 'secr', mgmt: 'mgmt', fac: 'safe' };
