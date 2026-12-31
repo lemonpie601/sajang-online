@@ -70,9 +70,9 @@ dialog .links button:hover{background:var(--wash);color:var(--ink)}
 /* 적고 고르는 것 */
 .field{display:grid;gap:6px;font-weight:700;font-size:14px}
 .field input:not([type=radio]),.field select,.line input{border:1px solid var(--line);border-radius:var(--r);background:var(--paper);padding:10px 13px;font-size:16px;font-weight:600;width:100%;min-width:0;min-height:46px}
-dialog :is(.field input:not([type=radio]),.field select,.line input){background:var(--wash)}
+dialog :is(.field input:not([type=radio]),.field select,.line input){background-color:var(--wash)}
 dialog :is(.field,.line) :is(input:not([type=radio]),select):hover{border-color:var(--soft)}
-.field select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%)!important;background-position:right 19px top 50%,right 13px top 50%;background-size:6px 6px;background-repeat:no-repeat;cursor:pointer}
+.field select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 19px top 50%,right 13px top 50%;background-size:6px 6px;background-repeat:no-repeat;cursor:pointer}
 .field option{background:var(--paper);color:var(--ink)}
 .line{display:flex;gap:8px}
 .line button{white-space:nowrap;min-height:46px}
@@ -284,13 +284,14 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   .thingPic{grid-template-columns:116px 1fr;align-items:center;gap:14px}
   .pens>div{width:100%}
   .pens .nib,.pens .rub{flex:1;padding-inline:8px}
+  .pens .ink{margin-inline:2px}
   .pens .rub{margin-left:4px}
   .wbframe{width:100%}
 }
 @media (max-height:700px) and (min-height:521px){
   .cop{padding:26px 26px calc(14px + var(--sb))}
   .ind{min-height:66px}
-  .keys{margin-top:16px;gap:7px}
+  .keys{margin-top:16px;gap:11px}
   .key{width:48px;height:48px}
   .keys li{grid-template-columns:48px 1fr}
   .plate{margin-top:13px}
@@ -309,18 +310,19 @@ dialog.lift{width:min(410px,calc(100vw - 32px))}
   dialog .foot button{min-height:44px}
   .shot,.log .shot{max-height:calc(100dvh - 150px)}
   .idcard{max-height:calc(100dvh - 120px)}
-  .wbframe{width:min(100%,calc((100dvh - 150px)*1.667))}
+  .wbframe{width:min(100%,calc((100dvh - 106px)*1.667))}
   .binder{grid-template-columns:1fr 1fr}
   .blank{padding-block:16px}
   /* 명함은 왼쪽에 카드, 오른쪽에 할 일 */
   dialog.card #dlgBody:has(.bizcard){display:grid;grid-template-columns:47% minmax(0,1fr);column-gap:18px;align-content:start}
   dialog.card #dlgBody:has(.bizcard)>.desk{grid-row:1/span 6;margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:18px;align-content:start}
   /* 화이트보드는 오른쪽에 펜 */
-  .draw #dlgBody{display:grid;grid-template-columns:minmax(0,1fr) 152px;column-gap:16px}
-  .draw #dlgBody>.desk{margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:14px;align-content:center;grid-row:1/span 2}
+  .draw #dlgBody{display:grid;grid-template-columns:minmax(0,1fr) 150px;column-gap:16px}
+  .draw #dlgBody>.desk{margin:calc(var(--p)*-1) 0 0 calc(var(--p)*-1);padding:12px 14px;align-content:start;grid-row:1/span 2}
+  .wbframe{padding:6px}
   .draw #dlgBody>.pens{margin-top:0;align-content:start;gap:10px}
   .draw .pens>div{width:100%;gap:2px;margin:0}
-  .draw .pens .nib{flex:1 1 100%;justify-content:flex-start;margin-top:5px}
+  .draw .pens .nib{flex:1 1 0;font-size:0;gap:0;padding:0}
   .draw .pens .rub{flex:1 1 100%;margin:4px 0 0}
   .draw #dlgBody>.note{font-size:12.5px;margin-top:10px}
   .draw #dlgBody::after{height:0}
