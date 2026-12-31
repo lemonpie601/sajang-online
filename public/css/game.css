@@ -617,3 +617,6 @@ html.night #hTalk .npcMark{background:#fff;color:#111}
 @media (max-width:559px){#cardtap{bottom:calc(230px + var(--sb));right:calc(12px + var(--sr))}.ct-card>img{max-height:38vh}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important;scroll-behavior:auto!important}}
 @media (prefers-reduced-motion:reduce){#cardtap.go .ct-card,#cardtap.go p{animation:softly 2.1s linear both!important}#hOffer .bar{display:none}}
+
+/* 마우스로는 옆으로 밀기 어려우니 동작 단추를 줄바꿈해 전부 보여 준다 */
+@media (pointer:fine){#poses{flex-wrap:wrap;overflow:visible}}
