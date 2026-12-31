@@ -112,7 +112,8 @@ export const FLOORS = {
       // 움직이는 것 (props_c.js)
       ['ledTicker', 863.5, 616, 0], ['luckyCat', 379, 201, 90, { up: 0.95 }], ['punchBag', 980, 222, 0],
       ['fishTank', 450.4, 826, 90], ['ceilingFan', 797, 350, 0, { ceil: 1, col: '#84593c', body: 'metal:#b8935a' }], ['ceilingFan', 1165.8, 301.7, 0, { ceil: 1 }],
-      ['robotVac', 445, 783, 90, { from: [445, 783], s: 34 / 1182, period: 360, path: [[486, 783], [486, 872], [716, 872], [716, 838], [1000, 838], [1000, 821], [722, 821], [722, 804], [1000, 804], [1000, 787], [722, 787], [722, 770], [1000, 770], [1000, 886], [1168, 886], [1168, 868], [1000, 868], [1000, 832], [716, 832], [716, 892], [500, 892], [500, 783]] }],
+      // 청소기 길은 간부가 서는 자리(npc.js)와 문 앞을 비켜 간다
+      ['robotVac', 445, 783, 90, { from: [445, 783], s: 34 / 1182, period: 360, path: [[486, 783], [486, 866], [712, 866], [712, 843], [960, 843], [960, 768], [775, 768], [775, 830], [938, 830], [938, 781], [797, 781], [797, 843], [712, 843], [712, 888], [504, 888], [504, 700], [690, 700], [690, 678], [520, 678], [520, 656], [690, 656], [690, 634], [486, 634], [486, 783]] }],
       ['wallClock', 641, 372, 90, { y: 2.35, r: 0.2 }], ['cctv', 470, 870, 45, { ceil: 1 }], ['cctv', 1200, 740, -45, { ceil: 1 }], ['exitSign', 862, 880, 180, { ceil: 1 }], ['exitSign', 470, 722, 90, { ceil: 1, dir: 0 }],
     ],
     acts: [
@@ -160,7 +161,7 @@ export const FLOORS = {
       ['copier', 1034, 962, 180], ['cabinetLow', 973, 890, 90, { w: 2 }], ['boxPile', 1080, 935, -90, { seed: 5 }], ['frame', 1097, 860, -90, { w: 0.9, h: 0.65, kind: 2 }], ['restBin', 978, 960, 0],
       ['meetingTable', 1318, 905, 0, { w: 4.8, d: 1.3, n: 4, seed: 6, col: '#a57f41', top: 'timber:#d3b48c' }], ['bookshelf', 1495.1, 895, -90, { w: 3, seed: 41, h: 1.5 }], ['wallScreen', 1106, 905, 90, { w: 2.2 }], ['plantPot', 1468, 829, 0, { h: 1.6, kind: 3 }], ['whiteboardStand', 1300, 972, 180, { w: 2, id: 'meetB' }],
       ['cctv', 460, 760, 45, { ceil: 1 }], ['exitSign', 480, 520, 90, { ceil: 1, dir: 0 }], ['exitSign', 1350, 520, -90, { ceil: 1, dir: 0 }],
-      ['gong', 859, 326, -90],
+      ['gong', 859, 326, -90], ['newtonCradle', 342, 895, 90, { up: 0.9 }],
     ],
     acts: [
       { x: 640, y: 322, label: '결재 서류 들기', type: 'items', items: ['doc', 'pen', 'stamp'], sfx: 'paper', r: 1.3 }, { x: 1206, y: 356, label: '문구 상자 열기', type: 'items', items: ['pen', 'stamp', 'doc'], sfx: 'plastic_rustle', r: 1.2 }, { x: 920, y: 846, label: '커피 내리기', type: 'coffee', items: ['mix', 'americano', 'tea'], sfx: 'coffee_pour', r: 1 }, { x: 718, y: 876, label: '간식 선반에서 고르기', type: 'items', items: ['candy', 'bread', 'noodle', 'gimbap'], sfx: 'plastic_rustle', r: 0.95 }, { x: 840, y: 840, label: '찬장 열기', type: 'items', items: ['mix', 'tea', 'saltyrice'], note: '쌀 0kg, 소금 0kg. 범이 다녀갔다.', sfx: 'cup', r: 1.4 }, { x: 1052, y: 928, label: '근무일지 인쇄', type: 'log', sfx: 'copier', r: 1.1 },
@@ -194,7 +195,7 @@ export const FLOORS = {
       ['trophyCase', 712, 598, -90], ['trophyCase', 1007, 598, 90], ['plantBox', 720, 770, 180, { w: 2.2, seed: 11 }], ['plantBox', 1000, 770, 180, { w: 2.2, seed: 12 }], ['bench', 860, 774, 180, { w: 2.6 }], ['frame', 745, 681, 0, { w: 0.8, h: 0.6, kind: 4 }], ['frame', 974, 681, 0, { w: 0.8, h: 0.6, kind: 2 }], ['trashBins', 1088, 640, -90], ['extinguisher', 592, 610, 90], ['fireAlarm', 587, 650, 90],
       ['bookshelf', 491, 890, 90, { w: 3, seed: 81, kind: 'boxes' }], ['bookshelf', 1293, 890, -90, { w: 3, seed: 82, kind: 'boxes' }], ...[640, 888, 1130].flatMap((x) => [['fileCabinet', x, 893, 180, { n: 10, h: 1.3, col: '#78795e' }], ['fileCabinet', x, 915, 0, { n: 10, h: 1.3, col: '#78795e' }]]), ['deskSingle', 888, 812, 180, { w: 1.6, seed: 6, mon: false, chair: false }],
       ['frame', 700, 785, 180, { w: 1, h: 0.7, kind: 0 }], ['frame', 1090, 785, 180, { w: 1, h: 0.7, kind: 3 }], ['frame', 1230, 727, 0, { w: 1, h: 0.7, kind: 5 }], ['frame', 540, 727, 0, { w: 0.9, h: 0.65, kind: 1 }], ['plantPot', 1014, 504, 0, { h: 1.6, kind: 2, water: 1 }], ['plantPot', 608, 704, 0, { h: 1.6, kind: 1 }], ['cctv', 600, 770, 45, { ceil: 1 }], ['exitSign', 500, 757, 90, { ceil: 1, dir: 0 }],
-      ['globe', 1345, 557, 0],
+      ['globe', 1345, 557, 0], ['pendulumClock', 1425, 542.4, 0],
     ],
     acts: [
       { x: 1255, y: 380, label: '내 명함첩 펼치기', type: 'cards', sfx: 'book', r: 1.5 }, { x: 888, y: 840, label: '기록 읽고 남기기', type: 'notes', sfx: 'book', r: 1.4 },

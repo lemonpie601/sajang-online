@@ -114,8 +114,9 @@ const LAND = [
 ];
 const world = () => picture('world', 256, 256, (g, W) => { // 위 절반이 서반구, 아래 절반이 동반구. 작은 그림으로 두 배 선명하다
   for (const k of [0, 1]) { g.save(); g.beginPath(); g.rect(0, k * 128, W, 128); g.clip(); g.translate(0, k * 128); const X = (l) => (l + 180 - k * 180) / 180 * W, Y = (a) => (90 - a) / 180 * 128; g.fillStyle = '#34637f'; g.fillRect(0, 0, W, 128); g.strokeStyle = 'rgba(230,240,245,.2)'; g.lineWidth = 0.8; for (let l = -180; l <= 180; l += 30) { g.beginPath(); g.moveTo(X(l), 0); g.lineTo(X(l), 128); g.stroke(); } for (let a = -60; a <= 60; a += 30) { g.beginPath(); g.moveTo(0, Y(a)); g.lineTo(W, Y(a)); g.stroke(); }
-    const C = ['#d9c489', '#e8e6e0', '#a9b878', '#dcb074', '#d8cfa4', '#cf9d6b', '#eceae4', '#c96a5a']; LAND.forEach((L, i) => { g.beginPath(); L.forEach(([l, a], j) => (j ? g.lineTo(X(l), Y(a)) : g.moveTo(X(l), Y(a)))); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#6b5a3a'; g.lineWidth = 1.4; g.stroke(); g.fillStyle = C[Math.min(i, 7)] === '#c96a5a' && i > 7 ? '#d8cfa4' : C[Math.min(i, 7)]; g.fill(); });
-    if (k) { g.fillStyle = '#d2281f'; g.beginPath(); g.arc(X(127), Y(37), 2.6, 0, 7); g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.font = `900 9px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.strokeText('본사', X(133), Y(29)); g.fillText('본사', X(133), Y(29)); } g.restore(); }
+    const C = ['#d9c489', '#e8e6e0', '#a9b878', '#dcb074', '#d8cfa4', '#cf9d6b', '#eceae4']; LAND.forEach((L, i) => { g.beginPath(); L.forEach(([l, a], j) => (j ? g.lineTo(X(l), Y(a)) : g.moveTo(X(l), Y(a)))); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#6b5a3a'; g.lineWidth = 1.4; g.stroke(); g.fillStyle = C[i] || '#dcb074'; g.fill(); });
+    if (k) { g.translate(X(127.5), Y(37)); g.scale(1, 0.5); g.fillStyle = '#d2281f'; g.beginPath(); g.arc(0, 0, 3.4, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.font = `900 15px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.strokeText('본사', 13, 9); g.fillText('본사', 13, 9); } // 칸 하나가 가로보다 세로로 두 배 길어서 눌러 그린다
+    g.restore(); }
 });
 
 /* ---------- 전광판 ---------- */
@@ -137,6 +138,8 @@ const sign = () => once('ticker', () => {
 
 /* ---------- 서버 불빛 ---------- */
 const blink = () => once('blink', () => new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, toneMapped: false, vertexShader: 'attribute vec3 color; attribute float seed; uniform float uT; varying vec3 vC; void main() { float k = floor(uT * (3. + fract(seed * 7.31) * 6.) + seed * 97.), on = step(.38, fract(sin(k * 12.9898 + seed * 78.233) * 43758.5453)); vC = color * mix(.05, 1., on); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.);\n#include <colorspace_fragment>\n}' }));
+
+const TONE = ['#ff9d3c', '#3a2410', '#dff4ff', '#58e08c'].map((c) => new THREE.Color(c)); // 청소기 불빛: 깜빡 둘, 일하는 중, 충전 중
 
 export const PROPS_C = {
   // 천장 선풍기. 원점이 천장면. 25rpm 으로 천천히 돈다
@@ -182,8 +185,9 @@ export const PROPS_C = {
       const R = 0.17; turned(q, 'gloss:#1a1b1e', [[0, 0.012], [R - 0.012, 0.012], [R - 0.002, 0.018], [R, 0.026], [R, 0.066], [R - 0.004, 0.076], [R - 0.016, 0.083], [0, 0.085]], 0, 0, 0); q.lathe('gloss:#1a1b1e', [[0.05, 0.084], [0.05, 0.1], [0.046, 0.104], [0, 0.105]], 0, 0, -0.03, { seg: 24 }); q.lathe('gloss:#d9dbde', [[0.0505, 0.09], [0.0512, 0.094], [0.0505, 0.098]], 0, 0, -0.03, { seg: 24 }); q.cyl('gloss:#e9eaec', 0.014, 0.014, 0.003, 0, 0.0835, 0.075, { seg: 18 }); q.lathe('gloss:#3a3c41', [[R + 0.001, 0.03], [R + 0.0035, 0.034], [R + 0.0035, 0.058], [R + 0.001, 0.062]], 0, 0, 0); for (const s of [-1, 1]) q.cyl('gloss:#101113', 0.026, 0.026, 0.02, s * 0.105, -0.003, 0, { rz: HP, seg: 14 }); q.box('gloss:#0d0e10', 0.09, 0.018, 0.004, 0, 0.038, R + 0.0025, { r: 0.002 });
     }, (g, s, m) => {
       if (s.fresh) { s.audio.play('vacuum_beep', { x: s.x, z: s.z }); st.base = Math.min(st.lag, 12); } const h = s.hit, stop = 2.1, more = 9; st.lag = h < stop ? st.base + h : h < stop + more ? (st.base + stop) * (1 - smooth((h - stop) / more)) : 0;
-      way(s.t - st.lag, out); const busy = out[3]; g.position.set(out[0], 0, out[1]); g.rotation.y = out[2] + (busy && h < 1.8 ? TAU * smooth((h - 0.2) / 1.4) : 0); m.x = m.x0 + out[0]; m.z = m.z0 + out[1]; m.hum.gain = busy ? 0.5 : 0; const a = s.act; if (a) { a.on = null; a.at ??= [0, 0]; a.x = a.at[0] = m.x; a.z = a.at[1] = m.z; }
-      const c = ring.material.color; if (h < 1.9) c.set((h * 5 | 0) % 2 ? '#ff9d3c' : '#3a2410'); else if (busy) c.set('#dff4ff'); else c.set('#58e08c').multiplyScalar(0.35 + 0.65 * (0.5 + 0.5 * sin(s.t * TAU / 3.2))); if (busy && h > stop) brush.rotation.y = -(s.t * 9) % TAU;
+      way(s.t - st.lag, out); const busy = out[3]; g.position.set(out[0], 0, out[1]); g.rotation.y = out[2] + (busy && h < 1.8 ? TAU * smooth((h - 0.2) / 1.4) : 0); m.x = m.x0 + out[0]; m.z = m.z0 + out[1]; m.hum.gain = busy ? 0.5 : 0; const a = s.act; if (a) { a.on = null; a.at ??= [0, 0]; a.at[0] = m.x; a.at[1] = m.z; } // a.x, a.z 는 그대로 둔다. 간부가 설 자리를 고를 때 보는 값이라 때마다 다르면 사람마다 다른 곳에 보인다
+     
+      ring.material.color.copy(h < 1.9 ? ((h * 5 | 0) % 2 ? TONE[0] : TONE[1]) : busy ? TONE[2] : TONE[3]); if (!busy && h >= 1.9) ring.material.color.multiplyScalar(0.68 + 0.32 * sin(s.t * TAU / 3.2)); if (busy && h > stop) brush.rotation.y = -(s.t * 9) % TAU;
     }, { r: 30, toy: 'vac', hum: { name: 'vacuum_hum', gain: 0.5, r: 5 } })); const m = b.movers[b.movers.length - 1], g = m.g; m.x0 = m.x; m.z0 = m.z;
     ring = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.0028, 6, 40).rotateX(HP), glowMat()); ring.position.set(0, 0.085, -0.03); ring.name = 'vac-ring'; g.add(ring); shade(g, 0.46, 0.46, 0.0035, 0.55);
     brush = new THREE.Mesh(once('brush', () => { const P = []; for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, w = 0.35; P.push(0, 0, 0, sin(a - w / 3) * 0.075, 0, cos(a - w / 3) * 0.075, sin(a + w / 3) * 0.075, 0, cos(a + w / 3) * 0.075); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.computeVertexNormals(); q.shared = true; return q; }), once('brushM', () => new THREE.MeshBasicMaterial({ color: '#c9cbce', side: THREE.DoubleSide }))); brush.position.set(0.105, 0.008, 0.105); g.add(brush);
