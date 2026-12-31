@@ -96,8 +96,8 @@ const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.ta
 const release = () => { keys.clear(); stick.x = stick.y = 0; };
 addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyV') setView({ 1: 3, 3: 2, 2: 1 }[view]); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-// 화면을 잡고 끄는 느낌: 왼쪽으로 끌면 오른쪽을 본다. 설정에서 뒤집을 수 있다
-function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
+// 1인칭은 화면을 잡고 끄는 느낌(왼쪽으로 끌면 오른쪽을 본다). 3인칭과 2인칭은 끄는 쪽으로 시점이 돈다. 설정은 시점마다의 기본값을 뒤집는다
+function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1) * (view === 1 ? 1 : -1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
 let drag = null; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => { audio.unlock(); document.activeElement?.blur?.(); if (busy()) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, d: 0, t: performance.now() }; try { canvas.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('grab'); });
 canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.d += Math.abs(dx) + Math.abs(dy); look(dx, dy); });
