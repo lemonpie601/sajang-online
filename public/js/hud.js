@@ -3,6 +3,8 @@ import { ALL_FLOORS, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf
 import { h, toast, personCard, figure, itemIcon, isOpen, useWord, badge } from './ui.js';
 import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
+import { createChatlog } from './chatlog.js';
+import { Avatar } from './avatar.js';
 const $ = (s) => document.querySelector(s);
 const VIEWS = [[1, '1인칭', 'view1'], [3, '3인칭', 'view3'], [2, '2인칭', 'view2']];
 const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
@@ -90,7 +92,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   function measure(now) {
     wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '.hSide', '#say', '#hOffer', '#emotes', '#hMenu']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '.hSide', '#say', '#hOffer', '#emotes', '#hMenu', '#hChat']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
@@ -116,20 +118,27 @@ export function createHud(G, handlers = {}) {
     const k = Math.min(picBox.width / w, picBox.height / ht); g.imageSmoothingQuality = 'high'; g.drawImage(img, (picBox.width - w * k) / 2, picBox.height - ht * k, w * k, ht * k);
   }
   function talk(o) {
-    if (!o) { if (!conv) return; conv = null; convBox.hidden = true; reps.replaceChildren(); root.classList.remove('conv'); drawPic(null); netYield(false); showActs(); return; }
-    if (!conv) { closeAll(); netYield(true); } conv = o; answered = false; convAt = performance.now(); convBox.hidden = false; root.classList.add('conv'); showActs(); const mine = reps.contains(document.activeElement);
+    if (!o) { if (!conv) return; conv = null; convBox.hidden = true; reps.replaceChildren(); root.classList.remove('conv'); drawPic(null); netYield(false); chat.yieldTo(false); showActs(); return; }
+    if (!conv) { closeAll(); netYield(true); chat.yieldTo(true, isTouch() || innerWidth < 700 || innerHeight < 521); } if (o.line) said(o, o.line); conv = o; answered = false; convAt = performance.now(); convBox.hidden = false; root.classList.add('conv'); showActs(); const mine = reps.contains(document.activeElement);
     $('#tkName').textContent = o.name || ''; $('#tkDept').textContent = o.dept || ''; $('#tkLine').textContent = o.line || ''; drawPic(o.img || null);
     reps.replaceChildren(...(o.replies || []).map((r, n) => { const b = h('button', { type: 'button' }, h('kbd', { textContent: String(n + 1) }), h('span', {}, h('b', { textContent: r.text }), r.sub && h('small', { textContent: r.sub }))); b.dataset.n = n; return b; })); reps.dataset.n = reps.children.length; reps.scrollTop = 0; if (mine) reps.firstElementChild?.focus();
   }
-  function reply(n) { if (!conv || answered || !conv.replies?.[n]) return; const c = conv; answered = true; click(); c.onReply?.(n); }
+  function reply(n) { if (!conv || answered || !conv.replies?.[n]) return; const c = conv; answered = true; click(); chat.add({ kind: 'say', who: self(), text: c.replies[n].text, quiet: true }); c.onReply?.(n); }
   function endTalk() { const c = conv; if (!c) return; talk(null); click(); c.onClose?.(); }
   // 대사가 막 바뀐 순간의 누르기는 앞 대답을 두 번 누른 것이다
   tapOn(reps, 'button', (b, real) => { if (real && performance.now() - convAt < 220) return; reply(+b.dataset.n); }); tapOn($('.tkSay'), '#tkClose', endTalk);
 
-  /* 글쇠: T 감정 창, 숫자는 감정 창 > 대화 > 할 일 순서로 쓴다 */
+  /* 대화 기록 창. 커서를 빼앗지 않으므로 popOpen 에 넣지 않는다: 열어 둔 채 걷고, 쓸 때나 Alt 를 누를 때만 커서가 나온다 */
+  const self = () => ({ id: G.me?.id, name: G.me?.prof?.name || '', prof: G.me?.prof, me: true }), said = (o, text) => chat.add({ kind: 'npc', who: { id: `npc:${o.name}`, name: o.name || '', img: o.img }, text, quiet: true });
+  const chat = createChatlog({ root, G, before: $('#say'), btn: $('#chatBtn'), tapOn,
+    press(who) { if (who.me) return on('onMenu', 'pass'); on('onMenu', 'people'); personCard(G.people.get(who.id) || { prof: who.prof, gone: true, avatar: new Avatar(who.prof, { lazy: true }) }, G); },
+    change(o) { wallsAt = 0; if (o) for (const li of $('#chatlog').children) li.classList.add('old'); else trimLog(); } });
+
+  /* 글쇠: T 감정 창, C 대화 기록, 숫자는 감정 창 > 대화 > 할 일 순서로 쓴다 */
   addEventListener('keydown', (e) => {
     if (e.repeat || away(e)) return; const c = e.code, m = /^(?:Digit|Numpad)([0-9])$/.exec(c), used = () => e.preventDefault();
     if (c === 'KeyT') { used(); click(); tray.set($('#emotes').hidden); return; }
+    if (c === 'KeyC') { used(); click(); chat.toggle(); return; }
     if (m && !$('#emotes').hidden) { used(); poses[(+m[1] + 9) % 10]?.b.click(); return; }
     if (conv) { if (m) { used(); reply(+m[1] - 1); } return; } if (actBox.hidden || !$('#hMenu').hidden) return;
     const n = c === 'KeyE' || c === 'KeyF' ? 0 : m ? +m[1] - 1 : -1; if (n >= 0 && slots[n]) { used(); choose(slots[n]); }
@@ -152,12 +161,15 @@ export function createHud(G, handlers = {}) {
   /* 말하기 */
   const talking = (o) => { root.classList.toggle('talking', o); if (o) closeAll(); };
   msg.maxLength = LIMITS.chat; msg.addEventListener('focus', () => talking(true)); msg.addEventListener('blur', () => talking(false));
-  for (const t of ['keydown', 'keyup', 'keypress']) msg.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape') msg.blur(); });
-  $('#say').addEventListener('submit', (e) => { e.preventDefault(); const m = msg.value.trim().slice(0, LIMITS.chat); msg.value = ''; if (m) on('onChat', m); if (!isTouch() || !m) msg.blur(); });
+  for (const t of ['keydown', 'keyup', 'keypress']) msg.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape' && !e.isComposing) msg.blur(); });
+  // 한글은 마지막 글자를 짜 맞추는 중에 Enter 가 온다. 글자가 다 맞춰진 뒤에 한 번만 보내고, 비운 칸에 그 글자가 되살아나면 지운다
+  let making = false, waitT = 0, sentM = ''; const sayNow = () => { clearTimeout(waitT); waitT = 0; const m = msg.value.trim().slice(0, LIMITS.chat); sentM = making ? m : ''; msg.value = ''; if (m) on('onChat', m); if (!isTouch() || !m) msg.blur(); };
+  msg.addEventListener('compositionstart', () => { making = true; sentM = ''; }); msg.addEventListener('compositionend', () => { making = false; if (sentM && msg.value && sentM.endsWith(msg.value.trim())) msg.value = ''; sentM = ''; if (waitT) { clearTimeout(waitT); waitT = setTimeout(sayNow); } });
+  $('#say').addEventListener('submit', (e) => { e.preventDefault(); if (waitT) return; if (making) waitT = setTimeout(sayNow, 80); else sayNow(); });
   $('#sayGo').addEventListener('mousedown', (e) => e.preventDefault()); // 누르는 순간 자판이 내려가 버튼이 달아나지 않게
   addEventListener('keydown', (e) => {
     if (root.hidden || isOpen() || document.body.classList.contains('entering') || e.isComposing) return;
-    if (e.key === 'Escape') { if (pops.some((p) => !p.box.hidden)) closeAll(); else endTalk(); }
+    if (e.key === 'Escape') { if (pops.some((p) => !p.box.hidden)) closeAll(); else if (conv) endTalk(); else chat.set(false, { key: chat.pane.contains(document.activeElement) }); }
     if (e.key === 'Enter' && !e.repeat && !/^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); msg.focus(); }
   });
 
@@ -200,7 +212,13 @@ export function createHud(G, handlers = {}) {
     // 대화 창. {name, dept, img, line, replies:[{text, sub?}], onReply(i), onClose()} null이면 닫는다(onClose는 부르지 않는다)
     talk,
     setPeople(l) { people = [...(l || [])]; renderPeople(); },
-    log(name, text, sys = false) { const l = $('#chatlog'), li = h('li', { className: sys ? 'sys' : '' }, name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog(); },
+    // who: 말한 사원 {id, prof}. 가린 사원의 줄은 나오지 않는다
+    log(name, text, sys = false, who = null) {
+      const mine = !!who && who.id === G.me?.id; chat.add(sys ? { kind: 'sys', name, text, who: who && { id: who.id, prof: who.prof } } : { kind: 'say', text, who: mine ? self() : { id: who?.id ?? name, name, prof: who?.prof }, jump: mine }); if (who && !mine && G.hidden.has(who.id)) return;
+      const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
+    },
+    // 간부가 대화 창 밖에서 한 말(헤어지는 인사). 기록에만 남는다
+    said, refreshChat: () => chat.refresh(), chat,
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
@@ -217,7 +235,7 @@ export function createHud(G, handlers = {}) {
     offer(o) { if (!o) { waiting.length = 0; nextOffer(); return () => {}; } const x = { ...o, ms: o.ms || OFFER_MS }; x.until = Date.now() + x.ms; waiting.push(x); if (!offer) nextOffer(); return () => settle(x); },
     // state: 'on' | 'solo' | 'down'
     setOnline(state, count = 1) { const b = $('#hOnline'); b.replaceChildren(icon(NET[state]?.[0] || 'online'), NET[state]?.[1] || `접속 ${count}명`); setNet(state); $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
-    show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; } else { closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
+    show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; chat.set(!!G.settings?.chat, { save: false }); } else { chat.set(false, { save: false }); chat.clear(); $('#chatlog').replaceChildren(); closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
     setLocked(b) { root.classList.toggle('locked', !!b); }, get popOpen() { return pops.some((p) => !p.box.hidden); },
   };
 }
