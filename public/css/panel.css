@@ -72,7 +72,7 @@ dialog .links button:hover{background:var(--wash);color:var(--ink)}
 .field input:not([type=radio]),.field select,.line input{border:1px solid var(--line);border-radius:var(--r);background:var(--paper);padding:10px 13px;font-size:16px;font-weight:600;width:100%;min-width:0;min-height:46px}
 dialog :is(.field input:not([type=radio]),.field select,.line input){background-color:var(--wash)}
 dialog :is(.field,.line) :is(input:not([type=radio]),select):hover{border-color:var(--soft)}
-.field select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 19px top 50%,right 13px top 50%;background-size:6px 6px;background-repeat:no-repeat;cursor:pointer}
+.field select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 20px top 52%,right 13px top 52%;background-size:7px 7px;background-repeat:no-repeat;cursor:pointer}
 .field option{background:var(--paper);color:var(--ink)}
 .line{display:flex;gap:8px}
 .line button{white-space:nowrap;min-height:46px}
@@ -115,7 +115,7 @@ dialog .seg input:checked+span{background:var(--ink);color:var(--paper);font-wei
 .tips li::before{content:"";position:absolute;left:1px;top:.62em;width:6px;height:1px;background:var(--ink)}
 
 /* 그림 한 장 */
-.shot{width:auto!important;height:auto!important;max-width:100%;max-height:min(500px,calc(100dvh - 250px));display:block;border-radius:3px;box-shadow:0 10px 24px -8px rgba(0,0,0,.6)}
+.shot{width:auto!important;height:auto!important;max-width:100%;max-height:clamp(220px,calc(100dvh - 370px),500px);display:block;border-radius:3px;box-shadow:0 10px 24px -8px rgba(0,0,0,.6)}
 .shot.print{border:8px solid #fff;border-radius:2px}
 .idbox{display:grid;place-items:center;min-height:200px;width:100%}
 .idcard{display:block;max-width:100%;max-height:calc(100dvh - 300px);object-fit:contain;border-radius:4px}
