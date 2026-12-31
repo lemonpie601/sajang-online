@@ -5,6 +5,7 @@ import { kst } from '../time.js';
 import { badge } from '../ui.js';
 import { APPS, PHONE } from './apps.js';
 import { createShell } from './shell.js';
+import { createInbox } from './inbox.js';
 const $ = (s) => document.querySelector(s);
 
 export function createPhone(G) {
@@ -52,6 +53,7 @@ export function createPhone(G) {
   }, true);
   // 폰 안에서 쓰는 글이 게임 글쇠로 새지 않게
   for (const t of ['keydown', 'keyup', 'keypress']) box.addEventListener(t, (e) => { if (typing() && e.key !== 'Escape') e.stopPropagation(); });
+  G.inbox = createInbox(G);
   btn.setAttribute('aria-label', '사내폰'); btn.dataset.tip = '사내폰 (P)';
-  return { open, close, toggle, ring, count, shell, get on() { return on; }, get app() { return on ? shell.app : null; }, tell: (n, d) => (on ? shell.tell(n, d) : undefined), reset() { close(); shell.clear(); counts.clear(); count(PHONE[0], 0); clearTimeout(pt); ping.hidden = true; } };
+  return { open, close, toggle, ring, count, shell, get on() { return on; }, get app() { return on ? shell.app : null; }, tell: (n, d) => (on ? shell.tell(n, d) : undefined), reset() { close(); shell.clear(); G.inbox.reset(); counts.clear(); count(PHONE[0], 0); clearTimeout(pt); ping.hidden = true; } };
 }

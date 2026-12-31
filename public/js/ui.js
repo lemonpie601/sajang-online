@@ -89,7 +89,7 @@ export function personCard(e, G) {
     hidden && note('가려 둔 사원이에요. 그림과 말이 내 화면에 나오지 않아요.'),
     !hidden && !near && note(e.gone ? '지금은 퇴근했어요. 다시 만나면 건넬 수 있어요.' : `지금 ${e.f}에 있어요. 같은 층에서 만나면 건넬 수 있어요.`),
     !hidden && h('div', { className: 'row pair' }, mine && act('give', `${mine.n} 건네기`, () => G.offer(p.id, 'item')), mine?.k === 'drink' && theirs?.k === 'drink' && act('cheers', '건배하기', () => G.cheer(p.id, 'toast')), act('five', '하이파이브', () => G.cheer(p.id, 'five'))),
-    !hidden && links(paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => personCard(e, G))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
+    !hidden && links(!G.net.solo && ['talk', '문자 보내기', go(() => G.phone.open('texts', { to: p.id }))], paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => personCard(e, G))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
     h('div', { className: 'row tail' }, ib(hidden ? 'view1' : 'eyeoff', hidden ? '다시 보이기' : '이 사원 가리기', { className: 'quiet', onclick: () => { G.hide(p.id, !hidden); close(); } }), !G.net.solo && ib('flag', '신고', { className: 'quiet', onclick: () => report(p, G) })),
     !hidden && foot(act('card', '내 명함 건네기', () => { sfx('card_swish'); G.offer(p.id, 'card'); }, 'main'))], { sound: 'paper', kind: 'card' });
 }
@@ -104,7 +104,7 @@ export function cardBinder(G) {
   open(`명함첩 ${l.length}장`, [desk(h('div', { className: 'binder' }, ...l.map((p) => h('button', { 'aria-label': `${p.name} 명함`, onclick: () => one(p) }, bizcard(p, face(p))))))], { wide: true, sound: 'paper', kind: 'album' });
   function one(p) {
     open('명함', [desk(bizcard(p, face(p))), note(`${longDate(p.at)}에 받은 명함이에요.`),
-      links(!G.hidden.has(p.id) && paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => one(p))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
+      links(!G.net.solo && !G.hidden.has(p.id) && ['talk', '문자 보내기', () => { close(); G.phone.open('texts', { to: p.id }); }], !G.hidden.has(p.id) && paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => one(p))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
       foot(ib('back', '명함첩으로', { className: 'main', onclick: () => cardBinder(G) }), ib('trash', '버리기', { onclick: () => { daily.dropCard(p.id); cardBinder(G); } }))], { sound: 'card_swish', kind: 'card' });
   }
 }

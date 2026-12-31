@@ -16,7 +16,7 @@ function face(img, key, paint) {
 }
 const ofPerson = (p) => (done) => { const a = new Avatar(p, { k: 0.5, lazy: true }); let n = 0; const go = () => { const v = a.get('idle'); if (a.custom && a.images.size && !v.own && n++ < 80) return setTimeout(go, 150); try { done(draw(figure(a))); } catch { done(''); } a.dispose(); }; go(); };
 const ofNpc = (img) => (done) => { let n = 0; const go = () => { if (!(img.naturalWidth || img.width) || img.complete === false) return n++ < 80 ? setTimeout(go, 150) : done(''); try { done(draw(img)); } catch { done(''); } }; go(); };
-function picOf(who) { // 증명사진은 자르지 않고 그대로, 없으면 캐릭터의 윗모습
+export function picOf(who) { // 증명사진은 자르지 않고 그대로, 없으면 캐릭터의 윗모습
   const i = h('img', { alt: '', width: 40, height: 48, draggable: false }), p = who.prof, url = p && paperUrl(p, 'photo'), head = () => { i.className = ''; if (p) face(i, `${p.id}|${JSON.stringify(p.look)}|${JSON.stringify(p.sp)}`, ofPerson(p)); else if (who.img) face(i, who.id, ofNpc(who.img)); };
   if (url) { i.className = 'photo'; i.onerror = () => { i.onerror = null; head(); }; i.src = url; } else head(); return i;
 }
