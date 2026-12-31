@@ -22,6 +22,11 @@ export class Hunt {
     this.o.rows('CREATE TABLE IF NOT EXISTS hunt (user_id TEXT PRIMARY KEY, day TEXT NOT NULL, mask INTEGER NOT NULL, done_at INTEGER) WITHOUT ROWID');
   }
 
+  forget(id) {
+    this.found?.delete(id);
+    this.o.rows('DELETE FROM hunt WHERE user_id = ?', id);
+  }
+
   today() {
     const day = kst().date;
     if (this.day !== day) {

@@ -78,6 +78,8 @@ export function createPlay(x) {
   const each = (k, ...a) => { for (const g of games) if (g[k]) try { g[k](...a); } catch (e) { if (!g.bad) { g.bad = 1; console.error(e); } } };
   net.on('welcome', () => { each('reset'); net.send({ t: 'pl' }); }); net.on('pl', (m) => each('state', m)); net.on('down', () => each('reset'));
   return {
+    // 명함에서 바로 묻기
+    ask(id, to) { const e = people.get(to); if (!e) return toast('방금 자리를 떠났어요.'); if (dist(e) > REACH) return toast('조금 더 가까이 가야 해요.'); games.flatMap((g) => g.items || []).find((o) => o.id === id)?.run(e); },
     get open() { return !box.hidden || [...panes.values()].some((p) => p.free); }, menu, toggle, games, c,
     // 가까이에서 춤추거나 손뼉 치는 사원이 있으면 따라 할 수 있다
     find(put) { for (const e of here(3.2)) if (['dance', 'clap', 'cheer', 'wave', 'bow'].includes(e.pose) && me.pose !== e.pose) { put(e.pos.x, e.pos.z, 2.6, { over: 3.2, turn: 0, id: 'j' + e.id, label: `${e.prof.name} 사원과 같이 ${{ dance: '춤추기', clap: '박수 치기', cheer: '만세 하기', wave: '손 흔들기', bow: '인사하기' }[e.pose]}`, y: 1.25, w: -0.1, run: () => G.setPose(e.pose) }); break; } each('find', put); },

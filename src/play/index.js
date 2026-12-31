@@ -1,6 +1,6 @@
 // 놀거리. 게임마다 파일 하나이고 여기서 묶는다. 모두 메모리에만 두며, 이기고 지는 것은 서버가 정한다.
 // 게임(PARTS)의 모양: static rates {메시지 종류: [횟수, ms]} 와 같은 이름의 함수(ws, a, msg), 필요하면
-//   state(ws, a) 막 들어온 화면에 알려 줄 것, left(a) 접속이 끊김(곧 다시 올 수도 있다), moved(ws, a) 층을 옮김, migrate() 표 만들기
+//   state(ws, a) 막 들어온 화면에 알려 줄 것, left(a) 접속이 끊김(곧 다시 올 수도 있다), moved(ws, a) 층을 옮김, migrate() 표 만들기, forget(id) 퇴사한 사원의 행 지우기
 // 진행 중인 판이 있으면 setTimeout 을 하나라도 걸어 둔다. 타이머가 있는 동안에는 서버가 잠들지 않아 판이 남는다.
 import { Hide } from './hide.js';
 import { Hunt } from './hunt.js';
@@ -38,6 +38,11 @@ export class Play {
 
   moved(ws, a) {
     this.each('moved', ws, a);
+  }
+
+  // 퇴사하거나 지워진 사원의 기록
+  forget(id) {
+    this.each('forget', id);
   }
 
   sync(ws, a) {

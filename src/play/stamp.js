@@ -20,6 +20,11 @@ export class Stamp {
     this.o.rows('CREATE TABLE IF NOT EXISTS stamps (id TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID');
   }
 
+  forget(id) {
+    this.top = null;
+    this.o.rows('DELETE FROM stamps WHERE id = ?', id);
+  }
+
   // {t:'stp', k:'top'} 순위 보기 | k:'go' 시작 | k:'end', l 찍은 순서 | k:'off' 그만두기
   stp(ws, a, msg) {
     if (msg.k === 'top') this.o.send(ws, { t: 'stp', k: 'top', ...this.board(a) });
