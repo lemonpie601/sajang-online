@@ -21,6 +21,7 @@ export const ITEM = {
 };
 export const ITEMS = Object.fromEntries(Object.entries(ITEM).map(([k, v]) => [k, v[0]]));
 for (const [k, n] of Object.entries(READS)) ITEM[k] = [n, 'thing']; // 펼쳐 읽는 책. 들고 다니고 건넬 수 있다. 무작위로 뽑거나 고르는 목록(ITEMS)에는 넣지 않는다
+ITEM.redchair = ['작은 빨간 의자', 'thing']; // 여섯 번째 방(look/model.js)에서만 얻는다
 export const USES = { drink: 4, food: 3 };
 export const LEFTOVER = { drink: 'emptycup', food: 'wrapper' };
 // 사원이 올린 물건 그림 자리. 든 물건 값 i 는 ITEM 키(문자열)거나 {o:주인 id, s:'thing1', v:버전, n:이름, k:종류}

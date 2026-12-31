@@ -29,11 +29,14 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   async function build(e) {
     if (e.g || e.busy) return e.busy; e.busy = (async () => {
       const [{ Batch }, set] = await Promise.all([import('../world/batch.js'), file(e.file)]), s = (e.spec = set[e.id]); if (!s) throw new Error('없는 구경거리: ' + e.id); if (!fl || !list.includes(e)) return;
-      const b = new Batch(); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : 1.5; b.stack = [e.m.clone()]; e.hit = {}; e.n = {}; s.make?.(b, ctx(e)); const g = b.steps(); await new Promise((ok, no) => { const go = () => { try { const end = performance.now() + 5; let r; do r = g.next(); while (!r.done && performance.now() < end); if (r.done) { e.g = r.value; ok(); } else setTimeout(go, 0); } catch (x) { no(x); } }; go(); });
-      if (!list.includes(e)) return drop(e); e.g.name = 'look'; e.movers = b.movers; fl.group.add(e.g); for (const m of e.movers) run(e, m, 0);
+      const b = new Batch(); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : 1.5; b.stack = [e.m.clone()]; e.hit = {}; e.n = {}; s.make?.(b, ctx(e)); const g = await bake(b);
+      if (!list.includes(e)) return trash(g); e.g = g; g.name = 'look'; e.movers = b.movers; fl.group.add(e.g); for (const m of e.movers) run(e, m, 0);
     })().catch((x) => { console.error('구경거리', e.id, x); e.bad = performance.now(); }).finally(() => { e.busy = null; }); return e.busy;
   }
-  function drop(e) { const g = e.g; e.g = null; e.movers = []; if (!g) return; g.parent?.remove(g); g.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal' || o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
+  // 한 번에 5ms 씩 나누어 짓는다
+  const bake = (b) => { const g = b.steps(); return new Promise((ok, no) => { const go = () => { try { const end = performance.now() + 5; let r; do r = g.next(); while (!r.done && performance.now() < end); r.done ? ok(r.value) : setTimeout(go, 0); } catch (x) { no(x); } }; go(); }); };
+  function drop(e) { const g = e.g; e.g = null; e.movers = []; if (g) trash(g); }
+  function trash(g) { g.parent?.remove(g); g.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal' || o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
   // run(g, s): moving.js 와 같은 값에 on(지금 보고 있나), i(보고 있는 것의 번호), hit(그 부품을 만진 뒤 지난 초), c(위의 값)를 더했다
   const S = { t: 0, dt: 0, hit: Infinity, n: 0, on: false, i: 0, d: 0, c: null };
   function run(e, m, dt) { const k = m.toy; S.t = (now() / 1000 + 9 * 3600) % 86400; S.dt = dt; S.hit = k && e.hit[k] ? (performance.now() - e.hit[k]) / 1000 : Infinity; S.n = (k && e.n[k]) || 0; S.on = on === e; S.i = S.on ? idx : -1; S.d = e.d || 0; S.c = e.c ||= ctx(e); m.run?.(m.g, S, m); }
@@ -50,8 +53,8 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const prev = btn('back', '앞엣것 보기', () => go(-1), 'lkPrev'), next = btn('back', '다음 것 보기', () => go(1), 'lkNext'), doB = btn(null, '만져 보기', () => act(), 'lkDo main'), hint = h('small'), el = h('section', { id: 'look', 'aria-label': '구경거리', hidden: true }, h('div', { className: 'lkCard', 'aria-live': 'polite' }, t, s), h('div', { className: 'lkBar' }, prev, at, next, doB, hint, btn('close', '그만 보기 (Esc)', () => off(), 'lkOff')));
   document.querySelector('#hud').append(el);
   const items = () => on.items, it = () => items()[idx], word = (v) => (typeof v === 'function' ? v(ctx(on)) : v || '');
-  function paint(say) { const i = it(), n = items().length, d = i.do; t.textContent = word(i.t) || on.name; s.textContent = say || word(i.s); s.hidden = !s.textContent; prev.hidden = next.hidden = at.hidden = n < 2; at.textContent = `${idx + 1}/${n}`; doB.hidden = !d; doB.textContent = d ? word(d.label) || '만져 보기' : ''; const coarse = document.body.classList.contains('touch'); hint.textContent = coarse ? '' : [n > 1 && '휠로 넘기기', d && 'E로 만지기'].filter(Boolean).join(', '); }
-  const pose = (i, ox, oy) => poseOf(on.m, i, ox, oy, P, T, Q);
+  function paint(say) { const i = it(), n = items().length, d = i.do; t.textContent = word(i.t) || on.name; s.textContent = say || word(i.s); s.hidden = !s.textContent; prev.hidden = next.hidden = at.hidden = n < 2; at.textContent = `${idx + 1}/${n}`; doB.hidden = !d; doB.textContent = d ? word(d.label) || '만져 보기' : ''; const coarse = matchMedia('(pointer:coarse)').matches; hint.textContent = coarse ? '' : [n > 1 && '휠로 넘기기', d && 'E로 만지기'].filter(Boolean).join(', '); }
+  const pose = (i, ox, oy) => poseOf(on.m, i, ox, oy, P, T, Q, innerWidth < innerHeight && !i.tight && !i.cut ? 1.35 : 1); // 세로로 든 휴대폰에서는 조금 물러난다
   // cut: 날아가지 않고 눈을 깜빡이듯 바로 옮겨 간다(망원경 속, 필름 화면). mask: 둥근 구멍으로 들여다보는 그림자
   const veil = h('i', { className: 'lkVeil' }); el.prepend(veil); let snapTo = false; const look1 = (i, first) => { el.classList.toggle('round', !!i.mask); if (i.cut || (!first && last?.cut)) { snapTo = true; veil.getAnimations?.().forEach((a) => a.cancel()); veil.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }); } last = i; }; let last = null;
   const lens = {
@@ -67,7 +70,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   async function show(a) {
     const e = list.find((q) => q.act === a); if (!e || on) return; G.release?.(); const f = fl; cssIn ||= sheet(new URL('../../css/look.css', import.meta.url).href, 3000);
     try { await Promise.all([cssIn, e.auto ? auto(e) : build(e)]); } catch { /* 아래에서 알린다 */ } if (!e.g || fl !== f || !me.prof || !free() || G.lens) { if (!e.g) hud.toast('잘 안 보여요. 잠시 뒤에 다시 와 주세요.', 2600); return; }
-    on = e; from = { f: G.floor, prof: me.prof }; e.items = typeof e.spec.items === 'function' ? e.spec.items(ctx(e)) : e.spec.items; idx = lim(e.spec.first?.(ctx(e)) || 0, 0, e.items.length - 1); orbit = { x: 0, y: 0, tx: 0, ty: 0 }; eased = 0; near0 = camera.near; p0.copy(camera.position); q0.copy(camera.quaternion); const v = camera.fov; G.lend(lens, 1); camera.near = 0.02; camera.position.copy(p0); camera.quaternion.copy(q0); camera.fov = v; hud.setActions([]);
+    on = e; from = { f: G.floor, prof: me.prof }; e.items = typeof e.spec.items === 'function' ? e.spec.items(ctx(e)) : e.spec.items; e.items.forEach(fit); idx = lim(e.spec.first?.(ctx(e)) || 0, 0, e.items.length - 1); orbit = { x: 0, y: 0, tx: 0, ty: 0 }; eased = 0; near0 = camera.near; p0.copy(camera.position); q0.copy(camera.quaternion); const v = camera.fov; G.lend(lens, 1); camera.near = 0.02; camera.position.copy(p0); camera.quaternion.copy(q0); camera.fov = v; hud.setActions([]);
     el.hidden = false; document.body.classList.add('looking'); look1(it(), true); paint(); it().show?.(ctx(e)); audio.play('ui_open', { gain: 0.5 }); listen(true); fired('look'); fired('look:' + e.id); if (!e.auto && !seen(e.id)) mark(e);
   }
   function mark(e) { book().s[e.id] = kst().date; save(); const [n, all] = count(fl.f); if (n === all) setTimeout(() => { audio.play('success', { gain: 0.6 }); hud.toast(`${fl.f} 구경거리 ${all}곳을 모두 봤어요.`, 4600); }, 1800); }
@@ -86,8 +89,11 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   ];
   function listen(v) { for (const [o, n, fn] of H) v ? o.addEventListener(n, fn, { capture: true, passive: false }) : o.removeEventListener(n, fn, { capture: true }); }
 
+  // 뒷벽을 뚫고 물러나지 않게: 물러날 자리가 모자라면 다가서고 그만큼 넓게 본다
+  function fit(i) { const d = i.d || 0.6; if (i.cut || d < 0.7) return; const fov = poseOf(on.m, i, 0, 0, P, T, Q), t = G.state.space.ray(T.x + (P.x - T.x) * 0.08, T.y, T.z + (P.z - T.z) * 0.08, P.x, P.y, P.z, 0.12, 1.9); if (t >= 1) return; i.tight = 1; i.d = Math.max(0.4, d * (0.08 + t * 0.92) - 0.06); i.fov = Math.min(74, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * d / i.d) * 180 / Math.PI); }
+
   /* ── 원래 있던 물건을 곱게 다시 그려 가까이 보기 ── */
-  async function auto(e) { const [{ Batch }, { PROPS }, { AUTO }] = await Promise.all([import('../world/batch.js'), import('../world/props.js'), import('./auto.js')]); const p = e.auto, b = new Batch(); b.S = 2048; b.fine = MODE.lite ? 1.6 : 2.2; b.stack = [e.m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.004))]; e.hit = {}; e.n = {}; PROPS[p.name](b, { ...p.o }); e.spec = { items: AUTO[p.name](p.o, { room: e.room, f: fl.f, h: fl.h }) }; e.g = b.build(); e.movers = []; e.g.name = 'look'; fl.group.add(e.g); }
+  async function auto(e) { const [{ Batch }, { PROPS }, { AUTO }] = await Promise.all([import('../world/batch.js'), import('../world/props.js'), import('./auto.js')]); const p = e.auto, b = new Batch(); b.S = 2048; b.fine = MODE.lite ? 1.6 : 2.2; b.stack = [e.m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.004))]; e.hit = {}; e.n = {}; PROPS[p.name](b, { ...p.o }); e.spec = { items: AUTO[p.name](p.o, { room: e.room, f: fl.f, h: fl.h }) }; const g = await bake(b); e.movers = []; if (!list.includes(e)) return trash(g); e.g = g; g.name = 'look'; fl.group.add(g); }
 
   return {
     floor(x) { if (fl === x) return; if (on) off(); for (const e of list) drop(e); fl = x; list = (x?.looks || []).map((q) => ({ ...q, m: new THREE.Matrix4().makeRotationY(q.a).setPosition(q.x, q.y, q.z), g: null, movers: [], d: 99 })); },
