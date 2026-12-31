@@ -7,7 +7,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 양쪽이 함께 쓰는 상수는 `public/js/shared.js`에 있다(서버는 `../public/js/shared.js`로 import).
 
 ## 파일
-- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/tv.js`(벽 화면), `src/tube.js`(유튜브에 묻기), `src/posts.js`(사내게시판), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 7분쯤. 한 묶음만 보려면 `SMOKE_ONLY=tvs`. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
+- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/tv.js`(벽 화면), `src/tube.js`(유튜브에 묻기), `src/posts.js`(사내게시판), `src/reads.js`(누가 무엇을 읽는지, 시험은 `node test/read.mjs`), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 7분쯤. 한 묶음만 보려면 `SMOKE_ONLY=tvs`. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
 - 관리자 화면: `public/admin.html`
 - 화면: 나머지 `public/`
 - 시크릿: `ADMIN_KEY`(없으면 관리자 기능 전체 503), `STAFF_CODE`(없으면 코드 없이 정식 사원 가입), `YOUTUBE_KEY`(YouTube Data API 열쇠. 없으면 유튜브 검색만 안 나오고 링크를 붙이는 것은 된다). 로컬은 `.dev.vars`
@@ -99,6 +99,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `{t:'offer', to, kind:'card'\|'item'}` | 건네기 제안. 같은 층 사람에게만. item은 든 것이 있어야 한다. 새로 하면 앞의 것은 취소 | 4/5초 |
 | `{t:'answer', from, kind, ok}` | 제안에 답하기. `ok`는 true만 수락 | 5/초 |
 | `{t:'do', k, n}` | 물건 다루기 연출. `k` `[a-z]{1,10}`, `n` 0~999 정수(없으면 0) | 5/초 |
+| `{t:'read', i}` | 책 `i`(`READS` 키)를 펼쳤다. null이면 덮었다. 모르는 값은 덮은 것으로 친다. 걷거나 층을 옮기면 저절로 덮인다. 쪽을 넘긴 것은 `{t:'do', k:'page', n:0}` | 6/4초 |
 | `{t:'cheer', to, k:'toast'\|'five'}` | 건배, 하이파이브. 같은 층, 4m 이내 | 2/초 |
 | `{t:'sw', n, on}` | 지금 층의 전등 스위치. n 0~39, on 0\|1 | 3/초 |
 | `{t:'notes'}` | 3F 기록 목록(최근 100개) | 3/10초 |
@@ -137,6 +138,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'moves', l:[[id, x, y, z, h, a], …]}` 층마다 120ms 동안 움직인 사람만, 사람마다 마지막 값. 본인 것도 들어 있으니 화면이 건너뛴다. (예전 `move` 방송은 없앴다)
 - `{t:'pose', id, a}`
 - 앉은 사람은 위치 정보(`place`)와 `pose`에 `s`(의자 번호)가 붙는다
+- `{t:'read', id, i}` 같은 층의 사원이 책을 펼치거나(`i`) 덮었다(null). 읽고 있는 사람은 위치 정보(`place`)에 `r`(책)이 붙는다
 - `{t:'chat', id, m, r}` `{t:'emote', id, e}` `{t:'hold', id, i, u}` `{t:'use', id, u}`
 - `{t:'bag', l:[[i, u] 또는 null, 네 칸], n, q, got}` 내 주머니 전부. 바뀔 때마다 본인에게만 온다. `n`은 손에 든 칸(-1 빈손), `got:1`은 새로 얻은 것, `q`는 `take`의 답. 주머니가 있는 사람에게는 자기 `hold`가 오지 않는다. 남에게는 손만 `hold`로 보인다
 - `{t:'put', d}` d = `{id:번호, f, x, y, z, h, i, u, by:내려놓은 사람 id, at}`. `{t:'gone', d:번호, id}` `id`는 집은 사람, 그냥 사라졌으면 없다.
@@ -230,6 +232,15 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 책상 섬에는 방에 맞는 살림이 저절로 놓이고(`DESKS`), 의자 몇 개에는 옷과 담요가 걸린다(`building.js` 의 `dressChairs`). 자리 주인을 정하는 이름표는 두지 않는다.
 - 다 재질별로 합쳐지므로 그리는 횟수는 거의 늘지 않는다. 그림은 화질에 따라 작게 그리고, 같은 그림은 한 번만 담는다. 포스터와 문구는 모두 직접 만든 것이고 진짜 상표나 캐릭터는 쓰지 않는다.
 - 비워 두는 곳: 문과 엘리베이터 앞, 카드 단말기, 스위치, 화이트보드 앞, 로봇 청소기 길, 보물찾기 자리, 옥상 가운데.
+
+### 책과 잡지 (`public/js/read/`, `public/read/`)
+- 읽는 상태는 든 물건과 따로다. 빈손이 아니어도 읽을 수 있고, 책장에는 늘 여벌이 있어 여럿이 같은 책을 읽는다. 주머니에 넣으면 그때부터 보통 물건(`ITEM`에 있다. `ITEMS`에는 없어서 아무거나 뽑는 목록에는 안 나온다)
+- `titles.js` 책 번호와 제목(서버도 쓴다), `catalog.js` 종류와 색과 한 줄 소개, `cover.js` 표지, `pics.js` 삽화, `pages.js` 글을 쪽으로, `reader.js` 펼친 책, `shelf.js` 책장, `spots.js` 어디에 무엇이 있나, `read.js` 이것들을 묶고 남이 읽는 모습을 그린다. 읽는 화면과 글은 처음 펼칠 때 받는다
+- 도면의 `bookshelf`와 `magazineRack`은 놓기만 하면 저절로 열 수 있다(`spots.js`가 방마다의 목록에서 차례로 꽂는다). 한 권만 놓을 때는 `ONE`에 한 줄
+- 책 한 권 더하기: `titles.js`, `catalog.js`, `cover.js`에 하나씩, `public/read/<번호>.txt`. 실제 책, 상표, 노랫말, 남의 캐릭터는 쓰지 않는다
+- 글: 빈 줄로 문단을 나눈다. `# 제목` `## 작은 제목` `^ 머리말` `> 크게 뽑은 말` `~ 작은 글` `- 항목` `1. 번호` `| 표 | 줄 |`(첫 줄이 머리) `---` 가로줄, `===` 다음 쪽부터. `[그림:이름] 설명`(`PICS`나 물건 이름) `[사진:간부 id] 설명` `[메모:쓴 이] 붙인 쪽지` `[낙서] 손글씨` `[도장:글] 옆말` `[가운데] 가운데 줄` `[빈줄:3]` 직접 적는 줄. 글 안에서 `**굵게**` `==형광펜==` `~~그은 말~~`
+- 책갈피, 다 읽은 표시, 빈 줄에 적은 말은 이 기기(`sajang-read`)에만 남는다
+- 미리 보기: `test/phone.html?do=read:r_ghost&p=3`, `do=shelf:0`, `do=covers`, `do=readcheck`(모든 책을 그 크기로 나눠 넘치는 쪽을 찾는다)
 
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)
 - 가구를 만드는 `Batch`는 모두 한 덩어리로 합쳐져 움직일 수 없다. 움직일 부분만 `b.moving(make, run, {r, toy, hum})`으로 뺀다. `make(q)`는 작은 Batch에 그 부품을 제 회전축 둘레로 만들고, 돌려받는 것은 그 덩어리(Group)다. `run`이 null이면 다른 부품의 `run`이 함께 움직인다.

@@ -44,6 +44,9 @@ import { createPc } from './pc.js';
 import { nearestPc, withComputers } from './pcspots.js';
 import { createCctv } from './cctv.js';
 import { createPlay } from './play/play.js';
+import { createRead } from './read/read.js';
+import { withReads } from './read/spots.js';
+import { READS } from './read/titles.js';
 import { createTv } from './tv/tv.js';
 
 hydrate();
@@ -97,7 +100,7 @@ function theme(force) { const k = kst(), m = settings.theme, n = m === 'night' ?
 
 /* ---------- 층 짓기와 바꾸기 ---------- */
 const built = new Map(), jobs = new Map();
-function prepare(f) { if (!built.has(f) && !jobs.has(f)) jobs.set(f, withComputers(buildSteps(f, { logo }))); } function ready(f) { return built.has(f); }
+function prepare(f) { if (!built.has(f) && !jobs.has(f)) jobs.set(f, withReads(withComputers(buildSteps(f, { logo })), (i) => READS[i])); } function ready(f) { return built.has(f); }
 function work(ms) { const spy = G.cctv?.spy, [f, job] = (spy && jobs.has(spy) ? [...jobs].find(([k]) => k !== spy) || (lifts.riding ? null : [spy, jobs.get(spy)]) : jobs.entries().next().value) || []; if (!job) return; /* CCTV 로만 보는 층은 맨 뒤 */ const end = performance.now() + ms; let r; do r = job.next(); while (!r.done && performance.now() < end); if (r.done) { jobs.delete(f); const x = r.value; x.space = new Space(x); bind(x.space, x.acts); x.used = performance.now(); built.set(f, x); evict(f); } }
 function evict(keep) { const max = settings.quality === 'high' ? 3 : 2; while (built.size > max) { const [k, x] = [...built].filter(([k]) => k !== keep && k !== me.f).sort((a, b) => a[1].used - b[1].used)[0] || []; if (!k) return; built.delete(k); x.group.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal') { o.material.map?.dispose(); o.material.dispose(); } else if (o.name.startsWith('floor-')) { o.material.aoMap?.dispose(); o.material.dispose(); } }); x.lightmap.tex.dispose(); } }
 function dress() { if (!renderer) return; const F = fl.F; light.set({ night, outdoor: !!F.roof, basement: !!F.basement, w: fl.w, d: fl.d }); LF.uLF.value = fl.lightmap.tex; LF.uLFr.value.set(...fl.lightmap.rect); LF.uLFh.value = fl.h; relight(); sky.set(ph, UP[fl.f], fl.f !== 'B1'); scene.background = new THREE.Color(fl.f === 'B1' ? '#111214' : '#9fb4c6'); reflect.floor(fl); music(); }
@@ -191,7 +194,7 @@ function choose(id) { if (busy()) return; const a = choices.find((q) => q.id ===
 function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; if (aim.locked) return hud.placeActions(innerWidth / 2, innerHeight / 2, 1); const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || /^cop/.test(a.id) || a.id === 'cheer' || a.id === 'group' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
 function doing(a) {
   const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { audio.play('elevator_call', at); lifts.call(); return; }
-  release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: () => G.pc.open('board'), pc: () => G.pc.open(a.app), pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: () => boards.start(a.board), wish: () => party.wishes.open() })[a.type]?.(G);
+  release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: () => G.pc.open('board'), pc: () => G.pc.open(a.app), pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: () => boards.start(a.board), wish: () => party.wishes.open(), read: () => G.read.shelf(a) })[a.type]?.(G);
 }
 const panel = (c) => { release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f && lifts.here(c), lit: !!c.lit?.includes(f) })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
 // 엘리베이터가 나를 두고 갈 때: 문 앞에 세운다. 누구도 칸이 없는 자리에 남지 않는다
@@ -311,7 +314,7 @@ function tag(key, x, y, z, name, sub, say, stamp, npc) {
 function updateTags(dt) {
   const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if (m || s) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
   const now = Date.now(); for (const n of npcs.list) { if (!n.ok) continue; if (n.say && (n.say.t -= dt) <= 0) n.say = null; const m = chat?.n === n ? '' : n.say?.m || (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 6 && !n.moving && chat?.n !== n ? npcMutter(n.npc, n.i, now) : '') || ''; tag('n:' + n.npc.id, n.x, (n.b.ph || 1.7) + 0.1, n.z, n.npc.name, n.npc.dept, m, '', true); }
-  IA.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
+  for (const t of [IA, G.read]) t.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
   for (const [k, t] of tagOf) if (t.seen !== time) { t.el.remove(); tagOf.delete(k); }
 }
 
@@ -324,7 +327,7 @@ let sub = false; function step(dt) {
     if (tick % 6 === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
   }
   if (me.actor) { boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis); } else orbit(dt);
-  for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.tv.update(); updateTags(dt); if (!paused) placeChoices(); dimmer(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); draw();
+  for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.read.update(dt, G.lens ? 2 : view); G.tv.update(); updateTags(dt); if (!paused) placeChoices(); dimmer(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); draw();
 }
 // 아주 낮음에서는 멀리 있는 작은 물건을 그리지 않는다. 벽과 바닥은 그대로라 방 모양은 변하지 않는다
 const SMALL = new Set(['leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal']); let far = null; const MID = new V3();
@@ -358,8 +361,9 @@ const hud = createHud(G, {
 const phone = (G.phone = createPhone(G)); G.posts = createPosts(G); G.pc = createPc(G);
 const gfx = (G.gfx = createGfx({ scene, renderer, camera, settings, light, sky, reflect, npcs, me, people, hidden, lightAt, space: () => space, things: () => [...IA.drops.values()].flatMap((e) => e.b || []) }));
 const moving = createMoving({ audio, marks, me, people, camera, now: clock });
-const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, toy: (a, e) => moving.touch(a, e), space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e), tv: (id) => { release(); G.tv.open(id); }, fitTv: (x) => G.tv.attach(x) }));
+const IA = (G.IA = createInteract({ read: (i) => G.read.open(i), scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, toy: (a, e) => moving.touch(a, e), space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e), tv: (id) => { release(); G.tv.open(id); }, fitTv: (x) => G.tv.attach(x) }));
 lifts = new Lifts(scene, { audio, inCab, rides: () => me.prof?.rank === 'staff', locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, eject, refreshColliders, send: (m) => net.send(m), live: () => !net.solo && net.live, clock });
+G.read = createRead({ G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab });
 G.tv = createTv({ G, camera, net, me, people, hidden, audio, fired, built, soft, quality: () => settings.quality, space: () => space, fl: () => fl, sendNow: () => send(Date.now(), true) });
 G.cctv = createCctv({ scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built, prepare, seatAt, setAt, UP, IA, things: () => [...IA.drops.values()].flatMap((e) => e.b || []), now: () => ({ ph, night, view, lamp, mood }), shut: () => G.play.seeking > 0 });
@@ -388,7 +392,7 @@ const busySeat = new Set(), taken0 = IA.taken; IA.taken = (n) => busySeat.has(n)
 const connect = () => net.connect(() => ({ f: me.f, x: enc(me.pos.x), y: enc(me.pos.z), z: Math.round(me.pos.y * 100), h: deg(me.heading) }));
 
 /* ---------- 들어오고 나가기 ---------- */
-function leaveWorld() { paused = true; G.lens?.off(); phone.reset(); G.posts.reset(); G.play.reset(); G.cctv.reset(); G.tv.reset(); boards.reset(); for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); boards.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
+function leaveWorld() { paused = true; G.lens?.off(); phone.reset(); G.posts.reset(); G.play.reset(); G.read.reset(); G.cctv.reset(); G.tv.reset(); boards.reset(); for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); boards.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
 function enter(profile, first) {
   store.pin(); me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); IA.enter(); planJobs(); refreshPeople(); lifts.reset();
