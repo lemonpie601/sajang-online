@@ -3,6 +3,7 @@ dialog.read{position:fixed;width:100vw;height:100dvh;max-height:none;margin:0;bo
 dialog.read[open]{inset:0;animation:dimIn .2s linear}
 dialog.read::backdrop{background:transparent;animation:none}
 dialog.read>header{display:none}
+body:has(dialog.read[open]) :is(#hud,#tags){opacity:0}
 .read #dlgBody{padding:0;overflow:hidden;display:flex}
 .read #dlgBody::after{display:none}
 .rd{flex:1;min-width:0;display:flex;flex-direction:column;outline:none;color:#f4f4f6;padding:var(--st) var(--sr) var(--sb) var(--sl);-webkit-user-select:none;user-select:none}
@@ -18,7 +19,7 @@ dialog.read>header{display:none}
 @media (hover:none),(pointer:coarse){.rd kbd{display:none}}
 .rdFoot{flex:none;display:grid;grid-template-columns:1fr minmax(240px,460px) 1fr;align-items:center;gap:18px;padding:2px 14px 12px 24px;min-height:60px}
 .rdWhere{order:-1;font-size:13.5px;font-weight:650;color:#c9ccd3;font-variant-numeric:tabular-nums}
-.rdTake{justify-self:end}
+.rdTake{justify-self:end}.rdTake .n{display:none}
 .rdNav{display:flex;align-items:center;gap:8px}
 .rd .rdGo{flex:none;width:44px;padding:0;border-color:transparent;background:none}
 .rd .rdGo:hover{background:rgba(255,255,255,.1)}
@@ -54,7 +55,7 @@ dialog.read>header{display:none}
 .rdSide{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .rdSide.b{transform:rotateY(180deg)}
 .rdSide .in{position:absolute;top:0;width:var(--pw);height:var(--ph)}
-.rdSide>i{position:absolute;inset:0;background:#0a0806;opacity:0}
+.rdSide>i{position:absolute;inset:0}
 /* 쪽 */
 .pg{--paper:#f8f4ea;--mid:#d9d4c6;--red:#b3261e;position:absolute;inset:0;overflow:hidden;background:var(--paper);color:#1d1b18}
 .pg::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(40,28,10,.26),rgba(40,28,10,.07) 5%,transparent 15%)}
@@ -153,10 +154,10 @@ dialog.read>header{display:none}
 .shBook.file .sp{justify-content:flex-start;gap:0}
 .shBook.file .sp b{margin:0 12%;width:76%;flex:0 1 auto;max-height:76%;padding:9px 0;background:#f6f3e8;color:#1c1a16;display:flex;align-items:center;justify-content:flex-start}
 .shBook.file .sp::after{content:"";margin-top:auto;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle,#141416 0 34%,#c9ccd3 38% 62%,rgba(0,0,0,.3) 66%)}
-.shBook .cov{position:absolute;left:100%;top:0;bottom:0;width:calc(var(--h)*250px);transform-origin:0 50%;transform:rotateY(90deg);backface-visibility:hidden;overflow:hidden}
+.shBook .cov{position:absolute;left:100%;top:0;bottom:0;width:calc(var(--h)*250px);transform-origin:0 50%;transform:rotateY(90deg);backface-visibility:hidden;overflow:hidden;pointer-events:none}
 .shBook .cov canvas{width:100%;height:100%}
 .shBook.on{z-index:3}
-.shBook.spine.on{transform:translate3d(0,-6px,56px) rotateY(-26deg)}
+.shBook.spine.on{transform:translate3d(0,-6px,56px) rotateY(-22deg)}
 .shBook.spine.go{transform:translate3d(-40px,-14px,220px) rotateY(-84deg);transition-duration:.34s}
 .shBook.face{height:86%;aspect-ratio:.714;width:auto;margin-inline:7px;transform:rotateX(9deg);transform-origin:50% 100%}
 .shBook.face canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:1px;box-shadow:0 10px 16px rgba(0,0,0,.5)}
@@ -178,7 +179,7 @@ dialog.read>header{display:none}
 @media (max-width:719px){
   .rdTop{min-height:52px;padding-left:18px}.rdName span{display:none}
   .rdFoot{grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;padding:0 12px 8px 16px;min-height:52px}
-  .rdFoot .rdGo{display:none}.rdNav{order:0}.rdWhere{min-width:46px}.rdTake span{display:none}.rd .rdTake{width:48px;padding:0}
+  .rdFoot .rdGo{display:none}.rdNav{order:0}.rdWhere{min-width:46px;white-space:nowrap}.rdTake .w,.rdTake kbd{display:none}.rdTake .n{display:inline}.rd .rdTake{padding:0 14px}
   .shCase{height:min(400px,50dvh)}.shRow{justify-content:safe center;padding-inline:18px;gap:4px}
   .shSay{grid-template-columns:minmax(0,1fr);padding:16px 18px;min-height:206px;align-content:start}.shSay button{grid-column:1;grid-row:auto;margin-top:12px;width:100%}.shSay h3 span{display:block;margin:2px 0 0}
 }
