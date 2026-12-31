@@ -1105,6 +1105,8 @@ export class GameAudio {
       try { this._worker.postMessage({ id, name, seed: this._seedOf(name, i) }); } catch { this._jobs.delete(id); self_(); }
     }));
   }
+  // 정해진 순간에 늦지 않게 긴 소리를 미리 구워 둔다
+  ahead(names) { if (this._ready) for (const n of names) if (R[n]) for (let i = 0; i < R[n].v; i++) this._later(n, i); return this._ready; }
   async _prewarm() {
     const list = []; const rest = Object.keys(R).filter((n) => !R[n].loop && n[0] !== '_');
     for (const n of FIRST) list.push([n, 0]);

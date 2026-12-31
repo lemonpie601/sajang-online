@@ -27,6 +27,7 @@ import * as ui from './ui.js';
 import { Reflect } from './world/reflect.js';
 import { Marks } from './effects.js';
 import { createParty } from './party.js';
+import { createGroupShot } from './groupshot.js';
 import { advance, daysJobs, status } from './jobs.js';
 import { broadcast, period } from './pa.js';
 import { showCard } from './cardtap.js';
@@ -170,7 +171,7 @@ function findActs() {
   for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.35, { over: 2.1, id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.3, { over: 2, id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
   for (const e of people.values()) if (e.f === me.f && e.actor && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.35, { over: 2, id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.3, { over: 2, id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
   // 자정의 옥상에서는 환호하기가 늘 있다. 처음 1분은 맨 앞, 그 뒤로는 맨 뒤
-  const joy = party.open && { id: 'cheer', label: '다 같이 환호하기', x: p.x, z: p.z, y: p.y + 1.2, run: () => party.cheer() }, first = joy && party.since < 60_000, cap = (l, n) => (joy ? (first ? [joy, ...l.slice(0, n - 1)] : [...l.slice(0, n - 1), joy]) : l.slice(0, n));
+  const joy = party.open && { id: 'cheer', label: '다 같이 환호하기', x: p.x, z: p.z, y: p.y + 1.2, run: () => party.cheer() }, all = joy ? [joy, ...(party.since > 15_000 && renderer ? [{ ...joy, id: 'group', label: '단체 사진 찍기', run: () => group.shoot() }] : [])] : [], first = joy && party.since < 90_000, cap = (l, n) => (first ? [...all, ...l] : [...l.slice(0, n - all.length), ...all]).slice(0, n);
   if (aim.locked) return cap(aimed(list), 5); list.sort((a, b) => a.s - b.s); if (me.seat) { // 컴퓨터 앞에 앉으면 켜기가 먼저다. 일어나기는 걷기만 해도 된다
     list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); const j = pc ? list.findIndex((q) => q.id === 'a' + fl.acts.indexOf(pc)) : -1; if (j > 0) list.unshift(...list.splice(j, 1));
   } return cap(list, 9);
@@ -181,7 +182,7 @@ const sight = new THREE.Vector3(); function aimed(list) {
   out.sort((a, b) => a.s - b.s); const l = out.filter((a) => a.s < out[0].s + 0.32); if (me.seat) l.push({ id: 'up', label: '일어나기', x: me.pos.x, z: me.pos.z, y: me.pos.y + 1.2, run: () => stand() }); return l.slice(0, 4);
 }
 function choose(id) { if (busy()) return; const a = choices.find((q) => q.id === id); if (!a) return; a.run(); choices = []; hud.setActions([]); }
-function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; if (aim.locked) return hud.placeActions(innerWidth / 2, innerHeight / 2, 1); const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || a.id === 'cop' || a.id === 'cheer' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
+function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; if (aim.locked) return hud.placeActions(innerWidth / 2, innerHeight / 2, 1); const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || a.id === 'cop' || a.id === 'cheer' || a.id === 'group' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
 function doing(a) {
   const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { const r = lifts.call(); audio.play('elevator_call', at); if (r === 'busy') hud.toast('두 대 모두 다른 층으로 가는 중이에요.'); return; }
   release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: () => G.pc.open('board'), pc: () => G.pc.open(a.app), pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: () => boards.start(a.board), wish: () => party.wishes.open() })[a.type]?.(G);
@@ -328,7 +329,7 @@ function send(now, force) {
   if (net.solo) return; const p = me.pos, a = me.move, gap = now - lastSend, h = a === 1 || a === 2 ? Math.atan2(me.vel.x, me.vel.z) : me.heading, beat = people.size > 120 ? 1000 : people.size > 40 ? 700 : 450; if (!force) { if (me.seat) return; if (gap < 90) return; const turn = Math.abs(wrap(h - sent.h)), off = Math.hypot(p.x - sent.x, p.z - sent.z); if (a === sent.a && !(a ? turn > 0.21 && gap > 160 || gap > beat : turn > 0.35 && gap > 300 || off > 0.05 && gap > 200 || Math.abs(p.y - sent.y) > 0.05)) return; }
   lastSend = now; sent = { x: p.x, z: p.z, y: p.y, h, a }; net.send({ t: 'move', x: enc(p.x), y: enc(p.z), z: Math.max(-400, Math.min(800, Math.round(p.y * 100))), h: deg(h), a: force && me.pose ? 0 : a });
 }
-const party = (G.party = createParty({ scene, camera, audio, net, me, people, hidden, marks, pose: (k) => setPose(k), lite: plain, night: () => night || !!newYear() }));
+const party = (G.party = createParty({ scene, camera, audio, net, me, people, hidden, marks, pose: (k) => setPose(k), lite: plain, night: () => night || !!newYear() })), group = createGroupShot({ G, camera, me, people, hidden });
 function music() { audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
 
 /* ---------- 화면 표시 ---------- */

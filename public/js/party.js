@@ -6,11 +6,11 @@ import { createWishes } from './wishes.js';
 import { newYear } from './time.js';
 import { Billboard } from './actor.js';
 import { itemCanvas } from './itemart.js';
-const ROOF = 'RF', MAX = 520, G = 2.6, COOL = 1400;
+const ROOF = 'RF', MAX = 520, G = 2.6, COOL = 2000;
 
 export function createParty({ scene, camera, audio, net, me, people, hidden, marks, pose, lite, night }) {
   const fire = new Fireworks(scene), box = document.querySelector('#count'), num = document.querySelector('#countN'), sub = document.querySelector('#countT');
-  const wishes = createWishes({ scene, net, me, hidden, audio }); let shown = null, last = 0, heard = 0, stand = null, sparks = null, carry = 0, year = 0;
+  const wishes = createWishes({ scene, net, me, hidden, audio }); let shown = null, last = 0, heard = 0, stand = null, sparks = null, carry = 0;
 
   /* ── 숫자판 ── */
   function show(n, text = '') {
@@ -20,8 +20,10 @@ export function createParty({ scene, camera, audio, net, me, people, hidden, mar
     if (box.showPopover) { try { if (!box.matches(':popover-open')) box.showPopover(); } catch {} } // 창이 떠 있어도 그 위에
     if (!text) { num.style.animation = 'none'; void num.offsetWidth; num.style.animation = ''; }
   }
+  let baked = false;
   function count(ny) {
-    if (ny?.rest > 0 && ny.rest <= 10_000) { const n = Math.ceil(ny.rest / 1000); if (shown !== `${n}`) { show(n); audio.play('count_tick', { gain: 0.9, rate: n <= 3 ? 1.12 : 1 }); } year = 1; return; }
+    if (!baked && (ny?.rest < 150_000 || ny?.fire)) baked = audio.ahead?.(['count_tick', 'count_zero', 'hooray', 'firework_launch', 'firework_burst']) ?? true;
+    if (ny?.rest > 0 && ny.rest <= 10_000) { const n = Math.ceil(ny.rest / 1000); if (shown !== `${n}`) { show(n); audio.play('count_tick', { gain: 0.9, rate: n <= 3 ? 1.12 : 1 }); } return; }
     if (ny?.fire && ny.since < 6000) { if (shown !== `${ny.year}새해 복 많이 받으세요`) { show(ny.year, '새해 복 많이 받으세요'); if (ny.since < 2500) { audio.play('count_zero'); audio.play('hooray', { gain: me.f === ROOF ? 0.9 : 0.5 }); } } return; }
     if (shown !== null) show(null);
   }
@@ -48,7 +50,7 @@ export function createParty({ scene, camera, audio, net, me, people, hidden, mar
   const open = () => me.f === ROOF && !!newYear()?.fire;
   return {
     floor(fl) { stock(fl); wishes.floor(fl); }, wishes, get open() { return open(); }, get since() { return newYear()?.since ?? null; },
-    cheer() { const t = performance.now(); if (!open() || t - last < COOL) return; last = t; if (!me.seat && me.pose !== 'joy') pose('joy'); fx(me); net.send({ t: 'do', k: 'hooray', n: 0 }); },
+    cheer() { const t = performance.now(); if (!open() || t - last < (people.size > 40 ? COOL * 2 : COOL)) return; last = t; if (!me.seat && me.pose !== 'joy') pose('joy'); fx(me); net.send({ t: 'do', k: 'hooray', n: 0 }); },
     heard(e) { if (me.f === ROOF) fx(e); },
     update(dt, now, inside) {
       const ny = newYear(now); if (inside) count(ny); else if (shown !== null) show(null);
