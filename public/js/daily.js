@@ -8,6 +8,7 @@ export function today() {
   const s = store.get().log, base = { date: k.date, in: k.hm, minutes: 0, rooms: [], cards: 0, chats: 0, items: [], jobs: [], prog: {}, met: [], given: 0, out: '', memo: '' }; log = s?.date === k.date ? { ...base, ...s } : base; save(); return log;
 }
 const save = () => store.set({ log });
+export const forget = () => { log = null; }; // 사원증을 바꾸면 그 사원의 기록을 다시 읽는다
 export const bump = (k, n = 1) => { today()[k] += n; save(); };
 export const addTo = (k, v) => { const l = today(); if (!l[k].includes(v)) { l[k].push(v); save(); } };
 // 출근은 정문에서 처음 찍은 시각, 퇴근은 마지막에 찍은 시각

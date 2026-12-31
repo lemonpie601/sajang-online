@@ -28,6 +28,7 @@ import { showCard } from './cardtap.js';
 import { createInteract } from './interact.js';
 import { hydrate } from './icons.js';
 import { newFrame } from './avatar.js';
+import { again, isAgain, setupGate } from './gate.js';
 
 hydrate();
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
@@ -66,11 +67,11 @@ const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload =
 const G = (window.SAJANG = {
   met(p) { daily.addTo('met', p.name); },
   net, settings, hidden, people, boardCv, onBoard: null, get me() { return me; }, get floor() { return me.f; }, get night() { return night; }, sfx: (n) => audio.play(n), audio,
-  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; tired = false; } store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return location.reload(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); },
+  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; tired = false; } store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); },
   hold: (i) => IA.hold(i), offer: (to, kind) => IA.offer(to, kind), cheer: (to, k) => IA.cheer(to, k),
   onProfile(p) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); },
   hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); },
-  edit() { release(); entry.open(me.prof); }, async quit() { try { if (!net.solo) await net.api('/api/me', { method: 'DELETE' }); net.close(); await clearSprites(); store.clear(); location.reload(); } catch (x) { hud.toast(x.message); } },
+  edit() { release(); entry.open(me.prof); }, swap() { if (fading) return; if (lifts.riding) return hud.toast('엘리베이터에서 내린 뒤에 바꿀 수 있어요.'); if (!store.list().length) return hud.toast('이 브라우저는 사원증을 저장하지 못해서 바꿔 들어올 수 없어요.'); endChat(); ui.close(); net.close(); leaveWorld(); hud.banner(null); prepare('1F'); lobby.open(); }, get gate() { return lobby; }, async quit() { try { if (!net.solo) await net.api('/api/me', { method: 'DELETE' }); net.close(); await clearSprites(); store.clear(); location.reload(); } catch (x) { hud.toast(x.message); } },
   stroke(s, mine) { const g = boardCv.getContext('2d'); g.strokeStyle = g.fillStyle = s.c; g.lineWidth = s.w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); const p = s.p; if (p.length === 2) { g.arc(p[0], p[1], s.w / 2, 0, 7); g.fill(); } else { g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); } if (mine) { net.send({ t: 'draw', c: s.c, w: s.w, p: s.p }); fired('draw'); } if (boardTex) boardTex.needsUpdate = true; G.onBoard?.(); },
   askNotes() { net.solo ? net.emit('notes', { list: store.get().notes || [] }) : net.send({ t: 'notes' }); },
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
@@ -286,7 +287,7 @@ let sub = false; function step(dt) {
 // 아주 낮음에서는 멀리 있는 작은 물건을 그리지 않는다. 벽과 바닥은 그대로라 방 모양은 변하지 않는다
 const SMALL = new Set(['gloss', 'plastic', 'metal', 'chrome', 'fabric', 'leather', 'paper', 'rubber', 'soil', 'leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal']); let far = null; const MID = new V3();
 function thin() { if (!MODE.lite || !fl) return; if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 9) far.list.push(o); }); } const p = camera.position; if (far.at && far.at.distanceToSquared(p) < 1) return; far.at = p.clone(); for (const o of far.list) { const b = o.geometry.boundingSphere; o.visible = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius < (o.name === 'decal' ? 11 : 6); } }
-function draw() { if (!renderer || G.still) return; thin(); const crisp = shot && fine < 1 ? fine : 0; if (crisp) { fine = 1; resize(); } reflect.render(camera); renderer.render(scene, camera); if (crisp) { fine = crisp; setTimeout(resize); } if (shot) { const c = document.createElement('canvas'), s = renderer.domElement; c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); const f = shot; shot = null; f(c); } }
+function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; thin(); const crisp = shot && fine < 1 ? fine : 0; if (crisp) { fine = 1; resize(); } reflect.render(camera); renderer.render(scene, camera); if (crisp) { fine = crisp; setTimeout(resize); } if (shot) { const c = document.createElement('canvas'), s = renderer.domElement; c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); const f = shot; shot = null; f(c); } }
 let shot = null, orb = 0; function orbit(dt) { orb += dt * 0.05; const x = Math.sin(orb) * 3, z = fl.d / 2 - 3.6; camera.position.set(x, 1.9, z); camera.lookAt(x * 0.2, 1.35, 0); }
 // 감정 표시(음표, 눈물, 하트...)를 머리 위로 띄운다
 let moodT = 0; function moodMarks(dt) { if ((moodT += dt) < 0.55) return; moodT = 0; for (const e of [me, ...people.values()]) { const g = MOOD_MARK[e.pose]; if (g && e.actor?.root.visible && (e.actor.avatar.custom || Math.random() < 0.5)) marks.float(e.pos.x, e.pos.y + 1.45, e.pos.z, g); } }
@@ -303,7 +304,7 @@ function music() { audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roo
 const pic = () => { if (busy() || !renderer) return; const act0 = me.actor; void act0; shot = (c) => { audio.play('camera_shutter'); fired('photo'); if (room) fired('photo:' + room.id); if (fl.F.roof) fired('photo:roof'); release(); ui.photo(G, c); }; };
 const hud = createHud(G, {
   onChat(m) { me.say = m; me.sayT = 6; hud.log(me.prof.name, m); net.send({ t: 'chat', m }); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }, onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump, onPhoto: pic,
-  onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); },
+  onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), swap: () => G.swap(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); },
 });
 const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p) }));
 lifts = new Lifts(scene, { audio, inCab, locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, others: () => [...people.values()].filter((e) => e.f === me.f).map((e) => e.pos), refreshColliders });
@@ -325,7 +326,7 @@ for (const [k, f] of Object.entries(IA.on)) net.on(k, f);
 net.on('profile', ({ p }) => { if (p.id === me.id) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); return; } const e = P(p.id); if (e) { Object.assign(e.prof, p); e.actor?.avatar.update(e.prof); refreshPeople(); } });
 net.on('give', (m) => { if (hidden.has(m.from)) return; G.met(m.p); const isNew = daily.keepCard(m.p), had = given.has(m.from); audio.play('card_swish'); hud.log('', `${m.p.name} 사원의 명함을 받았어요`, true); hud.toast(isNew ? `${m.p.name} 사원의 명함을 명함첩에 넣었어요.` : `${m.p.name} 사원이 새 명함을 건넸어요.`); if (P(m.from) && !had) { given.add(m.from); hud.banner(`${m.p.name} 사원에게 내 명함도 건넬까요?`, [{ text: '건네기', onClick: () => G.offer(m.from, 'card') }, { text: '나중에', onClick() {} }]); } });
 net.on('board', (m) => { wipe(); for (const s of m.list) G.stroke(s); if (boardTex) boardTex.needsUpdate = true; }); net.on('boardclear', () => { wipe(); if (boardTex) boardTex.needsUpdate = true; G.onBoard?.(); }); net.on('draw', (m) => { if (m.id !== me.id) G.stroke(m); });
-net.on('error', (m) => { if (m.code === 'seat') { const s = me.seat; if (s) { stand(true); const e = [...people.values()].find((q) => q.f === me.f && q.s === s.n); if (e || !busySeat.has(s.n)) { busySeat.add(s.n); setTimeout(() => busySeat.delete(s.n), 1500); sit(s); } } return; } if (m.code === 'auth') { net.close(); store.set({ token: null, profile: null }); net.token = null; leaveWorld(); entry.open(null); } else if (['banned', 'full', 'rate'].includes(m.code)) { net.stop = m.code !== 'rate'; hud.banner(m.message); } hud.toast(m.message); });
+net.on('error', (m) => { if (m.code === 'seat') { const s = me.seat; if (s) { stand(true); const e = [...people.values()].find((q) => q.f === me.f && q.s === s.n); if (e || !busySeat.has(s.n)) { busySeat.add(s.n); setTimeout(() => busySeat.delete(s.n), 1500); sit(s); } } return; } if (m.code === 'auth') { net.close(); store.set({ token: null, profile: null }); net.token = null; leaveWorld(); if (!lobby.open()) entry.open(null); } else if (['banned', 'full', 'rate'].includes(m.code)) { net.stop = m.code !== 'rate'; hud.banner(m.message); } hud.toast(m.message); });
 net.on('down', () => { hud.banner('연결이 끊겨서 다시 잇고 있어요.'); refreshPeople(); });
 net.on('kick', (m) => { kicked = true; hud.banner(m.message, [{ text: '여기서 다시 들어가기', onClick: () => { kicked = false; connect(); } }]); });
 const busySeat = new Set(), taken0 = IA.taken; IA.taken = (n) => busySeat.has(n) || taken0(n);
@@ -334,10 +335,12 @@ const connect = () => net.connect(() => ({ f: me.f, x: enc(me.pos.x), y: enc(me.
 /* ---------- 들어오고 나가기 ---------- */
 function leaveWorld() { paused = true; for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
 function enter(profile, first) {
-  me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
+  store.pin(); me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); hud.setItem(null); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();
-  if (!net.solo) connect(); if (view === 1 && aim.able) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
+  if (!net.solo) connect(); if (!lobby.on) grab(); if (first) { setTimeout(() => ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
 }
+// 1인칭이면 마우스를 붙잡는다. 방금(age ms 전) 누른 것이 있으면 그 손짓으로 바로, 아니면 클릭해 달라고 알려 준다
+function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && aim.ask())) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); }
 // 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
 let slowN = 0, slowT = 0, ups = 0, warm = 0; function adapt(dt) {
   if (paused || !renderer || dt > 1.5 || jobs.size || (warm += dt) < 5) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 2.5) return; const avg = slowT / slowN; slowN = slowT = 0;
@@ -350,11 +353,30 @@ let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = last 
 setInterval(() => { announce(); const k = kst(), ny = newYear(); hud.setClock(ny?.left ? `새해까지 ${Math.floor(ny.left / 60)}분 ${String(ny.left % 60).padStart(2, '0')}초` : `${k.hm} ${mood.name}`); if (k.s === 0) theme(); if (me.prof && ny?.left && ny.left <= 600 && ny.left > 30 && !G.toldNY) { G.toldNY = true; hud.toast(`${Math.ceil(ny.left / 60)}분 뒤면 새해예요. 옥상에서 같이 봐요.`, 9000); } if (ny?.fire && !G.cheered && me.prof) { G.cheered = true; hud.toast(`${ny.year}년입니다. 새해 복 많이 받으십시오.`, 12000); } }, 1000);
 setInterval(() => { if (me.prof && !document.hidden) daily.bump('minutes'); }, 60_000);
 
-const cfg = await net.probe();
-const entry = setupEntry({ net, needCode: cfg.needCode, onResume: () => ui.resume(async (code) => { net.token = code; try { const { profile } = await net.api('/api/me'); store.set({ token: code, profile }); location.reload(); } catch (x) { net.token = null; throw x.status === 401 ? new Error('맞는 코드가 아니에요. 다시 확인해 주세요.') : x; } }),
-  onDone(res, edited) { if (res.token) net.token = res.token; audio.unlock(); if (edited && me.prof) { Object.assign(me.prof, res.profile); if (res.profile.src) me.prof.src = res.profile.src; me.actor.avatar.update(me.prof); refreshPeople(); hud.toast('출입증을 새로 뽑았어요.'); } else enter(res.profile, true); } });
-logo = await logoReady; const boot = $('#bootMsg'); prepare('1F'); { let n = 0; await new Promise((ok) => { const go = () => { work(24); if (boot) boot.textContent = `사옥 문을 여는 중이에요${'.'.repeat(n++ / 6 % 4 | 0)}`; ready('1F') ? ok() : setTimeout(go, 0); }; go(); }); }
-theme(true); useFloor('1F'); audio.setVolume(settings); applyQuality(); setView.silent = true; resize();
-if (renderer) { if (boot) boot.textContent = '조명을 켜는 중이에요'; const [x] = fl.start; camera.position.set(x, 1.6, fl.d / 2 + 5); camera.lookAt(x, 1.4, 0); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((ok) => setTimeout(ok, 20000))]); }
-let resumed = null; if (saved.profile) { if (net.solo) resumed = saved.profile.id === 'me' ? await withSprites(saved.profile) : null; else if (net.token) { try { resumed = (await net.api('/api/me')).profile; } catch (x) { if (x.status === 401) store.set({ token: null, profile: null }); } } }
-$('#boot')?.remove(); if (resumed) { enter(resumed, false); if (hurt.on) comeBack(); } else entry.open(null); requestAnimationFrame(frame); G.booted = true;
+/* ---------- 켜기 ---------- */
+// 이 브라우저에 사원증이 있으면 사원증 화면부터 보여 주고, 고르는 동안 뒤에서 서버를 확인하고 1층을 짓는다
+let served = false, opened3d; const world = new Promise((ok) => { opened3d = ok; });
+const lobby = setupGate({ sfx: G.sfx, unlock: () => audio.unlock(), ready: () => !!G.booted && ready('1F'), async world() { await world; while (!ready('1F')) await new Promise((ok) => setTimeout(ok, 60)); }, recall,
+  enter(p) { enter(p, false); paused = true; }, opened(age) { paused = false; grab(age); }, resume: takeOver, // 문이 다 열릴 때까지 정문의 자동문과 출근 기록은 기다린다
+  async register(back) { await hired; net.solo = !served; net.token = null; hidden.clear(); store.fresh(); entry.open(null, null, back ? () => lobby.open() : null); } });
+// 고른 사원증의 사원. 서버 없이 만든 사원은 서버가 있어도 혼자 보기로 들어간다. 토큰은 사원증마다 다르고, 바꿀 때마다 그 사원증의 것으로 갈아 끼운다
+async function recall() {
+  await hired; const s = store.get(), p = s.profile; net.token = s.token || null; net.solo = !served || p.id === 'me'; hidden.clear(); for (const i of s.hidden || []) hidden.add(i); daily.forget(); if (p.id === 'me') return withSprites(p);
+  if (!served) { net.solo = false; await net.probe(); if (net.solo) throw new Error('서버에 연결하지 못했어요. 잠시 뒤에 다시 찍어 주세요.'); return again(); }
+  try { return (await net.api('/api/me')).profile; } catch (x) { throw x.status === 401 ? new Error('더는 쓸 수 없는 사원증이에요. 이미 퇴사한 사원이에요.') : x; }
+}
+// 이어 하기 코드로 들어온 사원도 사원증 한 장이 된다. 이미 있는 사원이면 그 사원증을 쓴다
+function takeOver() {
+  ui.resume(async (code) => {
+    await hired; const was = net.token; net.token = code; let profile; try { ({ profile } = await net.api('/api/me')); } catch (x) { net.token = was; throw x.status === 401 ? new Error('맞는 코드가 아니에요. 다시 확인해 주세요.') : x; }
+    const old = store.list().find((c) => c.profile.id === profile.id); if (!(old ? store.use(old.id) : store.fresh())) throw new Error('이 브라우저의 저장 공간이 모자라 사원증을 넣지 못했어요.'); store.set({ token: code, profile, seen: Date.now() }); ui.close(); entry.close(); lobby.open(); hud.toast(`${profile.name} 사원증을 넣었어요.`);
+  });
+}
+const straight = isAgain() || hurt.on; theme(true); if (!straight) lobby.open(); const waited = lobby.on;
+let entry = null; const hired = net.probe().then((cfg) => { served = !net.solo; lobby.served(served); entry = setupEntry({ net, needCode: cfg.needCode, onResume: takeOver,
+  async onDone(res, edited) { if (res.token) net.token = res.token; audio.unlock(); if (edited && me.prof) { Object.assign(me.prof, res.profile); if (res.profile.src) me.prof.src = res.profile.src; me.actor.avatar.update(me.prof); refreshPeople(); hud.toast('출입증을 새로 뽑았어요.'); return; } if (!G.booted) { const b = $('#boot'); if (b) b.hidden = false; await world; } daily.forget(); enter(res.profile, true); } }); });
+await hired; logo = await logoReady; const boot = $('#bootMsg'); prepare('1F'); { let n = 0; await new Promise((ok) => { const go = () => { work(24); if (boot) boot.textContent = `사옥 문을 여는 중이에요${'.'.repeat(n++ / 6 % 4 | 0)}`; ready('1F') ? ok() : setTimeout(go, 0); }; go(); }); }
+useFloor('1F'); audio.setVolume(settings); applyQuality(); setView.silent = true; resize();
+if (renderer) { if (boot) boot.textContent = '조명을 켜는 중이에요'; lobby.stage('조명을 켜고 있어요'); const [x] = fl.start; camera.position.set(x, 1.6, fl.d / 2 + 5); camera.lookAt(x, 1.4, 0); await Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((ok) => setTimeout(ok, 20000))]); }
+$('#boot')?.remove(); if (!waited) { const known = store.list().some((c) => c.id === store.card); try { if (known) { enter(await recall(), false); if (hurt.on) comeBack(); } else entry.open(null); } catch (x) { if (!lobby.open({ text: x.message })) entry.open(null); } }
+requestAnimationFrame(frame); G.booted = true; opened3d();

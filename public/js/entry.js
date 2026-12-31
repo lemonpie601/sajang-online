@@ -6,6 +6,7 @@ import { store } from './net.js';
 import { drawFit, h, profileForm, seg, thingForm, toast } from './ui.js';
 import * as studio from './studio.js';
 import * as db from './localdb.js';
+import { icon } from './icons.js';
 const $ = (s) => document.querySelector(s), mk = (w, ht) => { const c = document.createElement('canvas'); c.width = w; c.height = ht; return c; };
 const STATES = Object.keys(SPRITES), still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -61,7 +62,7 @@ const asData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r
 
 export function setupEntry({ net, needCode, onDone, onResume }) {
   const root = $('#entry'), form = $('#entryForm'), file = $('#file'), F = form.elements;
-  let edit = null, joined = null, look = defaultLook(), group = 'face', tab = 'info', pose = 'idle', sel = 'idle', target = null, busy = false, finished = [], openId = 0;
+  let edit = null, back = null, joined = null, look = defaultLook(), group = 'face', tab = 'info', pose = 'idle', sel = 'idle', target = null, busy = false, finished = [], openId = 0;
   const pics = new Map(); // 새로 올린 그림 {raw, alpha, mode, tol, zoom, py, c, b, solid}
   let kept = new Map(), gone = new Set(), frames = new Map(), frameBase = null, base = null, sent = new Set(), asking = [], fit = '';
   // 증명사진, 사원증, 물건: 캐릭터와 따로 다룬다. ex 새로 올린 그림, exKept 전에 올린 그림, meta 물건 이름과 종류
@@ -90,7 +91,7 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   const poseBtns = POSE_BTNS.map(([k, n]) => h('button', { type: 'button', textContent: n, 'aria-pressed': String(k === pose), onclick: () => setPose(k) })); $('#poses').append(...poseBtns);
   function setPose(k) { pose = k; peek = null; t0 = performance.now(); drawn = ''; poseBtns.forEach((b, i) => { const on = POSE_BTNS[i][0] === k; b.setAttribute('aria-pressed', String(on)); if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }); }
   // 증명사진과 사원증은 벽에 붙여 놓고 본다
-  function showPaper(i, W, H, dpr) { const w = i.naturalWidth || i.width, ht = i.naturalHeight || i.height, k = Math.min((W - 48 * dpr) / w, (H - 48 * dpr) / ht), x = (W - w * k) / 2, y = (H - ht * k) / 2; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e4e4e6'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 4 * dpr, y + 5 * dpr, w * k, ht * k); g.imageSmoothingQuality = 'high'; g.drawImage(i, x, y, w * k, ht * k); drawn = ''; }
+  function showPaper(i, W, H, dpr) { const w = i.naturalWidth || i.width, ht = i.naturalHeight || i.height, k = Math.min((W - 48 * dpr) / w, (H - 48 * dpr) / ht), x = (W - w * k) / 2, y = (H - ht * k) / 2; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#d9dce2'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + 4 * dpr, y + 5 * dpr, w * k, ht * k); g.imageSmoothingQuality = 'high'; g.drawImage(i, x, y, w * k, ht * k); drawn = ''; }
   function stage(now) {
     const w = cv.clientWidth, ht = cv.clientHeight; if (!w || !ht) return; const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(w * dpr), H = Math.round(ht * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; drawn = ''; }
     const paper = peek && exOf(peek); if (paper) return showPaper(paper, W, H, dpr);
@@ -101,9 +102,9 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     if (img === doll || img.isDoll) { const k = `${JSON.stringify(look)}${m.state}${m.frame}${blink}`; if (k !== dollKey) { dollKey = k; dg.clearRect(0, 0, 512, 768); drawDoll(dg, look, m.state, { frame: m.frame, blink }); } img = doll; }
     if (still.matches) { const k = `${W}${H}${dollKey}${pose}${tab}${view.version}${own}`; if (k === drawn) return; drawn = k; }
     // 증명사진 부스: 흰 벽, 키 재는 눈금, 바닥선
-    const ground = H * 0.885, cm = (H * 0.74) / 170, y = (v) => ground - v * cm; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#f3f3f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#dededf'; g.fillRect(0, ground, W, H - ground); g.fillStyle = '#111'; g.fillRect(0, ground, W, Math.max(1, dpr));
-    g.textBaseline = 'middle'; g.font = `700 ${Math.max(11, Math.min(15, ht / 30)) * dpr}px "Pretendard Variable",Pretendard,sans-serif`;
-    for (let v = 10; v <= 190; v += 5) { const big = v % 50 === 0, ten = v % 10 === 0; if (y(v) < 6 * dpr) break; g.fillStyle = big ? '#bdbdc1' : '#e5e5e7'; if (ten) g.fillRect(0, Math.round(y(v)), W, Math.max(1, big ? dpr * 1.5 : dpr)); g.fillStyle = '#111'; g.fillRect(0, Math.round(y(v)), (big ? 22 : ten ? 14 : 8) * dpr, Math.max(1, dpr)); if (big) { g.textAlign = 'left'; g.fillText(String(v), 27 * dpr, y(v)); } }
+    const ground = H * 0.885, cm = (H * 0.74) / 170, y = (v) => ground - v * cm; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#eef0f3'; g.fillRect(0, 0, W, H); g.fillStyle = '#d9dce2'; g.fillRect(0, ground, W, H - ground); g.fillStyle = '#a9adb5'; g.fillRect(0, ground, W, Math.max(1, dpr));
+    g.textBaseline = 'middle'; g.font = `600 ${Math.max(11, Math.min(15, ht / 32)) * dpr}px Cinzel,"Pretendard Variable",sans-serif`;
+    for (let v = 10; v <= 190; v += 5) { const big = v % 50 === 0, ten = v % 10 === 0; if (y(v) < 6 * dpr) break; g.fillStyle = big ? '#c9ccd3' : '#e3e5ea'; if (ten) g.fillRect(0, Math.round(y(v)), W, Math.max(1, big ? dpr * 1.5 : dpr)); g.fillStyle = big ? '#3a3b42' : '#8b8e97'; g.fillRect(0, Math.round(y(v)), (big ? 22 : ten ? 14 : 8) * dpr, Math.max(1, dpr)); if (big) { g.textAlign = 'left'; g.fillText(String(v), 27 * dpr, y(v)); } }
     const k = (170 * cm) / tall, x = W / 2 + m.dx * k, lift = Math.max(0.55, 1 + m.dy / 260);
     g.fillStyle = 'rgba(17,17,17,.13)'; g.beginPath(); g.ellipse(W / 2, ground + 7 * cm, 30 * cm * lift, 5 * cm * lift, 0, 0, 7); g.fill();
     g.save(); g.translate(x, ground + 7 * cm + m.dy * k * (own ? tall / 655 : 1)); g.rotate(m.rot); g.scale(k * m.sx, k * m.sy); g.imageSmoothingQuality = 'high'; g.drawImage(img, -mid, -foot); g.restore();
@@ -155,20 +156,20 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
 
   /* ── 그림 올리기 ── */
   const slots = new Map(STATES.map((k) => {
-    const c = mk(144, 144), text = h('span', { textContent: SPRITES[k] }), pick = h('button', { type: 'button', className: 'pick', onclick: () => tapSlot(k) }, c, text), clear = h('button', { type: 'button', className: 'clear', textContent: '비우기', 'aria-label': `${SPRITES[k]} 그림 비우기`, hidden: true, onclick: () => { drop(k); } });
+    const c = mk(144, 144), text = h('span', { textContent: SPRITES[k] }), pick = h('button', { type: 'button', className: 'pick', onclick: () => tapSlot(k) }, c, icon('plus'), text), clear = h('button', { type: 'button', className: 'clear', title: '비우기', 'aria-label': `${SPRITES[k]} 그림 비우기`, hidden: true, onclick: () => { drop(k); } }, icon('close'));
     const li = h('li', {}, pick, clear); li.addEventListener('dragover', (e) => { e.preventDefault(); li.classList.add('over'); }); li.addEventListener('dragleave', () => li.classList.remove('over')); li.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); li.classList.remove('over'); take([...e.dataTransfer.files], k); });
     return [k, { li, c, pick, clear }];
   })); $('#slots').append(...[...slots.values()].map((s) => s.li));
   /* 증명사진과 사원증 칸 */
   const paperSlots = Object.entries(PAPERS).map(([k, label]) => {
-    const c = mk(240, 320), pick = h('button', { type: 'button', className: 'pick', onclick: () => tapSlot(k) }, c, h('span', { textContent: label })), change = h('button', { type: 'button', textContent: '바꾸기', 'aria-label': `${label} 바꾸기`, onclick: () => choose(k) }), clear = h('button', { type: 'button', textContent: '비우기', 'aria-label': `${label} 비우기`, onclick: () => { dropExtra(k); } }), row = h('div', { className: 'two', hidden: true }, change, clear), li = h('li', {}, pick, row);
+    const c = mk(240, 320), pick = h('button', { type: 'button', className: 'pick', onclick: () => tapSlot(k) }, c, icon('plus'), h('span', { textContent: label })), change = h('button', { type: 'button', textContent: '바꾸기', 'aria-label': `${label} 바꾸기`, onclick: () => choose(k) }), clear = h('button', { type: 'button', textContent: '비우기', 'aria-label': `${label} 비우기`, onclick: () => { dropExtra(k); } }), row = h('div', { className: 'two', hidden: true }, change, clear), li = h('li', {}, pick, row);
     onDrop(li, (l) => take(l, k)); $('#papers').append(li); return { k, label, c, pick, row, li };
   });
   function onDrop(el, f) { el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); }); el.addEventListener('dragleave', () => el.classList.remove('over')); el.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); root.classList.remove('over'); f([...e.dataTransfer.files]); }); }
   function dropExtra(k) { ex.delete(k); if (exKept.has(k)) exGone.add(k); if (peek === k) peek = null; paintExtras(); }
   function putPaper(k, raw) { ex.set(k, raw); sent.delete(k); peek = k; paintExtras(); }
   /* 내 물건 칸 */
-  const thingSlots = THINGS.map((k, i) => { const c = mk(144, 144), text = h('span', {}), pick = h('button', { type: 'button', className: 'pick', 'aria-expanded': 'false', onclick: () => editThing(thingAt === k ? null : k) }, c, text), li = h('li', {}, pick); onDrop(li, ([f]) => { if (!f) return; editThing(k); thingUi.take(f); }); $('#thingSlots').append(li); return { k, i, c, text, pick, li }; }); let thingUi = null;
+  const thingSlots = THINGS.map((k, i) => { const c = mk(144, 144), text = h('span', {}), pick = h('button', { type: 'button', className: 'pick', 'aria-expanded': 'false', onclick: () => editThing(thingAt === k ? null : k) }, c, icon('plus'), text), li = h('li', {}, pick); onDrop(li, ([f]) => { if (!f) return; editThing(k); thingUi.take(f); }); $('#thingSlots').append(li); return { k, i, c, text, pick, li }; }); let thingUi = null;
   function editThing(k) {
     thingAt = k; const box = $('#thingEdit'); box.hidden = !k; box.replaceChildren(); thingUi = null; paintExtras(); if (!k) return; const had = !!exOf(k);
     thingUi = thingForm({ slot: k, pic: exOf(k), meta: meta[k], onChange: (v) => { if (v.c) { ex.set(k, v.c); sent.delete(k); } meta[k] = { n: v.n, k: v.k }; metaNew = true; paintExtras(); } });
@@ -190,7 +191,7 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   function tools() {
     const p = pics.get(sel), box = $('#cutTools'); box.hidden = !picOf(sel) && !p; if (box.hidden) return; $('#cutTitle').textContent = SPRITES[sel]; const flat = p && !p.alpha;
     $('#cutMode').hidden = !flat; $('#tolRow').hidden = !(flat && p.mode === 'cut'); $('#zoomRow').hidden = $('#posRow').hidden = !(flat && p.mode === 'photo'); $('#cutAll').hidden = !flat || [...pics.values()].filter((x) => !x.alpha).length < 2;
-    if (flat) { form.querySelector(`[name=cut][value=${p.mode}]`).checked = true; $('#tol').value = p.tol; $('#pz').value = p.zoom; $('#py').value = p.py; }
+    if (flat) { form.querySelector(`[name=cut][value=${p.mode}]`).checked = true; $('#tol').value = p.tol; $('#pz').value = p.zoom; $('#py').value = p.py; fills(); }
   }
   function choose(k) { target = aim = k; file.multiple = !k; file.click(); }
   function tapSlot(k) {
@@ -215,6 +216,7 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     try { const r = studio.frameSet(list, stay ? base : null); frames = r.map; frameBase = list.length ? r.base : null; const c = [...frames.values()][0], now = c ? `${c.width}x${c.height}:${r.base.k}` : ''; if (now !== fit) { fit = now; for (const k of STATES) sent.delete(k); } } catch (e) { err(e.message); }
     feed();
   }
+  const fills = () => { for (const id of ['#tol', '#pz', '#py']) { const e = $(id); e.style.setProperty('--v', `${((e.value - e.min) / (e.max - e.min)) * 100}%`); } };
   const redo = () => { const p = pics.get(sel); if (!p || p.alpha) return; p.mode = form.querySelector('[name=cut]:checked')?.value || 'cut'; p.tol = +$('#tol').value; p.zoom = +$('#pz').value; p.py = +$('#py').value; sent.delete(sel); try { cut(p); err(''); } catch (e) { err(e.message); } compose(); };
   for (const id of ['#tol', '#pz', '#py']) { let r = 0; $(id).addEventListener('input', () => { cancelAnimationFrame(r); r = requestAnimationFrame(redo); }); }
   form.querySelectorAll('[name=cut]').forEach((r) => r.addEventListener('change', redo));
@@ -276,11 +278,11 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   // 나중에 같은 크기로 그린 동작을 더 올려도 키가 맞게 기준을 적어 둔다
   const keepBase = () => { if (frameBase && frames.size) store.set({ spriteBase: frameBase }); };
   form.addEventListener('submit', async (e) => {
-    e.preventDefault(); if (busy) return; busy = true; err(''); const go = $('#entryGo'); go.disabled = true; form.classList.add('busy'); $('#entrySkip').hidden = true;
-    try { await submit(); } catch (x) { err(x.message); } finally { busy = false; go.disabled = false; form.classList.remove('busy'); prog(''); }
+    e.preventDefault(); if (busy) return; busy = true; err(''); const go = $('#entryGo'); go.disabled = $('#entryCancel').disabled = $('#resume').disabled = true; form.classList.add('sending'); $('#entrySkip').hidden = true;
+    try { await submit(); } catch (x) { err(x.message); } finally { busy = false; go.disabled = $('#entryCancel').disabled = $('#resume').disabled = false; form.classList.remove('sending'); prog(''); }
   });
   $('#entrySkip').addEventListener('click', () => { keepBase(); finish({ ...(joined ? { token: joined.token } : {}), profile: finished[0] }); });
-  $('#entryCancel').addEventListener('click', close); $('#resume').addEventListener('click', onResume);
+  $('#entryCancel').addEventListener('click', () => { const b = back; close(); b?.(); }); $('#resume').addEventListener('click', onResume);
 
   async function loadKept(p) { // 전에 올린 그림
     const id = openId, all = await Promise.all(Object.entries(p.sp || {}).map(async ([k, v]) => [k, await loadImg(p.src?.[k] || `/api/sprite/${p.id}/${k}?v=${v}`)])); if (id !== openId) return;
@@ -291,11 +293,12 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
   function close() { openId++; root.hidden = true; document.body.classList.remove('entering'); form.classList.remove('stamped'); run(false); asking = []; pics.clear(); frames = new Map(); ex.clear(); }
   setTab('info'); sync();
   return {
-    // profile이 있으면 고치기, 없으면 새 입사. at: 처음 펼 탭 'info' | 'pics' | 'look'
-    open(profile = null, at = null) {
-      openId++; ex = new Map(); exKept = new Map(); exGone = new Set(); meta = structuredClone(profile?.things || {}); metaNew = false; peek = aim = null; editThing(null); $('#thingBox').open = false; edit = profile || null; joined = null; look = cleanLook(edit?.look || defaultLook()); pics.clear(); kept = new Map(); gone = new Set(); frames = new Map(); frameBase = base = null; sent = new Set(); asking = []; sel = 'idle'; ask();
-      $('#entryCancel').hidden = !edit; $('#resume').hidden = !!edit || net.solo; $('#entryLead').hidden = !!edit; $('#entryTitle').textContent = edit ? '사원 정보 고치기' : '입사 신청서'; $('#entryGo').textContent = edit ? '고쳐서 내기' : '입사하기'; $('#entrySkip').hidden = true; err(''); prog('');
+    // profile이 있으면 고치기, 없으면 새 입사. at: 처음 펼 탭 'info' | 'pics' | 'look'. goBack: 새 입사를 그만두면 돌아갈 곳(사원증 화면)
+    open(profile = null, at = null, goBack = null) {
+      openId++; back = goBack; ex = new Map(); exKept = new Map(); exGone = new Set(); meta = structuredClone(profile?.things || {}); metaNew = false; peek = aim = null; editThing(null); $('#thingBox').open = false; edit = profile || null; joined = null; look = cleanLook(edit?.look || defaultLook()); pics.clear(); kept = new Map(); gone = new Set(); frames = new Map(); frameBase = base = null; sent = new Set(); asking = []; sel = 'idle'; ask();
+      $('#entryCancel').hidden = !edit && !back; $('#entryCancel').textContent = edit ? '그만두기' : '사원증 화면으로'; $('#resume').hidden = !!edit || !!back || net.solo; $('#entryLead').hidden = !!edit; $('#entryTitle').textContent = edit ? '사원 정보 고치기' : '입사 신청서'; $('#entryGo').textContent = edit ? '고쳐서 내기' : '입사하기'; $('#entrySkip').hidden = true; err(''); prog('');
       if (edit) { for (const k of ['name', 'handle', 'motto', 'no']) F[k].value = edit[k] || ''; form.querySelector(`[name=rank][value=${edit.rank === 'trainee' ? 'trainee' : 'staff'}]`).checked = true; if (edit.rank !== 'trainee') { F.dept.value = edit.dept; F.gen.value = edit.gen; } F.code.value = ''; }
+      else { for (const k of ['name', 'handle', 'motto', 'no', 'code']) F[k].value = ''; form.querySelector('[name=rank][value=staff]').checked = true; F.dept.value = 'creative'; F.gen.value = '5기'; } // 앞 사원의 정보가 남지 않게
       sync(); setTab(at || (edit ? 'pics' : 'info')); $('#goPics').hidden = !!edit; setPose('idle'); feed(); if (edit) loadKept(edit);
       root.hidden = false; document.body.classList.add('entering'); const w = $('#boot'); if (w) w.hidden = true; form.classList.remove('stamped'); run(true);
     },
