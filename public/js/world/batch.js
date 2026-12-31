@@ -27,6 +27,9 @@ function boxGeo(w, h, d, r = 0, seg = 1) {
 }
 const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
 
+// 그림판에서 가장 낮은 빈자리를 찾는다. sky 는 STEP 칸마다 어디까지 찼는지. 없으면 null
+const STEP = 8; function seatOf(p, w, h) { const n = Math.ceil(w / STEP), N = p.sky.length, S = N * STEP; let best = null; for (let i = 0; i + n <= N; i++) { let y = 0; for (let j = i; j < i + n; j++) if (p.sky[j] > y) y = p.sky[j]; if (y + h <= S && (!best || y < best.y)) best = { x: i * STEP, y }; } return best; }
+
 export class Batch {
   constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; }
   get top() { return this.stack[this.stack.length - 1]; }
@@ -54,10 +57,10 @@ export class Batch {
   // 그림판: draw(ctx, 폭px, 높이px) 로 직접 그린 그림을 붙인다(간판, 화면, 책등, 포스터). o.glow=1 이면 스스로 빛난다
   decal(w, h, draw, x = 0, y = 0, z = 0, o = {}) {
     const ppm = (o.ppm || Math.min(420, 640 / Math.max(w, h))) * (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8), pw = Math.max(8, Math.min(1000, Math.round(w * ppm))), ph = Math.max(8, Math.min(1000, Math.round(h * ppm))), glow = o.glow ? 1 : 0, S = 2048, pad = 4;
-    let pg = this.pages.find((p) => p.glow === glow && p.fit(pw, ph)); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d', CPU), glow, shelves: [], y: 0, geos: [], fit(a, b) { return this.shelves.some((s) => s.h >= b + pad && s.h <= (b + pad) * 1.5 && s.x + a + pad <= S) || this.y + b + pad <= S; } }; this.pages.push(pg); }
-    let sh = pg.shelves.find((s) => s.h >= ph + pad && s.h <= (ph + pad) * 1.5 && s.x + pw + pad <= S); if (!sh) { sh = { y: pg.y, h: ph + pad, x: 0 }; pg.y += sh.h; pg.shelves.push(sh); }
+    let sh = null, pg = this.pages.find((p) => p.glow === glow && (sh = seatOf(p, pw + pad, ph + pad))); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d', CPU), glow, sky: new Uint16Array(S / STEP), y: 0, geos: [] }; this.pages.push(pg); sh = seatOf(pg, pw + pad, ph + pad); }
+    pg.sky.fill(sh.y + ph + pad, sh.x / STEP, sh.x / STEP + Math.ceil((pw + pad) / STEP)); pg.y = Math.max(pg.y, sh.y + ph + pad);
     const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore();
-    const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); sh.x += pw + pad; return this;
+    const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); return this;
   }
 
   // 거울: 가운데가 (x,y,z), 앞이 +Z. 합치지 않고 한 장씩 둔다 (world/mirror.js)

@@ -2,4 +2,5 @@
 import { PROPS_A } from './props_a.js';
 import { PROPS_B } from './props_b.js';
 import { PROPS_C } from './props_c.js';
-export const PROPS = { ...PROPS_A, ...PROPS_B, ...PROPS_C };
+import { PROPS_LIFE } from './props_life.js';
+export const PROPS = { ...PROPS_A, ...PROPS_B, ...PROPS_C, ...PROPS_LIFE };

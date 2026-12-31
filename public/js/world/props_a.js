@@ -637,3 +637,5 @@ export const PROPS_A = {
   },
   deskPlant(b, { seed = 1 } = {}) { deskPlant(b, 0, 0, 0, rng(seed * 7 + 2)); },
 };
+// 다른 가구 파일이 함께 쓰는 도구와 작은 물건
+export const KIT = { cb, bx, cush, loft, pipe, rod, disc, stoneDisc, txt, fill, oval, rr, region, skin, stamp, turned, FLAT, DIM, pick, once, mat4, leaf, pot, plantIn, GREENS, mug: mugLite, paperCup, bottleW, paper, bookFlat, penCup, note, tray, tissue, laptop, deskPlant, frameS, spine, binder, fileBox, snack: goods.snack, box: goods.box };
