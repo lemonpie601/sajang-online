@@ -13,6 +13,7 @@ import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
 import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
+import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
@@ -69,6 +70,7 @@ const RATES = {
   ...TEXT_RATES,
   ...PLAY_RATES,
   ...TV_RATES,
+  ...READ_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -283,7 +285,7 @@ function stow(a) {
 }
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
-const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
+const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
 
 function parseFields(form, current) {
   const get = (key) => {
@@ -1613,6 +1615,7 @@ const HANDLERS = {
   ...TEXT_HANDLERS,
   ...PLAY_HANDLERS,
   ...TV_HANDLERS,
+  ...READ_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
@@ -1631,6 +1634,7 @@ const HANDLERS = {
     this.tidyLater();
     this.queueMove(a, move);
     if (a.d && !this.boards.near(a, a.d)) this.boards.leave(ws, a); // 걸어 나갔다
+    if (move && a.r) setRead(this, ws, a, null); // 걸으면 책을 덮는다
   },
 
   pose(ws, a, msg) {
@@ -1662,7 +1666,7 @@ const HANDLERS = {
     a.y = coord(msg.y) ?? a.y;
     a.z = height(msg.z);
     a.h = heading(msg.h) ?? a.h;
-    a.p = a.s = null;
+    a.p = a.s = a.r = null;
     a.o = null; // 층을 옮기면 걸어 둔 건네기는 취소
     this.save(ws, a);
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });

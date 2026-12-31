@@ -1,5 +1,7 @@
 // 손에 드는 물건 그림. 100x100 칸 안에 작은 색 그림으로 그린다. 올린 물건은 주소에서 받아 그린다.
 import { ITEM, itemOf } from './shared.js';
+import { READS } from './read/titles.js';
+import { drawBook } from './read/cover.js';
 const LINE = '#1b1b1d', TAU = Math.PI * 2;
 // 그리는 도구 묶음. p: 윤곽선 있는 면, f: 선 없는 면, l: 선만, o: 동그라미, d: 선 없는 동그라미
 const kit = (g) => {
@@ -43,7 +45,7 @@ const ART = {
 };
 // 아직 못 받았거나 가려진 물건은 보자기 꾸러미로 보여 준다
 const parcel = (k) => { k.p('M16 60C16 46 30 38 50 38C70 38 84 46 84 60C84 80 72 90 50 90C28 90 16 80 16 60Z', '#c9c9ce'); k.f('M62 40C76 44 82 52 82 60C82 78 72 87 54 88C68 76 70 56 62 40Z', DARK); k.l('M50 40C38 54 34 72 38 88M50 40C62 54 66 72 62 88', 2.2, '#8c8c93'); k.p('M50 38C38 40 26 32 28 22C36 16 48 24 50 38C52 24 64 16 72 22C74 32 62 40 50 38Z', '#dedee2'); k.o(50, 38, 6.5, 5.5, '#b7b7bd'); };
-export function drawItem(g, key, size) { g.save(); g.translate(size * 0.035, size * 0.035); g.scale(size * 0.0093, size * 0.0093); g.lineJoin = g.lineCap = 'round'; (ART[key] || parcel)(kit(g)); g.restore(); }
+export function drawItem(g, key, size) { if (READS[key]) return drawBook(g, key, size); g.save(); g.translate(size * 0.035, size * 0.035); g.scale(size * 0.0093, size * 0.0093); g.lineJoin = g.lineCap = 'round'; (ART[key] || parcel)(kit(g)); g.restore(); }
 export const hasArt = (key) => !!ART[key] && !!ITEM[key];
 
 /* ── 그림 받아 두기: 주소 하나에 한 번만 받는다 ── */

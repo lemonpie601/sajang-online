@@ -119,7 +119,7 @@ export const FLOORS = {
     acts: [
       { x: 795, y: 262, label: '음료 받기', type: 'items', items: ['americano', 'latte', 'cocoa', 'tea'], sfx: 'coffee_pour', r: 1.4 }, { x: 741, y: 252, label: '커피 내리기', type: 'coffee', items: ['americano', 'latte', 'cocoa'], sfx: 'coffee_pour', r: 1.1 }, { x: 847, y: 254, label: '진열장에서 간식 고르기', type: 'items', items: ['cake', 'bread', 'tea'], sfx: 'cup', r: 1.1 },
       { x: 400, y: 222, label: '계산대에서 간식 사기', type: 'items', items: ['gimbap', 'saltyrice', 'noodle', 'icecream', 'candy', 'milk'], sfx: 'register_beep', r: 1.4 }, { x: 596, y: 248, label: '냉장고에서 음료 고르기', type: 'items', items: ['water', 'cola', 'juice', 'milk'], sfx: 'plastic_rustle', r: 1.2 }, { x: 460, y: 350, label: '아이스크림 고르기', type: 'items', items: ['icecream'], sfx: 'plastic_rustle', r: 0.95 }, { x: 370, y: 336, label: '컵라면 끓이기', type: 'items', items: ['noodle'], sfx: 'cup', r: 1.1 },
-      { x: 776, y: 886, label: '우산 꺼내기', type: 'items', items: ['umbrella'], sfx: 'plastic_rustle', r: 1 }, { x: 1131, y: 262, label: '탁자 위 물건 집기', type: 'items', items: ['beardoll', 'book', 'candy'], sfx: 'plastic_rustle', r: 1.3 }, { x: 1282, y: 250, label: '잡지 꺼내기', type: 'items', items: ['book'], sfx: 'paper', r: 0.95 }, { x: 1466, y: 284, label: '책 한 권 빌리기', type: 'items', items: ['book'], sfx: 'paper', r: 1.1 }, { x: 1330, y: 738, label: '비품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen'], sfx: 'plastic_rustle', r: 1.2 },
+      { x: 776, y: 886, label: '우산 꺼내기', type: 'items', items: ['umbrella'], sfx: 'plastic_rustle', r: 1 }, { x: 1131, y: 262, label: '탁자 위 물건 집기', type: 'items', items: ['beardoll', 'book', 'candy'], sfx: 'plastic_rustle', r: 1.3 }, { x: 1330, y: 738, label: '비품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen'], sfx: 'plastic_rustle', r: 1.2 },
       { x: 863, y: 748, label: '출입증 확인', type: 'pass', r: 1.6 }, { x: 862, y: 886, label: '퇴근하기', type: 'exit', r: 1.1 },
     ],
   },
@@ -199,7 +199,7 @@ export const FLOORS = {
     ],
     acts: [
       { x: 1255, y: 380, label: '내 명함첩 펼치기', type: 'cards', sfx: 'book', r: 1.5 }, { x: 888, y: 840, label: '기록 읽고 남기기', type: 'notes', sfx: 'book', r: 1.4 },
-      { x: 1004, y: 315, label: '서류철 꺼내기', type: 'items', items: ['book', 'doc'], sfx: 'paper', r: 1.3 }, { x: 1290, y: 678, label: '읽을 책 고르기', type: 'items', items: ['book'], sfx: 'book', r: 1.4 }, { x: 760, y: 850, label: '보관 상자 꺼내기', type: 'items', items: ['doc', 'box'], sfx: 'paper', r: 1.4 }, { x: 617, y: 215, label: '책상 서랍 열기', type: 'items', items: ['pen', 'stamp', 'doc'], sfx: 'paper', r: 1.2 },
+      { x: 760, y: 850, label: '보관 상자 꺼내기', type: 'items', items: ['doc', 'box'], sfx: 'paper', r: 1.4 }, { x: 617, y: 215, label: '책상 서랍 열기', type: 'items', items: ['pen', 'stamp', 'doc'], sfx: 'paper', r: 1.2 },
     ],
   },
 
