@@ -13,7 +13,7 @@ import { canEnter } from './shared.js';
 // 카메라: [id, 이름, 다는 자리 x, y(도면의 픽셀), 보는 쪽(도, 0 아래 90 오른쪽), 내려다보는 각도]. 화장실, 휴게실, 청소 도구실, 닫힌 층에는 없다
 const PLAN = {
   '1F': [['gate', '정문', 1216, 730, 296], ['desk', '안내데스크', 453, 897, 132], ['cafe', '카페', 942, 425, 222], ['store', '편의점', 343, 168, 45], ['board', '게시판 앞', 343, 682, 138]],
-  '2F': [['strategy', '전략기획실', 862, 471, 228], ['creative', '크리에이티브팀', 960, 471, 132], ['hall2', '중앙 복도', 461, 785, 110], ['meetA', '회의실 A', 344, 973, 122], ['meetB', '회의실 B', 1493, 815, 302]],
+  '2F': [['strategy', '전략기획실', 862, 471, 228], ['creative', '크리에이티브팀', 960, 471, 132], ['hall2', '중앙 복도', 461, 785, 126], ['meetA', '회의실 A', 344, 973, 122], ['meetB', '회의실 B', 1493, 815, 302]],
   '3F': [['special', '특수사업부', 341, 179, 48], ['records', '기록관리실', 1495, 474, 228], ['hall3', '중앙 복도', 597, 774, 128], ['archive', '문서 보관실', 1291, 951, 250], ['reading', '자료 열람실', 1119, 707, 118]],
   RF: [['garden', '옥상정원', 485, 710, 135], ['bench', '정원 벤치', 1318, 311, 262], ['yard', '승강장 앞', 1340, 710, 236]],
 };
@@ -69,7 +69,7 @@ export function createCctv(host) {
 
   // 내가 있는 층: 지금 장면을 그대로 쓴다. 바꾼 것은 되돌리거나, 뒤이어 도는 갱신이 다시 맞춘다
   function here() {
-    const back = [], hide = (o) => { if (o.visible) { o.visible = false; back.push(() => { o.visible = true; }); } }, turn = (b) => { const r = b.root.quaternion.clone(); face(b); back.push(() => b.root.quaternion.copy(r)); };
+    const back = [], hide = (o) => { if (o.visible) { o.visible = false; back.push(() => { o.visible = true; }); } }, turn = (b) => { const r = b.root.rotation.clone(); face(b); back.push(() => b.root.rotation.copy(r)); };
     for (const e of [me, ...people.values()]) { const a = e.actor; if (!a || (e !== me && !a.root.visible)) continue; const was = [a.root.visible, a.isBack, a.flip, a.flipTo, a.u.uFade.value], c = a.u.tint.value, y = a.shadow.position.y - 0.012; a.show(true); a.u.uFade.value = 1; a.update(0, eye.position, y, [c.r, c.g, c.b]); a.mesh.scale.x = Math.abs(a.mesh.scale.x) * a.aim; back.push(() => { [, a.isBack, a.flip, a.flipTo, a.u.uFade.value] = was; a.show(was[0]); });
       if (e.hand?.root.visible) if (e === me && host.now().view === 1) hide(e.hand.root); else turn(e.hand); }
     for (const e of npcs.list) if (e.ok) { const u = e.b.u.uFade, k = u.value; u.value = 1; back.push(() => { u.value = k; }); turn(e.b); } for (const b of host.things()) turn(b);
