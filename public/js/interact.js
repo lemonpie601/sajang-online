@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { Billboard, wrap } from './actor.js';
 import { itemCanvas } from './itemart.js';
-import { DROPS, LEFTOVER, OFFER_MS, THINGS, USES, eul, itemOf } from './shared.js';
+import { BAG, DROPS, LEFTOVER, OFFER_MS, THINGS, USES, eul, itemOf, readBag } from './shared.js';
+import { store } from './net.js';
 import * as daily from './daily.js';
 // 손에 들었을 때의 키(m)
 const SIZE = { box: 0.42, umbrella: 0.62, sparkler: 0.42, flower: 0.4, doc: 0.33, book: 0.28, beardoll: 0.32, noodle: 0.24, cake: 0.22, bread: 0.2, pen: 0.19, stamp: 0.18, wrapper: 0.17, candy: 0.25, icecream: 0.25 }, sizeOf = (i) => (typeof i === 'string' ? SIZE[i] || 0.23 : 0.36);
@@ -17,8 +18,7 @@ export function createInteract(c) {
   /* ── 손에 든 물건 ── */
   function setHand(e, i, u) {
     e.i = i || null; e.u = u ?? USES[itemOf(i)?.k] ?? 0; const key = itemOf(i)?.key; if (e.hand && e.hand.key !== key) { e.hand.dispose(); e.hand = null; }
-    if (i && !e.hand) { const b = (e.hand = new Billboard(scene)); b.key = key; b.show(false); art(b, i, e.prof); } if (e === me) hud.setItem(e.i, e.u);
-  }
+    if (i && !e.hand) { const b = (e.hand = new Billboard(scene)); b.key = key; b.show(false); art(b, i, e.prof); } }
   function art(b, i, prof) { const cv = itemCanvas(i, 256, typeof i === 'object' && i && i.o === me.prof?.id ? me.prof.src : prof?.src); b.image(cv, 256 / sizeOf(i), 1); b.u.uT.value = 0; if (!cv.ready) cv.onready = () => { if (b.mat) b.image(itemCanvas(i, 256), 256 / sizeOf(i), 1); }; }
   const act = (e, k) => { e.acting = { k, t: 0 }; }, V = new THREE.Vector3(), R = new THREE.Vector3();
   function hands(dt, view) {
@@ -30,33 +30,60 @@ export function createInteract(c) {
       if (HOT.test(e.i) && (e.steam = (e.steam || 0) + dt) > 0.7) { e.steam = 0; marks.add(h.root.position.x, y + 0.24, h.root.position.z, 'steam', 0, 0.22, 0, 1.2, 0.16); }
     }
   }
-  function hold(i) { if (!net.solo) return void net.send({ t: 'hold', i }); if (THINGS.includes(i)) { const p = me.prof; if (!p.sp?.[i]) return; i = { o: p.id, s: i, v: p.sp[i], n: '물건', k: 'thing', ...p.things?.[i] }; } got(i, USES[itemOf(i)?.k] || 0); }
-  // 서버가 정해 준 내 손
-  function got(i, u) { const was = me.i; setHand(me, i, u); if (i && itemOf(i).key !== itemOf(was)?.key && itemOf(i).k !== 'trash') { daily.addTo('items', name(i)); fired('item'); if (typeof i === 'string') fired('item:' + i); hud.toast(`${eul(name(i))} 들었어요.`, 2200); snd('plastic_rustle', null, { gain: 0.4 }); } }
+
+  /* ── 주머니 ── 칸은 넷이고 손에 든 것도 그중 한 칸이다. l: {i, u} 또는 null, n: 든 칸(-1 빈손)
+     온라인에서는 서버의 bag 이 정답이고, 칸을 바꾸는 것만 먼저 보여 준 뒤 take 로 알린다. 혼자 보기에서는 사원증마다 이 브라우저에 남긴다 */
+  let l = Array(BAG).fill(null), n = -1, last = 0, srv = -1, wish = null, due = 0, q = 0, sentAt = 0, roomy = -1e9, roll = 0, rolled = 0;
+  const cell = ([i, u]) => ({ i, u }), full = () => l.every(Boolean), free = () => l.indexOf(null), keep = () => { if (net.solo && me.prof) store.set({ bag: { l: l.map((e) => e && [e.i, e.u]), n } }); };
+  function wear(k) { n = l[k] ? k : -1; if (n >= 0) last = n; setHand(me, l[n]?.i, l[n]?.u); hud.setBag(l, n); }
+  function load(b) { l = (b?.l || Array(BAG).fill(null)).map((e) => e && cell(e)); srv = b?.n ?? -1; wear(srv); }
+  // 들어온 직후. 혼자 보기면 두고 간 주머니를 찾아온다
+  function enter() { clearTimeout(due); due = 0; wish = null; last = 0; load(net.solo ? readBag(store.get().bag, (i) => i.o === me.prof.id && me.prof.sp?.[i.s] === i.v) : null); }
+  // k번 칸을 손에 든다. -1 은 빈손. 휠을 굴리는 동안 칸마다 알리지 않게 조금 모아서 보낸다
+  function take(k) { if (!me.prof || k === n || (k >= 0 && !l[k])) return; wear(k); snd('plastic_rustle', null, { gain: 0.25 }); if (typeof me.i === 'string') fired('item:' + me.i); if (net.solo) return keep(); wish = k; clearTimeout(due); due = setTimeout(flush, 140); }
+  // 미뤄 둔 take 를 보낸다. 손에 든 것으로 하는 일을 서버에 알리기 전에 반드시 부른다
+  function flush() { if (!due) return; clearTimeout(due); due = 0; sentAt = performance.now(); net.send({ t: 'take', n: wish, q: ++q }); }
+  const slot = (k) => take(k === n ? -1 : k), toggle = () => { if (n >= 0) return take(-1); const k = l[last] ? last : l.findIndex(Boolean); if (k < 0) return hud.toast('주머니가 비어 있어요.', 1800); take(k); };
+  // 1인칭에서 휠: 빈손을 포함해 차례로 바꾼다. 트랙패드는 조금씩 여러 번 오므로 모아서 한 칸으로 친다
+  function wheel(e) { const now = performance.now(), d = e.deltaY * (e.deltaMode ? 33 : 1); if (now - rolled > 400 || Math.sign(d) !== Math.sign(roll)) roll = 0; roll += d; if (Math.abs(roll) < 50 || now - rolled < 90) return; const s = Math.sign(roll), ring = [-1, ...l.keys()].filter((k) => k < 0 || l[k]); roll = 0; rolled = now; if (ring.length > 1) take(ring[(ring.indexOf(n) + s + ring.length) % ring.length]); }
+  // 새로 하나를 얻을 자리. 네 칸이 다 찼으면 예전처럼 들고 있던 것을 내려놓는다
+  function room() { if (!full()) return true; const was = me.i; if (was && drop(true)) { roomy = performance.now(); hud.toast(`주머니가 꽉 차서 ${eul(name(was))} 내려놓았어요.`, 2600); return true; } if (!was || !c.inCab()) hud.toast('주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.', 2600); return false; }
+  const own = (i) => l.findIndex((e) => typeof e?.i === 'object' && e.i.o === i.o && e.i.s === i.s);
+  // 혼자 보기에서 새 물건을 손에 든다. 이미 가진 내 물건이면 그 칸을 새것으로 바꾼다
+  function gain(i, u) { let k = typeof i === 'object' ? own(i) : -1; if (k < 0) k = free(); if (k < 0) return; const it = itemOf(i); if (USES[it.k] && !(u > 0)) { i = LEFTOVER[it.k]; u = 0; } l[k] = { i, u }; wear(k); keep(); news(i); }
+  function news(i) { const it = itemOf(i); if (!it || it.k === 'trash') return; daily.addTo('items', name(i)); fired('item'); if (typeof i === 'string') fired('item:' + i); if (performance.now() - roomy > 1200) hud.toast(`${eul(name(i))} 들었어요.`, 2200); snd('plastic_rustle', null, { gain: 0.4 }); }
+  function hold(i) {
+    if (!i) { if (!net.solo) { flush(); return void net.send({ t: 'hold', i: null }); } if (n >= 0) l[n] = null; wear(-1); return keep(); }
+    const p = me.prof, mine = THINGS.includes(i); if (mine && !p.sp?.[i]) return; const v = mine ? { o: p.id, s: i, v: p.sp[i], n: '물건', k: 'thing', ...p.things?.[i] } : i; if (!(mine && own(v) >= 0) && !room()) return;
+    if (net.solo) return gain(v, USES[itemOf(v)?.k] || 0); flush(); net.send({ t: 'hold', i });
+  }
+  // 내 물건의 그림이나 이름을 고쳤을 때(혼자 보기). 지운 것은 주머니에서도 사라진다
+  function refit() { const p = me.prof; if (!net.solo || !p) return; let hit = false; l = l.map((e) => { if (typeof e?.i !== 'object' || !e) return e; const { s } = e.i, t = p.things?.[s] || {}, i = { ...e.i, v: p.sp?.[s], ...t }; if (i.v === e.i.v && i.n === e.i.n && i.k === e.i.k) return e; hit = true; return i.v ? { i, u: i.k === e.i.k ? e.u : USES[i.k] || 0 } : null; }); if (hit) { wear(n); keep(); } }
   function useFx(e) { const it = itemOf(e.i); if (!it) return; act(e, 'use'); const p = e === me ? null : e.pos; if (it.k === 'drink') snd('sip', p); else if (it.k === 'food') snd('bite', p); else { const [s] = USE[e.i] || ['emote_joy']; snd(s, p, { gain: 0.7 }); const y = e.pos.y + 1.3, k = { flower: '♥', sparkler: '★', stamp: '★' }[e.i] || (typeof e.i === 'object' ? '★' : null); if (e.i === 'sparkler') marks.burst(e.pos.x, y, e.pos.z, '★', 14); else if (k) for (let n = 0; n < 4; n++) marks.float(e.pos.x, y, e.pos.z, k); if (e.i === 'stamp') { e.stamp = '승인'; e.stT = 2.5; } } }
   function use() {
     const it = itemOf(me.i); if (!it) return hud.toast('손에 든 것이 없어요.'); if (me.acting) return; if (it.k === 'trash') return hud.toast('다 썼다. 쓰레기통에 버리자.'); if (it.k === 'thing') { useFx(me); net.send({ t: 'do', k: 'use', n: 0 }); fired('use'); const s = USE[me.i]; return hud.toast(s ? s[1] : `${eul(it.n)} 높이 들어 보였다.`, 2600); }
-    if (!net.solo) return void net.send({ t: 'use' }); useFx(me); used(me, me.u - 1); if (!me.u) after(me.i);
+    if (!net.solo) { flush(); return void net.send({ t: 'use' }); } useFx(me); used(me, me.u - 1); if (!me.u) after(l[n]); keep();
   }
-  const after = (i) => setTimeout(() => { if (itemOf(me.i)?.key === itemOf(i)?.key) setHand(me, LEFTOVER[itemOf(i).k], 0); }, 900);
-  function used(e, u) { e.u = u; if (e === me) { hud.setItem(me.i, u); fired(itemOf(me.i).k); if (!u) hud.toast(itemOf(me.i).k === 'drink' ? '다 마셨다. 속이 든든하다.' : '다 먹었다. 잘 먹었습니다.', 2600); } }
+  // 다 쓴 것은 그 칸에서 바로 빈 컵이나 봉지가 된다. 그사이 다른 것을 꺼내 들었어도
+  const after = (e) => setTimeout(() => { const k = l.indexOf(e); if (k < 0) return; l[k] = { i: LEFTOVER[itemOf(e.i).k], u: 0 }; wear(n); keep(); }, 900);
+  function used(e, u) { if (e !== me) { e.u = u; return; } const k = net.solo ? n : srv; if (!l[k]) return; l[k].u = u; if (k === n) { me.u = u; hud.setBag(l, n); fired(itemOf(me.i).k); if (!u) hud.toast(itemOf(me.i).k === 'drink' ? '다 마셨다. 속이 든든하다.' : '다 먹었다. 잘 먹었습니다.', 2600); } }
 
   /* ── 내려놓고 집기 ── */
   function spot() { // 앞에 책상이 있으면 그 위, 아니면 바닥
     const p = me.pos, fx = Math.sin(me.heading), fz = Math.cos(me.heading), S = c.space(); for (let d = 0.4; d < 1.15; d += 0.12) { const x = p.x + fx * d, z = p.z + fz * d, y = S.top(x, z, p.y + 1.35); if (y > p.y + 0.3) { if (S.ray(p.x, y + 0.08, p.z, x, y + 0.08, z) < 1) return null; return [x + fx * 0.07, y, z + fz * 0.07, true]; } if (S.ray(p.x, p.y + 0.5, p.z, x, p.y + 0.5, z) < 1) break; }
     const k = S.ray(p.x, p.y + 0.2, p.z, p.x + fx * 0.7, p.y + 0.2, p.z + fz * 0.7, 0.05), d = Math.min(0.5, 0.7 * k - 0.05); return [p.x + fx * Math.max(0, d), S.ground(p.x + fx * d, p.z + fz * d, p.y), p.z + fz * Math.max(0, d), false]; }
-  function drop() {
-    if (!me.i) return; if (c.inCab()) return hud.toast('엘리베이터에 두고 내리면 안 돼요.'); if (me.air) return; const s = spot() || [me.pos.x, me.pos.y, me.pos.z]; fired('drop'); { const rm = c.room(); if (rm && typeof me.i === 'string') fired(`drop:${rm.id}:${me.i}`); } hud.toast(`${eul(name(me.i))} ${s[3] ? '올려놓았어요' : '내려놓았어요'}.`, 2200);
-    const d = { x: cm(s[0]), y: cm(s[2]), z: Math.round(s[1] * 100), h: 0 }; if (!net.solo) { c.sendNow(); net.send({ t: 'drop', ...d }); return; } put({ ...d, id: nextId++, f: me.f, i: me.i, u: me.u, by: me.id, at: Date.now() }); setHand(me, null); const l = [...drops.values()].filter((x) => x.d.f === me.f); if (l.length > DROPS.floor) gone(l[0].d.id);
+  function drop(quiet) { // 내려놓았으면(온라인은 내려놓겠다고 보냈으면) true
+    if (!me.i) return false; if (c.inCab()) { hud.toast('엘리베이터에 두고 내리면 안 돼요.'); return false; } if (me.air) return false; const s = spot() || [me.pos.x, me.pos.y, me.pos.z]; fired('drop'); { const rm = c.room(); if (rm && typeof me.i === 'string') fired(`drop:${rm.id}:${me.i}`); } if (!quiet) hud.toast(`${eul(name(me.i))} ${s[3] ? '올려놓았어요' : '내려놓았어요'}.`, 2200);
+    const d = { x: cm(s[0]), y: cm(s[2]), z: Math.round(s[1] * 100), h: 0 }; if (!net.solo) { flush(); c.sendNow(); net.send({ t: 'drop', ...d }); return true; } put({ ...d, id: nextId++, f: me.f, i: me.i, u: me.u, by: me.id, at: Date.now() }); l[n] = null; wear(-1); keep(); const old = [...drops.values()].filter((x) => x.d.f === me.f); if (old.length > DROPS.floor) gone(old[0].d.id); return true;
   }
   function put(d, quiet) { if (drops.has(d.id)) gone(d.id); const e = { d, x: m(d.x), z: m(d.y), y: d.z / 100, b: null }; drops.set(d.id, e); show(e); if (!quiet && d.f === me.f) snd(/cup|americano|latte|cocoa|mix|tea/.test(d.i) ? 'cup' : 'plastic_rustle', e, { gain: 0.7 }); }
   function show(e) { const on = e.d.f === me.f; if (on && !e.b) { e.b = new Billboard(scene); art(e.b, e.d.i); e.b.show(true); } else if (!on && e.b) { e.b.dispose(); e.b = null; } }
   function gone(id) { const e = drops.get(id); if (!e) return; e.b?.dispose(); drops.delete(id); return e; }
-  function pick(e) { if (!net.solo) { if (me.i) drop(); c.sendNow(); return void setTimeout(() => net.send({ t: 'pick', d: e.d.id }), me.i ? 120 : 0); } const d = e.d; if (me.i) drop(); gone(d.id); got(d.i, d.u); fired('pick'); }
+  function pick(e) { if (!room()) return; const d = e.d; if (!net.solo) { flush(); c.sendNow(); return net.send({ t: 'pick', d: d.id }); } gone(d.id); gain(d.i, d.u); fired('pick'); }
 
   /* ── 건네기 ── */
-  const offer = (to, kind) => { const e = people.get(to); if (!e) return hud.toast('방금 자리를 떠났어요.'); if (net.solo) return; c.sendNow(); net.send({ t: 'offer', to, kind }); act(me, 'give'); hud.toast(`${e.prof.name} 사원에게 ${kind === 'card' ? '명함을' : eul(name(me.i))} 내밀었어요. 대답을 기다려요.`); }, live = new Map();
-  function offered({ from, kind, i }) { const e = people.get(from); if (!e || c.hidden.has(from)) return net.send({ t: 'answer', from, kind, ok: false }); live.get(from)?.(); act(e, 'give'); snd(kind === 'card' ? 'card_swish' : 'chat_pop'); const say = (ok) => net.send({ t: 'answer', from, kind, ok }); live.set(from, hud.offer({ name: e.prof.name, text: kind === 'card' ? '명함을 내밀었어요.' : `${eul(name(i))} 건넸어요.${me.i ? ' 받으면 들고 있던 것은 내려놓아요.' : ''}`, i, ms: OFFER_MS - 800, onYes() { live.delete(from); if (kind === 'item' && me.i) { drop(); setTimeout(() => say(true), 160); } else say(true); }, onNo() { live.delete(from); say(false); }, onLate() { live.delete(from); } })); }
+  const offer = (to, kind) => { const e = people.get(to); if (!e) return hud.toast('방금 자리를 떠났어요.'); if (net.solo) return; flush(); c.sendNow(); net.send({ t: 'offer', to, kind }); act(me, 'give'); hud.toast(`${e.prof.name} 사원에게 ${kind === 'card' ? '명함을' : eul(name(me.i))} 내밀었어요. 대답을 기다려요.`); }, live = new Map();
+  function offered({ from, kind, i }, until = Date.now() + OFFER_MS - 800) { const e = people.get(from); if (!e || c.hidden.has(from)) return net.send({ t: 'answer', from, kind, ok: false }); live.get(from)?.(); act(e, 'give'); snd(kind === 'card' ? 'card_swish' : 'chat_pop'); const say = (ok) => net.send({ t: 'answer', from, kind, ok }); live.set(from, hud.offer({ name: e.prof.name, text: kind === 'card' ? '명함을 내밀었어요.' : `${eul(name(i))} 건넸어요.${full() ? (me.i ? ' 주머니가 꽉 차서, 받으면 들고 있던 것은 내려놓아요.' : ' 주머니가 꽉 차서 하나 비워야 받을 수 있어요.') : ''}`, i, ms: until - Date.now(), onYes() { live.delete(from); if (kind !== 'item') return say(true); if (room()) { flush(); return say(true); } if (until - Date.now() > 1500) offered({ from, kind, i }, until); }, onNo() { live.delete(from); say(false); }, onLate() { live.delete(from); } })); }
   function gave({ from, to, kind, i }) { const mine = from === me.id, o = people.get(mine ? to : from); act(who(from) || me, 'give'); if (kind === 'item') { snd('plastic_rustle'); hud.toast(mine ? `${o?.prof.name || '사원'} 사원이 ${eul(name(i))} 받았어요.` : `${o?.prof.name || '사원'} 사원에게 ${eul(name(i))} 받았어요.`); if (mine) { daily.bump('given'); fired('give'); } if (o) c.met(o.prof); } else if (mine) { fired('card'); if (o) c.met(o.prof); hud.toast(`${o?.prof.name || '사원'} 사원이 명함을 받았어요.`); } }
   const refused = ({ id, kind }) => hud.toast(`${people.get(id)?.prof.name || '사원'} 사원이 ${kind === 'card' ? '명함을' : '물건을'} 정중히 사양했어요.`);
   function cheer(to, k) { const e = people.get(to); if (!e) return; if (Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z) > 3.8) return hud.toast('조금 더 가까이 가야 해요.'); c.sendNow(); net.send({ t: 'cheer', to, k }); }
@@ -64,7 +91,7 @@ export function createInteract(c) {
 
   /* ── 방 안 물건 ── */
   // 만드는 데 시간이 걸리는 것: 그동안 김이 나고 소리가 난다
-  function make(a, i) { if (making) return hud.toast('아직 만드는 중이에요.'); const vend = a.type === 'vend', ms = vend ? 1900 : 2700; making = a; hud.toast(vend ? `${eul(name(i))} 골랐다. 덜컹.` : `${eul(name(i))} 만드는 중이에요.`, ms); play(a); const n = c.floor().acts.indexOf(a), f = me.f, p = me.prof; if (n >= 0) net.send({ t: 'do', k: 'act', n }); setTimeout(() => { making = null; if (me.prof !== p) return; if (me.f !== f || Math.hypot(me.pos.x - a.x, me.pos.z - a.z) > 4) return hud.toast('자리를 비운 사이 다른 사원이 가져갔다.'); hold(i); }, ms); }
+  function make(a, i) { if (making) return hud.toast('아직 만드는 중이에요.'); const vend = a.type === 'vend', ms = vend ? 1900 : 2700; if (full() && !me.i) return room(); making = a; hud.toast(vend ? `${eul(name(i))} 골랐다. 덜컹.` : `${eul(name(i))} 만드는 중이에요.`, ms); play(a); const n = c.floor().acts.indexOf(a), f = me.f, p = me.prof; if (n >= 0) net.send({ t: 'do', k: 'act', n }); setTimeout(() => { making = null; if (me.prof !== p) return; if (me.f !== f || Math.hypot(me.pos.x - a.x, me.pos.z - a.z) > 4) return hud.toast('자리를 비운 사이 다른 사원이 가져갔다.'); hold(i); }, ms); }
   // 나와 남이 똑같이 보고 듣는 연출
   function play(a) {
     const at = { x: a.x, z: a.z }, puff = (k, n, gap, y, up, sz) => { for (let q = 0; q < n; q++) setTimeout(() => marks.add(a.x + (Math.random() - 0.5) * 0.3, y, a.z + (Math.random() - 0.5) * 0.3, k, (Math.random() - 0.5) * 0.15, up, 0, 1.1, sz), q * gap); };
@@ -91,12 +118,14 @@ export function createInteract(c) {
     } return false;
   }
   return {
-    drops, hold(i) { const a = source; source = null; if (i && a && (a.type === 'coffee' || a.type === 'vend') && !THINGS.includes(i)) return make(a, i); hold(i); }, closeSource() { source = null; }, setHand, got, use, drop, pick, offer, cheer, find, doing, hands, taken, act,
+    drops, hold(i) { const a = source; source = null; if (i && a && (a.type === 'coffee' || a.type === 'vend') && !THINGS.includes(i)) return make(a, i); hold(i); }, closeSource() { source = null; }, setHand, enter, got(i, u) { load({ l: [i ? [i, u] : null, null, null, null], n: 0 }); if (i) news(i); }, slot, toggle, wheel, refit, get full() { return full(); }, use, drop: () => drop(), pick, offer, cheer, find, doing, hands, taken, act,
     floor() { for (const e of drops.values()) show(e); const fl = c.floor(); for (const s of fl.switches || []) fl.setLight?.(s.n, !offs[me.f]?.has(s.n)); for (const [k, on] of tvs) { const [f, n] = k.split(':'); if (f === me.f) fl.setScreen?.(+n, on); } },
     update(dt, view) { hands(dt, view); for (const e of drops.values()) if (e.b) { e.b.u.tint.value.setRGB(...lightAt(e.x, e.z)); e.b.place(e.x, e.y, e.z, camera.position.x, camera.position.z); if (HOT.test(e.d.i) && Math.random() < dt * 0.7) marks.add(e.x, e.y + 0.25, e.z, 'steam', 0, 0.2, 0, 1.2, 0.15); } },
     tags(tag) { for (const e of drops.values()) if (e.b && typeof e.d.i === 'object' && Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.6) tag('i:' + e.d.id, e.x, e.y + 0.42, e.z, name(e.d.i), ''); },
     drop1: gone, leave(e) { e.hand?.dispose(); e.hand = null; }, reset() { for (const id of [...drops.keys()]) gone(id); },
-    welcome(m) { this.reset(); for (const d of m.drops || []) put(d, true); for (const f of Object.keys(offs)) offs[f] = new Set(); for (const [f, l] of Object.entries(m.off || {})) offs[f] = new Set(l); setHand(me, null); this.floor(); },
-    on: { use(m) { const e = who(m.id); if (!e) return; useFx(e); used(e, m.u); }, put: (m) => put(m.d), gone(m) { const e = gone(m.d); if (e && m.id) { const p = who(m.id); if (p) act(p, 'give'); if (e.d.f === me.f) snd('plastic_rustle', e, { gain: 0.5 }); if (m.id === me.id) fired('pick'); } }, offer: offered, gave, refused, cheer: cheered, do: did, sw },
+    welcome(m) { this.reset(); for (const d of m.drops || []) put(d, true); for (const f of Object.keys(offs)) offs[f] = new Set(); for (const [f, l] of Object.entries(m.off || {})) offs[f] = new Set(l); const w = wish; clearTimeout(due); due = 0; wish = null; load(m.bag); this.floor(); if (w !== null) take(w); }, // 끊긴 사이에 바꾼 손은 다시 알린다
+    // 내 주머니가 바뀌었다. got 은 새로 얻었다는 표시. 방금 내가 바꾼 칸을 서버가 아직 모르면(q) 손은 내 것을 따른다
+    on: { bag(m) { if (!me.prof) return; if (!due && (m.q === q || performance.now() - sentAt > 3000)) wish = null; l = m.l.map((e) => e && cell(e)); srv = m.n; wear(wish !== null && (wish < 0 || l[wish]) ? wish : srv); if (m.got) news(l[srv]?.i); },
+      use(m) { const e = who(m.id); if (!e) return; useFx(e); used(e, m.u); }, put: (m) => put(m.d), gone(m) { const e = gone(m.d); if (e && m.id) { const p = who(m.id); if (p) act(p, 'give'); if (e.d.f === me.f) snd('plastic_rustle', e, { gain: 0.5 }); if (m.id === me.id) fired('pick'); } }, offer: offered, gave, refused, cheer: cheered, do: did, sw },
   };
 }

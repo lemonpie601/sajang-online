@@ -640,6 +640,186 @@ async function items() {
 }
 
 // 의자, 움직임 묶음, 그림 묶음
+// 주머니: 손까지 네 칸. hello 의 g:1 이 있는 화면만 쓴다.
+async function pocket() {
+  const P = await hire('주머니1', { things: '{"thing1":{"n":"머그컵","k":"drink"}}' });
+  const Q = await hire('주머니2');
+  const O = await hire('예전화면');
+  await putSprite(P.token, 'thing1');
+  const mug = { o: P.id, s: 'thing1', v: 1, n: '머그컵', k: 'drink' };
+  let p = await enter(P, { g: 1 });
+  let q = await enter(Q, { g: 1 });
+  const old = await enter(O);
+  // 보낸 것마다 답(bag)이 하나씩 온다. hold 는 초당 5번이라 천천히 보낸다
+  const ask = async (c, msg) => {
+    await sleep(100); // take 는 초당 12번
+    c.inbox = c.inbox.filter((m) => m.t !== 'bag');
+    c.send(msg);
+    const { t, ...bag } = await c.wait('bag');
+    return bag;
+  };
+  const hold = async (c, i) => { await sleep(210); return ask(c, { t: 'hold', i }); };
+  const names = (bag) => bag.l.map((e) => (e ? e[0].s || e[0] : null));
+  const cell = (c, i) => c.bag.l.findIndex((e) => (e?.[0].s || e?.[0]) === i);
+  const look = async (c) => (c.bag = await ask(c, { t: 'take', n: null })); // 틀린 칸을 물으면 바뀌는 것 없이 지금 것이 온다
+
+  await check('주머니: 새로 들면 들던 것은 제 칸에 남고, 다섯째는 받지 않는다', async () => {
+    assert.deepEqual(p.welcome.bag, { l: [null, null, null, null], n: -1 });
+    assert.equal(old.welcome.bag, undefined);
+    assert.deepEqual(await hold(p, 'latte'), { l: [['latte', 4], null, null, null], n: 0, got: 1 });
+    await hold(p, 'doc');
+    await hold(p, 'thing1');
+    assert.deepEqual(await hold(p, 'bread'), { l: [['latte', 4], ['doc', 0], [mug, 4], ['bread', 3]], n: 3, got: 1 });
+    await old.wait('hold', (m) => m.id === P.id && m.i === 'bread');
+    assert.ok(!p.inbox.some((m) => m.t === 'hold' && m.id === P.id), '본인에게는 bag 만 온다');
+    await hush(p, old);
+    await sleep(100);
+    p.send({ t: 'hold', i: 'cola' });
+    assert.equal((await p.wait('error')).code, 'bag');
+    await old.none('hold');
+    assert.deepEqual(names(await look(p)), ['latte', 'doc', 'thing1', 'bread']);
+    assert.deepEqual(await hold(p, 'thing1'), { l: [['latte', 4], ['doc', 0], [mug, 4], ['bread', 3]], n: 2, got: 1 }); // 가진 내 물건은 하나 더 생기지 않는다
+  });
+
+  await check('take: 칸을 바꾸면 모두에게 손이 바뀌고, 틀린 칸은 무시한다', async () => {
+    await hush(p, q, old);
+    assert.deepEqual(await ask(p, { t: 'take', n: -1, q: 7 }), { l: [['latte', 4], ['doc', 0], [mug, 4], ['bread', 3]], n: -1, q: 7 });
+    for (const c of [q, old]) assert.deepEqual(await c.wait('hold'), { t: 'hold', id: P.id, i: null, u: 0 });
+    assert.equal((await ask(p, { t: 'take', n: 0, q: 8 })).n, 0);
+    for (const c of [q, old]) assert.deepEqual(await c.wait('hold'), { t: 'hold', id: P.id, i: 'latte', u: 4 });
+    for (const n of ['1', 1.5, 4, -2, null, undefined, [1], { l: 1 }, 0]) assert.equal((await ask(p, { t: 'take', n, l: [['cola', 99]], u: 99, q: 'x' })).n, 0, `${n}`);
+    for (const c of [q, old]) await c.none('hold', 100);
+    old.send({ t: 'take', n: 0 }); // 주머니를 모르는 화면
+    await old.none('bag');
+  });
+
+  await check('마신 만큼은 넣었다 꺼내도 그대로고, 빈 컵은 그 칸에 남는다', async () => {
+    p.send({ t: 'use' });
+    assert.equal((await p.wait('use')).u, 3);
+    await ask(p, { t: 'take', n: 1 });
+    p.send({ t: 'use' }); // 서류는 마실 수 없다
+    assert.deepEqual((await ask(p, { t: 'take', n: 0 })).l[0], ['latte', 3]);
+    await sleep(1000);
+    for (let k = 0; k < 4; k += 1) p.send({ t: 'use' });
+    const bag = await p.wait('bag', (m) => m.l[0][0] === 'emptycup');
+    assert.deepEqual([bag.l[0], bag.n, names(bag).length], [['emptycup', 0], 0, 4]);
+    assert.deepEqual(names(await hold(p, null)), [null, 'doc', 'thing1', 'bread']); // 버리면 그 칸만
+    assert.equal((await look(p)).n, -1);
+    p.send({ t: 'use' });
+    p.send({ t: 'drop', x: 1000, y: 1000 });
+    p.send({ t: 'offer', to: Q.id, kind: 'item' });
+    await q.none('offer');
+    assert.deepEqual(names(await look(p)), [null, 'doc', 'thing1', 'bread'], '빈손으로는 주머니의 것이 나가지 않는다');
+  });
+
+  await check('내려놓기와 집기: 든 것만, 빈 칸이 있을 때만, 한 번에 여러 번 보내도 하나', async () => {
+    await ask(p, { t: 'take', n: 2 });
+    p.send({ t: 'use' });
+    await hush(p, q, old);
+    for (let k = 0; k < 4; k += 1) p.send({ t: 'drop', x: 1000, y: 1000 });
+    const { d } = await p.wait('put');
+    assert.deepEqual([d.i, d.u], [mug, 3]);
+    await p.none('put');
+    assert.deepEqual(names(await look(p)), [null, 'doc', null, 'bread']);
+    for (const i of ['pen', 'box', 'book', 'flower']) await hold(q, i);
+    q.send({ t: 'pick', d: d.id });
+    assert.equal((await q.wait('error')).code, 'bag');
+    await q.none('gone', 0);
+    await hold(q, null);
+    for (const c of [p, q, p, q]) c.send({ t: 'pick', d: d.id }); // 둘이 한꺼번에
+    await sleep(300);
+    const both = [...names(await look(p)), ...names(await look(q))];
+    assert.equal(both.filter((x) => x === 'thing1').length, 1);
+    assert.deepEqual(p.bag.l.concat(q.bag.l).find((e) => e?.[0].o), [mug, 3]);
+    if (cell(q, 'thing1') >= 0) { // 원래 주인에게 돌려 둔다
+      await ask(q, { t: 'take', n: cell(q, 'thing1') });
+      q.send({ t: 'drop', x: 1000, y: 1000 });
+      p.send({ t: 'pick', d: (await p.wait('put')).d.id });
+      await p.wait('bag', (m) => names(m).includes('thing1'));
+    }
+  });
+
+  await check('복제 방지: 건네는 사이에 넣거나 바꾸면 취소, 꽉 찬 사원은 비우고 다시 받는다', async () => {
+    await look(p);
+    await look(q);
+    for (const other of [-1, cell(p, 'doc')]) {
+      await ask(p, { t: 'take', n: cell(p, 'thing1') });
+      await hush(p, q);
+      p.send({ t: 'offer', to: Q.id, kind: 'item' });
+      await q.wait('offer');
+      await ask(p, { t: 'take', n: other });
+      q.send({ t: 'answer', from: P.id, kind: 'item', ok: true });
+      assert.equal((await q.wait('error')).code, 'offer');
+      assert.ok(names(await look(p)).includes('thing1') && !names(await look(q)).includes('thing1'));
+    }
+    await sleep(5000); // offer 는 5초에 4번
+    if (q.bag.l.includes(null)) await hold(q, 'sparkler');
+    await ask(p, { t: 'take', n: cell(p, 'thing1') });
+    p.send({ t: 'offer', to: Q.id, kind: 'item' });
+    await q.wait('offer');
+    q.send({ t: 'answer', from: P.id, kind: 'item', ok: true });
+    assert.equal((await q.wait('error')).code, 'hand');
+    await hold(q, null);
+    for (const m of [{ t: 'answer', from: P.id, kind: 'item', ok: true }, { t: 'answer', from: P.id, kind: 'item', ok: true }]) q.send(m);
+    p.send({ t: 'drop', x: 1000, y: 1000 }); // 받는 순간 내려놓기
+    await sleep(300);
+    const drops = p.inbox.filter((m) => m.t === 'put').length;
+    const all = [...names(await look(p)), ...names(await look(q))].filter((x) => x === 'thing1').length;
+    assert.equal(all + drops, 1, `${all} ${drops}`);
+    assert.deepEqual(q.bag.l[q.bag.n]?.[0], all ? mug : undefined);
+  });
+
+  await check('다시 접속해도, 다른 창이 이어받아도 주머니와 빈손은 그대로', async () => {
+    await ask(p, { t: 'take', n: -1 });
+    const was = await look(p);
+    p.ws.close();
+    await old.wait('leave', (m) => m.id === P.id);
+    p = await enter(P, { g: 1 });
+    assert.deepEqual(p.welcome.bag, { l: was.l, n: -1 });
+    await ask(p, { t: 'take', n: cell({ bag: was }, 'doc') });
+    p.send({ t: 'take', n: cell({ bag: was }, 'bread') }); // 바꾸자마자 끊겨도 서버가 받은 데까지
+    await sleep(100);
+    const tabs = await Promise.all([enter(P, { g: 1 }), sleep(30).then(() => enter(P, { g: 1 }))]); // 두 창이 잇달아
+    for (const c of tabs) assert.deepEqual(c.welcome.bag, { l: was.l, n: cell({ bag: was }, 'bread') });
+    assert.equal((await old.wait('join', (m) => m.p.id === P.id && m.p.i === 'bread')).p.u, 3);
+    p.send({ t: 'hold', i: null }); // 밀려난 접속
+    const third = await enter(P); // 배포 전의 화면으로 들어왔다 나가도 잃지 않는다
+    assert.equal(third.welcome.bag, undefined);
+    third.send({ t: 'hold', i: 'cola' });
+    await third.wait('hold', (m) => m.id === P.id);
+    third.ws.close();
+    await sleep(200);
+    p = await enter(P, { g: 1 });
+    assert.deepEqual(p.welcome.bag.l, was.l);
+  });
+
+  await check('그림을 바꾸거나 지우면 남의 주머니에서도, 나가 있는 사원에게서도 사라진다', async () => {
+    const R = await hire('주머니3');
+    const r = await enter(R, { g: 1 });
+    for (const c of [r, q]) { // 둘에게 하나씩 준다
+      await look(c);
+      if (!c.bag.l.includes(null)) { await ask(c, { t: 'take', n: c.bag.l.findIndex((e) => !e[0].o) }); await hold(c, null); }
+      await hold(p, null);
+      await hold(p, 'thing1');
+      p.send({ t: 'offer', to: c.id, kind: 'item' });
+      await c.wait('offer');
+      c.send({ t: 'answer', from: P.id, kind: 'item', ok: true });
+      await c.wait('gave');
+      await ask(c, { t: 'take', n: -1 });
+    }
+    r.ws.close();
+    await old.wait('leave', (m) => m.id === R.id);
+    await hush(p, q, old);
+    assert.equal((await putSprite(P.token, 'thing1')).status, 200);
+    assert.ok(!names(await q.wait('bag')).includes('thing1'));
+    await old.none('hold', 0); // 빈손이었으므로 남이 볼 것은 없다
+    const back = await enter(R, { g: 1 });
+    back.ws.close();
+    assert.deepEqual(back.welcome.bag, { l: [null, null, null, null], n: -1 });
+  });
+  for (const c of [p, q, old]) c.ws.close();
+}
+
 async function crowd() {
   const [P, Q, R] = [await hire('자리1'), await hire('자리2'), await hire('자리3')];
   let [p, q] = [await enter(P), await enter(Q)];
@@ -1116,6 +1296,15 @@ async function reopened() {
     p.send({ t: 'drop', x: 1000, y: 1000, z: 5, h: 0 });
     ids.push((await p.wait('put')).d);
   }
+  // 주머니는 30초마다, 또는 바닥에 내려놓거나 집을 때 저장된다
+  const B = await hire('다시2');
+  const b = await enter(B, { f: 'RF', g: 1 });
+  for (const i of ['latte', 'doc', 'pen']) b.send({ t: 'hold', i });
+  b.send({ t: 'take', n: 0 });
+  b.send({ t: 'use' });
+  b.send({ t: 'take', n: 2 });
+  b.send({ t: 'drop', x: 1000, y: 1000, z: 5, h: 0 });
+  const penId = (await b.wait('put', (m) => m.d.i === 'pen')).d.id;
   const spot = { f: '2F', x: BOARDS.creative.x + 80, y: BOARDS.creative.y, z: 0, h: 0 };
   p.send({ t: 'floor', ...spot });
   p.send({ t: 'wbat', b: 'creative' });
@@ -1146,7 +1335,8 @@ async function reopened() {
 
   await check('다시 켜도 물건은 남고 30분 지난 것은 사라진다', async () => {
     p = await enter(P, { f: 'RF' });
-    assert.deepEqual(p.welcome.drops.filter((d) => d.f === 'RF'), [ids[0]]);
+    assert.deepEqual(p.welcome.drops.filter((d) => d.f === 'RF' && d.id !== penId), [ids[0]]);
+    assert.deepEqual((await enter(B, { f: 'RF', g: 1 })).welcome.bag, { l: [['latte', 3], ['doc', 0], null, null], n: -1 });
     assert.deepEqual([p.welcome.me.no, p.welcome.me.things], ['', {}]);
     p.send({ t: 'pick', d: ids[1].id });
     await p.none('hold');
@@ -1626,6 +1816,7 @@ async function run() {
     c.ws.close();
   });
   await items();
+  await pocket();
   await whiteboards();
   await crowd();
   await check('그림 올리기는 사람당 분당 40회', async () => {

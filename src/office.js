@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
-  LIMITS, HANDLE_RE, canEnter, itemOf, packKey,
+  LIMITS, HANDLE_RE, canEnter, itemOf, packKey, readBag,
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
@@ -10,6 +10,8 @@ const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
 const TICK_MS = 120; // 움직임과 방송을 모아 보내는 간격
 const TIDY_MS = 5000; // 메모리에 모은 것(위치, 화이트보드, 쓰기 횟수)을 저장하는 간격. 갑자기 꺼지면 이만큼 잃을 수 있다
+const BAG_MS = 30_000; // 주머니는 이만큼 모았다가 저장한다. 홀짝일 때마다 쓰면 하루 쓰기 한도를 먹는다
+const BAGS_PER_DAY = 300; // 한 사람의 주머니를 하루에 저장하는 횟수. 넘으면 서버가 깨어 있는 동안만 기억한다
 const PENDING_PER_IP = 10; // 같은 IP에서 인증을 안 마친 접속
 const HELLO_MS = 10_000;
 const MINUTE = 60_000;
@@ -45,7 +47,7 @@ const CHEERS = ['toast', 'five'];
 const SLOTS = { ...SPRITES, ...PAPERS, ...Object.fromEntries(THINGS.map((k) => [k, '물건'])) };
 const RATES = {
   move: [12, 1000], pose: [4, 1000], lift: [3, 1000], chat: [5, 10_000], emote: [3, 1000],
-  cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
+  take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
   ...BOARD_RATES,
 };
@@ -246,6 +248,15 @@ const toProfile = (u) => ({
 });
 
 const toDrop = (d) => ({ id: d.id, f: d.f, x: d.x, y: d.y, z: d.z, h: d.h, i: JSON.parse(d.i), u: d.u, by: d.by_id, at: d.at });
+// 주머니(아래 setHand 의 설명). 든 것까지 합친 모양 {l: [[i, u] 또는 null, 네 칸], n}
+const bagOf = (a) => ({ l: a.g.map((e, k) => (k === a.n ? [a.i, a.u] : e)), n: a.n });
+const bagText = (a) => (a.i || a.g.some(Boolean) ? JSON.stringify(bagOf(a)) : '');
+const freeSlot = (a) => a.g.findIndex((e, k) => !e && k !== a.n);
+// 든 것을 제 칸에 넣는다. 바로 뒤에 setHand 로 손을 정해야 한다.
+function stow(a) {
+  if (a.n >= 0) a.g[a.n] = [a.i, a.u];
+  a.n = -1;
+}
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
 const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}) });
@@ -286,6 +297,8 @@ export class Office extends DurableObject {
     this.dirty = new Set(); // 위치가 바뀌었지만 attachment 에 아직 안 적은 접속
     this.moves = new Map(); // 곧 보낼 움직임 {층: {id: [id, x, y, z, h, a]}}
     this.outbox = new Map(); // 묶음을 받는 접속(hello 의 b)에 곧 보낼 메시지들 {ws: [JSON]}
+    this.pockets = new Map(); // 나간 사람의 주머니 {id: JSON}. 저장하고 나면 지운다
+    this.bagDirty = new Map(); // 주머니를 아직 저장하지 않은 사람 {id: 바뀐 때}
     this.profiles = new Map(); // 남에게 보이는 프로필. publishProfile 과 deleteUser 가 맞춘다.
     this.packs = new Map(); // 그림 묶음의 머리 {id: {v, head, size}}
     // 처음 쓸 때 저장소에서 읽는 것들. null 이면 아직 안 읽었다.
@@ -338,6 +351,7 @@ export class Office extends DurableObject {
       ['users', 'no', "TEXT NOT NULL DEFAULT ''"],
       ['users', 'things', "TEXT NOT NULL DEFAULT '{}'"],
       ['reports', 'ip', "TEXT NOT NULL DEFAULT ''"],
+      ['users', 'bag', "TEXT NOT NULL DEFAULT ''"], // 주머니 {l, n}. 본인에게만 보인다
     ]) {
       if (!this.row('SELECT 1 AS x FROM pragma_table_info(?) WHERE name = ?', table, column)) {
         this.rows(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -399,6 +413,10 @@ export class Office extends DurableObject {
   tidy() {
     for (const ws of [...this.dirty]) this.save(ws, this.state(ws));
     this.boards.save();
+    if (this.bagDirty.size) {
+      if (Date.now() - Math.min(...this.bagDirty.values()) >= BAG_MS) this.saveBags();
+      else this.tidyLater();
+    }
     if (!this.unsaved) return;
     this.spent.w += 2; // 아래의 쓰기 자신
     this.unsaved = 0;
@@ -924,6 +942,8 @@ export class Office extends DurableObject {
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
     this.rows('DELETE FROM users WHERE id = ?', id);
     this.profiles.delete(id);
+    this.pockets.delete(id);
+    this.bagDirty.delete(id);
     this.packs.delete(id);
     this.notes = null;
   }
@@ -1099,6 +1119,7 @@ export class Office extends DurableObject {
     this.outbox.delete(ws);
     if (!a.id || this.online.get(a.id)?.ws !== ws) return;
     this.boards.live.delete(a.id);
+    if (a.g) this.pockets.set(a.id, bagText(a));
     this.online.delete(a.id);
     this.dropMove(a);
   }
@@ -1146,13 +1167,72 @@ export class Office extends DurableObject {
 
   // ---------- 물건 ----------
 
+  // 주머니는 칸이 넷이고 손은 그중 한 칸이다. a.g 는 칸들, a.n 은 든 것의 칸 번호(-1 빈손).
+  // 든 것은 a.i 에만 있고 a.g 의 제 칸은 비어 있다. 그래서 같은 물건이 손과 주머니에 함께 있을 수 없다.
+  // 주머니를 모르는 예전 화면(hello 에 g 가 없다)에는 a.g 가 없고, 모두 예전처럼 손 하나로 돈다.
+
   // 손에 든 것은 반드시 여기로만 바꾼다. 물건이 바뀌면 걸어 둔 물건 건네기도 취소된다.
-  setHand(ws, a, i, u = 0) {
+  // 주머니가 있으면 그 자리에서 바뀐다. 다른 칸의 것을 들 때는 먼저 stow 하고 a.n 을 옮긴다.
+  setHand(ws, a, i, u = 0, more = {}) {
     a.i = i;
     a.u = u;
     if (a.o?.kind === 'item') a.o = null;
+    if (a.g && !i) a.n = -1;
     this.save(ws, a);
-    this.broadcast({ t: 'hold', id: a.id, i, u });
+    this.broadcast({ t: 'hold', id: a.id, i, u }, { except: a.g ? ws : null });
+    if (a.g) this.bagChanged(ws, a, more);
+  }
+
+  touchBag(a) {
+    if (!a.g) return;
+    if (!this.bagDirty.has(a.id)) this.bagDirty.set(a.id, Date.now());
+    this.tidyLater();
+  }
+
+  bagChanged(ws, a, more = {}) {
+    this.touchBag(a);
+    this.send(ws, { t: 'bag', ...bagOf(a), ...more });
+  }
+
+  // 새로 얻은 것을 손에 든다. 들고 있던 것은 제 칸에 들어간다. 빈 칸이 없으면 아무것도 바꾸지 않고 false.
+  gain(ws, a, i, u) {
+    if (a.g) {
+      const n = freeSlot(a);
+      if (n < 0) return false;
+      stow(a);
+      a.n = n;
+    }
+    this.setHand(ws, a, i, u, { got: 1 });
+    return true;
+  }
+
+  bagFull(ws, code = 'bag') {
+    this.send(ws, { t: 'error', code, message: '주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.' });
+  }
+
+  // 바뀐 주머니를 모두 한꺼번에 저장한다. 따로 저장하면 서버가 갑자기 꺼졌을 때 건넨 물건이 양쪽에 남는다.
+  // 바닥에 내려놓거나 집은 것은 바로 저장되므로 그때도 부른다. 못 쓰는 날에는 pockets 에만 남는다.
+  saveBags() {
+    for (const id of this.bagDirty.keys()) {
+      const a = this.online.get(id)?.a;
+      const text = a?.g ? bagText(a) : this.pockets.get(id);
+      if (text === undefined || this.writesLeft(WRITES_FUN) <= 0 || this.tooMany(`bag:${id}`, BAGS_PER_DAY, DAY)) continue;
+      this.rows('UPDATE users SET bag = ? WHERE id = ?', text, id);
+      this.pockets.delete(id);
+    }
+    this.bagDirty.clear();
+  }
+
+  // 다시 들어온 사람의 주머니. 그사이 그림이 바뀌거나 지워진 물건은 빠진다.
+  loadBag(id, saved) {
+    let raw = null;
+    try {
+      raw = JSON.parse(this.pockets.get(id) ?? (saved || 'null'));
+    } catch { /* 깨진 값은 빈 주머니로 */ }
+    this.pockets.delete(id);
+    const { l, n } = readBag(raw, (i) => this.profile(i.o)?.sp[i.s] === i.v);
+    const [i, u] = l[n] || [null, 0];
+    return { g: l.map((e, k) => (k === n ? null : e)), n, i, u };
   }
 
   // 내려놓은 물건은 많아야 층마다 40개라 메모리에 두고 고른다. 저장소에는 번호로만 넣고 지운다.
@@ -1175,7 +1255,15 @@ export class Office extends DurableObject {
   purgeThings(id, slot = null) {
     this.clearDrops((d) => d.owner === id && (!slot || JSON.parse(d.i).s === slot));
     for (const { ws, a } of this.people()) {
-      if (a.i?.o === id && (!slot || a.i.s === slot)) this.setHand(ws, a, null);
+      const mine = (i) => i?.o === id && (!slot || i.s === slot);
+      const had = a.g?.some((e) => mine(e?.[0]));
+      if (had) a.g = a.g.map((e) => (mine(e?.[0]) ? null : e));
+      if (mine(a.i)) {
+        this.setHand(ws, a, null);
+      } else if (had) {
+        this.save(ws, a);
+        this.bagChanged(ws, a);
+      }
     }
   }
 
@@ -1259,7 +1347,7 @@ export class Office extends DurableObject {
     const tokenHash = await sha256Hex(msg.token);
     const pending = this.state(ws);
     if (!pending || pending.dead || pending.id) return;
-    const user = this.row(`SELECT ${PROFILE_COLS} FROM users WHERE token_hash = ?`, tokenHash);
+    const user = this.row(`SELECT ${PROFILE_COLS}, bag FROM users WHERE token_hash = ?`, tokenHash);
     if (!user) return this.refuse(ws, 'auth');
     if (user.banned) return this.refuse(ws, 'banned');
     if (this.tooMany(`hello:${user.id}`, HELLOS_PER_MIN)) return this.refuse(ws, 'rate');
@@ -1271,6 +1359,8 @@ export class Office extends DurableObject {
       this.shut(previous.ws, 4002, 'kick');
     }
     const others = this.people();
+    const profile = toProfile(user);
+    this.profiles.set(user.id, profile);
 
     const a = {
       id: user.id,
@@ -1282,8 +1372,9 @@ export class Office extends DurableObject {
       h: heading(msg.h) ?? 0,
       p: null, // 자세(POSES 키)
       s: null, // 앉은 의자 번호
-      i: null, // 든 물건. 다시 접속하면 빈손이다
+      i: null, // 든 물건
       u: 0, // 남은 횟수
+      ...(msg.g === 1 ? this.loadBag(user.id, user.bag) : {}), // 주머니를 아는 화면이면 두고 간 그대로(g, n, i, u)
       b: msg.b === 1 ? 1 : 0, // 여러 메시지를 배열 하나로 받을 수 있는 화면
       o: null, // 내가 걸어 둔 건네기 {to, kind, at}
       d: null, // 앞에 서서 그리고 있는 화이트보드
@@ -1292,8 +1383,6 @@ export class Office extends DurableObject {
     this.save(ws, a);
     this.online.set(a.id, { ws, a });
 
-    const profile = toProfile(user);
-    this.profiles.set(user.id, profile);
     this.send(ws, {
       t: 'welcome',
       id: user.id,
@@ -1301,6 +1390,7 @@ export class Office extends DurableObject {
       people: this.peopleProfiles(others),
       drops: this.dropList(),
       off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
+      ...(a.g ? { bag: bagOf(a) } : {}),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
   }
@@ -1406,13 +1496,40 @@ const HANDLERS = {
       if (!sp[i]) return; // 그림이 없거나 가려졌다
       i = { o: a.id, s: i, v: sp[i], n: THING_NAME, k: 'thing', ...things[i] };
     } else if (!isKey(ITEM, i)) return;
-    this.setHand(ws, a, i, USES[itemOf(i).k] || 0);
+    const u = USES[itemOf(i).k] || 0;
+    // 이미 가지고 있는 내 물건이면 하나 더 만들지 않고 그것을 새로 꺼내 든다
+    const same = (x) => typeof i === 'object' && x?.o === i.o && x.s === i.s;
+    const n = a.g && !same(a.i) ? a.g.findIndex((e) => same(e?.[0])) : -1;
+    if (n >= 0) {
+      stow(a);
+      a.g[n] = null;
+      a.n = n;
+    }
+    if (n >= 0 || same(a.i)) this.setHand(ws, a, i, u, { got: 1 });
+    else if (!this.gain(ws, a, i, u)) this.bagFull(ws);
+  },
+
+  // 주머니의 n번 칸을 손에 든다. -1 이면 든 것을 넣고 빈손이 된다. q 는 화면이 붙인 번호라 그대로 돌려준다.
+  take(ws, a, msg) {
+    if (!a.g) return;
+    const { n } = msg;
+    const more = Number.isInteger(msg.q) ? { q: msg.q } : {};
+    if (n === a.n || !(n === -1 || (Number.isInteger(n) && a.g[n]))) {
+      this.send(ws, { t: 'bag', ...bagOf(a), ...more });
+      return;
+    }
+    stow(a);
+    const [i, u] = a.g[n] || [null, 0];
+    if (i) a.g[n] = null;
+    a.n = n;
+    this.setHand(ws, a, i, u, more);
   },
 
   use(ws, a) {
     if (!a.i || !(a.u > 0)) return;
     a.u -= 1;
     this.save(ws, a);
+    this.touchBag(a);
     this.broadcast({ t: 'use', id: a.id, u: a.u }, { floor: a.f });
     if (!a.u) this.setHand(ws, a, LEFTOVER[itemOf(a.i).k]);
   },
@@ -1431,6 +1548,7 @@ const HANDLERS = {
     drops.set(d.id, d);
     this.broadcast({ t: 'put', d: toDrop(d) });
     this.setHand(ws, a, null);
+    this.saveBags();
     // 내 것부터 줄인 다음에 층을 센다. 한꺼번에 세면 남의 것까지 하나 더 사라진다.
     this.clearDrops((x) => x.at <= now - DROPS.ttl);
     for (const [max, same] of [[DROPS.mine, (x) => x.by_id === a.id], [DROPS.floor, (x) => x.f === a.f]]) {
@@ -1440,13 +1558,15 @@ const HANDLERS = {
   },
 
   pick(ws, a, msg) {
-    if (a.i || !Number.isInteger(msg.d)) return;
+    if ((!a.g && a.i) || !Number.isInteger(msg.d)) return;
     const d = this.allDrops().get(msg.d);
     if (!d || d.at <= Date.now() - DROPS.ttl || d.f !== a.f || !near(a, d, REACH)) return;
+    if (a.g && freeSlot(a) < 0) return void this.bagFull(ws);
     this.rows('DELETE FROM drops WHERE id = ?', d.id);
     this.drops.delete(d.id);
     this.broadcast({ t: 'gone', d: d.id, id: a.id });
-    this.setHand(ws, a, JSON.parse(d.i), d.u);
+    this.gain(ws, a, JSON.parse(d.i), d.u);
+    this.saveBags();
   },
 
   offer(ws, a, msg) {
@@ -1467,8 +1587,9 @@ const HANDLERS = {
       if (msg.ok === true) this.send(ws, { t: 'error', code: 'offer', message: '건네기가 이미 끝났어요.' });
       return;
     }
-    if (msg.ok === true && kind === 'item' && a.i) {
-      this.send(ws, { t: 'error', code: 'hand', message: '손이 비어 있어야 받을 수 있어요.' });
+    if (msg.ok === true && kind === 'item' && (a.g ? freeSlot(a) < 0 : a.i)) {
+      if (a.g) this.bagFull(ws, 'hand');
+      else this.send(ws, { t: 'error', code: 'hand', message: '손이 비어 있어야 받을 수 있어요.' });
       return; // 손을 비우고 시간 안에 다시 받을 수 있다
     }
     giver.a.o = null;
@@ -1482,7 +1603,7 @@ const HANDLERS = {
       let u;
       ({ i, u } = giver.a);
       this.setHand(giver.ws, giver.a, null);
-      this.setHand(ws, a, i, u);
+      this.gain(ws, a, i, u);
     } else {
       const p = this.profile(from);
       if (!p) return;
