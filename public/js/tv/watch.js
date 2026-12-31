@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { LIMITS, RANGES } from '../shared.js';
 import { now as clock } from '../time.js';
 import { newTab } from '../inapp.js';
-const HOST = 'https://www.youtube-nocookie.com', DRIFT = 2.5, NO = { 2: '주소가 잘못된 영상이에요.', 5: '이 브라우저에서는 이 영상을 틀 수 없어요.', 100: '지워졌거나 비공개로 바뀐 영상이에요.', 101: '주인이 다른 곳에서 못 보게 해 둔 영상이에요.', 150: '주인이 다른 곳에서 못 보게 해 둔 영상이에요.', 153: '이 브라우저가 어디서 왔는지 알려 주지 않아서 유튜브가 막았어요.' };
+const HOST = 'https://www.youtube-nocookie.com', DRIFT = 2.5, NO = { 2: '주소가 잘못된 영상이에요.', 5: '이 브라우저에서는 이 영상을 틀 수 없어요.', 100: '지워졌거나 비공개로 바뀐 영상이에요.', 101: '이 영상은 유튜브 밖에서 볼 수 없어요. 유튜브에서 보기로 열어 주세요.', 150: '이 영상은 유튜브 밖에서 볼 수 없어요. 유튜브에서 보기로 열어 주세요.', 153: '이 브라우저가 어디서 왔는지 알려 주지 않아서 유튜브가 막았어요.' };
 let api = null; // 재생기 부품은 처음 볼 때 한 번만 받는다
 function ready() {
   return (api ||= new Promise((ok, no) => {

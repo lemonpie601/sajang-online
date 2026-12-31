@@ -29,7 +29,7 @@ export function open(tv, G, id, bind) {
   function draw() { if (!alive) return; const s = st(); if (s.on || over) tv.paint(cv, id, over || {}); off.hidden = !!(s.on || over); }
 
   /* ── 오른쪽 ── */
-  function show(name, el, { back = home, on = null } = {}) { for (const u of urls) URL.revokeObjectURL(u); urls = []; over = null; thumbs = []; page = { name, on }; right.className = `tvRight ${name}`; right.replaceChildren(...[].concat(el)); right.scrollTop = 0; if (back) right.querySelector('.tvBack button')?.focus({ preventScroll: true }); }
+  function show(name, el, { back = home, on = null } = {}) { for (const u of urls) URL.revokeObjectURL(u); urls = []; over = null; thumbs = []; page = { name, on }; right.className = `tvRight is-${name}`; right.replaceChildren(...[].concat(el)); right.scrollTop = 0; if (back) right.querySelector('.tvBack button')?.focus({ preventScroll: true }); }
   const top = (title, back = home) => h('header', { className: 'tvBack' }, h('button', { type: 'button', 'aria-label': '뒤로', onclick: () => { sfx(); back(); } }, icon('back')), h('h3', { textContent: title }));
 
   // 채널 고르기
