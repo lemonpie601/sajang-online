@@ -171,8 +171,8 @@ export function* buildSteps(f, { logo = null } = {}) {
 
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
   for (const [mat, rects] of floorParts) group.add(floorMesh(mat, rects, ao, d));
-  yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), setScreen = screens(acts, group);
-  return { switches: switches.map(({ rm, ...q }) => q), setLight, setScreen, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
+  yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), tvs = screens(acts, group);
+  return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, lights: b.lights, boards, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
 function stallDoor(b, { w = 0.95, d = 1.45, col = '#2f5a4a' }, doors) {
@@ -259,10 +259,10 @@ function lightSwitch(lm, list, group, roomAt) {
     for (let i = 0; i < cells.length; i += 4) { const p = cells[i]; O[p] = cells[i + 1] * k; O[p + 1] = cells[i + 2] * k; O[p + 2] = cells[i + 3] * k; O[p + 3] = on ? 255 : 90; } lm.tex.needsUpdate = true;
     for (const { c, v } of bulbs) { const q = on ? 1 : 0.14; for (let i = 0; i < v.length; i += 4) c.setXYZ(v[i], v[i + 1] * q, v[i + 2] * q, v[i + 3] * q); c.needsUpdate = true; } return on; };
 }
-// 벽 화면(type:'tv'): 꺼진 화면을 덮어 두었다가 보였다 숨겼다 한다. act.tv 가 번호
+// 벽 화면(type:'tv')의 검은 유리. 켜진 그림은 tv/tv.js 가 그 앞에 붙이고 그동안 유리를 감춘다. act.tv 가 화면 번호
 function screens(acts, group) {
-  const off = []; for (const a of acts) { if (a.type !== 'tv' || !a.scr) continue; const { m, w, h, y, z } = a.scr, q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: '#0b0c0e', roughness: 0.12, envMapIntensity: 1.3 })); q.material.polygonOffset = true; q.material.polygonOffsetFactor = -2; q.material.polygonOffsetUnits = -4; patchLight(q.material); q.position.set(0, y + h / 2, z).applyMatrix4(m); q.quaternion.setFromRotationMatrix(m); q.visible = false; q.name = 'screen-off'; delete a.scr; a.tv = off.length; group.add(q); off.push(q); }
-  return (n, on = true) => { if (off[n]) off[n].visible = !on; return on; };
+  const out = []; for (const a of acts) { if (a.type !== 'tv' || !a.scr) continue; const { id, m, w, h, y, z } = a.scr, q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: '#0b0c0e', roughness: 0.12, envMapIntensity: 1.3 })); q.material.polygonOffset = true; q.material.polygonOffsetFactor = -2; q.material.polygonOffsetUnits = -4; patchLight(q.material); q.position.set(0, y + h / 2, z).applyMatrix4(m); q.quaternion.setFromRotationMatrix(m); q.name = 'screen-off'; delete a.scr; a.tv = id; group.add(q); out.push({ id, w, h, off: q }); }
+  return out;
 }
 
 /* ---------- 1층 앞마당 ---------- */
