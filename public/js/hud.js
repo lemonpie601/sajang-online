@@ -187,6 +187,9 @@ export function createHud(G, handlers = {}) {
   $('#view')?.addEventListener('pointerdown', () => { closeAll(); msg.blur(); });
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') touch(); }, true); if (coarse) touch(); else setTasksOpen(innerWidth >= 1000);
 
+  // 위에서 반쯤 잘린 줄은 감춘다
+  const trimLog = () => { for (const li of $('#chatlog').children) li.classList.toggle('cut', li.offsetTop < 0); }; addEventListener('resize', trimLog); msg.addEventListener('focus', () => requestAnimationFrame(trimLog));
+
   let bt = 0; const banner = $('#banner'), bannerKids = (n, bs) => [h('span', { textContent: n }), ...bs.map((b) => h('button', { type: 'button', textContent: b.text, onclick: () => { if (!b.keep) banner.hidden = true; b.onClick?.(); } }))];
   return {
     setFloor(f, name, room) { $('#hFloor').textContent = f; $('#hFloorName').textContent = name || ''; $('#hRoom').textContent = room || name || ''; renderPeople(); },
@@ -197,7 +200,7 @@ export function createHud(G, handlers = {}) {
     // 대화 창. {name, dept, img, line, replies:[{text, sub?}], onReply(i), onClose()} null이면 닫는다(onClose는 부르지 않는다)
     talk,
     setPeople(l) { people = [...(l || [])]; renderPeople(); },
-    log(name, text, sys = false) { const l = $('#chatlog'), li = h('li', { className: sys ? 'sys' : '' }, name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); },
+    log(name, text, sys = false) { const l = $('#chatlog'), li = h('li', { className: sys ? 'sys' : '' }, name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog(); },
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
