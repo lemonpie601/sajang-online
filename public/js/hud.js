@@ -1,10 +1,16 @@
 // 게임 화면 위에 떠 있는 표시와 버튼. 3D는 모른다. 누른 것은 handlers로 넘긴다.
-import { DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf } from './shared.js';
-import { h, toast, personCard, figure, itemIcon, isOpen, useWord } from './ui.js';
+import { ALL_FLOORS, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf } from './shared.js';
+import { h, toast, personCard, figure, itemIcon, isOpen, useWord, badge } from './ui.js';
+import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
 const $ = (s) => document.querySelector(s);
-const VIEWS = [[1, '1인칭'], [3, '3인칭'], [2, '2인칭']];
-const MENU = [['pass', '내 출입증'], ['cards', '명함첩'], ['things', '내 물건'], ['log', '근무일지'], ['edit', '캐릭터와 사원증'], ['settings', '설정'], ['keys', '조작법']];
+const VIEWS = [[1, '1인칭', 'view1'], [3, '3인칭', 'view3'], [2, '2인칭', 'view2']];
+const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys']];
+// 할 일의 이름을 보고 아이콘을 고른다. 위에서부터 먼저 맞는 것. 없으면 아이콘 없이 쓴다
+const ACT_ICONS = [[/말 걸기$/, 'talk'], [/건네기$/, 'give'], [/명함첩/, 'cards'], [/명함 보기$/, 'card'], [/출입증/, 'pass'], [/^앉기$/, 'sit'], [/^일어나기$/, 'person'], [/층 버튼|엘리베이터/, 'lift'], [/버리기$/, 'trash'], [/퇴근/, 'exit'], [/불 켜고/, 'bulb'], [/화면 켜고/, 'tv'], [/화이트보드|게시판/, 'board'], [/화분|꽃/, 'leaf'], [/출력|인쇄/, 'print'], [/커피|물 따르기|음료/, 'cup'], [/간식|다과|컵라면|아이스크림/, 'eat'], [/기록 읽고|책|잡지|서류철/, 'book'], [/집기$|꺼내기$|고르기$|들기$|뽑기$|챙기기$|열기$|가기$/, 'take'], [/^더 보기$/, 'more'], [/^처음으로$/, 'undo']];
+const USE_ICONS = { drink: 'cup', food: 'eat' };
+// 온라인이 아닐 때 늘 보이는 알림. 접어도 이름은 남는다
+const NET = { solo: ['alone', '혼자 보기', '혼자 보기 모드예요. 이 주소에는 온라인 서버가 없어서 다른 사원이 보이지 않아요.'], down: ['undo', '다시 잇는 중', '서버와 연결이 끊겨 다시 잇고 있어요. 이어지면 다른 사원이 다시 보여요.'] };
 const TILE = 128, SLOTS = 4, MORE = '\u0000more';
 
 export function createHud(G, handlers = {}) {
@@ -18,24 +24,35 @@ export function createHud(G, handlers = {}) {
   const closeAll = () => pops.forEach((p) => p.set(false));
 
   /* 메뉴와 접속 사원 */
-  const list = $('#hPeople'), menu = pop($('#hMenuBtn'), $('#hMenu'), () => { renderPeople(); on('onMenu', 'people'); });
-  $('#hMenuNav').append(...MENU.map(([k, n]) => h('button', { type: 'button', textContent: n, onclick: () => { menu.set(false); on('onMenu', k); } })));
+  const list = $('#hPeople'), menu = pop($('#hMenuBtn'), $('#hMenu'), () => { drawMe(); renderPeople(); $('#hMenu').scrollTop = 0; on('onMenu', 'people'); });
+  $('#hMenuNav').append(...MENU.map(([k, n, ic]) => h('button', { type: 'button', onclick: () => { menu.set(false); on('onMenu', k); } }, icon(ic), n)));
   $('#hMenuClose').addEventListener('click', () => { menu.set(false); $('#hMenuBtn').focus(); });
+  function drawMe() { // 서랍 머리: 내 증명사진 자리에는 캐릭터의 윗모습
+    const p = G.me?.prof; if (!p) return; $('#hMeName').textContent = p.name || ''; $('#hMeDept').textContent = p.rank === 'trainee' ? '예비사원' : badge(p); $('#hMeNo').textContent = p.no || '';
+    const c = $('#hMePic'), g = c.getContext('2d'), f = figure(G.me.avatar), k = Math.min(c.width * 0.94 / f.width, c.height * 2.3 / f.height); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(f, (c.width - f.width * k) / 2, c.height * 0.06, f.width * k, f.height * k);
+  }
   function renderPeople() {
-    if ($('#hMenu').hidden) return; const me = G.me?.prof?.id, floor = G.floor;
-    const row = (p) => ({ ...(p.prof || p), id: p.id ?? p.prof?.id, f: p.f }), l = people.map(row).sort((a, b) => (b.id === me) - (a.id === me) || (b.f === floor) - (a.f === floor) || String(a.name).localeCompare(String(b.name)));
-    list.replaceChildren(...l.map((p) => h('li', {}, h('button', { type: 'button', onclick: () => { menu.set(false); if (p.id === me) return on('onMenu', 'pass'); const e = G.people.get(p.id); e ? personCard(e, G) : toast('방금 자리를 떠났어요.'); } }, h('span', { textContent: p.name + (p.id === me ? ' (나)' : '') }), h('small', { textContent: `${DEPTS[p.dept] || ''} ${p.f || ''}` })))),
-      ...(l.some((p) => p.id !== me) ? [] : [h('li', { className: 'none', textContent: G.net?.solo ? '미리보기라서 혼자 다니고 있어요.' : '지금은 혼자예요. 간부들에게 말을 걸어 보세요.' })]));
+    if ($('#hMenu').hidden) return; const me = G.me?.prof?.id, floor = G.floor, rank = (f) => (f === floor ? -1 : ALL_FLOORS.indexOf(f) + 1 || 99);
+    const row = (p) => ({ ...(p.prof || p), id: p.id ?? p.prof?.id, f: p.f }), l = people.map(row).sort((a, b) => rank(a.f) - rank(b.f) || (b.id === me) - (a.id === me) || String(a.name).localeCompare(String(b.name)));
+    const head = (f) => h('li', { className: 'fl' }, h('b', { textContent: f || '' }), f === floor && h('span', { textContent: '지금 이 층' }), h('small', { textContent: `${l.filter((p) => p.f === f).length}명` }));
+    list.replaceChildren(...l.flatMap((p, i) => [...(!p.f || (i && l[i - 1].f === p.f) ? [] : [head(p.f)]), h('li', {}, h('button', { type: 'button', onclick: () => { menu.set(false); if (p.id === me) return on('onMenu', 'pass'); const e = G.people.get(p.id); e ? personCard(e, G) : toast('방금 자리를 떠났어요.'); } }, h('span', { textContent: p.name + (p.id === me ? ' (나)' : '') }), h('small', { textContent: DEPTS[p.dept] || '' })))]),
+      ...(l.some((p) => p.id !== me) ? [] : [h('li', { className: 'none' }, icon(G.net?.solo ? 'alone' : 'people'), h('span', { textContent: G.net?.solo ? '혼자 보기 모드라서 다른 사원이 보이지 않아요. 간부들에게는 말을 걸 수 있어요.' : '지금은 혼자예요. 간부들에게 말을 걸어 보세요.' }))]));
   }
 
   /* 시점과 사진 */
-  const views = VIEWS.map(([n, t]) => h('button', { type: 'button', textContent: t, 'aria-pressed': 'false', onclick: (e) => { e.currentTarget.blur(); click(); on('onView', n); } }));
+  const views = VIEWS.map(([n, t, ic]) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: (e) => { e.currentTarget.blur(); click(); on('onView', n); } }, icon(ic), h('span', { textContent: t })));
   $('#hViews').append(...views); $('#hPhoto').addEventListener('click', (e) => { e.currentTarget.blur(); on('onPhoto'); });
 
   /* 할 일 */
   const tasksBtn = $('#hTasksBtn'), tasks = $('#hTasks');
   function setTasksOpen(o) { tasks.hidden = !o; tasksBtn.setAttribute('aria-expanded', String(o)); }
   tasksBtn.addEventListener('click', () => { click(); setTasksOpen(tasks.hidden); });
+
+  /* 접속 상태 알림: 단추를 누르면 접었다 편다 */
+  const netBox = $('#hNet'), netBtn = $('#hNetBtn'), netText = $('#hNetText'); let net = 'on', netIc = $('#hNetIc');
+  function setNetOpen(o) { netText.hidden = !o; netBtn.setAttribute('aria-expanded', String(o)); wallsAt = 0; }
+  netBtn.addEventListener('click', () => { click(); setNetOpen(netText.hidden); });
+  function setNet(state) { if (state === net) return; net = state; const n = NET[state]; netBox.hidden = !n; if (!n) return; const ic = icon(n[0]); netIc.replaceWith(ic); netIc = ic; $('#hNetName').textContent = n[1]; netText.textContent = n[2]; setNetOpen(state === 'solo'); }
 
   /* 누르기. 조이스틱을 잡은 채 다른 손가락으로 누르면 click이 오지 않으므로 터치는 손을 뗄 때 직접 처리하고, 뒤따르는 가짜 click은 막는다(막 열린 창이 눌리지 않게).
      단추 위에서 끌기 시작하면 누른 것으로 치지 않고 둘러보기로 넘긴다 */
@@ -53,8 +70,8 @@ export function createHud(G, handlers = {}) {
   const actBox = $('#hActs'), tick = $('#hTick'); let acts = [], ids = '', page = 0, held = false, later = null, slots = [], placed = false, size = null, off = null, tag = 1, view = 3, walls = [], wallsAt = 0, wrote = '';
   const rows = new Map();
   function rowOf(o, n) { // 같은 일이면 같은 단추를 계속 쓴다
-    let r = rows.get(o.id); if (!r) { const key = h('kbd'), name = h('b'), sub = h('small'); r = { el: h('button', { type: 'button' }, key, h('span', {}, name, sub)), key, name, sub }; r.el.dataset.id = o.id; rows.set(o.id, r); }
-    const put = (e, v) => { if (e.textContent !== v) { e.textContent = v; size = null; } }; put(r.key, n ? String(n + 1) : 'E'); put(r.name, o.label); put(r.sub, o.sub || ''); r.sub.hidden = !o.sub; r.el.classList.toggle('lite', !!o.quiet); r.el.classList.toggle('more', o.id === MORE); return r.el;
+    let r = rows.get(o.id); if (!r) { const key = h('kbd'), name = h('b'), sub = h('small'); r = { el: h('button', { type: 'button' }, key, h('span', {}, name, sub)), key, name, sub, ic: null, was: '' }; r.el.dataset.id = o.id; rows.set(o.id, r); }
+    const put = (e, v) => { if (e.textContent !== v) { e.textContent = v; size = null; } }; put(r.key, n ? String(n + 1) : 'E'); if (r.name.textContent !== o.label) { const ic = ACT_ICONS.find(([re]) => re.test(o.label))?.[1] || ''; if (ic !== r.was) { r.ic?.remove(); r.ic = ic ? icon(ic) : null; if (r.ic) r.key.after(r.ic); r.was = ic; } } put(r.name, o.label); put(r.sub, o.sub || ''); r.sub.hidden = !o.sub; r.el.classList.toggle('lite', !!o.quiet); r.el.classList.toggle('more', o.id === MORE); return r.el;
   }
   function drawActs() {
     const many = acts.length > SLOTS, per = many ? SLOTS - 1 : SLOTS, pages = Math.max(1, Math.ceil(acts.length / per)); page %= pages; slots = acts.slice(page * per, page * per + per); if (many) slots[SLOTS - 1] = { id: MORE, label: page < pages - 1 ? '더 보기' : '처음으로', quiet: true };
@@ -72,7 +89,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   function measure(now) {
     wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '.hTodo', '#hTasks', '#hItem', '.hSide', '#say', '#hOffer', '#emotes', '#hMenu']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '.hSide', '#say', '#hOffer', '#emotes', '#hMenu']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
@@ -169,7 +186,7 @@ export function createHud(G, handlers = {}) {
   $('#view')?.addEventListener('pointerdown', () => { closeAll(); msg.blur(); });
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') touch(); }, true); if (coarse) touch(); else setTasksOpen(innerWidth >= 1000);
 
-  let bt = 0; const banner = $('#banner'), bannerKids = (n, bs) => [n, ...bs.map((b) => h('button', { type: 'button', textContent: b.text, onclick: () => { if (!b.keep) banner.hidden = true; b.onClick?.(); } }))];
+  let bt = 0; const banner = $('#banner'), bannerKids = (n, bs) => [h('span', { textContent: n }), ...bs.map((b) => h('button', { type: 'button', textContent: b.text, onclick: () => { if (!b.keep) banner.hidden = true; b.onClick?.(); } }))];
   return {
     setFloor(f, name, room) { $('#hFloor').textContent = f; $('#hFloorName').textContent = name || ''; $('#hRoom').textContent = room || name || ''; renderPeople(); },
     // 할 수 있는 일. list = [{id, label, sub?, quiet?}] 가능성 높은 순. 누르면 handlers.onChoose(id)
@@ -184,18 +201,18 @@ export function createHud(G, handlers = {}) {
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
     setView(n) { view = n; wallsAt = 0; views.forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === n))); },
-    setClock(t) { $('#hClock').textContent = t; },
-    setTasks(l) { l ||= []; tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
+    setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
+    setTasks(l) { l ||= []; tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < l.filter((t) => t.done).length ? 'on' : '' }))); tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
     // i: 든 물건 값(ITEM 키, 올린 물건, 예전처럼 이름도 됨), u: 남은 횟수. 비우면 가득 찬 것으로 본다
     setItem(i, u) {
-      const box = $('#hItem'), v = typeof i === 'string' && !ITEMS[i] ? Object.keys(ITEMS).find((k) => ITEMS[k] === i) || i : i || null, it = itemOf(v), word = it && useWord(v), max = USES[it?.k] || 0, left = Math.max(0, Math.min(max, u ?? max)); root.classList.toggle('holding', !!v); box.hidden = !v; useBtn.hidden = !word; useBtn.textContent = word || ''; dropBtn.hidden = !v; box.replaceChildren(); if (!v) return;
+      const box = $('#hItem'), v = typeof i === 'string' && !ITEMS[i] ? Object.keys(ITEMS).find((k) => ITEMS[k] === i) || i : i || null, it = itemOf(v), word = it && useWord(v), max = USES[it?.k] || 0, left = Math.max(0, Math.min(max, u ?? max)); root.classList.toggle('holding', !!v); box.hidden = !v; useBtn.hidden = !word; useBtn.replaceChildren(...(word ? [icon(USE_ICONS[it.k] || 'star'), h('span', { textContent: word })] : [])); dropBtn.hidden = !v; box.replaceChildren(); if (!v) return;
       const small = (text, key, f) => h('button', { type: 'button', onclick: (e) => { e.currentTarget.blur(); f(); } }, text, h('kbd', { textContent: key }));
-      box.append(...(it ? [itemIcon(v, 72)] : []), h('span', {}, it?.n || String(v), max > 0 && h('em', { role: 'img', 'aria-label': `${left}번 남음` }, ...Array.from({ length: max }, (_, n) => h('i', { className: n < left ? 'on' : '' })))), ...(word ? [small(word, 'R', useIt)] : []), small('내려놓기', 'G', putDown));
+      box.append(...(it ? [itemIcon(v, 72)] : []), h('span', {}, h('b', { textContent: it?.n || String(v) }), max > 0 && h('em', { role: 'img', 'aria-label': `${left}번 남음` }, ...Array.from({ length: max }, (_, n) => h('i', { className: n < left ? 'on' : '' })))), ...(word ? [small(word, 'R', useIt)] : []), small('내려놓기', 'G', putDown));
     },
     // 건네받기 쪽지. {name, text, onYes, onNo, onLate?, ms, i?: 물건 그림, yes?, no?} null이면 모두 치운다. 돌려받은 함수를 부르면 그 쪽지만 조용히 치운다
     offer(o) { if (!o) { waiting.length = 0; nextOffer(); return () => {}; } const x = { ...o, ms: o.ms || OFFER_MS }; x.until = Date.now() + x.ms; waiting.push(x); if (!offer) nextOffer(); return () => settle(x); },
     // state: 'on' | 'solo' | 'down'
-    setOnline(state, count = 1) { const b = $('#hOnline'); b.textContent = state === 'solo' ? '혼자 보기' : state === 'down' ? '다시 잇는 중' : `접속 ${count}명`; $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
+    setOnline(state, count = 1) { const b = $('#hOnline'); b.replaceChildren(icon(NET[state]?.[0] || 'online'), NET[state]?.[1] || `접속 ${count}명`); setNet(state); $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
     show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; } else { closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
     setLocked(b) { root.classList.toggle('locked', !!b); },
   };

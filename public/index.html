@@ -40,45 +40,46 @@
 <noscript><p class="nojs">자바스크립트를 켜야 사옥에 들어올 수 있어요.</p></noscript>
 
 <!-- 게임 화면 -->
-<div id="hud" hidden>
+<div id="hud" class="dark" hidden>
   <div id="hLook" aria-hidden="true"></div>
-  <i id="hCross" aria-hidden="true"></i>
+  <i id="hCross" aria-hidden="true"><i data-ic="star"></i></i>
   <div class="hTop">
     <div class="hSign"><b id="hFloor">1F</b><p><strong id="hRoom">로비</strong><span id="hFloorName">공용시설</span></p><time id="hClock"></time></div>
-    <button type="button" id="hMenuBtn" aria-controls="hMenu"><span id="hOnline">접속</span><b>메뉴</b></button>
+    <button type="button" id="hMenuBtn" aria-controls="hMenu"><i data-ic="menu"></i><span class="txt"><b>메뉴</b><span id="hOnline">접속</span></span></button>
   </div>
   <div id="banner" role="status" hidden></div>
   <div class="hMid">
     <div class="hLeft">
-      <div class="hTodo" hidden><button type="button" id="hTasksBtn" aria-controls="hTasks" aria-expanded="false">오늘의 업무 <span id="hTasksN"></span></button><ol id="hTasks" hidden></ol></div>
+      <div id="hNet" role="status" hidden><button type="button" id="hNetBtn" aria-controls="hNetText" aria-expanded="false"><i id="hNetIc"></i><span id="hNetName"></span><i data-ic="open"></i></button><p id="hNetText" hidden></p></div>
+      <div class="hTodo" hidden><button type="button" id="hTasksBtn" aria-controls="hTasks" aria-expanded="false"><i data-ic="task"></i><span class="t">오늘의 업무</span><span id="hTasksBar" aria-hidden="true"></span><span id="hTasksN"></span><i data-ic="open"></i></button><ol id="hTasks" hidden></ol></div>
       <div id="hItem" role="group" aria-label="손에 든 것" hidden></div>
     </div>
-    <div class="hSide"><div id="hViews" role="group" aria-label="시점"></div><button type="button" id="hPhoto">사진</button></div>
+    <div class="hSide"><div id="hViews" role="group" aria-label="시점"></div><button type="button" id="hPhoto"><i data-ic="camera"></i><span>사진</span></button></div>
   </div>
   <div id="hOffer" role="group" aria-label="건네받기" aria-live="assertive" hidden></div>
   <ol id="chatlog" aria-live="polite" aria-label="대화"></ol>
   <i id="hTick" aria-hidden="true" hidden></i>
   <div id="hActs" role="group" aria-label="지금 할 수 있는 일" hidden></div>
   <section id="hTalk" aria-label="대화 중" hidden>
-    <div class="tkSay"><canvas id="tkPic" width="198" height="300" aria-hidden="true"></canvas><div class="tkText" aria-live="polite"><p class="tkWho"><em class="npcMark">NPC</em><b id="tkName"></b><small id="tkDept"></small></p><p id="tkLine"></p></div><button type="button" id="tkClose" aria-label="대화 마치기"></button></div>
+    <div class="tkSay"><canvas id="tkPic" width="198" height="300" aria-hidden="true"></canvas><div class="tkText" aria-live="polite"><p class="tkWho"><b id="tkName"></b><em class="npcMark">NPC</em><small id="tkDept"></small></p><p id="tkLine"></p></div><button type="button" id="tkClose" aria-label="대화 마치기"><i data-ic="close"></i></button></div>
     <div id="tkReplies" role="group" aria-label="내 대답"></div>
   </section>
   <form id="say" autocomplete="off">
-    <button type="button" id="emoBtn" aria-controls="emotes">감정<kbd aria-hidden="true">T</kbd></button>
+    <button type="button" id="emoBtn" aria-controls="emotes"><i data-ic="mood"></i><span>감정</span><kbd aria-hidden="true">T</kbd></button>
     <input id="msg" maxlength="80" placeholder="같은 층에 말하기" aria-label="같은 층 사원에게 말하기" enterkeyhint="send">
-    <button id="sayGo">말하기</button>
+    <button id="sayGo" aria-label="말하기"><i data-ic="send"></i><span>말하기</span></button>
   </form>
   <div id="emotes" hidden>
     <h2>동작</h2><div id="hPoses"></div>
     <h2>도장</h2><div id="hStamps"></div>
   </div>
-  <div id="hStick" role="group" aria-label="이동 조이스틱"><i id="hNub"></i></div>
-  <div class="hThumbs"><button type="button" id="hDrop" hidden>내려<br>놓기</button><button type="button" id="hUse" hidden></button><button type="button" id="hJump">점프</button></div>
+  <div id="hStick" role="group" aria-label="이동 조이스틱"><i id="hNub"><i data-ic="star"></i></i></div>
+  <div class="hThumbs"><button type="button" id="hDrop" hidden><i data-ic="drop"></i><span>내려놓기</span></button><button type="button" id="hUse" hidden></button><button type="button" id="hJump"><i data-ic="jump"></i><span>점프</span></button></div>
   <aside id="hMenu" aria-label="메뉴" hidden>
+    <header><canvas id="hMePic" width="112" height="136" aria-hidden="true"></canvas><p><b id="hMeName"></b><span id="hMeDept"></span><small id="hMeNo"></small></p><button type="button" id="hMenuClose" aria-label="메뉴 닫기"><i data-ic="close"></i></button></header>
     <nav id="hMenuNav"></nav>
     <h2>접속 사원 <span id="hCount"></span></h2>
     <ul id="hPeople"></ul>
-    <button type="button" id="hMenuClose">닫기</button>
     <p class="legal">비공식 팬 사이트입니다. 캐릭터와 도면은 사장컴퍼니 운영자에게 저작권이 있습니다.</p>
   </aside>
 </div>
@@ -173,7 +174,7 @@
 </section>
 
 <dialog id="dlg" aria-labelledby="dlgTitle"><header><h2 id="dlgTitle"></h2><button type="button" id="dlgClose">닫기</button></header><div id="dlgBody"></div></dialog>
-<p id="toast" role="status" popover="manual" hidden></p>
+<p id="toast" class="dark" role="status" popover="manual" hidden></p>
 <script type="module" src="js/game.js"></script>
 </body>
 </html>
