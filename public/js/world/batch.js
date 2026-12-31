@@ -1,7 +1,7 @@
 // 물건을 쌓아 두었다가 재질별로 한 덩어리로 합친다. 물건 코드는 전부 이 도구만 쓴다.
 // 단위 m. y는 "바닥에서 물건 밑면까지" 높이. 앞쪽은 +Z.
 import * as THREE from 'three';
-import { material, parseMat, isGlass, isGlow, patchLight, MODE } from './materials.js';
+import { material, parseMat, isGlass, isGlow, drawKind, patchLight, MODE } from './materials.js';
 import { makeCanvas, CPU } from './textures.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
@@ -34,7 +34,7 @@ export class Batch {
   tf(x, y, z, o, fn) { this.stack.push(this.top.clone().multiply(mat4(x, y, z, o))); try { fn(this); } finally { this.stack.pop(); } return this; }
 
   // 아무 도형. m은 지역 변환
-  geo(name, g, m, tint) { const [kind, col] = parseMat(name); material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: tint || col }); return this; }
+  geo(name, g, m, tint) { const [k0, col] = parseMat(name); let kind = k0, k = 1; if (MODE.lite) { if (!g.boundingSphere) g.computeBoundingSphere(); [kind, k] = drawKind(k0, g.boundingSphere.radius); } material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: tint || col, k }); return this; }
   // 상자: 밑면 가운데가 (x,y,z). o = {r 모서리 둥글기, seg, rx, ry, rz}
   box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 원기둥: 밑면 가운데가 (x,y,z). 눕히려면 o.rz/rx = PI/2 (가운데 기준 회전)
@@ -89,7 +89,7 @@ function trim(p) {
 // 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
 const CELL_X = 11.5, CELL_Z = 9;
 function split(list) {
-  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < 7000) return [list]; const cells = new Map(), v = new V();
+  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < (MODE.lite ? 16000 : 7000)) return [list]; const cells = new Map(), v = new V();
   for (const q of list) { const g = q.g; if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere.center).applyMatrix4(q.m); const k = `${Math.round(v.x / CELL_X)},${Math.round(v.z / CELL_Z)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(q); } return [...cells.values()];
 }
 // 네모 하나는 삼각형 둘이라 꼭짓점 여섯 중 둘이 겹친다. 모양마다 한 번만 겹친 것을 찾아 둔다
@@ -103,9 +103,9 @@ const nm = new THREE.Matrix3();
 const DARK = 0.075, FLOOR = 0.03; const lift = (c) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; if (l >= DARK) return; const k = FLOOR * (1 - l / DARK); c.r += k; c.g += k; c.b += k * 1.08; };
 export function merge(list, bright = 1, solid = false) {
   let n = 0, t = 0; for (const { g } of list) { const k = pack(g); n += k.use.length; t += k.idx.length; } const P = new Float32Array(n * 3), N = new Int8Array(n * 4), U = new Float32Array(n * 2), C = new Uint16Array(n * 4), I = n > 65535 ? new Uint32Array(t) : new Uint16Array(t); let o = 0, w = 0; const v = new V(), q16 = (x) => Math.max(0, Math.min(65535, Math.round(x * 65535)));
-  for (const { g, m, c } of list) {
+  for (const { g, m, c, k: gain = 1 } of list) {
     const p = g.attributes.position, q = g.attributes.normal, u = g.attributes.uv, vc = g.attributes.color, { use, idx } = pack(g); nm.getNormalMatrix(m); _c.set(c || '#ffffff'); if (solid && MODE.lite) lift(_c); for (let i = 0; i < idx.length; i++) I[w++] = o + idx[i];
-    for (const i of use) { v.fromBufferAttribute(p, i).applyMatrix4(m); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; v.fromBufferAttribute(q, i).applyMatrix3(nm).normalize(); N[o * 4] = Math.round(v.x * 127); N[o * 4 + 1] = Math.round(v.y * 127); N[o * 4 + 2] = Math.round(v.z * 127); U[o * 2] = u.getX(i); U[o * 2 + 1] = u.getY(i); const k = bright; C[o * 4] = q16(_c.r * k * (vc ? vc.getX(i) : 1)); C[o * 4 + 1] = q16(_c.g * k * (vc ? vc.getY(i) : 1)); C[o * 4 + 2] = q16(_c.b * k * (vc ? vc.getZ(i) : 1)); C[o * 4 + 3] = 65535; o++; }
+    for (const i of use) { v.fromBufferAttribute(p, i).applyMatrix4(m); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; v.fromBufferAttribute(q, i).applyMatrix3(nm).normalize(); N[o * 4] = Math.round(v.x * 127); N[o * 4 + 1] = Math.round(v.y * 127); N[o * 4 + 2] = Math.round(v.z * 127); U[o * 2] = u.getX(i); U[o * 2 + 1] = u.getY(i); const k = bright * gain; C[o * 4] = q16(_c.r * k * (vc ? vc.getX(i) : 1)); C[o * 4 + 1] = q16(_c.g * k * (vc ? vc.getY(i) : 1)); C[o * 4 + 2] = q16(_c.b * k * (vc ? vc.getZ(i) : 1)); C[o * 4 + 3] = 65535; o++; }
   }
   const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); b.setAttribute('uv', new THREE.BufferAttribute(U, 2)); b.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); b.setIndex(new THREE.BufferAttribute(I, 1)); b.computeBoundingSphere(); return b;
 }

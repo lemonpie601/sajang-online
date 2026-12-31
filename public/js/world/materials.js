@@ -77,6 +77,9 @@ export function material(kind) {
   }
   m.name = kind; matCache.set(kind, m); return m;
 }
+// 저사양에서는 그림 없는 재질(유광, 플라스틱, 크롬, 종이, 고무)이 모두 똑같이 그려진다. 한 덩어리로 묶어 그리는 횟수를 줄인다
+// 손잡이처럼 작은 금속과 화분 흙도 결이 안 보이니 같이 묶는다. 돌려주는 수는 원래 그림의 평균 밝기
+export const drawKind = (kind, r) => { const s = KINDS[kind]; if (kind === 'glowSoft') return ['glow', s.glow]; if (!s || s.leaf || s.glass || s.glow || kind === 'mirror' || kind === 'paint') return [kind, 1]; if (!s.tex) return ['paint', 1]; return kind === 'metal' && r < 0.5 ? ['paint', 0.889] : kind === 'soil' ? ['paint', 0.374] : [kind, 1]; };
 export const isGlass = (kind) => Boolean(KINDS[kind]?.glass);
 export const isGlow = (kind) => Boolean(KINDS[kind]?.glow);
 export const allMaterials = () => matCache.values();
