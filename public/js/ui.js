@@ -22,7 +22,7 @@ const mk = (w, ht) => { const c = document.createElement('canvas'); c.width = Ma
 
 /* ── 창 하나를 돌려 쓴다 ── */
 const dlg = $('#dlg'); let onClose = null, turn = 0, sfx = () => {};
-const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
+export const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
 const fin = () => { const f = onClose; onClose = null; f?.(); };
 export function open(title, kids, { wide = false, close: done, sound = 'ui_open', kind = '' } = {}) {
   fin(); onClose = done || null; turn++;
