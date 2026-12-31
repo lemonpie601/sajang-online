@@ -81,10 +81,10 @@ export class Batch {
     return group;
   }
 }
-// 그림판에서 안 쓴 아래쪽을 잘라 낸다. 층마다 수십 MB 가 줄어든다
+// 그림판에서 안 쓴 아래쪽을 잘라 낸다. 책등처럼 여러 권이 한 도형을 같이 쓰므로 도형마다 한 번만 고친다. 층마다 수십 MB 가 줄어든다
 function trim(p) {
   const S = p.c.width, H = Math.min(S, Math.max(64, Math.ceil(p.y / 64) * 64)); if (H > S - 64) return p.c; const c = makeCanvas(S, H); c.getContext('2d', CPU).drawImage(p.c, 0, 0); p.c.width = p.c.height = 1;
-  for (const { g } of p.geos) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * S / H); } return c;
+  for (const g of new Set(p.geos.map((q) => q.g))) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * S / H); } return c;
 }
 // 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
 const CELL_X = 11.5, CELL_Z = 9;

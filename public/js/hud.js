@@ -77,17 +77,27 @@ export function createHud(G, handlers = {}) {
   const rows = new Map();
   function rowOf(o, n) { // 같은 일이면 같은 단추를 계속 쓴다
     let r = rows.get(o.id); if (!r) { const key = h('kbd'), name = h('b'), sub = h('small'); r = { el: h('button', { type: 'button' }, key, h('span', {}, name, sub)), key, name, sub, ic: null, was: '' }; r.el.dataset.id = o.id; rows.set(o.id, r); }
-    const put = (e, v) => { if (e.textContent !== v) { e.textContent = v; size = null; } }; put(r.key, n ? String(n + 1) : 'E'); if (r.name.textContent !== o.label) { const ic = ACT_ICONS.find(([re]) => re.test(o.label))?.[1] || ''; if (ic !== r.was) { r.ic?.remove(); r.ic = ic ? icon(ic) : null; if (r.ic) r.key.after(r.ic); r.was = ic; } } put(r.name, o.label); put(r.sub, o.sub || ''); r.sub.hidden = !o.sub; r.el.classList.toggle('lite', !!o.quiet); r.el.classList.toggle('more', o.id === MORE); return r.el;
+    const put = (e, v) => { if (e.textContent !== v) { e.textContent = v; size = null; } }; const now = o.id === sel; put(r.key, now ? 'E' : String(n + 1)); r.el.classList.toggle('sel', now); now ? r.el.setAttribute('aria-current', 'true') : r.el.removeAttribute('aria-current'); if (r.name.textContent !== o.label) { const ic = ACT_ICONS.find(([re]) => re.test(o.label))?.[1] || ''; if (ic !== r.was) { r.ic?.remove(); r.ic = ic ? icon(ic) : null; if (r.ic) r.key.after(r.ic); r.was = ic; } } put(r.name, o.label); put(r.sub, o.sub || ''); r.sub.hidden = !o.sub; r.el.classList.toggle('lite', !!o.quiet); r.el.classList.toggle('more', o.id === MORE); return r.el;
   }
+  // 휠로 고른 것. 목록이 새로 와도 그 일이 남아 있으면 그대로 둔다
+  let sel = null, rolledTo = false, roll = 0, rollAt = 0;
+  const perPage = () => (acts.length > SLOTS ? SLOTS - 1 : SLOTS);
+  function wheel(e) { // 한 칸에 하나씩. 트랙패드의 잔움직임은 모아서 센다. 고를 것이 둘 이상일 때만 true
+    const talkN = conv && !answered ? reps.children.length : 0, n = conv ? talkN : acts.length; if (n < 2 || isTouch() || (!conv && actBox.hidden)) return false; e.preventDefault?.();
+    const now = performance.now(), d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (now - rollAt > 350 || Math.sign(d) !== Math.sign(roll)) roll = 0; roll += d; if (Math.abs(roll) < 50 || now - rollAt < 60) { if (Math.abs(roll) < 50) rollAt = Math.max(rollAt, now - 60); return true; }
+    const s = Math.sign(roll); roll = 0; rollAt = now; rolledTo = true; if (conv) { const to = Math.max(0, Math.min(n - 1, repSel + s)); if (to !== repSel) { repSel = to; markRep(); click(); } return true; }
+    const i = acts.findIndex((o) => o.id === sel), to = Math.max(0, Math.min(n - 1, i + s)); if (to === i) return true; sel = acts[to].id; page = Math.floor(to / perPage()); drawActs(); click(); return true;
+  }
+  actBox.addEventListener('wheel', wheel, { passive: false });
   function drawActs() {
-    const many = acts.length > SLOTS, per = many ? SLOTS - 1 : SLOTS, pages = Math.max(1, Math.ceil(acts.length / per)); page %= pages; slots = acts.slice(page * per, page * per + per); if (many) slots[SLOTS - 1] = { id: MORE, label: page < pages - 1 ? '더 보기' : '처음으로', quiet: true };
+    const many = acts.length > SLOTS, per = perPage(), pages = Math.max(1, Math.ceil(acts.length / per)); page %= pages; if (!acts.some((o) => o.id === sel)) { sel = null; rolledTo = false; } if (!rolledTo || sel === null) sel = acts[page * per]?.id ?? null; slots = acts.slice(page * per, page * per + per); if (many) slots[SLOTS - 1] = { id: MORE, label: page < pages - 1 ? '더 보기' : '처음으로', quiet: true };
     const els = []; for (let n = 0; n < SLOTS; n++) if (slots[n]) els.push(rowOf(slots[n], n)); if (els.length !== actBox.children.length || els.some((e, i) => actBox.children[i] !== e)) { actBox.replaceChildren(...els); size = null; } for (const [k, r] of rows) if (!r.el.isConnected) rows.delete(k); actBox.dataset.n = els.length;
   }
   function showActs() { const show = acts.length > 0 && !conv && (isTouch() || placed); if (isTouch()) { if (wrote) actBox.style.transform = wrote = ''; tick.hidden = true; } else if (!show) tick.hidden = true; if (actBox.hidden === show) { actBox.hidden = !show; size = null; if (!show) off = null; } root.classList.toggle('acting', show); }
   function setActions(list) {
-    const l = list || []; if (held) { later = l; return; } later = null; const key = l.map((o) => o.id).sort().join('\u0001'); if (key !== ids) { ids = key; page = 0; acts = l.slice(); off = null; } else { const m = new Map(l.map((o) => [o.id, o])); acts = acts.map((o) => m.get(o.id)); } drawActs(); showActs();
+    const l = list || []; if (held) { later = l; return; } later = null; const key = l.map((o) => o.id).sort().join('\u0001'); if (key !== ids) { ids = key; acts = l.slice(); const at = rolledTo ? acts.findIndex((o) => o.id === sel) : -1; page = at > 0 ? Math.floor(at / perPage()) : 0; off = null; } else { const m = new Map(l.map((o) => [o.id, o])); acts = acts.map((o) => m.get(o.id)); } drawActs(); showActs();
   }
-  function choose(o) { if (!o) return; if (o.id === MORE) { click(); page++; drawActs(); return; } if (page) { page = 0; drawActs(); } on('onChoose', o.id); }
+  function choose(o) { if (!o) return; if (o.id === MORE) { click(); page++; rolledTo = false; drawActs(); return; } if (page) { page = 0; drawActs(); } on('onChoose', o.id); }
   // 누르고 있는 동안 목록이 바뀌면 손을 뗀 다음에 바꾼다
   tapOn(actBox, 'button', (b) => { b.blur(); choose(slots.find((o) => o && String(o.id) === b.dataset.id)); }, (d) => { held = d; if (!d && later) setTimeout(() => { if (held || !later) return; const l = later; later = null; setActions(l); }); });
 
@@ -114,7 +124,7 @@ export function createHud(G, handlers = {}) {
   }
 
   /* 대화: 게임을 막지 않는다. 다시 부르면 그 자리에서 내용만 바뀐다 */
-  const convBox = $('#hTalk'), reps = $('#tkReplies'), picBox = $('#tkPic'); let conv = null, answered = false, convAt = 0, drawn = null;
+  const convBox = $('#hTalk'), reps = $('#tkReplies'), picBox = $('#tkPic'); let conv = null, answered = false, convAt = 0, drawn = null, repSel = 0;
   function drawPic(img) { // 그림은 자르거나 고치지 않고 통째로 담는다
     if (drawn === img && img) return; drawn = img; const g = picBox.getContext('2d'), w = img?.naturalWidth || img?.width || 0, ht = img?.naturalHeight || img?.height || 0; g.clearRect(0, 0, picBox.width, picBox.height); picBox.hidden = !img; if (!img) return;
     if (!w || !ht || img.complete === false) { drawn = null; const again = () => { if (conv?.img === img) drawPic(img); }; if (img.addEventListener) img.addEventListener('load', again, { once: true }); return; }
@@ -124,8 +134,10 @@ export function createHud(G, handlers = {}) {
     if (!o) { if (!conv) return; conv = null; convBox.hidden = true; reps.replaceChildren(); root.classList.remove('conv'); drawPic(null); netYield(false); chat.yieldTo(false); showActs(); return; }
     if (!conv) { closeAll(); netYield(true); chat.yieldTo(true, isTouch() || innerWidth < 700 || innerHeight < 521); } if (o.line) said(o, o.line); conv = o; answered = false; convAt = performance.now(); convBox.hidden = false; root.classList.add('conv'); showActs(); const mine = reps.contains(document.activeElement);
     $('#tkName').textContent = o.name || ''; $('#tkDept').textContent = o.dept || ''; $('#tkLine').textContent = o.line || ''; drawPic(o.img || null);
-    reps.replaceChildren(...(o.replies || []).map((r, n) => { const b = h('button', { type: 'button' }, h('kbd', { textContent: String(n + 1) }), h('span', {}, h('b', { textContent: r.text }), r.sub && h('small', { textContent: r.sub }))); b.dataset.n = n; return b; })); reps.dataset.n = reps.children.length; reps.scrollTop = 0; if (mine) reps.firstElementChild?.focus();
+    reps.replaceChildren(...(o.replies || []).map((r, n) => { const b = h('button', { type: 'button' }, h('kbd', { textContent: String(n + 1) }), h('span', {}, h('b', { textContent: r.text }), r.sub && h('small', { textContent: r.sub }))); b.dataset.n = n; return b; })); reps.dataset.n = reps.children.length; reps.scrollTop = 0; repSel = 0; if (!isTouch()) markRep(); if (mine) reps.firstElementChild?.focus();
   }
+  const markRep = () => [...reps.children].forEach((b, i) => { const on = i === repSel; b.classList.toggle('sel', on); on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); b.querySelector('kbd').textContent = on ? 'E' : String(i + 1); if (on && rolledTo) b.scrollIntoView?.({ block: 'nearest' }); });
+  convBox.addEventListener('wheel', wheel, { passive: false });
   function reply(n) { if (!conv || answered || !conv.replies?.[n]) return; const c = conv; answered = true; click(); chat.add({ kind: 'say', who: self(), text: c.replies[n].text, quiet: true }); c.onReply?.(n); }
   function endTalk() { const c = conv; if (!c) return; talk(null); click(); c.onClose?.(); }
   // 대사가 막 바뀐 순간의 누르기는 앞 대답을 두 번 누른 것이다
@@ -143,8 +155,8 @@ export function createHud(G, handlers = {}) {
     if (c === 'KeyT') { used(); click(); tray.set($('#emotes').hidden); return; }
     if (c === 'KeyC') { used(); click(); chat.toggle(); return; }
     if (m && !$('#emotes').hidden) { used(); poses[(+m[1] + 9) % 10]?.b.click(); return; }
-    if (conv) { if (m) { used(); reply(+m[1] - 1); } return; } if (actBox.hidden || !$('#hMenu').hidden) return;
-    const n = c === 'KeyE' || c === 'KeyF' ? 0 : m ? +m[1] - 1 : -1; if (n >= 0 && slots[n]) { used(); choose(slots[n]); }
+    if (conv) { if (m) { used(); reply(+m[1] - 1); } else if (c === 'KeyE' || c === 'KeyF') { used(); reply(repSel); } return; } if (actBox.hidden || !$('#hMenu').hidden) return;
+    const n = c === 'KeyE' || c === 'KeyF' ? Math.max(0, slots.findIndex((o) => o?.id === sel)) : m ? +m[1] - 1 : -1; if (n >= 0 && slots[n]) { used(); choose(slots[n]); }
   });
 
   const press = (b, f) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); f(); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down')); b.addEventListener('click', (e) => { if (e.detail === 0) f(); }); };
@@ -252,6 +264,6 @@ export function createHud(G, handlers = {}) {
     // state: 'on' | 'solo' | 'down'
     setOnline(state, count = 1) { const b = $('#hOnline'); b.replaceChildren(icon(NET[state]?.[0] || 'online'), NET[state]?.[1] || `접속 ${count}명`); setNet(state); $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
     show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; chat.set(!!G.settings?.chat, { save: false }); } else { chat.set(false, { save: false }); chat.clear(); $('#chatlog').replaceChildren(); closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
-    setLocked(b) { root.classList.toggle('locked', !!b); }, get popOpen() { return pops.some((p) => !p.box.hidden); },
+    setLocked(b) { root.classList.toggle('locked', !!b); }, wheel, runPicked() { if (!rolledTo || isTouch()) return false; if (conv) { reply(repSel); return true; } const o = acts.find((q) => q.id === sel); if (!o || actBox.hidden) return false; choose(o); return true; }, get popOpen() { return pops.some((p) => !p.box.hidden); },
   };
 }
