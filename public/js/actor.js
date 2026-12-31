@@ -1,0 +1,79 @@
+// 3D 사옥 속에 서 있는 2D 캐릭터. 그림 한 장을 잘게 나눈 판으로 만들어 숨쉬고, 걷고, 뛰고, 앉고, 감정에 맞춰 휘어지게 한다.
+import * as THREE from 'three';
+import { Avatar } from './avatar.js';
+const TAU = Math.PI * 2, wrap = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; }, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+export { wrap, damp };
+export const BODY = 1.58; // 캐릭터 키(m)
+const plane = new THREE.PlaneGeometry(1, 1, 10, 16); plane.translate(0, 0.5, 0);
+const shadowTex = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.45, 'rgba(0,0,0,.34)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); };
+let SH = null; const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
+
+// 그림 → 텍스처. 한동안 안 쓰면 비운다
+const texs = new Map();
+function texOf(img) { let t = texs.get(img); if (!t) { const x = new THREE.CanvasTexture(img); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; t = { tex: x, at: 0 }; texs.set(img, t); } t.at = performance.now(); return t.tex; }
+export function sweepTextures(now = performance.now()) { for (const [k, t] of texs) if (now - t.at > 25000) { t.tex.dispose(); texs.delete(k); } }
+
+// 투명하지 않은 부분의 위아래. 크기를 맞출 때 쓴다
+const boxes = new WeakMap();
+function bodyBox(img) { let b = boxes.get(img); if (b) return b; const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, 96 / h), c = document.createElement('canvas'); c.width = Math.max(1, w * k | 0); c.height = Math.max(1, h * k | 0); const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height); let y0 = c.height, y1 = 0; try { const d = g.getImageData(0, 0, c.width, c.height).data; for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 40) { if (y < y0) y0 = y; if (y > y1) y1 = y; } } catch { y0 = 0; y1 = c.height; } if (y1 <= y0) { y0 = 0; y1 = c.height - 1; } b = { w, h, top: y0 / c.height, bot: (y1 + 1) / c.height }; boxes.set(img, b); return b; }
+
+const VERT = `uniform float uT, uWalk, uPh, uLean, uSquash, uSway, uDroop, uShake, uHop, uLeg, uSit; varying vec2 vUv; varying float vY;
+#include <fog_pars_vertex>
+void main() {
+  vUv = uv; vec3 p = position; float y = p.y; vY = y;
+  float br = sin(uT * 2.1) * .5 + .5; p.y *= 1. + .012 * br * (1. - uWalk) + uSquash; p.x *= 1. - .008 * br * (1. - uWalk) - uSquash * .6;
+  float up = y * y; p.x += up * (uSway + sin(uT * 1.3) * .006) + y * uLean;
+  p.y -= uDroop * up * .06; p.x += uDroop * sin(uT * 1.1) * .012 * up;
+  float s = sign(p.x + .0001), low = smoothstep(.34, .02, y); p.y += low * uLeg * max(0., sin(uPh + (s > 0. ? 3.1416 : 0.))) * .075; p.x += low * uLeg * sin(uPh) * s * .05;
+  p.x += sin(uT * 46.) * uShake * .012; p.y += uHop; p.z += uSit * smoothstep(.37, .19, y) * .4;
+  vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const FRAG = `uniform sampler2D map; uniform vec3 tint; uniform float uFade; varying vec2 vUv; varying float vY;
+#include <fog_pars_fragment>
+void main() { vec4 c = texture2D(map, vUv); float a = c.a; float w = fwidth(a); a = clamp((a - .42) / max(w, .0001) + .5, 0., 1.) * uFade; if (a < .02) discard; vec3 col = c.rgb / max(c.a, .001); if (c.a > .98) col = c.rgb; gl_FragColor = vec4(col * tint * mix(.86, 1., smoothstep(0., .35, vY)), a);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+export class Billboard {
+  constructor(scene) {
+    this.scene = scene; this.root = new THREE.Group(); this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, alphaToCoverage: true, side: THREE.DoubleSide, uniforms: { map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, ...Object.fromEntries(['uT', 'uWalk', 'uPh', 'uLean', 'uSquash', 'uSway', 'uDroop', 'uShake', 'uHop', 'uLeg', 'uSit'].map((k) => [k, { value: 0 }])) } }); this.u = this.mat.uniforms;
+    this.mesh = new THREE.Mesh(plane, this.mat); this.mesh.frustumCulled = false; this.root.add(this.mesh); SH ||= new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }); this.shadow = new THREE.Mesh(shGeo, SH.clone()); this.shadow.renderOrder = 1; scene.add(this.root, this.shadow); this.flip = 1; this.flipTo = 1; this.t = Math.random() * 10;
+  }
+  image(img, pxPerM, feet) { this.img = img; this.u.map.value = texOf(img); const b = bodyBox(img); this.pw = b.w / pxPerM; this.ph = b.h / pxPerM; this.dy = -(1 - (feet ?? b.bot)) * this.ph; }
+  place(x, y, z, camX, camZ, groundY = y) { this.root.position.set(x, y + (this.dy || 0) * (this.scale || 1), z); this.root.rotation.y = Math.atan2(camX - x, camZ - z); this.mesh.scale.set((this.pw || 1) * this.flip * (this.scale || 1), (this.ph || 1) * (this.scale || 1), 1); const h = Math.max(0, y - groundY), s = Math.max(0.25, 1 - h * 0.35) * Math.min(0.95, 0.4 + (this.pw || 1) * 0.38) * (this.scale || 1); this.shadow.position.set(x, groundY + 0.012, z); this.shadow.scale.set(s, 1, s * 0.8); this.shadow.material.opacity = Math.max(0.15, 1 - h * 0.5) * this.u.uFade.value; }
+  show(v) { this.root.visible = this.shadow.visible = v; }
+  dispose() { this.scene.remove(this.root, this.shadow); this.mat.dispose(); this.shadow.material.dispose(); }
+}
+
+// 자세별 움직임. 그림이 한 장뿐이어도 감정이 보이게 한다
+const MOOD = {
+  joy: (t) => { const p = Math.abs(Math.sin(t * 5.2)); return { hop: p * 0.12, squash: (p - 0.5) * 0.07, sway: Math.sin(t * 5.2) * 0.05 }; },
+  sad: () => ({ droop: 1.6, squash: -0.02 }), angry: (t) => ({ shake: 0.6 + 0.4 * Math.sin(t * 3), squash: Math.sin(t * 9) * 0.012, lean: 0.03 }),
+  surprise: (t, k) => ({ hop: Math.max(0, Math.sin(Math.min(k * 7, Math.PI))) * 0.16, squash: Math.exp(-k * 5) * 0.12, shake: Math.exp(-k * 3) }), shy: (t) => ({ sway: Math.sin(t * 2.4) * 0.06, squash: -0.015 }),
+  sleep: (t) => ({ droop: 1.2 + Math.sin(t * 1.1) * 0.5, squash: Math.sin(t * 1.1) * 0.014, sway: Math.sin(t * 0.55) * 0.04 }), dance: (t) => ({ hop: Math.abs(Math.sin(t * 6)) * 0.07, sway: Math.sin(t * 6) * 0.12, squash: Math.sin(t * 12) * 0.03, lean: Math.sin(t * 3) * 0.06 }),
+  bow: (t, k) => { const e = Math.min(1, k * 3) * (k < 1.6 ? 1 : Math.max(0, 1 - (k - 1.6) * 2)); return { squash: -0.1 * e, droop: 2.4 * e }; }, wave: (t) => ({ sway: Math.sin(t * 7) * 0.035, hop: Math.abs(Math.sin(t * 3.5)) * 0.02 }), sit: () => ({ squash: -0.004 }),
+};
+export const MOOD_MARK = { joy: '♪', sad: 'tear', angry: 'vein', surprise: '!', shy: '♥', sleep: 'z', dance: '♬', wave: null, bow: null, sit: null };
+
+// 사원 한 명: 그림 고르기 + 움직임
+export class Actor extends Billboard {
+  constructor(scene, prof, opt) { super(scene); this.avatar = new Avatar(prof, opt); this.pos = new THREE.Vector3(); this.heading = 0; this.move = 0; this.pose = null; this.poseT = 0; this.vy = 0; this.ph0 = 0; this.blinkAt = 2 + Math.random() * 3; this.w = 0; this.run = 0; this.lag = 0; this.lastH = 0; }
+  setPose(p) { if (this.pose === p) return; this.pose = p; this.poseT = 0; }
+  update(dt, cam, ground, light) {
+    this.t += dt; this.poseT += dt; const u = this.u, moving = this.move === 1 || this.move === 2, air = this.move === 3; this.w = damp(this.w, moving ? 1 : 0, 12, dt); this.run = damp(this.run, this.move === 2 ? 1 : 0, 8, dt); const rate = 8.2 + this.run * 5.2; if (moving) this.ph0 += dt * rate; const step = Math.sin(this.ph0);
+    // 바라보는 방향과 카메라의 각도로 앞/옆/뒤 그림을 고른다
+    const toCam = Math.atan2(cam.x - this.pos.x, cam.z - this.pos.z), d = wrap(this.heading - toCam), ad = Math.abs(d); this.isBack = this.isBack ? ad > 1.75 : ad > 2.05; if (ad > 0.3 && ad < Math.PI - 0.3) this.flipTo = d > 0 ? 1 : -1; if (this.pose && this.pose !== 'sit') this.flipTo = this.flipTo || 1; this.flip = damp(this.flip, this.flipTo, 16, dt); if (Math.abs(this.flip) < 0.08) this.flip = 0.08 * this.flipTo;
+    this.blinkAt -= dt; if (this.blinkAt < -0.13) this.blinkAt = 2 + Math.random() * 4; const blink = this.blinkAt < 0; let want, frame = 0;
+    if (air) want = 'jump'; else if (moving) { const a = step > 0; if (this.isBack) want = a ? 'backwalk1' : 'backwalk2'; else if (this.move === 2) { want = 'run'; frame = a ? 0 : 1; } else want = a ? 'walk1' : 'walk2'; } else if (this.pose) { want = this.pose; frame = (this.poseT * (this.pose === 'dance' ? 2.6 : 3.4) | 0) % 2; if (this.pose === 'sit' && this.isBack) want = 'back'; } else want = this.isBack ? 'back' : 'idle';
+    const got = this.avatar.get(want, frame, blink && !this.isBack), still = got.own && got.state !== want && !(want === 'run' && /^walk/.test(got.state)); if (this.img) texOf(this.img); if (got.img !== this.img || this.av !== this.avatar.version) { this.av = this.avatar.version; if (got.own) { const idle = this.avatar.get('idle').img, b = bodyBox(idle); this.image(got.img, (b.bot - b.top) * b.h / BODY); } else this.image(got.img, 400 * (got.img.dollK || 1), 752 / 768); }
+    // 움직임 합치기
+    const m = this.pose && !moving && !air ? MOOD[this.pose]?.(this.poseT, this.poseT) || {} : {}, gain = got.own ? 1 : 0.45, bob = Math.abs(step); u.uT.value = this.t; u.uWalk.value = this.w; u.uPh.value = this.ph0; u.uLeg.value = damp(u.uLeg.value, moving && still ? 1 : 0, 10, dt);
+    const turn = wrap(this.heading - this.lastH) / Math.max(dt, 0.001); this.lastH = this.heading; this.lag = damp(this.lag, Math.max(-1, Math.min(1, turn * 0.05)), 6, dt);
+    u.uSquash.value = damp(u.uSquash.value, (m.squash || 0) + (moving ? (bob - 0.6) * 0.045 * (0.6 + this.run) : 0) + (air ? Math.max(-0.05, Math.min(0.1, this.vy * 0.018)) : 0) + (this.land > 0 ? -0.13 * this.land : 0), 24, dt); if (this.land > 0) this.land = Math.max(0, this.land - dt * 5);
+    u.uSway.value = damp(u.uSway.value, (m.sway || 0) + (moving ? step * 0.03 * gain * this.flipTo : 0) - this.lag * 0.06, 14, dt); u.uLean.value = damp(u.uLean.value, (m.lean || 0) + (moving && !this.isBack && ad > 0.5 ? 0.02 + this.run * 0.09 : 0), 9, dt); u.uDroop.value = damp(u.uDroop.value, m.droop || 0, 6, dt); u.uShake.value = damp(u.uShake.value, m.shake || 0, 12, dt); u.uHop.value = damp(u.uHop.value, (m.hop || 0) + (moving ? bob * (0.035 + this.run * 0.045) * (got.own ? 1.2 : 0.8) : 0), 26, dt);
+    this.dip = damp(this.dip || 0, this.pose === 'sit' && this.isBack && !moving ? 0.3 : 0, 20, dt); u.tint.value.setRGB(...light); { const f = this.pose === 'sit' && !this.isBack && !moving ? 0.34 : 0; u.uSit.value = damp(u.uSit.value, f ? 1 : 0, 20, dt); this.out = damp(this.out || 0, f ? 0.06 : 0, 20, dt); } const cl = Math.hypot(cam.x - this.pos.x, cam.z - this.pos.z) || 1, ox = (cam.x - this.pos.x) / cl * this.out, oz = (cam.z - this.pos.z) / cl * this.out; this.place(this.pos.x + ox, this.pos.y - this.dip, this.pos.z + oz, cam.x, cam.z, ground);
+  }
+  dispose() { this.avatar.dispose(); super.dispose(); }
+}
+export { Avatar, bodyBox };

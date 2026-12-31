@@ -1,0 +1,319 @@
+// 게임 본체: 화면, 조작, 시점, 문, 할 일, 온라인을 하나로 묶는다.
+import * as THREE from 'three';
+import { buildSteps, stepSound, CAB } from './world/building.js';
+import { Lighting, setupRenderer } from './world/light.js';
+import { LF } from './world/materials.js';
+import { Sky, phase } from './world/sky.js';
+import { Space } from './world/physics.js';
+import { Actor, Billboard, MOOD_MARK, sweepTextures, wrap, damp } from './actor.js';
+import { Lifts, ORDER } from './elevator.js';
+import { Npcs, npcMutter } from './npcs.js';
+import { TALK } from './talk.js';
+import { GameAudio } from './audio.js';
+import { Net, store } from './net.js';
+import { setupEntry } from './entry.js';
+import { createHud } from './hud.js';
+import { withSprites, clearSprites } from './localdb.js';
+import { EMOTES, POSES, OPEN_FLOORS, canEnter, eul, itemOf } from './shared.js';
+import { kst, newYear } from './time.js';
+import { LOGO } from './config.js';
+import * as daily from './daily.js';
+import * as ui from './ui.js';
+import { Reflect } from './world/reflect.js';
+import { Fireworks, Marks } from './effects.js';
+import { advance, daysJobs, status } from './jobs.js';
+import { broadcast, period } from './pa.js';
+import { showCard } from './cardtap.js';
+import { createInteract } from './interact.js';
+import { newFrame } from './avatar.js';
+
+const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
+const enc = (v) => Math.max(0, Math.min(8000, Math.round((v + 40) * 100))), dec = (v) => v / 100 - 40, deg = (h) => ((Math.round(h * 180 / Math.PI) % 360) + 360) % 360, rad = (d) => wrap(d * Math.PI / 180);
+const coarse = matchMedia('(pointer: coarse)').matches, saved = store.get();
+const settings = { ...ui.defaultSettings(), quality: coarse ? 'low' : 'mid', ...(saved.settings || {}) };
+const net = new Net(), audio = new GameAudio();
+
+/* ---------- 화면 ---------- */
+const canvas = $('#view'), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.06, 420); let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); setupRenderer(renderer); } catch (e) { console.warn('3D를 켤 수 없음', e); }
+const light = renderer && new Lighting(renderer, scene), sky = new Sky(scene), npcs = new Npcs(scene), marks = new Marks(scene), fire = new Fireworks(scene), reflect = renderer && new Reflect(renderer, scene); scene.fog = new THREE.Fog('#ffffff', 400, 900);
+function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, { low: 1, mid: 1.5, high: 2 }[settings.quality])); renderer.setSize(w, h, false); reflect.size(w, h); }
+const baseFov = () => { const p = innerWidth < innerHeight; return view === 1 ? (p ? 78 : 68) : p ? 72 : 58; };
+let view = [1, 2, 3].includes(saved.view) ? saved.view : 3, yaw = 0, pitch = -0.12, dist = 3.6, shownDist = 3.6; addEventListener('resize', resize);
+
+const R = 0.24, SEAT_DROP = 0.43; // 몸 반지름, 앉은 그림의 엉덩이 높이
+/* ---------- 상태 ---------- */
+const me = { id: 'me', prof: null, f: '1F', pos: new V3(), vel: new V3(), y: 0, vy: 0, air: false, heading: Math.PI, move: 0, pose: null, seat: null, s: null, i: null, u: 0, actor: null, avatar: null }, people = new Map(), hidden = new Set(saved.hidden || []), keys = new Set(), stick = { x: 0, y: 0, run: false };
+let fl = null, space = null, lifts = null, room = null, paused = true, loops = [], time = 0, night = false, ph = 'day', stepAt = 0, lastSend = 0, tapped = false, transit = 0, kicked = false;
+const boardCv = document.createElement('canvas'); boardCv.width = 1000; boardCv.height = 600; const wipe = () => { const g = boardCv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1000, 600); }; wipe(); let boardTex = null;
+const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/logo_symbol.png'; }) : Promise.resolve(null); let logo = null;
+
+const G = (window.SAJANG = {
+  met(p) { daily.addTo('met', p.name); },
+  net, settings, hidden, people, boardCv, onBoard: null, get me() { return me; }, get floor() { return me.f; }, get night() { return night; }, sfx: (n) => audio.play(n), audio,
+  setSetting(k, v) { settings[k] = v; store.set({ settings }); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); },
+  hold: (i) => IA.hold(i), offer: (to, kind) => IA.offer(to, kind), cheer: (to, k) => IA.cheer(to, k),
+  onProfile(p) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); },
+  hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); },
+  edit() { release(); entry.open(me.prof); }, async quit() { try { if (!net.solo) await net.api('/api/me', { method: 'DELETE' }); net.close(); await clearSprites(); store.clear(); location.reload(); } catch (x) { hud.toast(x.message); } },
+  stroke(s, mine) { const g = boardCv.getContext('2d'); g.strokeStyle = g.fillStyle = s.c; g.lineWidth = s.w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); const p = s.p; if (p.length === 2) { g.arc(p[0], p[1], s.w / 2, 0, 7); g.fill(); } else { g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); } if (mine) { net.send({ t: 'draw', c: s.c, w: s.w, p: s.p }); fired('draw'); } if (boardTex) boardTex.needsUpdate = true; G.onBoard?.(); },
+  askNotes() { net.solo ? net.emit('notes', { list: store.get().notes || [] }) : net.send({ t: 'notes' }); },
+  sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
+  pickDrop: (e) => IA.pick(e), IA: null, sit, stand, tap, step, get state() { return { fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, prepare, ready, choose, talkTo, setPose, jump,
+});
+function applyQuality() { if (!renderer) return; renderer.shadowMap.enabled = settings.quality !== 'low'; light.sun.castShadow = settings.quality !== 'low'; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); reflect.on = settings.quality === 'high'; resize(); }
+function theme(force) { const k = kst(), m = settings.theme, n = m === 'night' ? 'night' : m === 'day' ? 'day' : phase(k.h); if (n === ph && !force) return; ph = n; night = n === 'night'; ui.applyTheme(night); if (fl) dress(); }
+
+/* ---------- 층 짓기와 바꾸기 ---------- */
+const built = new Map(), jobs = new Map();
+function prepare(f) { if (!built.has(f) && !jobs.has(f)) jobs.set(f, buildSteps(f, { logo })); } function ready(f) { return built.has(f); }
+function work(ms) { const [f, job] = jobs.entries().next().value || []; if (!job) return; const end = performance.now() + ms; let r; do r = job.next(); while (!r.done && performance.now() < end); if (r.done) { jobs.delete(f); const x = r.value; x.space = new Space(x); x.used = performance.now(); built.set(f, x); evict(f); } }
+function evict(keep) { const max = settings.quality === 'low' ? 2 : 4; while (built.size > max) { const [k, x] = [...built].filter(([k]) => k !== keep && k !== me.f).sort((a, b) => a[1].used - b[1].used)[0] || []; if (!k) return; built.delete(k); x.group.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal') { o.material.map?.dispose(); o.material.dispose(); } }); x.lightmap.tex.dispose(); } }
+function dress() { if (!renderer) return; const F = fl.F; light.set({ night, outdoor: !!F.roof, basement: !!F.basement, w: fl.w, d: fl.d }); LF.uLF.value = fl.lightmap.tex; LF.uLFr.value.set(...fl.lightmap.rect); LF.uLFh.value = fl.h; relight(); sky.set(ph, UP[fl.f], fl.f !== 'B1'); scene.background = new THREE.Color(fl.f === 'B1' ? '#111214' : '#9fb4c6'); reflect.floor(fl); music(); }
+function useFloor(f) {
+  if (!built.has(f)) { prepare(f); while (!built.has(f)) work(50); } if (fl) scene.remove(fl.group); fl = built.get(f); fl.used = performance.now(); space = fl.space; scene.add(fl.group); me.f = f; me.landed = false; lifts.setFloor(fl); refreshColliders(); npcs.setFloor(fl, space); IA.floor(); dress(); marks.clear();
+  if (fl.board) { if (!fl.boardMesh) { boardTex ||= Object.assign(new THREE.CanvasTexture(boardCv), { colorSpace: THREE.SRGBColorSpace }); const [w, h] = fl.board.size; fl.boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.985, h * 0.98), new THREE.MeshBasicMaterial({ map: boardTex, color: '#e6e6e2', toneMapped: false })); fl.boardMesh.applyMatrix4(fl.board.m); fl.boardMesh.translateZ(0.004); fl.group.add(fl.boardMesh); } }
+  for (const l of loops) l.stop(0.5); loops = []; const L = { server: ['server_hum', 0.5], fan: ['server_hum', 0.35], generator: ['server_hum', 0.8], hum: ['fridge_hum', 0.5] }; for (const s of fl.sounds.slice(0, 7)) { const [n, g] = L[s.name] || []; if (n) loops.push(audio.loop(n, { x: s.x, z: s.z, gain: g })); } for (const r of fl.F.rooms) if (r.sound === 'cafe') loops.push(audio.loop('cafe_murmur', { x: fl.X((r.r[0] + r.r[2]) / 2), z: fl.Z((r.r[1] + r.r[3]) / 2), gain: 0.7 }));
+  room = undefined; hud.setFloor(f, fl.F.title, ''); refreshPeople(); for (const e of people.values()) if (e.f === f) e.snap = true;
+}
+function refreshColliders() { space.setExtra(lifts.colliders()); }
+// 층을 옮긴다. cab: 타고 온 엘리베이터 칸, stair: {room, dir}
+function changeFloor(f, cab, stair) {
+  const old = fl, q0 = cab && old.cabs[cab.i]; useFloor(f); if (cab) { const q = fl.cabs[cab.i]; me.pos.x += q.x - q0.x; me.pos.z += q.z - q0.z; cab.at = lifts.fi; refreshColliders(); }
+  else if (stair) { const s = fl.stairs.find((x) => x.room === stair.room && x.dir === -stair.dir); me.pos.set(s.cx, s.y, Math.max(s.ze + 0.35, s.z1 - 1.8)); yaw = 0; me.heading = Math.PI; me.vel.set(0, 0, 0); me.landed = true; }
+  net.send({ t: 'floor', f, x: enc(me.pos.x), y: enc(me.pos.z), z: Math.round(me.pos.y * 100), h: deg(me.heading) }); sent.a = -1; me.pose = null; me.actor.setPose(null); me.seat = null; snapCam(); daily.today(); fired('floor:' + f);
+}
+const LOCKED = { '4F': '4층은 권한자 전용입니다. 권한이 확인되지 않습니다.', B1: '지하 1층은 관계자 외 출입 제한입니다.' }, deny = (f) => { hud.toast(OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f] || LOCKED['4F'], 4000); };
+function takeStairs(s) { const i = ORDER.indexOf(me.f); let j = i + s.dir; const skipped = []; while (ORDER[j] && !canEnter(me.prof.rank, ORDER[j])) { skipped.push(ORDER[j]); j += s.dir; } if (!ORDER[j]) { transit = 2.5; audio.play('door_locked'); deny(skipped[0] || me.f); return; } fade(() => { changeFloor(ORDER[j], null, s); fired('stairs'); if (skipped.length) hud.toast(`${skipped[0].replace('F', '층')} 문은 잠겨 있어서 그대로 지나쳤다.`, 4500); }); transit = 1.5; }
+const fader = $('#fade'); let fading = false; function fade(fn) { if (fading) return; fading = true; fader.classList.add('on'); setTimeout(() => { fn(); requestAnimationFrame(() => setTimeout(() => { fader.classList.remove('on'); fading = false; }, 120)); }, 260); }
+
+/* ---------- 조작 ---------- */
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), busy = () => paused || ui.isOpen() || document.body.classList.contains('entering');
+const release = () => { keys.clear(); stick.x = stick.y = 0; };
+addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyV') setView({ 1: 3, 3: 2, 2: 1 }[view]); });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+// 화면을 잡고 끄는 느낌: 왼쪽으로 끌면 오른쪽을 본다. 설정에서 뒤집을 수 있다
+function look(dx, dy) { const k = 0.0042 * settings.sens * (settings.invertDrag ? -1 : 1); yaw = wrap(yaw + dx * k); pitch = Math.max(-1.25, Math.min(1.1, pitch + dy * k * 0.8)); }
+let drag = null; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => { audio.unlock(); document.activeElement?.blur?.(); if (busy()) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, d: 0, t: performance.now() }; try { canvas.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('grab'); });
+canvas.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.d += Math.abs(dx) + Math.abs(dy); look(dx, dy); });
+const drop = (e) => { if (!drag || drag.id !== e.pointerId) return; const t = drag; drag = null; document.body.classList.remove('grab'); if (e.type === 'pointerup' && t.d < 7 && performance.now() - t.t < 450) tap(e.clientX, e.clientY); }; canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(1.3, Math.min(7, dist * (1 + Math.sign(e.deltaY) * 0.12))); }, { passive: false });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function tap(x, y) {
+  if (busy()) return; ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, camera); const car = inCab(); if (car) { const hit = ray.intersectObjects(lifts.copMeshes(car))[0]; if (hit && lifts.tap(car, hit.uv) !== null) return; }
+  const list = []; for (const e of IA.drops.values()) if (e.b) list.push([e.b.mesh, () => { if (Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.4) G.pickDrop(e); else hud.toast('조금 더 가까이 가야 해요.'); }]); for (const e of people.values()) if (e.actor && e.actor.root.visible) list.push([e.actor.mesh, () => openPerson(e)]); for (const n of npcs.list) if (n.ok) list.push([n.b.mesh, () => { if (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 3.4) talkTo(n); else hud.toast('조금 더 가까이 가야 해요.', 1800); }]);
+  let best = null; for (const [m, fn] of list) { const h = ray.intersectObject(m)[0]; if (h && h.distance < 14 && (!best || h.distance < best.d)) best = { d: h.distance, p: h.point, fn }; } if (best && space.ray(camera.position.x, camera.position.y, camera.position.z, best.p.x, best.p.y, best.p.z, 0, 1.5) > 0.96) best.fn();
+}
+function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); }
+function jump() { if (busy() || me.air) return; if (me.seat) return stand(); setPose(null); me.vy = 4.6; me.air = true; audio.play('jump', { gain: 0.6 }); }
+function setPose(k, seat) { if (k === me.pose && !seat) k = me.seat ? 'sit' : null; me.pose = k; me.actor?.setPose(k); net.send({ t: 'pose', a: k, ...(me.seat && k ? { s: me.seat.n } : {}) }); if (k && k !== 'sit') { audio.play('emote_' + k); fired('pose'); } if (view === 1 && k && k !== 'sit') hud.toast('3인칭이나 2인칭으로 바꾸면 표정이 보여요.', 2500); }
+function stand(quiet) { const s = me.seat; if (!s) return; me.seat = null; let [x, z] = s.back; if (Math.hypot(x - s.x, z - s.z) > 1.6 || !clearAt(x, z)) for (let i = 0; i < 24; i++) { const a = s.h + (i >> 1) * (i % 2 ? 1 : -1) * 0.55, d = 0.55 + (i / 8 | 0) * 0.3; if (clearAt(s.x + Math.sin(a) * d, s.z + Math.cos(a) * d)) { x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; break; } } me.pos.x = x; me.pos.z = z; me.pos.y = space.ground(x, z, 0.3); setPose(null); if (!quiet) audio.play('chair', { gain: 0.5 }); }
+const clearAt = (x, z) => { const q = { x, y: 0, z }; space.push(q, R); return Math.hypot(q.x - x, q.z - z) < 0.02; };
+// 고른 의자에 누가 있으면 조용히 바로 옆 빈 의자에 앉는다. 누구의 자리도 아니다
+function sit(s) {
+  if (me.seat) return; if (IA.taken(s.n)) { let best = null, bd = 3.2; fl.seats.forEach((q, n) => { const d = Math.hypot(q.x - s.x, q.z - s.z); if (n !== s.n && d < bd && Math.abs(q.y - s.y) < 0.4 && !IA.taken(n) && space.ray(me.pos.x, 1.2, me.pos.z, q.x, 1.2, q.z, 0, 1.6) >= 0.99) { bd = d; best = { ...q, n }; } }); if (!best) return; s = best; }
+  me.vel.set(0, 0, 0); me.seat = { ...s, back: [me.pos.x, me.pos.z] }; seatAt(me.pos, s); me.heading = s.h; yaw = wrap(s.h + Math.PI + (view === 3 ? 0.6 : 0)); if (view === 2) roomyYaw(); setPose('sit', true); audio.play(s.y > 0.455 ? 'chair' : 'sofa', { x: s.x, z: s.z }); fired('sit');
+}
+// 2인칭: 얼굴 앞이 막혀 있으면 덜 막힌 옆쪽으로 카메라를 돌린다
+function roomyYaw() { let best = 0, bd = -1; for (const o of [0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]) { const a = me.heading + Math.PI + o, t = space.ray(me.pos.x, me.pos.y + 1.2, me.pos.z, me.pos.x - Math.sin(a) * 2.6, me.pos.y + 1.45, me.pos.z - Math.cos(a) * 2.6, 0.14); if (t > bd + 0.12) { bd = t; best = o; } if (t > 0.92) break; } yaw = wrap(me.heading + Math.PI + best); }
+const seatAt = (p, s) => p.set(s.x + Math.sin(s.h) * 0.14, s.y - SEAT_DROP, s.z + Math.cos(s.h) * 0.14);
+
+/* ---------- 할 일 ---------- */
+const inCab = () => (fl && me.prof ? lifts.inside(me.pos) : null);
+// 지금 할 수 있는 일을 가까운 순서로 모은다. 할 일이 없으면 아무것도 안 보인다
+let choices = [];
+function findActs() {
+  const p = me.pos, c = inCab(); if (c) return c.state === 'moving' ? [] : [{ id: 'cop', label: '층 버튼 누르기', x: p.x, z: p.z, y: 1.3, run: () => panel(c) }]; if (hud.busy) return [];
+  const list = [], fx = view === 1 ? -Math.sin(yaw) : Math.sin(me.heading), fz = view === 1 ? -Math.cos(yaw) : Math.cos(me.heading), put = (x, z, r, o) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > r || (d > 0.3 && space.ray(p.x, p.y + 1.3, p.z, x, p.y + 1.3, z, 0, 1.9) < 0.88)) return; list.push({ y: 1.05, ...o, x, z, s: d - 0.5 * (d > 0.05 ? (dx * fx + dz * fz) / d : 1) + (o.w || 0) }); };
+  fl.acts.forEach((a, i) => { const need = a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true; if (need) put(a.x, a.z, a.r + 0.25, { id: 'a' + i, label: a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : -0.25 }); }); IA.find(put, me.seat);
+  for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.9, { id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.6, { id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
+  for (const e of people.values()) if (e.f === me.f && e.actor && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.7, { id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.7, { id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
+  list.sort((a, b) => a.s - b.s); if (me.seat) list.unshift({ id: 'up', label: '일어나기', x: p.x, z: p.z, y: p.y + 1.2, run: () => stand() }); return list.slice(0, 9);
+}
+function choose(id) { if (busy()) return; const a = choices.find((q) => q.id === id); if (!a) return; a.run(); choices = []; hud.setActions([]); }
+function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || a.id === 'cop' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
+function doing(a) {
+  const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { const r = lifts.call(); audio.play('elevator_call', at); if (r === 'busy') hud.toast('두 대 모두 다른 층으로 가는 중이에요.'); return; }
+  release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: ui.board, pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: ui.whiteboard })[a.type]?.(G);
+}
+const panel = (c) => { release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
+const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'] };
+// 간부(NPC)와 이야기하기. 대답을 고르면 다음 말이 달라진다
+let chat = null; const visits = new Map();
+function talkTo(n) {
+  const T = TALK[n.npc.id]; if (!T) return; release(); const v = visits.get(n.npc.id) ?? Math.floor(Math.random() * T.start.length); visits.set(n.npc.id, v + 1); chat = { n, T }; n.nod = 0.5; audio.play('chat_pop', { x: n.x, z: n.z }); const h = Math.atan2(n.x - me.pos.x, n.z - me.pos.z); if (!me.seat) me.heading = h; fired('npc'); fired('npc:' + n.npc.id); node(T.start[v % T.start.length], true);
+}
+function speak(line, replies) { const { n } = chat, my = chat; n.say = { m: line, t: 7 }; n.nod = 0.35; hud.talk({ name: n.npc.name, dept: n.npc.dept, img: n.b.img, line, replies: replies.map(([text, , sub]) => ({ text, sub })), onReply(i) { if (chat !== my) return; audio.play('ui_click'); const to = replies[i][1]; if (typeof to === 'function') to(); else if (to) node(to); else endChat(); }, onClose: () => { chat = null; } }); }
+function node(id, first) { const { T } = chat, q = T.nodes[id]; if (!q) return endChat(); const r = q.r.map(([t, to]) => [t, to]); if (first) { r.push(['오늘 할 일 있어요?', askWork]); if (me.i && itemOf(me.i).k !== 'trash') r.push([`${itemOf(me.i).n} 드릴게요`, () => { const n = chat.n; giveNpc(n); }]); } speak(q.say, r); }
+function askWork() { const { T } = chat, d = daily.today(), j = todays.map((q) => status(q, d.prog)).find((q) => !q.done); speak(j ? T.work.replace('{job}', j.text.split(': ').pop()) : T.nowork, [['다녀올게요', null], ['다른 얘기도 해요', T.start[(visits.get(chat.n.npc.id) || 0) % T.start.length]]]); }
+function endChat() { if (!chat) return; const { n, T } = chat; n.say = { m: T.bye, t: 4 }; chat = null; hud.talk(null); }
+function giveNpc(n) { const it = itemOf(me.i), i = me.i, T = TALK[n.npc.id]; if (!it) return; IA.act(me, 'give'); IA.hold(null); audio.play('plastic_rustle', { x: n.x, z: n.z }); marks.burst(n.x, 1.6, n.z, '♥', 5); daily.bump('given'); fired(`npc:${n.npc.id}:${typeof i === 'string' ? i : 'thing'}`); chat = { n, T }; speak(T.gift[it.k] || T.gift.thing, [['맛있게 드세요', null], ['또 올게요', null]].slice(it.k === 'thing' ? 1 : 0)); }
+const openPerson = (e) => { release(); ui.personCard(e, G); };
+
+/* 오늘의 업무: 부서와 날짜마다 다르다 */
+let todays = [], jobDay = ''; function planJobs() { todays = daysJobs(me.prof, net.solo); jobDay = `${daily.today().date}${me.prof.dept}${me.prof.rank}`; showJobs(); }
+const showJobs = () => hud.setTasks(todays.map((j) => status(j, daily.today().prog)));
+function fired(k) {
+  if (!me.prof || !todays.length) return; const d = daily.today(); if (jobDay !== `${d.date}${me.prof.dept}${me.prof.rank}`) planJobs(); const l = advance(todays, d.prog, k); if (!l.length) return; for (const { job, step, done, last } of l) if (done) { d.jobs.push(job.name); audio.play('stamp'); const n = todays.filter((j) => status(j, d.prog).done).length; hud.toast(n === todays.length ? '오늘의 업무를 전부 처리했어요. 결재란에 승인 도장이 찍혔습니다.' : `업무 처리: ${job.name} (${n}/${todays.length})`, 4600); if (n === todays.length) setTimeout(() => audio.play('success'), 400); marks.burst(me.pos.x, me.pos.y + 1.4, me.pos.z, '★', 9); } else if (last) { audio.play('pen'); hud.toast(`다음: ${job.steps[step + 1].t}`, 4200); } daily.touch(); showJobs();
+}
+
+/* 사내 방송과 시간대 조명 */
+let mood = period(), heard = ''; function announce() {
+  const b = broadcast(), p = period(); if (p.name !== mood.name) { mood = p; lampTo = p.k; relight(); } if (!b || b.key === heard || !me.prof || paused) return; heard = b.key; audio.play('pa_chime', { gain: 0.8 }); setTimeout(() => { hud.banner(`사내 방송  ${b.text}`, [], 11000); hud.log('사내 방송', b.text, true); }, 1500);
+}
+let lamp = mood.k, lampTo = mood.k; function relight() { if (!light || !fl || fl.F.roof) return; light.hemi.color.set(mood.color); light.hemi.intensity = (night ? 0.28 : 0.5) * mood.hemi; }
+function dimmer(dt) { if (Math.abs(lamp - lampTo) > 0.002) lamp = damp(lamp, lampTo, 1.2, dt); if (light) LF.uLFk.value = light.lampGain * (fl.F.roof || fl.F.basement ? 1 : lamp); }
+
+/* ---------- 문 ---------- */
+function updateDoors(dt) {
+  const who = [me.pos, ...[...people.values()].filter((e) => e.f === me.f && e.actor).map((e) => e.pos), ...npcs.list.filter((n) => n.moving)];
+  for (const d of fl.doors) {
+    const r = d.kind === 'auto' ? 2.3 : d.kind === 'stall' ? 0.95 : 1.25; let near = null; if (!d.lock) for (const p of who) if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < r + (d.want ? 0.35 : 0)) { near = p; break; } else ; else if (Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 0.8 && !(d.told > time)) { d.told = time + 6; audio.play('door_locked', d); hud.toast(d.lock); }
+    const w = near ? 1 : 0; if (w !== d.want) { d.want = w; const S = { auto: ['autodoor_open', 'autodoor_close'], stall: ['stall_open', 'stall_latch'] }[d.kind] || ['door_open', 'door_close']; if (w) { audio.play(S[0], d); if (d.kind !== 'auto') { const l = d.leaves[0], front = d.ax === 'x' ? near.z - d.z : near.x - d.x; d.dir = l.only || (d.ax === 'x' ? (front > 0 ? 1 : -1) : (front > 0 ? 1 : -1)); } if (d.card && near === me.pos) tapCard(); if (d.kind === 'auto' && me.f === '1F' && near === me.pos && !tapped && me.pos.z > d.z) gate(); } else if (d.open > 0.4) setTimeout(() => audio.play(S[1], d), d.kind === 'auto' ? 0 : 260); }
+    if (Math.abs(d.open - d.want) < 0.001) continue; d.open = Math.max(0, Math.min(1, d.open + (d.want ? dt / (d.kind === 'auto' ? 0.9 : 0.42) : -dt / (d.kind === 'auto' ? 1.1 : 0.6)))); const e = d.open * d.open * (3 - 2 * d.open);
+    for (const l of d.leaves) if (d.kind === 'auto') { const s = -l.sign * l.lw * 0.93 * e; if (d.ax === 'x') l.hinge.position.x = l.pos.x + s; else l.hinge.position.z = l.pos.z + s; } else l.hinge.rotation.y = l.base + (d.dir || 1) * l.sign * 1.5 * e;
+  }
+}
+// 사원증 찍기: 등록한 사원증 그림이 있으면 그 그림이 나온다
+function tapCard(text) { audio.play('badge_ok'); showCard(me.prof, text); }
+function gate() { tapped = true; setTimeout(() => { const first = daily.clockIn(); tapCard(`${kst().hm} ${first ? '출근' : '다시 입장'}`); fired('clock'); if (first) setTimeout(() => hud.toast(`${me.prof.name} 사원, 출근이 기록되었습니다. 지금은 ${mood.name}입니다.`, 4200), 1500); }, 350); }
+G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out} 퇴근`); fade(() => { if (me.f !== '1F') changeFloor('1F'); me.seat = null; setPose(null); me.pos.set(fl.start[0], 0, fl.d / 2 + 2.2); me.vel.set(0, 0, 0); me.heading = 0; yaw = Math.PI; tapped = false; snapCam(); hud.toast('수고하셨습니다. 조심히 들어가십시오.', 5000); }); };
+
+/* ---------- 나 움직이기 ---------- */
+
+function updateMe(dt) {
+  let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
+  if (me.seat) { if (len > 0.3) stand(); else { me.move = 0; return; } }
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
+  if (len > 0.05 && me.pose) setPose(null);
+  const v = Math.hypot(me.vel.x, me.vel.z), n = Math.max(1, Math.ceil(v * dt / 0.1)); for (let i = 0; i < n; i++) { me.pos.x += me.vel.x * dt / n; me.pos.z += me.vel.z * dt / n; space.push(me.pos, R); }
+  const g = space.ground(me.pos.x, me.pos.z, me.pos.y); me.gy = g; if (me.air) { me.vy -= 13.5 * dt; me.pos.y += me.vy * dt; if (me.pos.y <= g && me.vy < 0) { me.pos.y = g; me.air = false; me.actor.land = Math.min(1, -me.vy * 0.16); me.vy = 0; audio.play('land', { gain: 0.6 }); audio.play(stepOf(), { gain: 0.8 }); } } else if (g < me.pos.y - 0.32) { me.air = true; me.vy = 0; } else me.pos.y = damp(me.pos.y, g, 18, dt);
+  if (v > 0.25 && len > 0.05) { const h = Math.atan2(me.vel.x, me.vel.z); me.heading = wrap(me.heading + wrap(h - me.heading) * (1 - Math.exp(-14 * dt))); } me.move = me.air ? 3 : v > 0.35 && len > 0.05 ? (v > 3.2 ? 2 : 1) : 0;
+  if (!me.air && me.move) { stepAt += v * dt; if (stepAt > (me.move === 2 ? 1.15 : 0.72)) { stepAt = 0; audio.play(stepOf(), { gain: me.move === 2 ? 1 : 0.62 }); } }
+  if (me.landed && Math.abs(me.pos.y) < 1.1) me.landed = false; if (transit > 0) transit -= dt; else if (!me.landed) for (const s of fl.stairs) if (me.pos.x > s.x0 && me.pos.x < s.x1 && me.pos.z > s.ze + 0.35 && Math.abs(me.pos.y - s.y) < 0.3) { takeStairs(s); break; }
+}
+const stepOf = () => (inCab() ? 'step_marble' : me.gy > 0.25 && !fl.ramps.some((r) => me.pos.x > r.x0 && me.pos.x < r.x1 && me.pos.z > r.z0 && me.pos.z < r.zEnd) ? 'step_wood' : room?.stair ? 'step_concrete' : room ? stepSound(room.f) : 'step_concrete');
+// 자리마다 다른 빛을 캐릭터에도 준다
+function lightAt(x, z) { const [r, g, b] = fl.lightmap.at(x, z), o = !!fl.F.roof && !room?.id?.match(/evhall|storage/), out = o || (fl.f === '1F' && z > fl.d / 2), base = out ? (night ? [0.36, 0.4, 0.56] : ph === 'dusk' ? [0.86, 0.72, 0.68] : [1, 1, 1]) : night ? [0.5, 0.48, 0.47] : [0.66, 0.65, 0.64], k = night ? 0.62 : 0.5; return [Math.min(1.04, base[0] + r * k), Math.min(1.03, base[1] + g * k), Math.min(1.02, base[2] + b * k)]; }
+
+/* ---------- 카메라 ---------- */
+const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3; const snapCam = () => { camSnap = true; };
+function updateCam(dt) {
+  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0, bob = settings.shake && me.move && me.move < 3 ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
+  if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = 1; return; }
+  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
+  camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
+  // 벽 뒤로 카메라가 나가지 않게 당긴다
+  let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.h - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t; shownDist = camSnap || want < shownDist ? want : damp(shownDist, want, 5, dt); camSnap = false; camera.position.lerpVectors(pivot, camTo, Math.min(1, shownDist / D)); camera.position.y += shake; camera.lookAt(pivot.x, pivot.y + (view === 3 ? 0.1 : 0.02), pivot.z);
+  for (const b of [...npcs.list.map((n) => n.b), ...[...people.values()].map((e) => e.actor).filter(Boolean)]) if (b.root.visible) { const q = b.root.position, d = Math.hypot(q.x - camera.position.x, q.z - camera.position.z), back = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); b.u.uFade.value = damp(b.u.uFade.value, d < Math.min(2.2, back - 0.3) ? 0.22 : 1, 9, dt); }
+  me.actor.show(shownDist > 0.5); me.actor.u.uFade.value = Math.min(1, Math.max(0.0, (shownDist - 0.4) / 0.5));
+}
+
+/* ---------- 다른 사원 ---------- */
+function putPerson(p) { let e = people.get(p.id); if (!e) { e = { id: p.id, prof: p, pos: new V3(), to: new V3(), heading: 0, hTo: 0, move: 0, pose: null, s: null, i: null, u: 0, f: p.f || '1F', at: 0, go: 0 }; people.set(p.id, e); } Object.assign(e.prof, p); return e; }
+function setAt(e, m, snap) { e.to.set(dec(m.x), (m.z || 0) / 100, dec(m.y)); e.at = performance.now(); e.go = 0; if (m.h !== undefined && m.h !== null) e.hTo = rad(m.h); if (snap) { e.pos.copy(e.to); e.heading = e.hTo; } }
+// 서버는 방향이 바뀔 때만 알려 준다. 그 사이는 걷던 방향과 속도로 이어 그린다
+const SPEED = [0, 2.35, 4.7, 0], CROWD = { low: 22, mid: 45, high: 90 };
+function updatePeople(dt, cam) {
+  const near = [], now = performance.now(); for (const e of people.values()) if (e.f === me.f && !hidden.has(e.id)) { e.d2 = (e.pos.x - cam.x) ** 2 + (e.pos.z - cam.z) ** 2; near.push(e); } near.sort((a, b) => a.d2 - b.d2); const max = CROWD[settings.quality]; crowd = near.length;
+  for (const e of people.values()) if (e.actor && (e.f !== me.f || hidden.has(e.id))) { e.actor.dispose(); e.actor = null; IA.leave(e); e.avatar = null; }
+  for (let i = 0; i < near.length; i++) {
+    const e = near[i], age = (now - e.at) / 1000, moving = (e.move === 1 || e.move === 2) && age < 2.4; if (moving && age < 1.3) { const v = SPEED[e.move] * dt, x = e.to.x + Math.sin(e.hTo) * v, z = e.to.z + Math.cos(e.hTo) * v; if ((e.go += v) < 6 && space.ray(e.to.x, 0.9, e.to.z, x + Math.sin(e.hTo) * 0.2, 0.9, z + Math.cos(e.hTo) * 0.2, 0, 0.5) >= 1) { e.to.x = x; e.to.z = z; const b = space.base(x, z); if (b) e.to.y = b; } }
+    if (e.s != null && fl.seats[e.s]) { const s = fl.seats[e.s]; seatAt(e.to, s); e.hTo = s.h; }
+    if (e.snap || e.pos.distanceTo(e.to) > 4) { e.pos.copy(e.to); e.snap = false; } const k = 1 - Math.exp(-(e.move === 2 ? 10 : 8) * dt); e.pos.x += (e.to.x - e.pos.x) * k; e.pos.z += (e.to.z - e.pos.z) * k; e.pos.y += (e.to.y - e.pos.y) * (1 - Math.exp(-14 * dt)); e.heading = wrap(e.heading + wrap(e.hTo - e.heading) * (1 - Math.exp(-10 * dt)));
+    if (i >= max + (e.actor?.root.visible ? 3 : 0)) { e.actor?.show(false); continue; } if (!e.actor) { if (made >= 3) continue; made++; e.actor = new Actor(scene, e.prof, { k: near.length > 30 ? 0.34 : 0.5, lazy: true }); e.avatar = e.actor.avatar; e.actor.setPose(e.pose); IA.setHand(e, e.i, e.u); }
+    const a = e.actor; a.show(true); a.pos.copy(e.pos); a.heading = e.heading; a.move = e.move && age > 2.4 ? 0 : e.move; a.setPose(e.pose); if (i > 24 && (tick + i) % 2) { a.pos.copy(e.pos); a.place(e.pos.x, e.pos.y, e.pos.z, cam.x, cam.z, e.pos.y); continue; } a.update(i > 24 ? dt * 2 : dt, cam, e.s != null ? e.pos.y + SEAT_DROP - 0.43 : Math.min(e.pos.y, space.ground(e.pos.x, e.pos.z, e.pos.y + 0.1)), lightAt(e.pos.x, e.pos.z)); if (moving && i < 6) { e.st = (e.st || 0) + dt * (a.move === 2 ? 4.2 : 3); if (e.st > 1) { e.st = 0; audio.play('step_carpet', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } }
+  }
+}
+let crowd = 0, made = 0;
+function refreshPeople() { const n = people.size + (me.prof ? 1 : 0); hud.setPeople([...(me.prof ? [{ id: me.prof.id, prof: me.prof, f: me.f }] : []), ...[...people.values()].map((e) => ({ id: e.id, prof: e.prof, f: e.f }))]); hud.setOnline(net.solo ? 'solo' : net.live ? 'on' : 'down', n); }
+
+/* ---------- 이름표와 말풍선 ---------- */
+const tags = $('#tags'), tagOf = new Map(), pt = new V3();
+function tag(key, x, y, z, name, sub, say, stamp, npc) {
+  let t = tagOf.get(key); if (!t) { const el = document.createElement('div'), b = document.createElement('p'), n = document.createElement('span'), s = document.createElement('b'); el.className = npc ? 'tag npc' : 'tag'; b.className = 'bub'; n.className = 'nm'; s.className = 'stamp'; el.append(s, b, n); tags.append(el); t = { el, b, n, s }; tagOf.set(key, t); } t.seen = time;
+  pt.set(x, y, z); const d = pt.distanceTo(camera.position); pt.project(camera); const vis = pt.z < 1 && Math.abs(pt.x) < 1.1 && Math.abs(pt.y) < 1.2 && d < (say ? 16 : 11); if (vis && !(t.los > time)) { t.los = time + 0.25; t.clear = space.ray(camera.position.x, camera.position.y, camera.position.z, x, y - 0.3, z, 0, 1.7) > 0.97; } const show = vis && t.clear; if (t.show !== show) { t.show = show; t.el.style.display = show ? '' : 'none'; } if (!show) return;
+  t.el.style.transform = `translate(${((pt.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - pt.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(0.72, Math.min(1.05, 5.2 / (d + 1.5))).toFixed(3)})`; const nm = name + (sub ? `\n${sub}` : ''); if (t.nm !== nm) { t.nm = nm; t.n.replaceChildren(...(npc ? [Object.assign(document.createElement('em'), { textContent: 'NPC' })] : []), name, ...(sub ? [Object.assign(document.createElement('small'), { textContent: sub })] : [])); } if (t.say !== say) { t.say = say; t.b.textContent = say || ''; t.b.hidden = !say; } if (t.st !== stamp) { t.st = stamp; t.s.textContent = stamp || ''; t.s.hidden = !stamp; }
+}
+function updateTags(dt) {
+  const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if (m || s) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
+  const now = Date.now(); for (const n of npcs.list) { if (!n.ok) continue; if (n.say && (n.say.t -= dt) <= 0) n.say = null; const m = chat?.n === n ? '' : n.say?.m || (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 6 && !n.moving && chat?.n !== n ? npcMutter(n.npc, n.i, now) : '') || ''; tag('n:' + n.npc.id, n.x, (n.b.ph || 1.7) + 0.1, n.z, n.npc.name, n.npc.dept, m, '', true); }
+  IA.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
+  for (const [k, t] of tagOf) if (t.seen !== time) { t.el.remove(); tagOf.delete(k); }
+}
+
+/* ---------- 한 걸음 ---------- */
+let tick = 0;
+function step(dt) {
+  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; made = 0; newFrame(); work(paused ? 14 : lifts.riding ? 9 : 5); const now = Date.now();
+  if (!paused) {
+    updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night }); music(); }
+    if (tick % 6 === 0) { choices = busy() || chat ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); } send(now);
+  }
+  if (me.actor) { updateCam(dt); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis); } else orbit(dt);
+  updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, view); updateTags(dt); if (!paused) placeChoices(); dimmer(dt); moodMarks(dt); marks.update(dt, camera); party(dt, now); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); draw();
+}
+function draw() { if (!renderer || G.still) return; reflect.render(camera); renderer.render(scene, camera); if (shot) { const c = document.createElement('canvas'), s = renderer.domElement; c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); const f = shot; shot = null; f(c); } }
+let shot = null, orb = 0; function orbit(dt) { orb += dt * 0.05; const x = Math.sin(orb) * 3, z = fl.d / 2 - 3.6; camera.position.set(x, 1.9, z); camera.lookAt(x * 0.2, 1.35, 0); }
+// 감정 표시(음표, 눈물, 하트...)를 머리 위로 띄운다
+let moodT = 0; function moodMarks(dt) { if ((moodT += dt) < 0.55) return; moodT = 0; for (const e of [me, ...people.values()]) { const g = MOOD_MARK[e.pose]; if (g && e.actor?.root.visible && (e.actor.avatar.custom || Math.random() < 0.5)) marks.float(e.pos.x, e.pos.y + 1.45, e.pos.z, g); } }
+// 방향이나 속도가 바뀌면 바로, 곧게 걷는 동안은 띄엄띄엄 보낸다. 사람이 많을수록 더 아낀다
+let sent = { x: 0, z: 0, h: 0, a: 0, y: 0 };
+function send(now, force) {
+  if (net.solo) return; const p = me.pos, a = me.move, gap = now - lastSend, h = a === 1 || a === 2 ? Math.atan2(me.vel.x, me.vel.z) : me.heading, beat = people.size > 120 ? 1000 : people.size > 40 ? 700 : 450; if (!force) { if (me.seat) return; if (gap < 90) return; const turn = Math.abs(wrap(h - sent.h)), off = Math.hypot(p.x - sent.x, p.z - sent.z); if (a === sent.a && !(a ? turn > 0.21 && gap > 160 || gap > beat : turn > 0.35 && gap > 300 || off > 0.05 && gap > 200 || Math.abs(p.y - sent.y) > 0.05)) return; }
+  lastSend = now; sent = { x: p.x, z: p.z, y: p.y, h, a }; net.send({ t: 'move', x: enc(p.x), y: enc(p.z), z: Math.max(-400, Math.min(800, Math.round(p.y * 100))), h: deg(h), a: force && me.pose ? 0 : a });
+}
+function party(dt, now) { const ny = newYear(now); fire.update(dt, Boolean(ny?.fire) && me.f === 'RF', camera, () => audio.play('firework_burst', { gain: 0.7 }), () => audio.play('firework_launch', { gain: 0.4 })); }
+function music() { audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
+
+/* ---------- 화면 표시 ---------- */
+const pic = () => { if (busy() || !renderer) return; const act0 = me.actor; void act0; shot = (c) => { audio.play('camera_shutter'); fired('photo'); if (room) fired('photo:' + room.id); if (fl.F.roof) fired('photo:roof'); release(); ui.photo(G, c); }; };
+const hud = createHud(G, {
+  onChat(m) { me.say = m; me.sayT = 6; hud.log(me.prof.name, m); net.send({ t: 'chat', m }); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }, onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump, onPhoto: pic,
+  onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); },
+});
+const IA = (G.IA = createInteract({ scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p) }));
+lifts = new Lifts(scene, { audio, inCab, locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, others: () => [...people.values()].filter((e) => e.f === me.f).map((e) => e.pos), refreshColliders });
+{ const pick = lifts.pick.bind(lifts); lifts.pick = (c, f) => { const ok = pick(c, f); if (ok && inCab() === c) net.send({ t: 'lift', c: c.i, f }); return ok; }; }
+
+/* ---------- 서버에서 온 소식 ---------- */
+const given = new Set(), P = (id) => people.get(id);
+net.on('welcome', (m) => { hud.banner(null); for (const [id, e] of people) if (!m.people.some((p) => p.id === id)) { e.actor?.dispose(); IA.leave(e); people.delete(id); } me.id = m.id; Object.assign(me.prof, m.me); me.actor.avatar.update(me.prof); store.set({ profile: m.me }); for (const p of m.people) { const { f, x, y, z, h, a, i, u, s, ...prof } = p, e = putPerson(prof); e.f = f; e.pose = a; e.s = s ?? null; e.move = 0; IA.setHand(e, i, u); setAt(e, { x, y, z, h }, true); } const held = me.i, mine = held && (typeof held === 'string' ? held : held.o === me.id ? held.s : null); IA.welcome(m); if (mine && mine !== 'emptycup' && mine !== 'wrapper') net.send({ t: 'hold', i: mine }); if (me.seat) setPose('sit', true); else if (me.pose) setPose(me.pose, true); net.send({ t: 'board' }); refreshPeople(); sent.a = -1; });
+net.on('join', ({ p }) => { const { f, x, y, z, h, a, i, u, s, ...prof } = p, e = putPerson(prof); e.f = f; e.pose = a; e.s = s ?? null; e.move = 0; IA.setHand(e, i, u); setAt(e, { x, y, z, h }, true); hud.log('', `${p.name} 출근`, true); refreshPeople(); });
+net.on('leave', ({ id }) => { const e = P(id); if (!e) return; hud.log('', `${e.prof.name} 퇴근`, true); e.actor?.dispose(); IA.leave(e); people.delete(id); refreshPeople(); });
+net.on('moves', (m) => { for (const [id, x, y, z, h, a] of m.l) { const e = P(id); if (!e) continue; setAt(e, { x, y, z, h }); if (a) { e.pose = null; e.s = null; } e.move = a; } });
+net.on('pose', (m) => { const e = P(m.id); if (!e) return; e.pose = m.a; e.s = m.s ?? null; if (m.a) e.move = 0; if (e.s === null && m.a === null) e.to.y = Math.max(0, e.to.y); if (m.a && e.f === me.f && !hidden.has(e.id) && m.a !== 'sit') audio.play('emote_' + m.a, { x: e.pos.x, z: e.pos.z }); });
+net.on('floor', (m) => { const e = P(m.id); if (!e) return; const came = m.f === me.f && e.f !== me.f; e.f = m.f; e.pose = m.a ?? null; e.s = m.s ?? null; e.move = 0; setAt(e, m, true); if (came) lifts.arrive(e.pos.x, e.pos.z); refreshPeople(); });
+net.on('lift', (m) => { const c = lifts.cars[m.c]; if (c && inCab() === c && canEnter(me.prof.rank, m.f)) { c.next = ORDER.indexOf(m.f); if (c.state === 'idle') lifts.go(c, c.next); else if (c.state !== 'moving') lifts.close(c); hud.toast(`${P(m.id)?.prof.name || '다른'} 사원이 ${m.f} 버튼을 눌렀어요.`, 2500); } });
+net.on('chat', (m) => { const e = P(m.id); if (!e || hidden.has(m.id)) return; if (e.pos.distanceTo(me.pos) < 6) G.met(e.prof); e.say = m.m; e.sayT = 6; hud.log(e.prof.name, m.m); audio.play('chat_pop', { x: e.pos.x, z: e.pos.z }); });
+net.on('emote', (m) => { const e = P(m.id); if (e && !hidden.has(m.id)) { e.stamp = EMOTES[m.e] || ''; e.stT = 3; audio.play('stamp', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } });
+net.on('hold', (m) => { if (m.id === me.id) return IA.got(m.i, m.u); const e = P(m.id); if (e) { if (e.actor) IA.setHand(e, m.i, m.u); else { e.i = m.i; e.u = m.u; } } });
+for (const [k, f] of Object.entries(IA.on)) net.on(k, f);
+net.on('profile', ({ p }) => { if (p.id === me.id) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); return; } const e = P(p.id); if (e) { Object.assign(e.prof, p); e.actor?.avatar.update(e.prof); refreshPeople(); } });
+net.on('give', (m) => { if (hidden.has(m.from)) return; G.met(m.p); const isNew = daily.keepCard(m.p), had = given.has(m.from); audio.play('card_swish'); hud.log('', `${m.p.name} 사원의 명함을 받았어요`, true); hud.toast(isNew ? `${m.p.name} 사원의 명함을 명함첩에 넣었어요.` : `${m.p.name} 사원이 새 명함을 건넸어요.`); if (P(m.from) && !had) { given.add(m.from); hud.banner(`${m.p.name} 사원에게 내 명함도 건넬까요?`, [{ text: '건네기', onClick: () => G.offer(m.from, 'card') }, { text: '나중에', onClick() {} }]); } });
+net.on('board', (m) => { wipe(); for (const s of m.list) G.stroke(s); if (boardTex) boardTex.needsUpdate = true; }); net.on('boardclear', () => { wipe(); if (boardTex) boardTex.needsUpdate = true; G.onBoard?.(); }); net.on('draw', (m) => { if (m.id !== me.id) G.stroke(m); });
+net.on('error', (m) => { if (m.code === 'seat') { const s = me.seat; if (s) { stand(true); const e = [...people.values()].find((q) => q.f === me.f && q.s === s.n); if (e || !busySeat.has(s.n)) { busySeat.add(s.n); setTimeout(() => busySeat.delete(s.n), 1500); sit(s); } } return; } if (m.code === 'auth') { net.close(); store.set({ token: null, profile: null }); net.token = null; leaveWorld(); entry.open(null); } else if (['banned', 'full', 'rate'].includes(m.code)) { net.stop = m.code !== 'rate'; hud.banner(m.message); } hud.toast(m.message); });
+net.on('down', () => { hud.banner('연결이 끊겨서 다시 잇고 있어요.'); refreshPeople(); });
+net.on('kick', (m) => { kicked = true; hud.banner(m.message, [{ text: '여기서 다시 들어가기', onClick: () => { kicked = false; connect(); } }]); });
+const busySeat = new Set(), taken0 = IA.taken; IA.taken = (n) => busySeat.has(n) || taken0(n);
+const connect = () => net.connect(() => ({ f: me.f, x: enc(me.pos.x), y: enc(me.pos.z), z: Math.round(me.pos.y * 100), h: deg(me.heading) }));
+
+/* ---------- 들어오고 나가기 ---------- */
+function leaveWorld() { paused = true; for (const e of people.values()) { e.actor?.dispose(); IA.leave(e); } people.clear(); IA.reset(); IA.leave(me); me.actor?.dispose(); me.actor = null; me.prof = null; hud.show(false); }
+function enter(profile, first) {
+  me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
+  const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); hud.setItem(null); planJobs(); refreshPeople(); lifts.cars.forEach((c, i) => { c.at = c.pos = i ? 3 : 1; c.state = 'idle'; c.door = 0; }); refreshColliders();
+  if (net.solo) hud.banner('미리보기예요. 서버에 올리면 다른 사원도 보여요.', [], 7000); else connect(); if (first) { setTimeout(() => ui.keys(G), 900); } if (!renderer) hud.banner('이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
+}
+let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = last ? (t - last) / 1000 : 0.016; last = t; if (document.hidden) return; if (settings.quality === 'low' && dt < 0.012) { last = t - dt * 1000; return; } try { step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } } }
+setInterval(() => { announce(); const k = kst(), ny = newYear(); hud.setClock(ny?.left ? `새해까지 ${Math.floor(ny.left / 60)}분 ${String(ny.left % 60).padStart(2, '0')}초` : `${k.hm} ${mood.name}`); if (k.s === 0) theme(); if (me.prof && ny?.left && ny.left <= 600 && ny.left > 30 && !G.toldNY) { G.toldNY = true; hud.toast(`${Math.ceil(ny.left / 60)}분 뒤면 새해예요. 옥상에서 같이 봐요.`, 9000); } if (ny?.fire && !G.cheered && me.prof) { G.cheered = true; hud.toast(`${ny.year}년입니다. 새해 복 많이 받으십시오.`, 12000); } }, 1000);
+setInterval(() => { if (me.prof && !document.hidden) daily.bump('minutes'); }, 60_000);
+
+const cfg = await net.probe();
+const entry = setupEntry({ net, needCode: cfg.needCode, onResume: () => ui.resume(async (code) => { net.token = code; try { const { profile } = await net.api('/api/me'); store.set({ token: code, profile }); location.reload(); } catch (x) { net.token = null; throw x.status === 401 ? new Error('맞는 코드가 아니에요. 다시 확인해 주세요.') : x; } }),
+  onDone(res, edited) { if (res.token) net.token = res.token; audio.unlock(); if (edited && me.prof) { Object.assign(me.prof, res.profile); if (res.profile.src) me.prof.src = res.profile.src; me.actor.avatar.update(me.prof); refreshPeople(); hud.toast('출입증을 새로 뽑았어요.'); } else enter(res.profile, true); } });
+logo = await logoReady; const boot = $('#bootMsg'); prepare('1F'); { let n = 0; await new Promise((ok) => { const go = () => { work(24); if (boot) boot.textContent = `사옥 문을 여는 중이에요${'.'.repeat(n++ / 6 % 4 | 0)}`; ready('1F') ? ok() : setTimeout(go, 0); }; go(); }); }
+theme(true); useFloor('1F'); audio.setVolume(settings); applyQuality(); setView.silent = true; resize();
+let resumed = null; if (saved.profile) { if (net.solo) resumed = saved.profile.id === 'me' ? await withSprites(saved.profile) : null; else if (net.token) { try { resumed = (await net.api('/api/me')).profile; } catch (x) { if (x.status === 401) store.set({ token: null, profile: null }); } } }
+$('#boot')?.remove(); if (resumed) enter(resumed, false); else entry.open(null); requestAnimationFrame(frame); G.booted = true;

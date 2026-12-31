@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>화면 크기 점검</title>
+<style>body{margin:0;background:#777;display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-items:flex-start}iframe{border:0;background:#fff}</style>
+<!-- 개발용: 여러 크기로 게임 화면의 단추 배치를 본다. 예: phone.html?s=412x915,360x640&do=talk -->
+<script>
+const q = new URLSearchParams(location.search), sizes = (q.get('s') || '412x915').split(','), act = q.get('do') || 'hud';
+const profile = { id: 'me', name: '버튼', handle: '', dept: 'creative', gen: '5기', rank: 'staff', motto: '', look: {}, sp: {}, no: 'SC-05-002' };
+localStorage.setItem('sajang-online', JSON.stringify(act === 'entry' ? {} : { profile, view: 3 }));
+for (const s of sizes) { const [w, h] = s.split('x').map(Number), f = document.createElement('iframe'); f.width = w; f.height = h; f.src = q.get('src') || '../public/index.html'; document.body.append(f);
+  const t = setInterval(() => { const c = f.contentWindow; if (!c || c.location.href === 'about:blank' || c.patched) return; c.patched = true; const m = c.matchMedia.bind(c); c.matchMedia = (x) => (/coarse/.test(x) ? { matches: !q.has('mouse'), addEventListener() {} } : m(x)); clearInterval(t);
+    const go = setInterval(() => { const G = c.SAJANG; if (!G?.booted) return; clearInterval(go); setTimeout(() => { const { fl, space, npcs } = G.state, me = G.me, step = (n) => { for (let i = 0; i < n; i++) G.step(1 / 30); }; c.document.querySelector('#dlgClose')?.click(); const near = (a, d = 0) => { me.pos.set(...(([x, z]) => [x, 0, z])(space.snap(a.x, a.z + d))); step(12); };
+      if (act === 'cafe') { G.hold('latte'); near(fl.acts.find((a) => a.type === 'coffee')); } if (act === 'talk') { step(30); const n = npcs.list.find((x) => x.npc.id === 'deer'); near(n, 1.2); G.hold('latte'); setTimeout(() => { step(5); G.talkTo(n); }, 300); } if (act === 'pass') c.document.querySelectorAll('#hMenuNav button')[0].click(); }, 1500); }, 200); }, 1); }
+</script>

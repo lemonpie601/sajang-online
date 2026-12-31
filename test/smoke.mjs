@@ -1,0 +1,1448 @@
+// 로컬 wrangler dev 를 띄워 서버 동작을 확인한다: npm test
+import { readdirSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { DROPS, OFFER_MS, SPRITES, packKey } from '../public/js/shared.js';
+import { devServer, sleep } from './dev.mjs';
+
+const PORT = Number(process.env.SMOKE_PORT) || 8799;
+const ADMIN = 'test-admin-key';
+const CODE = 'test-staff-code';
+const dev = await devServer(PORT);
+const { base: BASE, state, start, stop } = dev;
+
+const sockets = [];
+let passed = 0;
+let failed = 0;
+async function check(name, fn) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.log(`FAIL ${name}\n     ${err.stack || err}`);
+  }
+}
+
+async function api(path, { method = 'GET', token, body, headers = {}, admin } = {}) {
+  const h = { ...headers };
+  if (token) h.authorization = `Bearer ${token}`;
+  if (admin) h['x-admin-key'] = admin;
+  if (body && !(body instanceof FormData) && !(body instanceof Uint8Array)) {
+    h['content-type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  const res = await fetch(BASE + path, { method, headers: h, body });
+  const type = res.headers.get('content-type') || '';
+  const data = type.includes('json') ? await res.json()
+    : type.startsWith('image/') || type === 'application/octet-stream' ? new Uint8Array(await res.arrayBuffer()) : await res.text();
+  return { status: res.status, headers: res.headers, data };
+}
+
+const PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+
+function form(fields) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+}
+const person = (name, extra = {}) => ({ name, handle: '', dept: 'creative', gen: '5기', rank: 'staff', motto: '', code: CODE, ...extra });
+const joinUser = (fields) => api('/api/join', { method: 'POST', body: form(fields) });
+const putSprite = (token, state, body = PNG) => api(`/api/sprite/${state}`, { method: 'PUT', token, body, headers: { 'content-type': 'image/png' } });
+const delSprite = (token, state) => api(`/api/sprite/${state}`, { method: 'DELETE', token });
+
+async function connect(token, pos = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+  sockets.push(ws);
+  const c = { ws, inbox: [], frames: [], moves: [], closed: false };
+  ws.addEventListener('message', (e) => {
+    if (e.data === 'pong') { c.pong = true; return; }
+    const data = JSON.parse(e.data);
+    c.frames.push(data);
+    for (const m of [data].flat()) {
+      if (m.t === 'welcome') c.me = m.id;
+      if (m.t !== 'moves') { c.inbox.push(m); continue; }
+      // 묶음은 원래 모양대로 moves 에 두고, 시험하기 쉽게 남의 것은 한 사람씩 move 로도 넣는다.
+      c.moves.push(m);
+      for (const [id, x, y, z, h, a] of m.l) if (id !== c.me) c.inbox.push({ t: 'move', id, x, y, z, h, a });
+    }
+  });
+  ws.addEventListener('close', () => { c.closed = true; });
+  c.send = (m) => ws.send(typeof m === 'string' ? m : JSON.stringify(m));
+  c.wait = async (t, match = () => true, ms = 3000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const i = c.inbox.findIndex((m) => m.t === t && match(m));
+      if (i >= 0) return c.inbox.splice(i, 1)[0];
+      await sleep(20);
+    }
+    throw new Error(`'${t}' 메시지를 받지 못함. 받은 것: ${JSON.stringify(c.inbox).slice(0, 500)}`);
+  };
+  c.none = async (t, ms = 300) => {
+    await sleep(ms);
+    assert.equal(c.inbox.filter((m) => m.t === t).length, 0, `'${t}' 메시지가 오면 안 됨`);
+  };
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', () => reject(new Error('접속 실패')), { once: true });
+  });
+  if (token) c.send({ t: 'hello', token, f: '1F', x: 10, y: 20, ...pos });
+  return c;
+}
+
+const upgradeStatus = (origin) => new Promise((resolve, reject) => {
+  const headers = {
+    connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13',
+    'sec-websocket-key': Buffer.from('0123456789abcdef').toString('base64'),
+  };
+  if (origin) headers.origin = origin;
+  const req = httpRequest({ host: '127.0.0.1', port: PORT, path: '/ws', headers });
+  req.on('upgrade', (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+  req.on('response', (res) => { res.resume(); resolve(res.statusCode); });
+  req.on('error', reject);
+  req.end();
+});
+
+// 물건, 서류 그림, 건네기, 스위치. 앞의 시험과 섞이지 않게 사람을 새로 만들고 IP도 따로 쓴다.
+let lastIp = 0;
+const newIp = () => `10.0.0.${lastIp += 1}`;
+const hire = async (name, extra = {}, ip = newIp()) => {
+  const r = await api('/api/join', { method: 'POST', body: form(person(name, extra)), headers: { 'cf-connecting-ip': ip } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return { token: r.data.token, id: r.data.profile.id, profile: r.data.profile, ip };
+};
+const trainee = { rank: 'trainee', dept: 'trainee', gen: '예비', code: '' };
+const adminAct = (id, action) => api('/api/admin/action', { method: 'POST', admin: ADMIN, body: { id, action } });
+const report = (from, id) => api('/api/report', { method: 'POST', token: from.token, body: { id, reason: '시험' }, headers: { 'cf-connecting-ip': from.ip } });
+const hush = async (...list) => { await sleep(150); for (const c of list) c.inbox.length = 0; };
+// 접속하고 welcome 을 받은 뒤 {ws…, id, welcome} 를 돌려준다.
+const enter = async (who, pos = {}) => {
+  const c = await connect(who.token, { f: '2F', x: 1000, y: 1000, ...pos });
+  c.welcome = await c.wait('welcome');
+  c.id = who.id;
+  return c;
+};
+
+async function items() {
+  const P = await hire('피', { no: ' sc-05-002 ', things: '{"thing1":{"n":"  수제 쿠키\\u0000","k":"food"},"thing2":{"n":"도시락 가방","k":"thing"}}' });
+  const Q = await hire('큐');
+  const R = await hire('아르', trainee);
+  const putMe = (who, fields) => api('/api/me', { method: 'PUT', token: who.token, body: form(fields) });
+
+  await check('사번과 물건 설명 필드', async () => {
+    assert.equal(P.profile.no, 'SC-05-002');
+    assert.deepEqual(P.profile.things, { thing1: { n: '수제 쿠키', k: 'food' }, thing2: { n: '도시락 가방', k: 'thing' } });
+    assert.deepEqual((await putMe(P, { motto: '간식' })).data.profile.things, P.profile.things);
+    assert.equal((await putMe(P, { motto: '간식' })).data.profile.no, 'SC-05-002');
+    for (const no of ['SC', '사번-1', 'SC-12345', 'ABCDE-1', 'SC-1-2-3-4', 'ABCD-1234-1234-1234', '<b>-1']) {
+      const r = await putMe(P, { no });
+      assert.deepEqual([r.status, r.data.error], [400, 'no'], no);
+    }
+    assert.equal((await putMe(Q, { no: 'q-1' })).data.profile.no, 'Q-1');
+    assert.equal((await putMe(Q, { no: '' })).data.profile.no, '');
+    for (const things of [
+      '', '{', '[]', 'null', '3', '{"thing5":{"n":"a","k":"thing"}}', '{"idle":{"n":"a","k":"thing"}}', '{"__proto__":{"n":"a","k":"thing"}}',
+      '{"thing1":null}', '{"thing1":"컵"}', '{"thing1":{"n":1,"k":"thing"}}', '{"thing1":{"n":"a"}}', '{"thing1":{"n":"a","k":"trash"}}', '{"thing1":{"n":"a","k":["thing"]}}',
+    ]) {
+      const r = await putMe(Q, { things });
+      assert.deepEqual([r.status, r.data.error], [400, 'things'], things);
+    }
+    const long = (await putMe(Q, { things: '{"thing1":{"n":"가나다라마바사아자차카타파하","k":"drink","url":"x"},"thing2":{"n":" ","k":"thing"}}' })).data.profile.things;
+    assert.deepEqual(long, { thing1: { n: '가나다라마바사아자차카타', k: 'drink' }, thing2: { n: '물건', k: 'thing' } });
+  });
+  await check('증명사진, 사원증, 물건 그림도 같은 규칙', async () => {
+    for (const s of ['photo', 'card', 'thing1']) {
+      assert.equal((await putSprite(P.token, s)).data.profile.sp[s], 1);
+      assert.equal((await api(`/api/sprite/${P.id}/${s}?v=1`)).status, 200);
+      assert.equal((await putSprite(P.token, s, new TextEncoder().encode('<svg>'))).data.error, 'image');
+      assert.equal((await putSprite(P.token, s, new Uint8Array(300 * 1024 + 1))).status, 413);
+    }
+    assert.equal((await putSprite(P.token, 'thing5')).status, 400);
+    assert.deepEqual((await delSprite(P.token, 'card')).data.profile.sp, { photo: 1, thing1: 1 });
+    assert.equal((await api(`/api/sprite/${P.id}/card?v=1`)).status, 404);
+    assert.deepEqual((await putSprite(P.token, 'card')).data.profile.sp, { card: 2, photo: 1, thing1: 1 });
+  });
+
+  let p = await enter(P);
+  const q = await enter(Q, { x: 1200 });
+  const r = await enter(R, { f: '1F' });
+  const all = [p, q, r];
+  const thing = (v = 1) => ({ o: P.id, s: 'thing1', v, n: '수제 쿠키', k: 'food' });
+  const hold = async (c, i, u) => {
+    await sleep((c.held || 0) + 210 - Date.now()); // hold 는 초당 5번
+    c.held = Date.now();
+    c.send({ t: 'hold', i });
+    return c.wait('hold', (m) => m.id === c.id && (u === undefined || m.u === u));
+  };
+  const put = async (c, pos = {}) => {
+    c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0, ...pos });
+    return (await c.wait('put', (m) => m.d.by === c.id)).d;
+  };
+
+  await check('hold: 올린 물건은 서버가 객체로 바꾼다', async () => {
+    assert.deepEqual([p.welcome.drops, p.welcome.off], [[], {}]);
+    p.send({ t: 'hold', i: 'thing1' });
+    for (const c of all) assert.deepEqual(await c.wait('hold'), { t: 'hold', id: P.id, i: thing(), u: 3 });
+    for (const i of ['thing2', 'thing5', 'nope', thing(), ['thing1'], undefined, 3]) {
+      await sleep(210);
+      p.send({ t: 'hold', i }); // thing2 는 설명만 있고 그림이 없다
+    }
+    q.send({ t: 'hold', i: 'thing1' });
+    await p.none('hold');
+    const late = await enter(await hire('늦음'));
+    assert.deepEqual(late.welcome.people.filter((x) => x.i).map((x) => [x.id, x.i, x.u]), [[P.id, thing(), 3]]);
+    late.ws.close();
+    assert.deepEqual(await hold(p, 'doc'), { t: 'hold', id: P.id, i: 'doc', u: 0 });
+    assert.deepEqual(await hold(p, null), { t: 'hold', id: P.id, i: null, u: 0 });
+    await hush(...all);
+  });
+  await check('use: 줄어들다가 빈 컵이 남는다', async () => {
+    await hold(p, 'cocoa', 4);
+    for (const u of [3, 2, 1, 0]) {
+      p.send({ t: 'use' });
+      assert.deepEqual(await p.wait('use'), { t: 'use', id: P.id, u });
+      assert.deepEqual(await q.wait('use'), { t: 'use', id: P.id, u });
+      await sleep(210);
+    }
+    for (const c of all) await c.wait('hold', (m) => m.i === 'emptycup' && m.u === 0);
+    await r.none('use', 0); // 다른 층
+    p.send({ t: 'use' });
+    await p.none('use');
+    await hold(p, 'thing1', 3);
+    for (let n = 0; n < 3; n += 1) p.send({ t: 'use' });
+    await p.wait('hold', (m) => m.i === 'wrapper');
+    await hold(p, 'doc');
+    await sleep(1000);
+    p.inbox.length = 0;
+    p.send({ t: 'use' });
+    await hold(p, null);
+    p.send({ t: 'use' });
+    await p.none('use');
+    await hush(...all);
+  });
+  await check('drop / pick: 거리, 층, 빈손, 남은 횟수', async () => {
+    p.send({ t: 'drop', x: 1000, y: 1000 }); // 빈손
+    await hold(p, 'thing1', 3);
+    p.send({ t: 'use' });
+    await p.wait('use');
+    for (const pos of [{ x: 1301, y: 1000 }, { x: 1000, y: 0 }, { x: 1000, y: 1000, z: 500 }, { x: '1000', y: 1000 }, { y: 1000 }]) p.send({ t: 'drop', z: 0, ...pos });
+    await p.none('put');
+    await sleep(800);
+    const d = await put(p, { x: 1100.4, y: 1000, z: 75, h: -10, i: 'cocoa', by: Q.id, f: '1F' });
+    assert.ok(Number.isInteger(d.id) && Math.abs(Date.now() - d.at) < 5000);
+    assert.deepEqual({ ...d, id: 0, at: 0 }, { id: 0, f: '2F', x: 1100, y: 1000, z: 75, h: 350, i: thing(), u: 2, by: P.id, at: 0 });
+    for (const c of all) await c.wait('hold', (m) => m.id === P.id && m.i === null);
+    await r.wait('put');
+    p.send({ t: 'drop', x: 1000, y: 1000 });
+    await p.none('put');
+
+    const late = await enter(await hire('구경'), { f: '1F' });
+    assert.deepEqual(late.welcome.drops, [d]);
+    late.send({ t: 'pick', d: d.id }); // 다른 층
+    late.send({ t: 'floor', f: '2F', x: 1100, y: 1301, z: 0, h: 0 });
+    late.send({ t: 'pick', d: d.id }); // 너무 멀다
+    await hold(q, 'doc');
+    q.send({ t: 'pick', d: d.id }); // 손에 든 것이 있다
+    await p.none('gone');
+    await hold(q, null);
+    for (const x of [String(d.id), d.id + 1, null, 1.5, -1]) q.send({ t: 'pick', d: x });
+    await sleep(1000);
+    q.send({ t: 'pick', d: d.id });
+    for (const c of all) {
+      assert.deepEqual(await c.wait('gone'), { t: 'gone', d: d.id, id: Q.id });
+      await c.wait('hold', (m) => m.id === Q.id && m.u === 2 && m.i?.o === P.id);
+    }
+    late.ws.close();
+    await hold(q, null);
+    await hush(...all);
+  });
+  await check('둘이 한꺼번에 집어도 한 명만', async () => {
+    for (let n = 0; n < 4; n += 1) {
+      await hold(p, 'cola', 4);
+      const d = await put(p);
+      await sleep(250);
+      p.inbox.length = 0;
+      for (const c of [p, q, p, q]) c.send({ t: 'pick', d: d.id });
+      await sleep(250);
+      assert.equal(p.inbox.filter((m) => m.t === 'gone').length, 1);
+      assert.equal(p.inbox.filter((m) => m.t === 'hold' && m.i === 'cola').length, 1);
+      await hold(p, null);
+      await hold(q, null);
+    }
+    await hush(...all);
+  });
+
+  // 건네기. error 는 받는 사람에게만 간다.
+  const offer = async (from, to, kind = 'item') => {
+    from.send({ t: 'offer', to: to.id, kind });
+    return to.wait('offer', (m) => m.from === from.id && m.kind === kind);
+  };
+  const answer = (c, from, ok = true, kind = 'item') => c.send({ t: 'answer', from: from.id, kind, ok });
+
+  await check('건네기: 수락, 거절, 명함', async () => {
+    await hold(p, 'cola', 4);
+    p.send({ t: 'use' });
+    await hush(...all);
+    assert.deepEqual(await offer(p, q), { t: 'offer', from: P.id, kind: 'item', i: 'cola' });
+    answer(q, p, false);
+    assert.deepEqual(await p.wait('refused'), { t: 'refused', id: Q.id, kind: 'item' });
+    await offer(p, q);
+    answer(q, p);
+    for (const c of [p, q]) assert.deepEqual(await c.wait('gave'), { t: 'gave', from: P.id, to: Q.id, kind: 'item', i: 'cola' });
+    for (const c of all) {
+      await c.wait('hold', (m) => m.id === P.id && m.i === null);
+      await c.wait('hold', (m) => m.id === Q.id && m.i === 'cola' && m.u === 3);
+    }
+    answer(q, p); // 두 번 수락
+    assert.equal((await q.wait('error')).code, 'offer');
+    await p.none('hold');
+    assert.deepEqual(await offer(p, q, 'card'), { t: 'offer', from: P.id, kind: 'card', i: null });
+    answer(q, p, true, 'item'); // 종류가 다르다
+    assert.equal((await q.wait('error')).code, 'offer');
+    answer(q, p, true, 'card'); // 명함은 손에 든 것이 있어도 받는다
+    const g = await q.wait('give');
+    assert.deepEqual([Object.keys(g).sort(), g.from, g.kind, g.p.no], [['from', 'kind', 'p', 't'], P.id, 'card', 'SC-05-002']);
+    for (const c of [p, q]) assert.deepEqual(await c.wait('gave'), { t: 'gave', from: P.id, to: Q.id, kind: 'card', i: null });
+    p.send({ t: 'give', to: Q.id, kind: 'item', i: 'cocoa' }); // 없앤 메시지
+    await q.none('give');
+    await r.none('gave', 0);
+    await sleep(5000);
+    await hush(...all);
+  });
+  await check('건네기: 막아야 할 것들', async () => {
+    p.send({ t: 'offer', to: Q.id, kind: 'item' }); // 빈손
+    await q.none('offer');
+    await hold(p, 'tea', 4);
+    p.send({ t: 'offer', to: R.id, kind: 'item' }); // 다른 층
+    p.send({ t: 'offer', to: P.id, kind: 'item' }); // 나
+    p.send({ t: 'offer', to: Q.id, kind: 'money' });
+    await r.none('offer');
+    await p.none('offer', 0);
+    await q.none('offer', 0);
+    await sleep(5000);
+    await offer(p, q); // q 는 콜라를 들고 있다
+    answer(q, p);
+    assert.equal((await q.wait('error')).code, 'hand');
+    await p.none('hold');
+    await hold(q, null);
+    answer(r, p); // 받을 사람이 아니다
+    assert.equal((await r.wait('error')).code, 'offer');
+    answer(q, p); // 손을 비우고 다시 받기
+    await q.wait('gave');
+    await hold(q, null);
+    await hush(...all);
+  });
+  await check('복제 방지: 건네는 사이 물건이 바뀜', async () => {
+    const refused = async (name) => {
+      q.inbox.length = 0;
+      answer(q, p);
+      assert.equal((await q.wait('error')).code, 'offer', name);
+      assert.ok(!q.inbox.some((m) => m.t === 'hold' && m.id === Q.id), name);
+    };
+    await sleep(5000);
+    await hold(p, 'tea');
+    await offer(p, q);
+    const d = await put(p);
+    await refused('내려놓음');
+    q.send({ t: 'pick', d: d.id });
+    await q.wait('hold', (m) => m.id === Q.id && m.i === 'tea');
+    await hold(q, null);
+    await hold(p, 'tea');
+    await offer(p, q);
+    await hold(p, 'tea');
+    await refused('다시 듦');
+    await offer(p, q);
+    await offer(p, r).catch(() => {}); // 다른 층이라 무시되고 앞의 제안은 남는다
+    p.send({ t: 'floor', f: '3F', x: 1000, y: 1000, z: 0, h: 0 });
+    await q.wait('floor');
+    await refused('층 이동');
+    p.send({ t: 'floor', f: '2F', x: 1000, y: 1000, z: 0, h: 0 });
+    await sleep(5000);
+    await offer(p, q);
+    for (let n = 0; n < 4; n += 1) p.send({ t: 'use' });
+    await q.wait('hold', (m) => m.i === 'emptycup');
+    await refused('다 마심');
+    await hush(...all);
+  });
+  await check('건네기는 한 사람당 1건: 새로 하면 앞의 것은 취소', async () => {
+    const s = await enter(await hire('에스'));
+    await hold(p, 'tea');
+    await offer(p, q);
+    await offer(p, s);
+    answer(q, p);
+    assert.equal((await q.wait('error')).code, 'offer');
+    answer(s, p);
+    await s.wait('gave');
+    s.ws.close();
+    await q.wait('leave', (m) => m.id === s.id);
+    await hush(...all);
+  });
+  await check('복제 방지: 준 사람이 나가거나 다시 접속', async () => {
+    await sleep(5000);
+    await hold(p, 'thing1', 3);
+    await offer(p, q);
+    const again = await enter(P);
+    await p.wait('kick');
+    assert.ok(again.welcome.people.every((x) => x.i === null));
+    assert.deepEqual([(await q.wait('join')).p.i, again.welcome.drops], [null, []]);
+    answer(q, again);
+    assert.equal((await q.wait('error')).code, 'offer');
+    p.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 }); // 끊긴 접속
+    await q.none('put');
+    p = again;
+    all[0] = p;
+    const s = await enter(await hire('티'));
+    await hold(s, 'tea');
+    await offer(s, q);
+    s.ws.close();
+    await q.wait('leave');
+    answer(q, s);
+    assert.equal((await q.wait('error')).code, 'offer');
+    assert.equal(q.inbox.filter((m) => m.t === 'hold' && m.id === Q.id).length, 0);
+    await hush(...all);
+  });
+  await check('건네기는 20초 동안 유효하고, 가만히 있어도 남는다', async () => {
+    const s = await enter(await hire('유'));
+    await hold(p, 'tea');
+    p.send({ t: 'sw', n: 7, on: 0 });
+    const at = Date.now();
+    await offer(p, q);
+    await offer(q, s, 'card');
+    q.send({ t: 'move', x: 1234, y: 1000, z: 0, h: 77, a: 1 });
+    await p.wait('move');
+    p.send({ t: 'pose', a: 'sit', s: 9 });
+    await q.wait('pose');
+    await sleep(17_000); // 그사이 서버가 잠들 수 있다
+    q.send({ t: 'pose', a: 'sit', s: 9 }); // 잠들었다 깨도 자리와 위치를 기억한다
+    assert.equal((await q.wait('error')).code, 'seat');
+    answer(q, p);
+    assert.equal((await q.wait('gave')).i, 'tea');
+    await sleep(at + OFFER_MS + 500 - Date.now());
+    answer(s, q, false, 'card'); // 늦은 거절은 아무에게도 안 간다
+    await q.none('refused');
+    answer(s, q, true, 'card');
+    assert.equal((await s.wait('error')).code, 'offer');
+    await s.none('give');
+    s.ws.close();
+    await hold(q, null);
+    const late = await enter(R, { f: '1F' });
+    const [qq, pp] = [Q, P].map((who) => late.welcome.people.find((v) => v.id === who.id));
+    assert.deepEqual([qq.x, qq.y, qq.h, qq.a, pp.a, pp.s], [1234, 1000, 77, null, 'sit', 9]);
+    console.log(`     (17초 쉬는 동안 서버가 잠${late.welcome.off['2F'] ? '들지 않음' : '듦'})`);
+    r.ws.close();
+    Object.assign(r, late);
+    await hush(p, q, late);
+    all[2] = late;
+  });
+
+  await check('do / cheer / sw 와 속도 제한', async () => {
+    const lobby = all[2];
+    q.send({ t: 'do', k: 'sip', n: 3 });
+    assert.deepEqual(await p.wait('do'), { t: 'do', id: Q.id, k: 'sip', n: 3 });
+    for (const m of [{ k: 'Sip', n: 1 }, { k: 'abcdefghijk', n: 1 }, { k: 'a', n: 1000 }]) q.send({ t: 'do', ...m });
+    await sleep(1050);
+    for (const m of [{ k: 'a', n: -1 }, { k: 'a', n: 1.5 }, { k: ['a'], n: 1 }, { n: 1 }]) q.send({ t: 'do', ...m });
+    await p.none('do');
+    await q.none('do', 0);
+    await sleep(1050);
+    for (let n = 0; n < 9; n += 1) q.send({ t: 'do', k: 'a', n });
+    await sleep(200);
+    assert.equal(p.inbox.filter((m) => m.t === 'do').length, 5);
+
+    p.send({ t: 'cheer', to: Q.id, k: 'toast' });
+    for (const c of [p, q]) assert.deepEqual(await c.wait('cheer'), { t: 'cheer', id: P.id, to: Q.id, k: 'toast' });
+    p.send({ t: 'cheer', to: Q.id, k: 'kiss' });
+    await sleep(1050);
+    p.send({ t: 'cheer', to: R.id, k: 'five' }); // 다른 층
+    p.send({ t: 'cheer', to: P.id, k: 'five' });
+    await sleep(1050);
+    q.send({ t: 'move', x: 1401, y: 1000, z: 0, h: 0, a: 0 });
+    await p.wait('move');
+    p.send({ t: 'cheer', to: Q.id, k: 'five' }); // 4m 밖
+    await p.none('cheer');
+    q.send({ t: 'move', x: 1400, y: 1000, z: 0, h: 0, a: 0 });
+    await p.wait('move');
+    await sleep(1050);
+    for (let n = 0; n < 5; n += 1) p.send({ t: 'cheer', to: Q.id, k: 'five' });
+    await sleep(200);
+    assert.equal(q.inbox.filter((m) => m.t === 'cheer').length, 2);
+    await lobby.none('cheer', 0);
+
+    p.send({ t: 'sw', n: 39, on: 0 });
+    for (const c of all) assert.deepEqual(await c.wait('sw'), { t: 'sw', f: '2F', n: 39, on: 0 });
+    p.send({ t: 'sw', n: 5, on: 0 });
+    p.send({ t: 'sw', n: 5, on: 1 });
+    await sleep(1050);
+    for (const m of [{ n: 40, on: 0 }, { n: 1, on: true }, { n: '1', on: 0 }]) p.send({ t: 'sw', ...m });
+    await sleep(1050);
+    for (const c of all) c.inbox.length = 0;
+    lobby.send({ t: 'sw', n: 0, on: 0 });
+    for (let n = 10; n < 16; n += 1) q.send({ t: 'sw', n, on: 1 });
+    await sleep(200);
+    assert.deepEqual(p.inbox.filter((m) => m.t === 'sw').map((m) => [m.f, m.n, m.on]), [['1F', 0, 0], ['2F', 10, 1], ['2F', 11, 1], ['2F', 12, 1]]);
+    const s = await enter(await hire('전등'));
+    assert.deepEqual(s.welcome.off['1F'], [0]);
+    assert.ok(s.welcome.off['2F'].includes(39) && !s.welcome.off['2F'].includes(5));
+    s.ws.close();
+    await hush(...all);
+  });
+
+  await check('내려놓기 한도: 한 사람 5개, 한 층 40개, 분당 20회', async () => {
+    const seen = await enter(await hire('감시'), { f: '1F' });
+    const ids = [];
+    let c;
+    for (let who = 0; who < 9; who += 1) {
+      const W = await hire(`짐꾼${who}`);
+      c = await enter(W, { f: '3F' });
+      for (let n = 0; n < 5; n += 1) {
+        c.send({ t: 'hold', i: 'box' });
+        c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
+        ids.push((await seen.wait('put')).d.id);
+      }
+      if (who === 0) {
+        await seen.none('gone', 100);
+        await sleep(1000);
+        c.send({ t: 'hold', i: 'pen' });
+        c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
+        ids.push((await seen.wait('put')).d.id);
+        assert.deepEqual(await seen.wait('gone'), { t: 'gone', d: ids.shift() }); // 내 가장 오래된 것
+      }
+      if (who < 8) c.ws.close();
+    }
+    const gone = [];
+    for (let n = 0; n < 5; n += 1) gone.push((await seen.wait('gone')).d);
+    assert.deepEqual(gone, ids.slice(0, 5)); // 층에서 가장 오래된 것
+    await seen.none('gone');
+    // 마지막 사람: 5번 내려놓았으니 15번 남았다. 다시 접속해도 이어서 센다.
+    const W = await hire('한도');
+    let puts = 0;
+    for (let turn = 0; turn < 6; turn += 1) {
+      const w = await enter(W, { f: '3F' });
+      for (let n = 0; n < 5; n += 1) {
+        w.send({ t: 'hold', i: 'pen' });
+        w.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
+      }
+      await sleep(150);
+      puts += w.inbox.filter((m) => m.t === 'put').length;
+      w.ws.close();
+    }
+    assert.equal(puts, 20);
+    c.ws.close();
+    const s = await enter(await hire('확인'));
+    assert.equal(s.welcome.drops.filter((d) => d.f === '3F').length, 40);
+    assert.equal(s.welcome.drops.filter((d) => d.by === W.id).length, DROPS.mine);
+    for (const x of [s, seen]) x.ws.close();
+    await hush(...all);
+  });
+
+  // 그림 주인 T 의 물건: 하나는 바닥에, 하나는 다른 사람 손에.
+  const scene = async (T) => {
+    const c = await enter(T);
+    await hold(c, 'thing1');
+    const held = await put(c);
+    q.send({ t: 'floor', f: '2F', x: 1000, y: 1000, z: 0, h: 0 });
+    await hold(q, null);
+    q.send({ t: 'pick', d: held.id });
+    await q.wait('hold', (m) => m.id === Q.id && m.i?.o === T.id);
+    await hold(c, 'thing1');
+    const d = await put(c);
+    await hold(c, 'thing1');
+    await hold(p, 'doc');
+    await hush(c, ...all);
+    return { c, d };
+  };
+  const vanished = async (d, T) => {
+    assert.deepEqual(await p.wait('gone'), { t: 'gone', d: d.id });
+    await p.wait('hold', (m) => m.id === Q.id && m.i === null);
+    await p.none('hold', 200).catch(() => assert.ok(p.inbox.every((m) => m.t !== 'hold' || (m.id === T.id && m.i === null))));
+    const s = await enter(await hire('빈자리'));
+    assert.ok(!s.welcome.drops.some((x) => x.i.o === T.id) && !s.welcome.people.some((x) => x.i?.o === T.id));
+    s.ws.close();
+  };
+  const owner = async (name) => {
+    const T = await hire(name, { things: '{"thing1":{"n":"부적","k":"thing"}}' });
+    await putSprite(T.token, 'thing1');
+    return T;
+  };
+  await check('그림을 바꾸거나 지우면 그 물건도 사라진다', async () => {
+    const T = await owner('주인1');
+    const one = await scene(T);
+    await putSprite(T.token, 'thing2');
+    await p.none('gone');
+    await putSprite(T.token, 'thing1');
+    await vanished(one.d, T);
+    one.c.ws.close();
+    const two = await scene(T);
+    assert.equal(two.d.i.v, 2);
+    await delSprite(T.token, 'thing1');
+    await vanished(two.d, T);
+    two.c.ws.close();
+    await hush(...all);
+  });
+  await check('가림 / 차단 / 퇴사하면 그 물건도 사라진다', async () => {
+    const T = await owner('주인2');
+    const one = await scene(T);
+    await adminAct(T.id, 'hide');
+    await vanished(one.d, T);
+    const hid = await p.wait('profile', (m) => m.p.id === T.id);
+    assert.deepEqual([hid.p.sp, hid.p.things], [{}, {}]);
+    one.c.inbox.length = 0;
+    one.c.send({ t: 'hold', i: 'thing1' });
+    await one.c.none('hold');
+    assert.equal((await api(`/api/sprite/${T.id}/thing1?v=1`)).status, 404);
+    const row = (await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users.find((u) => u.id === T.id);
+    assert.deepEqual([row.sprites, row.things, row.no], [['thing1'], { thing1: { n: '부적', k: 'thing' } }, '']);
+    assert.equal((await api(`/api/admin/sprite/${T.id}/thing1`, { admin: ADMIN })).status, 200);
+    await adminAct(T.id, 'restore');
+    one.c.ws.close();
+    const two = await scene(T);
+    await adminAct(T.id, 'ban');
+    await vanished(two.d, T);
+    await adminAct(T.id, 'restore');
+    const three = await scene(T);
+    three.c.ws.close(); // 접속해 있지 않아도
+    await p.wait('leave');
+    assert.equal((await api('/api/me', { method: 'DELETE', token: T.token })).status, 200);
+    await vanished(three.d, T);
+    await hush(...all);
+  });
+  await check('신고: 예비사원과 같은 IP는 자동 가림에 세지 않는다', async () => {
+    const T = await owner('표적');
+    const scenes = await scene(T);
+    for (let n = 0; n < 4; n += 1) await report(await hire(`부계정${n}`, trainee), T.id);
+    const x = await hire('신고1');
+    for (let n = 0; n < 3; n += 1) await report(await hire(`같은IP${n}`, {}, x.ip), T.id);
+    await report(x, T.id);
+    await report({ ...x, ip: newIp() }, T.id); // 같은 사람이 다른 IP
+    const y = await hire('신고2');
+    await report(y, T.id);
+    assert.deepEqual((await api('/api/me', { token: x.token })).data.profile.id, x.id);
+    assert.equal((await api(`/api/sprite/${T.id}/thing1?v=1`)).status, 200);
+    await p.none('gone', 0);
+    const row = async () => (await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users.find((u) => u.id === T.id);
+    assert.deepEqual([(await row()).reports.length, (await row()).hidden], [9, false]);
+    assert.deepEqual(Object.keys((await row()).reports[0]).sort(), ['at', 'reason']);
+    await report(await hire('신고3'), T.id);
+    await vanished(scenes.d, T);
+    assert.equal((await api(`/api/sprite/${T.id}/thing1?v=1`)).status, 404);
+    assert.equal((await row()).hidden, true);
+    let last;
+    for (let n = 0; n < 11; n += 1) last = await report(x, T.id);
+    assert.equal(last.status, 429);
+    scenes.c.ws.close();
+  });
+  for (const c of all) c.ws.close();
+  return { P, Q };
+}
+
+// 의자, 움직임 묶음, 그림 묶음
+async function crowd() {
+  const [P, Q, R] = [await hire('자리1'), await hire('자리2'), await hire('자리3')];
+  let [p, q] = [await enter(P), await enter(Q)];
+  let r = await enter(R);
+  const sit = (c, s = 7, a = 'sit') => c.send({ t: 'pose', a, s });
+  const taken = async (c) => {
+    sit(c);
+    assert.equal((await c.wait('error')).code, 'seat');
+  };
+  const sits = async (c, ...seen) => {
+    sit(c);
+    for (const o of seen) assert.deepEqual(await o.wait('pose', (m) => m.id === c.id && m.a), { t: 'pose', id: c.id, a: 'sit', s: 7 });
+    await sleep(260); // pose 는 초당 4번
+  };
+
+  await check('의자: 둘이 한꺼번에 앉으면 먼저 온 한 명만', async () => {
+    for (const s of [-1, 300, 1.5, '7']) {
+      sit(p, s);
+      assert.deepEqual(await q.wait('pose'), { t: 'pose', id: P.id, a: 'sit' }); // 틀린 번호는 없는 것으로 친다
+      await sleep(260);
+    }
+    for (let n = 0; n < 3; n += 1) {
+      await hush(p, q, r);
+      sit(p);
+      sit(q);
+      await sleep(200);
+      const poses = r.inbox.filter((m) => m.t === 'pose' && m.a);
+      const errors = [...p.inbox, ...q.inbox].filter((m) => m.t === 'error');
+      assert.deepEqual([poses.length, poses[0].s, errors.map((m) => m.code)], [1, 7, ['seat']]);
+      for (const c of [p, q]) c.send({ t: 'pose', a: null });
+      await sleep(600);
+    }
+    await hush(p, q, r);
+  });
+  await check('의자: 표정을 지어도 그대로, 다른 층의 같은 번호와는 상관없다', async () => {
+    await sits(p, q);
+    sit(p, 7, 'joy');
+    assert.deepEqual(await q.wait('pose'), { t: 'pose', id: P.id, a: 'joy', s: 7 });
+    await taken(q);
+    const s = await enter(await hire('자리4'), { f: '3F' });
+    sit(s);
+    await s.none('error');
+    assert.equal(s.welcome.people.find((v) => v.id === P.id).s, 7);
+    assert.ok(!('s' in s.welcome.people.find((v) => v.id === Q.id)));
+    s.ws.close();
+    await sleep(800);
+  });
+  await check('의자: 일어나거나 걷거나 층을 옮기거나 나가면 빈다', async () => {
+    p.send({ t: 'move', x: 1000, y: 1000, z: 0, h: 5, a: 0 }); // 앉은 채 돌아보기
+    await sleep(200);
+    await taken(q);
+    await hush(p, q, r);
+    p.send({ t: 'move', x: 1010, y: 1000, z: 0, h: 5, a: 1 });
+    p.send({ t: 'move', x: 1011, y: 1000, z: 0, h: 5, a: 0 });
+    assert.deepEqual(await q.wait('pose'), { t: 'pose', id: P.id, a: null }); // 묶음에는 멈춤만 남으므로 따로 온다
+    assert.equal((await q.wait('move')).a, 0);
+    await sits(q, p, r);
+    q.send({ t: 'pose', a: null });
+    await p.wait('pose', (m) => m.a === null);
+    await sits(p, q, r);
+    p.send({ t: 'floor', f: '3F', x: 1, y: 1, z: 0, h: 0 });
+    const moved = await q.wait('floor');
+    assert.deepEqual([moved.a, 's' in moved], [null, false]);
+    await sits(q, r);
+    q.ws.close();
+    await r.wait('leave');
+    await sits(r);
+    const again = await enter(Q);
+    assert.equal(again.welcome.people.find((v) => v.id === R.id).s, 7);
+    q = again;
+    await taken(q);
+    const back = await enter(R); // 다시 접속하면 일어난 상태다
+    await r.wait('kick');
+    r = back;
+    await sits(q, r);
+    p.send({ t: 'floor', f: '2F', x: 1000, y: 1000, z: 0, h: 0 });
+    assert.equal((await p.wait('floor', (m) => m.id === Q.id)).s, 7);
+    q.send({ t: 'pose', a: null });
+    await hush(p, q, r);
+  });
+
+  await check('moves: 층마다 모아 같은 내용을 한 번에, 사람마다 마지막 값만', async () => {
+    const other = await enter(await hire('위층'), { f: '3F' });
+    await sleep(1100);
+    for (const c of [p, q, r, other]) c.moves.length = 0;
+    for (let n = 1; n <= 5; n += 1) for (const [c, y] of [[p, 1], [q, 2]]) c.send({ t: 'move', x: 100 + n, y, z: 0, h: n, a: 1 });
+    await sleep(400);
+    assert.ok(r.moves.length <= 2, `묶음 ${r.moves.length}개`);
+    const last = new Map(r.moves.flatMap((m) => m.l).map((l) => [l[0], l]));
+    assert.deepEqual([...last.values()].sort((x, y) => x[2] - y[2]), [[P.id, 105, 1, 0, 5, 1], [Q.id, 105, 2, 0, 5, 1]]);
+    assert.ok(r.moves.every((m) => Object.keys(m).join() === 't,l' && new Set(m.l.map((l) => l[0])).size === m.l.length));
+    assert.deepEqual(p.moves, r.moves); // 본인 것도 들어 있다
+    assert.deepEqual(q.moves, r.moves);
+    assert.equal(other.moves.length, 0);
+    // 1초 동안 많아야 9번
+    for (const c of [p, q, r]) c.moves.length = 0;
+    await sleep(700);
+    const end = Date.now() + 1000;
+    for (let n = 0; Date.now() < end; n += 1) {
+      p.send({ t: 'move', x: n, y: 1, z: 0, h: 0, a: 1 });
+      await sleep(90);
+    }
+    await sleep(200);
+    assert.ok(r.moves.length >= 4 && r.moves.length <= 10, `묶음 ${r.moves.length}개`);
+    r.moves.length = 0;
+    await sleep(300);
+    assert.equal(r.moves.length, 0); // 아무도 안 움직이면 보내지 않는다
+    other.ws.close();
+  });
+  await check('moves: 층을 옮기거나 나간 뒤에 앞 층에 다시 나타나지 않는다', async () => {
+    const walk = (c, x) => c.send({ t: 'move', x, y: 1, z: 0, h: 0, a: 1 });
+    for (let n = 0; n < 3; n += 1) {
+      await sleep(1100);
+      await hush(p, q, r);
+      walk(p, 50);
+      p.send({ t: 'floor', f: 'RF', x: 9, y: 9, z: 0, h: 0 });
+      walk(p, 60);
+      await q.wait('floor', (m) => m.f === 'RF');
+      await q.none('move');
+      walk(p, 70);
+      p.send({ t: 'floor', f: '2F', x: 8, y: 8, z: 0, h: 0 });
+      walk(p, 80);
+      const at = await q.wait('floor', (m) => m.f === '2F');
+      assert.equal(at.x, 8);
+      assert.equal((await q.wait('move')).x, 80); // 새 층에서 움직인 것은 floor 다음에 온다
+    }
+    await hush(p, q, r);
+    walk(p, 90);
+    p.ws.close();
+    await q.wait('leave');
+    await q.none('move');
+    // 다시 접속해도 앞 접속의 움직임은 버린다.
+    p = await enter(P, { x: 500 });
+    await hush(p, q, r);
+    walk(p, 95);
+    const again = await enter(P, { x: 600 });
+    p = again;
+    await q.wait('join');
+    q.inbox.length = 0;
+    await q.none('move');
+    // 자세는 앞선 움직임보다 먼저 가지 않는다.
+    await hush(p, q, r);
+    walk(p, 99);
+    p.send({ t: 'pose', a: 'dance' });
+    await q.wait('pose', (m) => m.a === 'dance');
+    assert.ok(q.inbox.some((m) => m.t === 'move' && m.x === 99));
+    q.inbox.length = 0;
+    await q.none('move');
+  });
+
+  await check('b: 방송을 배열 하나로 모아 받고 순서가 그대로다', async () => {
+    const S = await hire('묶음');
+    const s = await enter(S, { b: 1, f: '1F' });
+    await sleep(300);
+    p.send({ t: 'pose', a: null });
+    await hush(p, q, r, s);
+    await sleep(200);
+    s.frames.length = r.frames.length = 0;
+    s.send({ t: 'floor', f: '2F', x: 5, y: 5, z: 0, h: 0 }); // 있던 세 사람의 위치가 한 번에 온다
+    await sleep(400);
+    assert.deepEqual(s.frames.map((f) => f.map((m) => m.t)), [['floor', 'floor', 'floor']]);
+    s.frames.length = r.frames.length = 0;
+    p.send({ t: 'chat', m: '하나' });
+    p.send({ t: 'move', x: 7, y: 7, z: 0, h: 0, a: 1 });
+    p.send({ t: 'pose', a: 'bow' });
+    p.send({ t: 'chat', m: '둘' });
+    await r.wait('chat', (m) => m.m === '둘');
+    assert.ok(r.frames.every((f) => !Array.isArray(f))); // 예전 화면은 하나씩
+    await sleep(300);
+    assert.ok(s.frames.length <= 2);
+    assert.deepEqual(s.frames.flat().map((m) => m.t), ['chat', 'moves', 'pose', 'chat']);
+    // 나에게만 오는 답은 기다리지 않되, 먼저 온 방송을 앞지르지 않는다.
+    s.frames.length = 0;
+    p.send({ t: 'chat', m: '셋' });
+    p.send({ t: 'offer', to: S.id, kind: 'card' });
+    await s.wait('offer');
+    assert.deepEqual(s.frames.flat().map((m) => m.t), ['chat', 'offer']);
+    s.frames.length = 0;
+    p.send({ t: 'chat', m: '넷' });
+    await sleep(20);
+    const again = await enter(S, { b: 1 }); // 끊기 전에 모아 둔 것까지 보낸다
+    await s.wait('kick');
+    assert.deepEqual(s.frames.flat().map((m) => m.t).slice(0, 2), ['chat', 'kick']);
+    again.ws.close();
+    await hush(p, q, r);
+  });
+
+  await check('pack: 걷는 데 쓰는 그림을 한 번에', async () => {
+    const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7]);
+    const big = new Uint8Array(300 * 1024).fill(7);
+    big.set(PNG);
+    const get = (id, v) => api(`/api/pack/${id}${v === undefined ? '' : `?v=${encodeURIComponent(v)}`}`);
+    const missing = async (id) => assert.deepEqual([(await get(id)).status, (await get(id)).data.error], [404, 'not_found']);
+    await missing(P.id); // 그림이 없다
+    await putSprite(P.token, 'photo');
+    await putSprite(P.token, 'thing1');
+    await missing(P.id); // 걷는 그림이 아니다
+    await missing('zzzzzzzzzz');
+    assert.equal((await api('/api/pack/abc')).status, 404);
+    await putSprite(P.token, 'walk1', JPG);
+    await putSprite(P.token, 'idle', PNG);
+    const { sp } = (await putSprite(P.token, 'dance', big)).data.profile;
+    const v = packKey(sp);
+    const files = { idle: ['image/png', PNG], walk1: ['image/jpeg', JPG], dance: ['image/png', big] };
+    const verify = (r2, want) => {
+      assert.equal(r2.status, 200);
+      const size = new DataView(r2.data.buffer).getUint32(0, true);
+      const head = JSON.parse(new TextDecoder().decode(r2.data.subarray(4, 4 + size)));
+      assert.deepEqual(head, Object.keys(SPRITES).filter((k) => want.includes(k)).map((k) => [k, files[k][0], files[k][1].length]));
+      let at = 4 + size;
+      for (const [k, , n] of head) {
+        assert.ok(Buffer.from(r2.data.subarray(at, at + n)).equals(Buffer.from(files[k][1])), k);
+        at += n;
+      }
+      assert.equal(at, r2.data.length);
+    };
+    const now = await get(P.id, v);
+    verify(now, ['idle', 'walk1', 'dance']);
+    assert.equal(now.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(now.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(now.headers.get('cache-control'), 'public, max-age=604800');
+    for (const old of [undefined, '', 'idle1']) assert.equal((await get(P.id, old)).headers.get('cache-control'), 'no-cache');
+    // 동작 그림이 아닌 것은 버전 표에 영향이 없고, 지우면 빠진다.
+    await putSprite(P.token, 'photo');
+    assert.match((await get(P.id, v)).headers.get('cache-control'), /604800/);
+    const after = (await delSprite(P.token, 'dance')).data.profile.sp;
+    verify(await get(P.id, packKey(after)), ['idle', 'walk1']);
+    assert.equal((await get(P.id, v)).headers.get('cache-control'), 'no-cache');
+    for (const r2 of await Promise.all(Array.from({ length: 30 }, () => get(P.id)))) verify(r2, ['idle', 'walk1']);
+    for (const action of ['hide', 'ban']) {
+      await adminAct(P.id, action);
+      await missing(P.id);
+      await adminAct(P.id, 'restore');
+      assert.equal((await get(P.id)).status, 200);
+    }
+    await api('/api/me', { method: 'DELETE', token: P.token });
+    await missing(P.id);
+  });
+  for (const c of [p, q, r]) c.ws.close();
+}
+
+// 서버를 껐다 켠다: 저장된 것이 남는지, 시간이 지난 물건이 사라지는지, 옛 저장소와 입사 코드 없는 설정도 되는지.
+async function reopened() {
+  const P = await hire('다시1');
+  await putSprite(P.token, 'thing1');
+  let p = await enter(P, { f: 'RF' });
+  const ids = [];
+  for (const i of ['thing1', 'water']) {
+    p.send({ t: 'hold', i });
+    p.send({ t: 'use' });
+    p.send({ t: 'drop', x: 1000, y: 1000, z: 5, h: 0 });
+    ids.push((await p.wait('put')).d);
+  }
+  p.send({ t: 'floor', f: '2F', x: 1, y: 1, z: 0, h: 0 });
+  for (let n = 0; n < 3; n += 1) p.send({ t: 'draw', c: '#000000', w: 4, p: [n, 0] });
+  await sleep(5500); // 획은 5초마다 모아서 저장한다
+  await stop();
+  const openDb = () => {
+    const file = readdirSync(state, { recursive: true, withFileTypes: true })
+      .find((f) => f.name.endsWith('.sqlite') && f.name !== 'metadata.sqlite' && f.parentPath.includes('Office'));
+    return new DatabaseSync(join(file.parentPath, file.name));
+  };
+  let db = openDb();
+  const rows = db.prepare('SELECT n FROM board').all().map((x) => x.n);
+  db.exec('CREATE TABLE strokes (slot INTEGER PRIMARY KEY, seq INTEGER NOT NULL, c TEXT NOT NULL, w INTEGER NOT NULL, p TEXT NOT NULL)');
+  db.exec("INSERT INTO strokes VALUES (2, 1, '#111111', 2, '[8,8]'), (1, 2, '#222222', 3, '[9,9]')");
+  db.exec('CREATE TABLE ducks (slot INTEGER PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL)'); // 없앤 기능의 표
+  db.prepare('UPDATE drops SET at = at - ? WHERE id = ?').run(DROPS.ttl, ids[1].id);
+  for (const sql of ['ALTER TABLE users DROP COLUMN no', 'ALTER TABLE users DROP COLUMN things', 'ALTER TABLE reports DROP COLUMN ip']) db.exec(sql);
+  db.close();
+  await start([`ADMIN_KEY:${ADMIN}`]);
+
+  await check('다시 켜도 물건은 남고 30분 지난 것은 사라진다', async () => {
+    p = await enter(P, { f: 'RF' });
+    assert.deepEqual(p.welcome.drops.filter((d) => d.f === 'RF'), [ids[0]]);
+    assert.deepEqual([p.welcome.me.no, p.welcome.me.things], ['', {}]);
+    p.send({ t: 'pick', d: ids[1].id });
+    await p.none('hold');
+    p.send({ t: 'pick', d: ids[0].id });
+    assert.deepEqual((await p.wait('hold')).i, { o: P.id, s: 'thing1', v: 1, n: '물건', k: 'thing' });
+  });
+  await check('화이트보드는 몇 초 치를 한 행에 저장하고, 옛 저장 방식도 옮겨 온다', async () => {
+    assert.deepEqual(rows, [3]);
+    p.send({ t: 'board' });
+    assert.deepEqual((await p.wait('board')).list, [
+      ...[0, 1, 2].map((n) => ({ c: '#000000', w: 4, p: [n, 0] })), { c: '#111111', w: 2, p: [8, 8] }, { c: '#222222', w: 3, p: [9, 9] },
+    ]);
+  });
+  await check('입사 코드가 없으면 예비사원 신고도 IP마다 1건으로 센다', async () => {
+    assert.equal((await api('/api/config')).data.needCode, false);
+    const ip = newIp();
+    for (let n = 0; n < 4; n += 1) await report(await hire(`한집${n}`, trainee, ip), P.id);
+    await report(await hire('남1', trainee), P.id);
+    assert.equal((await api(`/api/sprite/${P.id}/thing1?v=1`)).status, 200);
+    await report(await hire('남2', trainee), P.id);
+    assert.equal((await api(`/api/sprite/${P.id}/thing1?v=1`)).status, 404);
+    await p.wait('hold', (m) => m.id === P.id && m.i === null);
+  });
+
+  // 하루 쓰기 한도. 저장된 횟수를 고쳐서 한도에 다다른 것처럼 만든다.
+  const Q = await hire('한도');
+  const spend = async (w, edit = () => {}) => {
+    await sleep(5500);
+    await stop();
+    db = openDb();
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'ducks'").get(), undefined);
+    edit();
+    db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('spent', ?)").run(JSON.stringify({ day: Math.floor(Date.now() / 86_400_000), w, r: 0 }));
+    db.close();
+    await start([`ADMIN_KEY:${ADMIN}`]);
+  };
+  await check('하루 쓰기 한도: 놀이용 저장부터 막고 안내는 한 번만', async () => {
+    await spend(49_900, () => {
+      db.exec('DELETE FROM board');
+      for (const n of [5, 1199]) db.prepare('INSERT INTO board (n, p) VALUES (?, ?)').run(n, JSON.stringify(Array(n).fill({ c: '#000000', w: n % 24, p: [1, 2] })));
+    });
+    const { written } = (await api('/api/admin/usage', { admin: ADMIN })).data;
+    assert.ok(written >= 49_900 && written < 49_910, `${written}`);
+    assert.equal((await api('/api/admin/usage')).status, 401);
+    const artist = await enter(Q);
+    for (let n = 0; n < 2; n += 1) artist.send({ t: 'draw', c: '#ffffff', w: 9, p: [n, 0] });
+    artist.send({ t: 'board' });
+    const { list } = await artist.wait('board');
+    assert.deepEqual([list.length, list[0].w, list.at(-1).p], [1200, 1199 % 24, [1, 0]]); // 최근 1200획만
+    let kept;
+    await spend(50_000, () => { kept = db.prepare('SELECT n FROM board ORDER BY id').all().map((x) => x.n); });
+    assert.deepEqual(kept, [1199, 2]); // 필요 없어진 앞의 행은 지운다
+    const c = await enter(Q);
+    const v = await enter(await hire('구경2'));
+    for (let n = 0; n < 5; n += 1) c.send({ t: 'draw', c: '#000000', w: 4, p: [n, 0] });
+    c.send({ t: 'hold', i: 'pen' });
+    c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
+    c.send({ t: 'floor', f: '3F', x: 1000, y: 1000, z: 0, h: 0 });
+    c.send({ t: 'note', m: '안녕' });
+    await v.wait('hold'); // 저장하지 않는 것은 그대로 된다
+    await v.none('draw');
+    for (const t of ['put', 'note']) await v.none(t, 0);
+    const errors = c.inbox.filter((m) => m.t === 'error');
+    assert.deepEqual(errors.map((m) => m.code), ['budget']);
+    assert.ok(errors[0].message);
+    assert.equal((await putSprite(Q.token, 'idle')).status, 200);
+    for (const x of [c, v]) x.ws.close();
+  });
+  await check('하루 쓰기 한도: 그다음 단계에서는 그림과 가입도 막고, 접속과 관리자는 된다', async () => {
+    await spend(70_000);
+    for (const res of [await putSprite(Q.token, 'idle'), await joinUser(person('늦은 가입')), await api('/api/me', { method: 'PUT', token: Q.token, body: form({ motto: 'x' }) })]) {
+      assert.deepEqual([res.status, res.data.error], [429, 'budget']);
+    }
+    const c = await enter(Q);
+    assert.equal(c.welcome.id, Q.id);
+    assert.equal((await adminAct(Q.id, 'hide')).status, 200);
+    assert.equal((await api('/api/me', { method: 'DELETE', token: Q.token })).status, 200);
+  });
+}
+
+async function run() {
+  await start([`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`]);
+
+  let a; let b; let t; // 사원 A, 사원 B, 예비사원
+  const evil = '<b>"&\'';
+
+  await check('설정 조회와 보안 헤더', async () => {
+    const r = await api('/api/config');
+    assert.deepEqual(r.data, { needCode: true, online: 0 });
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  });
+  await check('입사 코드 없이 정식 사원 가입 거부', async () => {
+    const r = await joinUser(person('가짜', { code: 'nope' }));
+    assert.equal(r.status, 403);
+    assert.equal(r.data.error, 'code');
+    assert.ok(r.data.message);
+  });
+  await check('가입', async () => {
+    a = (await joinUser(person(evil, { handle: '@Alpha_1', look: '{"hair":3,"hairColor":"#a1B2c3"}' }))).data;
+    b = (await joinUser(person('비', { handle: 'bravo' }))).data;
+    t = (await joinUser(person('예비', { rank: 'trainee', dept: 'trainee', gen: '예비', code: '' }))).data;
+    assert.match(a.token, /^[0-9a-f]{64}$/);
+    assert.equal(a.profile.handle, 'Alpha_1');
+    assert.deepEqual(Object.keys(a.profile).sort(), ['dept', 'gen', 'handle', 'id', 'look', 'motto', 'name', 'no', 'rank', 'sp', 'things']);
+    assert.deepEqual(a.profile.look, { hair: 3, hairColor: '#a1B2c3' });
+    assert.deepEqual([b.profile.look, b.profile.sp, b.profile.things, b.profile.no], [{}, {}, {}, '']);
+    assert.equal(t.profile.rank, 'trainee');
+    assert.equal((await api('/api/me', { token: a.token })).data.profile.id, a.profile.id);
+    assert.equal((await api('/api/me', { token: '0'.repeat(64) })).status, 401);
+  });
+  await check('프로필 수정과 look 검사', async () => {
+    const put = (fields) => api('/api/me', { method: 'PUT', token: a.token, body: form(fields) });
+    const ok = await put({ motto: '충성' });
+    assert.equal(ok.data.profile.motto, '충성');
+    assert.equal(ok.data.profile.name, evil);
+    assert.deepEqual(ok.data.profile.look, { hair: 3, hairColor: '#a1B2c3' });
+    const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`k${String.fromCharCode(97 + i)}`, 1]));
+    for (const look of [
+      '', '{', '[]', 'null', '3', '{"a":100}', '{"a":-1}', '{"a":1.5}', '{"a":"red"}', '{"a":"#12345"}', '{"a":{"b":1}}', '{"a":[1]}', '{"a":true}',
+      '{"a_b":1}', '{"__proto__":1}', '{"abcdefghijklm":1}', '{"a":"#000000\\n"}', JSON.stringify(many), '['.repeat(10_000),
+    ]) {
+      const r = await put({ look });
+      assert.deepEqual([r.status, r.data.error], [400, 'look'], look.slice(0, 60));
+    }
+    delete many.ka;
+    assert.deepEqual((await put({ look: JSON.stringify(many) })).data.profile.look, many);
+    assert.deepEqual((await put({ look: '{}' })).data.profile.look, {});
+    assert.equal((await put({ motto: 'x'.repeat(20_000) })).status, 413);
+    assert.equal((await joinUser(person('꾸밈', { look: '{"a":"b"}' }))).data.error, 'look');
+  });
+  await check('동작별 그림 올리기 / 조회 / 지우기', async () => {
+    assert.deepEqual((await putSprite(a.token, 'idle')).data.profile.sp, { idle: 1 });
+    assert.deepEqual((await putSprite(a.token, 'walk1')).data.profile.sp, { idle: 1, walk1: 1 });
+    assert.deepEqual((await putSprite(a.token, 'walk1')).data.profile.sp, { idle: 1, walk1: 2 });
+    const r = await api(`/api/sprite/${a.profile.id}/walk1?v=2`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data, PNG);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+    assert.equal(r.headers.get('content-security-policy'), "default-src 'none'");
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(r.headers.get('cache-control'), /max-age=604800/);
+    assert.equal((await api(`/api/sprite/${a.profile.id}/walk1?v=1`)).headers.get('cache-control'), 'no-cache');
+    assert.deepEqual((await delSprite(a.token, 'walk1')).data.profile.sp, { idle: 1 });
+    assert.equal((await api(`/api/sprite/${a.profile.id}/walk1?v=2`)).status, 404);
+    assert.equal((await delSprite(a.token, 'dance')).status, 200);
+    // 지웠다 다시 올려도 버전은 이어진다.
+    assert.deepEqual((await putSprite(a.token, 'walk1')).data.profile.sp, { idle: 1, walk1: 3 });
+    assert.deepEqual((await api('/api/me', { token: b.token })).data.profile.sp, {});
+  });
+  await check('잘못된 그림 거부', async () => {
+    const bad = await putSprite(a.token, 'idle', new TextEncoder().encode('<svg onload=1>'));
+    assert.deepEqual([bad.status, bad.data.error], [400, 'image']);
+    const big = new Uint8Array(300 * 1024 + 1);
+    big.set(PNG);
+    assert.equal((await putSprite(a.token, 'idle', big)).status, 413);
+    assert.equal((await putSprite(a.token, 'idle', big.slice(0, -1))).status, 200);
+    assert.equal((await putSprite(a.token, 'constructor')).status, 400);
+    assert.equal((await putSprite('0'.repeat(64), 'idle')).status, 401);
+    assert.equal((await api('/api/sprite/idle', { method: 'PUT', body: PNG })).status, 401);
+    assert.equal((await api(`/api/sprite/${a.profile.id}/nope`)).status, 404);
+  });
+  await check('X 아이디 중복 거부(대소문자 무시)', async () => {
+    const r = await joinUser(person('씨', { handle: 'ALPHA_1' }));
+    assert.equal(r.status, 409);
+    assert.equal(r.data.error, 'handle_taken');
+    assert.equal((await api('/api/me', { method: 'PUT', token: b.token, body: form({ handle: 'alpha_1' }) })).status, 409);
+  });
+  await check('다른 출처 WebSocket 거부', async () => {
+    assert.equal(await upgradeStatus('https://evil.example'), 403);
+    assert.equal(await upgradeStatus(BASE), 101);
+    assert.equal(await upgradeStatus(), 101);
+  });
+
+  let ca; let cb; let ct;
+  await check('두 명 접속과 join', async () => {
+    ca = await connect(a.token);
+    const wa = await ca.wait('welcome');
+    assert.equal(wa.id, a.profile.id);
+    assert.deepEqual(wa.people, []);
+    cb = await connect(b.token, { x: 9999, y: -3, z: 120.4, h: -90 });
+    const wb = await cb.wait('welcome');
+    assert.equal(wb.people.length, 1);
+    assert.equal(wb.people[0].id, a.profile.id);
+    assert.deepEqual(wb.people[0].sp, { idle: 2, walk1: 3 });
+    assert.deepEqual(wb.people[0].look, {});
+    const { f, x, y, z, h, a: pose, i } = wb.people[0];
+    assert.deepEqual([f, x, y, z, h, pose, i], ['1F', 10, 20, 0, 0, null, null]);
+    const joined = await ca.wait('join');
+    assert.deepEqual([joined.p.id, joined.p.x, joined.p.y, joined.p.z, joined.p.h, joined.p.a], [b.profile.id, 8000, 0, 120, 270, null]);
+    ca.send('ping');
+    await sleep(200);
+    assert.ok(ca.pong);
+    assert.equal((await api('/api/config')).data.online, 2);
+  });
+  await check('예비사원 2F 차단', async () => {
+    ct = await connect(t.token, { f: '2F' });
+    await ct.wait('welcome');
+    assert.equal((await ca.wait('join', (m) => m.p.id === t.profile.id)).p.f, '1F');
+    ct.send({ t: 'floor', f: '2F', x: 1, y: 1 });
+    assert.equal((await ct.wait('error')).code, 'floor');
+    await ca.none('floor');
+    await cb.wait('join');
+  });
+  await check('move / chat / emote 와 깨진 메시지 무시', async () => {
+    cb.send('{깨진');
+    cb.send({ t: '__proto__' });
+    cb.send({ t: 'move', x: 100.4, y: 200, z: 35.6, h: 359.7, a: 2, p: [1, 2] });
+    assert.deepEqual(await ca.wait('move'), { t: 'move', id: b.profile.id, x: 100, y: 200, z: 36, h: 0, a: 2 });
+    cb.send({ t: 'move', x: 1, y: 2, z: 9999, h: 45, a: 1 });
+    assert.deepEqual(await ca.wait('move'), { t: 'move', id: b.profile.id, x: 1, y: 2, z: 800, h: 45, a: 1 });
+    cb.send({ t: 'move', x: 1, y: 2, z: -9999, a: ['1'] });
+    assert.deepEqual(await ca.wait('move'), { t: 'move', id: b.profile.id, x: 1, y: 2, z: -400, h: 45, a: 0 });
+    cb.send({ t: 'move', x: '1', y: 2 });
+    cb.send('{"t":"move","x":1e999,"y":2}');
+    cb.send({ t: 'emote', e: ['hi'] });
+    cb.send({ t: 'hold', i: ['cocoa'] });
+    await ca.none('move');
+    await ca.none('emote', 0);
+    await ca.none('hold', 0);
+    cb.send({ t: 'chat', m: '  안녕\u0000하세요  ' });
+    assert.equal((await ca.wait('chat')).m, '안녕하세요');
+    cb.send({ t: 'emote', e: 'hi' });
+    assert.equal((await ca.wait('emote')).e, 'hi');
+    await cb.none('chat', 50);
+  });
+  await check('pose: 같은 층 중계, 기억, 움직이면 풀림', async () => {
+    cb.send({ t: 'pose', a: 'nope' });
+    cb.send({ t: 'pose', a: ['sit'] });
+    cb.send({ t: 'pose', a: 'sit' });
+    assert.deepEqual(await ca.wait('pose'), { t: 'pose', id: b.profile.id, a: 'sit' });
+    await ca.none('pose', 100);
+    const { data: c } = await joinUser(person('구경', { rank: 'trainee', dept: 'trainee', gen: '예비' }));
+    const poseOfB = async () => {
+      const viewer = await connect(c.token);
+      const p = (await viewer.wait('welcome')).people.find((v) => v.id === b.profile.id);
+      viewer.ws.close();
+      await ca.wait('leave', (m) => m.id === c.profile.id);
+      return p.a;
+    };
+    cb.send({ t: 'move', x: 1, y: 2, z: 40, h: 10, a: 0 });
+    await ca.wait('move');
+    assert.equal(await poseOfB(), 'sit');
+    cb.send({ t: 'move', x: 1, y: 3, h: 10, a: 1 });
+    await ca.wait('move');
+    assert.equal(await poseOfB(), null);
+    cb.send({ t: 'pose', a: null });
+    assert.equal((await ca.wait('pose')).a, null);
+    for (const x of [ca, cb, ct]) x.inbox.length = 0;
+  });
+  await check('lift: 같은 층 중계, 못 가는 층은 무시', async () => {
+    cb.send({ t: 'lift', c: 1, f: '3F' });
+    assert.deepEqual(await ca.wait('lift'), { t: 'lift', id: b.profile.id, c: 1, f: '3F' });
+    await ct.wait('lift');
+    await cb.none('lift', 0);
+    ct.send({ t: 'lift', c: 0, f: '2F' });
+    cb.send({ t: 'lift', c: 2, f: '3F' });
+    cb.send({ t: 'lift', c: 0, f: 'B1' });
+    await ca.none('lift');
+  });
+  await check('속도 제한: move 12 / pose 4 / lift 3 (초당)', async () => {
+    await sleep(1100);
+    for (let i = 0; i < 20; i += 1) {
+      ct.send({ t: 'move', x: i, y: 0, h: 0, a: 1 });
+      ct.send({ t: 'pose', a: 'joy' });
+      ct.send({ t: 'lift', c: 0, f: '1F' });
+    }
+    await sleep(400);
+    const count = (type) => ca.inbox.filter((m) => m.t === type && m.id === t.profile.id).length;
+    const joys = ca.inbox.filter((m) => m.t === 'pose' && m.id === t.profile.id && m.a === 'joy').length; // 나머지는 걸어서 풀린 것
+    assert.deepEqual([joys, count('lift')], [4, 3]);
+    const last = ca.inbox.filter((m) => m.t === 'move' && m.id === t.profile.id).at(-1);
+    assert.equal(last.x, 11); // 12번째까지만 받는다
+    for (const x of [ca, cb]) x.inbox.length = 0;
+  });
+  await check('층 이동과 같은 층 방송 범위', async () => {
+    cb.send({ t: 'pose', a: 'dance' });
+    assert.equal((await ca.wait('pose')).a, 'dance');
+    cb.send({ t: 'floor', f: '2F', x: 5, y: 6, z: 7, h: 180 });
+    assert.deepEqual(await ca.wait('floor'), { t: 'floor', id: b.profile.id, f: '2F', x: 5, y: 6, z: 7, h: 180, a: null });
+    cb.send({ t: 'chat', m: '2층' });
+    cb.send({ t: 'move', x: 7, y: 8, z: 9, h: 90, a: 0 });
+    cb.send({ t: 'pose', a: 'joy' });
+    cb.send({ t: 'lift', c: 0, f: '1F' });
+    cb.send({ t: 'emote', e: 'ok' });
+    await ca.none('chat');
+    for (const type of ['move', 'emote', 'pose', 'lift']) await ca.none(type, 0);
+    ca.send({ t: 'floor', f: '2F', x: 1, y: 2 });
+    assert.deepEqual(await ca.wait('floor'), { t: 'floor', id: b.profile.id, f: '2F', x: 7, y: 8, z: 9, h: 90, a: 'joy' });
+    await cb.wait('floor');
+  });
+  await check('채팅 속도 제한은 error 1회', async () => {
+    for (let i = 0; i < 8; i += 1) ct.send({ t: 'chat', m: `도배 ${i}` });
+    await sleep(400);
+    assert.equal(ct.inbox.filter((m) => m.t === 'error' && m.code === 'chat_rate').length, 1);
+  });
+  await check('hold 와 건네기', async () => {
+    ca.send({ t: 'hold', i: 'cocoa' });
+    assert.deepEqual(await cb.wait('hold'), { t: 'hold', id: a.profile.id, i: 'cocoa', u: 4 });
+    await ca.wait('hold');
+    ca.send({ t: 'offer', to: b.profile.id, kind: 'item' });
+    assert.deepEqual(await cb.wait('offer'), { t: 'offer', from: a.profile.id, kind: 'item', i: 'cocoa' });
+    cb.send({ t: 'answer', from: a.profile.id, kind: 'item', ok: true });
+    for (const c of [ca, cb]) {
+      await c.wait('hold', (m) => m.id === b.profile.id && m.i === 'cocoa');
+      await c.wait('hold', (m) => m.id === a.profile.id && m.i === null);
+      await c.wait('gave');
+    }
+    cb.send({ t: 'offer', to: a.profile.id, kind: 'card' });
+    await ca.wait('offer');
+    ca.send({ t: 'answer', from: b.profile.id, kind: 'card', ok: true });
+    assert.equal((await ca.wait('give')).p.handle, 'bravo');
+    await ct.none('give');
+  });
+  await check('화이트보드 저장(2F만 방송)', async () => {
+    ca.send({ t: 'draw', c: '#000000', w: 4, p: [0, 0, 2000, 900] });
+    assert.deepEqual((await cb.wait('draw')).p, [0, 0, 1000, 600]);
+    await ct.none('draw');
+    ca.send({ t: 'draw', c: 'red', w: 4, p: [0, 0] });
+    cb.send({ t: 'board' });
+    assert.deepEqual((await cb.wait('board')).list, [{ c: '#000000', w: 4, p: [0, 0, 1000, 600] }]);
+  });
+  await check('3F 기록 저장과 30초 제한', async () => {
+    ca.send({ t: 'floor', f: '3F', x: 1, y: 1 });
+    await sleep(100);
+    ca.send({ t: 'note', m: '오늘도 야근' });
+    const { n } = await ca.wait('note');
+    assert.equal(n.m, '오늘도 야근');
+    await cb.wait('note');
+    ca.send({ t: 'note', m: '또' });
+    assert.equal((await ca.wait('error')).code, 'note_rate');
+    cb.send({ t: 'notes' });
+    const { list } = await cb.wait('notes');
+    assert.equal(list.length, 1);
+    assert.equal(list[0].id, n.id);
+  });
+  await check('중복 접속 kick (leave 방송 없음)', async () => {
+    cb.inbox.length = 0;
+    const second = await connect(a.token);
+    await second.wait('welcome');
+    assert.ok((await ca.wait('kick')).message);
+    await cb.wait('join', (m) => m.p.id === a.profile.id);
+    await cb.none('leave', 500);
+    assert.ok(ca.closed);
+    ca = second;
+  });
+  await check('인증 실패 접속', async () => {
+    const c = await connect('f'.repeat(64));
+    assert.equal((await c.wait('error')).code, 'auth');
+  });
+
+  let shareUrl;
+  await check('공유 페이지: HTML escape 와 절대 주소 og:image', async () => {
+    const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const up = await api('/api/share?kind=pass', { method: 'POST', token: a.token, body: jpg, headers: { 'content-type': 'image/jpeg' } });
+    assert.equal(up.status, 200);
+    shareUrl = up.data.url;
+    const page = await api(shareUrl);
+    assert.equal(page.status, 200);
+    assert.ok(!page.data.includes('<b>'));
+    assert.ok(page.data.includes('&#60;b&#62;&#34;&#38;&#39;'));
+    const sid = shareUrl.split('/').pop();
+    assert.match(page.data, new RegExp(`<meta property="og:image" content="http://[^"/]+/api/share/${sid}\\.jpg">`));
+    assert.ok(page.data.includes('summary_large_image'));
+    const img = await api(`/api/share/${sid}.jpg`);
+    assert.deepEqual(img.data, jpg);
+    assert.equal(img.headers.get('content-security-policy'), "default-src 'none'");
+    const bad = await api('/api/share?kind=log', { method: 'POST', token: a.token, body: new Uint8Array([1, 2, 3]), headers: { 'content-type': 'image/png' } });
+    assert.equal(bad.status, 400);
+  });
+  await check('사진 공유', async () => {
+    const up = (kind) => api(`/api/share?kind=${kind}`, { method: 'POST', token: a.token, body: PNG, headers: { 'content-type': 'image/png' } });
+    const { data } = await up('photo');
+    assert.ok((await api(data.url)).data.includes('<title>&#60;b&#62;&#34;&#38;&#39; 님의 사옥 사진</title>'));
+    assert.equal((await up('constructor')).status, 400);
+  });
+  await check('공유는 사람당 최근 10개만', async () => {
+    const urls = [];
+    for (let i = 0; i < 11; i += 1) {
+      urls.push((await api('/api/share?kind=log', { method: 'POST', token: b.token, body: PNG, headers: { 'content-type': 'image/png' } })).data.url);
+    }
+    assert.equal((await api(urls[0])).status, 404);
+    assert.equal((await api(urls[1])).status, 200);
+  });
+  await check('신고 3명이면 자동 가림', async () => {
+    const extra = [];
+    for (const name of ['디', '이']) extra.push((await joinUser(person(name))).data);
+    // 신고는 IP마다 1건만 세므로 사람마다 다른 IP로 보낸다.
+    const report = (token) => api('/api/report', {
+      method: 'POST', token, body: { id: a.profile.id, reason: '테스트' }, headers: { 'cf-connecting-ip': `10.1.0.${1 + [b, ...extra].findIndex((u) => u.token === token)}` },
+    });
+    const spriteUrl = `/api/sprite/${a.profile.id}/walk1?v=3`;
+    for (const token of [b.token, b.token, t.token, extra[0].token]) assert.equal((await report(token)).status, 200);
+    assert.equal((await api(spriteUrl)).status, 200);
+    cb.inbox.length = 0;
+    await report(extra[1].token);
+    assert.deepEqual((await cb.wait('profile', (m) => m.p.id === a.profile.id)).p.sp, {});
+    assert.equal((await api(spriteUrl)).status, 404);
+    // 가려진 동안 새로 올려도 보이지 않는다.
+    assert.deepEqual((await putSprite(a.token, 'joy')).data.profile.sp, {});
+    assert.deepEqual((await cb.wait('profile')).p.sp, {});
+    assert.equal((await api(`/api/sprite/${a.profile.id}/joy?v=1`)).status, 404);
+    assert.equal((await api(shareUrl)).status, 404);
+    const list = (await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].reports.length, 4);
+    assert.deepEqual(list[0].sprites, ['idle', 'joy', 'walk1']);
+    assert.equal((await api(`/api/admin/sprite/${a.profile.id}/walk1`, { admin: ADMIN })).status, 200);
+    assert.equal((await api(`/api/admin/sprite/${a.profile.id}/dance`, { admin: ADMIN })).status, 404);
+    assert.equal((await api(`/api/admin/sprite/${a.profile.id}/walk1`)).status, 401);
+  });
+  await check('관리자 복구 / 가리기', async () => {
+    const act = (action) => api('/api/admin/action', { method: 'POST', admin: ADMIN, body: { id: a.profile.id, action } });
+    assert.equal((await act('restore')).status, 200);
+    assert.deepEqual((await cb.wait('profile')).p.sp, { idle: 2, joy: 1, walk1: 3 });
+    assert.equal((await api(`/api/sprite/${a.profile.id}/walk1?v=3`)).status, 200);
+    assert.equal((await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users.length, 0);
+    await act('hide');
+    assert.deepEqual((await cb.wait('profile')).p.sp, {});
+    await act('restore');
+    await cb.wait('profile');
+  });
+  await check('화이트보드 비우기와 기록 삭제', async () => {
+    const [n] = (await api('/api/admin/notes', { admin: ADMIN })).data.list;
+    await api('/api/admin/delete-note', { method: 'POST', admin: ADMIN, body: { id: n.id } });
+    assert.equal((await api('/api/admin/notes', { admin: ADMIN })).data.list.length, 0);
+    await api('/api/admin/clear-board', { method: 'POST', admin: ADMIN, body: {} });
+    await cb.wait('boardclear');
+    cb.send({ t: 'board' });
+    assert.deepEqual((await cb.wait('board')).list, []);
+  });
+  await check('관리자 차단: 접속 종료, 재접속과 재가입 거부', async () => {
+    await api('/api/admin/action', { method: 'POST', admin: ADMIN, body: { id: b.profile.id, action: 'ban' } });
+    await cb.wait('kick');
+    await ca.wait('leave', (m) => m.id === b.profile.id);
+    const again = await connect(b.token);
+    assert.equal((await again.wait('error')).code, 'banned');
+    assert.equal((await api('/api/me', { token: b.token })).status, 403);
+    assert.equal((await joinUser(person('또비', { handle: 'BRAVO' }))).data.error, 'banned');
+  });
+  await check('탈퇴', async () => {
+    assert.equal((await api('/api/me', { method: 'DELETE', token: a.token })).status, 200);
+    await ca.wait('kick');
+    await ct.wait('leave', (m) => m.id === a.profile.id);
+    assert.equal((await api('/api/me', { token: a.token })).status, 401);
+    assert.equal((await api(`/api/sprite/${a.profile.id}/walk1?v=3`)).status, 404);
+    assert.equal((await api(shareUrl)).status, 404);
+    assert.equal((await joinUser(person('새 A', { handle: 'alpha_1' }))).status, 200);
+  });
+  await check('연결을 닫으면 leave', async () => {
+    const e = (await joinUser(person('에프'))).data;
+    const c = await connect(e.token);
+    await c.wait('welcome');
+    await ct.wait('join', (m) => m.p.id === e.profile.id);
+    c.ws.close();
+    await ct.wait('leave', (m) => m.id === e.profile.id);
+  });
+  await check('hello 가 없으면 10초 뒤 끊김', async () => {
+    const c = await connect();
+    const end = Date.now() + 14_000;
+    // 로컬 런타임은 TCP 종료가 늦을 수 있어, 서버의 close 프레임을 받았는지(CLOSING 이상)만 본다.
+    while (c.ws.readyState < 2 && Date.now() < end) await sleep(200);
+    assert.ok(c.ws.readyState >= 2);
+  });
+  await check('강등되면 1F로', async () => {
+    const e = (await joinUser(person('강등'))).data;
+    const c = await connect(e.token, { f: '3F', x: 5, y: 6, z: 7, h: 8 });
+    await c.wait('welcome');
+    c.send({ t: 'pose', a: 'sit' });
+    await sleep(100);
+    await api('/api/me', { method: 'PUT', token: e.token, body: form({ rank: 'trainee' }) });
+    assert.deepEqual(await c.wait('floor'), { t: 'floor', id: e.profile.id, f: '1F', x: 5, y: 6, z: 0, h: 8, a: null });
+    // 코드 없이는 다시 정식 사원이 될 수 없다.
+    assert.equal((await api('/api/me', { method: 'PUT', token: e.token, body: form({ rank: 'staff' }) })).data.error, 'code');
+    c.ws.close();
+  });
+  await items();
+  await crowd();
+  await check('그림 올리기는 사람당 분당 40회', async () => {
+    const e = (await joinUser(person('그림도배', { rank: 'trainee' }))).data;
+    const all = await Promise.all(Array.from({ length: 45 }, (_, i) => (i % 2 ? putSprite(e.token, 'joy') : delSprite(e.token, 'joy'))));
+    assert.equal(all.filter((r) => r.status === 200).length, 40);
+    assert.ok(all.filter((r) => r.status !== 200).every((r) => r.status === 429 && r.data.error === 'rate'));
+  });
+  await check('hello 없는 접속은 IP당 10개까지', async () => {
+    const all = await Promise.all(Array.from({ length: 14 }, () => connect().catch(() => null)));
+    const open = all.filter(Boolean);
+    assert.ok(open.length <= 10 && open.length >= 7, `열린 접속 ${open.length}개`);
+    for (const c of open) c.send({ t: 'hello', token: 'f'.repeat(64) });
+    for (const c of open) await c.wait('error');
+  });
+  await check('메시지를 쏟아부으면 끊김', async () => {
+    const e = (await joinUser(person('홍수'))).data;
+    const c = await connect(e.token);
+    await c.wait('welcome');
+    for (let i = 0; i < 700; i += 1) c.send('쓰레기');
+    assert.equal((await c.wait('error')).code, 'rate');
+    await ct.wait('leave', (m) => m.id === e.profile.id);
+  });
+  await check('가입은 IP당 시간당 20회', async () => {
+    let status = 200;
+    let ok = 0;
+    for (let i = 0; i < 25 && status === 200; i += 1) {
+      status = (await joinUser(person(`도배${i}`))).status;
+      if (status === 200) ok += 1;
+    }
+    assert.equal(status, 429);
+    assert.ok(ok <= 14, `추가 가입 ${ok}회`);
+  });
+  await check('관리자 키 틀린 시도는 분당 10회', async () => {
+    const all = await Promise.all(Array.from({ length: 30 }, () => api('/api/admin/list', { admin: 'wrong' })));
+    const limited = all.filter((r) => r.status === 429).length >= 20;
+    assert.ok(limited);
+  });
+  await check('정적 파일과 없는 API', async () => {
+    assert.equal((await api('/js/shared.js')).status, 200);
+    assert.equal((await api('/api/nothing')).status, 404);
+  });
+  await reopened();
+}
+
+try {
+  await run();
+} catch (err) {
+  failed += 1;
+  console.log(err.stack || err);
+} finally {
+  for (const ws of sockets) ws.close();
+  await dev.close();
+}
+if (failed && process.env.SMOKE_LOG) console.log(dev.log);
+console.log(`\n통과 ${passed}, 실패 ${failed}`);
+process.exit(failed ? 1 : 0);

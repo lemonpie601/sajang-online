@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="content-security-policy" content="default-src 'none'; connect-src 'self'; img-src blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'">
+<title>사옥 관리</title>
+<style>
+  body { margin: 0 auto; max-width: 960px; padding: 12px; background: #fff; color: #000; font-family: sans-serif; font-size: 15px; }
+  h1 { font-size: 20px; } h2 { font-size: 17px; margin-top: 28px; }
+  button, input { font: inherit; color: #000; background: #fff; border: 1px solid #000; border-radius: 0; padding: 8px 10px; }
+  button:disabled { color: #777; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #000; padding: 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  th { background: #ddd; }
+  img { display: block; width: 72px; height: 72px; object-fit: contain; background: #eee; border: 1px solid #999; }
+  .pics { display: flex; flex-wrap: wrap; gap: 6px; max-width: 320px; }
+  figure { margin: 0; width: 74px; } figcaption { font-size: 13px; }
+  .actions button { margin: 0 4px 4px 0; }
+  #status { min-height: 1.4em; font-weight: bold; }
+  @media (max-width: 640px) {
+    thead { display: none; }
+    table, tbody, tr, td { display: block; }
+    tr { border: 1px solid #000; margin-bottom: 10px; }
+    td { border: 0; border-bottom: 1px solid #000; }
+    td:last-child { border-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<h1>사옥 관리</h1>
+<form id="login">
+  <label>관리자 키 <input id="key" type="password" autocomplete="off" required></label>
+  <button type="submit">들어가기</button>
+</form>
+<p id="status" role="status"></p>
+<main id="panel" hidden>
+  <p>
+    <button id="reload" type="button">새로고침</button>
+    <button id="clear" type="button">화이트보드 비우기</button>
+    <button id="logout" type="button">나가기</button>
+  </p>
+  <h2>신고된 사원</h2>
+  <table><thead><tr><th>그림</th><th>사원</th><th>상태와 신고</th><th>관리</th></tr></thead><tbody id="reported"></tbody></table>
+  <h2>전체 사원</h2>
+  <table><thead><tr><th>그림</th><th>사원</th><th>상태와 신고</th><th>관리</th></tr></thead><tbody id="all"></tbody></table>
+  <h2>3F 기록</h2>
+  <table><thead><tr><th>작성자</th><th>내용</th><th>관리</th></tr></thead><tbody id="notes"></tbody></table>
+</main>
+<script type="module">
+import { DEPTS, SPRITES, PAPERS, THINGS, THING_KINDS } from '/js/shared.js';
+const $ = (id) => document.getElementById(id);
+const KEY = 'sajang-admin-key';
+let urls = [];
+let images = new Map();
+
+// 그림이 많을 수 있어 화면에 가까워진 것만 불러온다.
+const watcher = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    watcher.unobserve(target);
+    loadImage(target);
+  }
+}, { rootMargin: '200px' });
+
+function loadImage(img) {
+  const { path } = img.dataset;
+  const store = images;
+  if (!store.has(path)) {
+    store.set(path, api(path).then((r) => r.blob()).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      if (store === images) urls.push(url);
+      return url;
+    }));
+  }
+  store.get(path).then((url) => { img.src = url; }).catch(() => { img.alt = '그림을 못 불러왔어요'; });
+}
+
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function api(path, body) {
+  const headers = { 'x-admin-key': sessionStorage.getItem(KEY) || '' };
+  const init = { headers };
+  if (body !== undefined) {
+    init.method = 'POST';
+    headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const error = new Error(data.message || '요청에 실패했어요.');
+    error.status = res.status;
+    throw error;
+  }
+  return res;
+}
+
+function button(label, onClick) {
+  const b = el('button', label);
+  b.type = 'button';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      if (await onClick() !== false) await load('처리했어요.');
+    } catch (err) {
+      $('status').textContent = err.message;
+    }
+    b.disabled = false;
+  });
+  return b;
+}
+
+// 그림 이름: 동작, 신분 서류, 물건(사원이 붙인 이름과 종류)
+function slotLabel(u, state) {
+  if (!THINGS.includes(state)) return SPRITES[state] || PAPERS[state] || state;
+  const { n = '이름 없음', k } = u.things[state] || {};
+  return '물건 ' + (THINGS.indexOf(state) + 1) + ': ' + n + (k ? ' (' + (THING_KINDS[k] || k) + ')' : '');
+}
+
+function userRow(u) {
+  const tr = el('tr');
+  const pic = el('td');
+  if (u.sprites.length) {
+    const pics = el('div');
+    pics.className = 'pics';
+    for (const state of u.sprites) {
+      const label = slotLabel(u, state);
+      const figure = el('figure');
+      const img = el('img');
+      img.alt = label + ' 그림';
+      img.dataset.path = '/api/admin/sprite/' + u.id + '/' + state;
+      watcher.observe(img);
+      figure.append(img, el('figcaption', label));
+      pics.append(figure);
+    }
+    pic.append(pics);
+  } else {
+    pic.textContent = '그림 없음';
+  }
+  const who = el('td');
+  who.append(
+    el('div', u.name + (u.handle ? ' @' + u.handle : '')),
+    el('div', u.gen + ' / ' + (DEPTS[u.dept] || u.dept) + ' / ' + (u.rank === 'staff' ? '사원' : '예비사원')),
+    el('div', u.no ? '사번 ' + u.no : '사번 없음'),
+    el('div', u.motto),
+  );
+  const state = el('td');
+  const flags = [u.banned && '차단됨', u.hidden && '가려짐'].filter(Boolean);
+  state.append(el('div', flags.join(', ') || '보이는 중'), el('div', '신고 ' + u.reports.length + '건'));
+  for (const r of u.reports) state.append(el('div', r.reason || '(사유 없음)'));
+  const actions = el('td');
+  actions.className = 'actions';
+  const act = (action, ask) => async () => {
+    if (ask && !confirm(u.name + ' 님을 ' + ask)) return false;
+    await api('/api/admin/action', { id: u.id, action });
+  };
+  actions.append(
+    button('다시 보이기', act('restore')),
+    button('가리기', act('hide')),
+    button('차단', act('ban', '차단할까요?')),
+    button('삭제', act('delete', '삭제할까요? 되돌릴 수 없어요.')),
+  );
+  tr.append(pic, who, state, actions);
+  return tr;
+}
+
+function emptyRow(text, cols) {
+  const tr = el('tr');
+  const td = el('td', text);
+  td.colSpan = cols;
+  tr.append(td);
+  return tr;
+}
+
+async function load(message = '') {
+  try {
+    const [reported, all, notes] = await Promise.all([
+      api('/api/admin/list?filter=reported').then((r) => r.json()),
+      api('/api/admin/list?filter=all').then((r) => r.json()),
+      api('/api/admin/notes').then((r) => r.json()),
+    ]);
+    watcher.disconnect();
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls = [];
+    images = new Map();
+    for (const [id, data] of [['reported', reported], ['all', all]]) {
+      $(id).replaceChildren(...(data.users.length ? data.users.map((u) => userRow(u)) : [emptyRow('없어요.', 4)]));
+    }
+    $('notes').replaceChildren(...(notes.list.length ? notes.list.slice().reverse().map((n) => {
+      const tr = el('tr');
+      const td = el('td');
+      td.className = 'actions';
+      td.append(button('기록 삭제', async () => {
+        if (!confirm('이 기록을 삭제할까요?')) return false;
+        await api('/api/admin/delete-note', { id: n.id });
+      }));
+      tr.append(el('td', n.name + ' / ' + new Date(n.at).toLocaleString('ko-KR')), el('td', n.m), td);
+      return tr;
+    }) : [emptyRow('없어요.', 3)]));
+    $('panel').hidden = false;
+    $('login').hidden = true;
+    $('status').textContent = message;
+  } catch (err) {
+    if (err.status === 401 || err.status === 503) logout();
+    $('status').textContent = err.message;
+  }
+}
+
+function logout() {
+  sessionStorage.removeItem(KEY);
+  $('panel').hidden = true;
+  $('login').hidden = false;
+}
+
+$('login').addEventListener('submit', (e) => {
+  e.preventDefault();
+  sessionStorage.setItem(KEY, $('key').value);
+  $('key').value = '';
+  load();
+});
+$('reload').addEventListener('click', () => load('새로 불러왔어요.'));
+$('logout').addEventListener('click', () => { logout(); $('status').textContent = ''; });
+$('clear').addEventListener('click', async () => {
+  if (!confirm('화이트보드를 모두 지울까요?')) return;
+  try {
+    await api('/api/admin/clear-board', {});
+    $('status').textContent = '화이트보드를 비웠어요.';
+  } catch (err) {
+    $('status').textContent = err.message;
+  }
+});
+if (sessionStorage.getItem(KEY)) load();
+</script>
+</body>
+</html>

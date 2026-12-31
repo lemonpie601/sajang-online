@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>온라인 사옥 | 사장컴퍼니 비공식 팬 사이트</title>
+<meta name="description" content="내 캐릭터 그림과 사원증으로 사장컴퍼니 3D 사옥에 출근해 다른 사원을 만나는 비공식 팬 사이트입니다.">
+<meta property="og:title" content="사장컴퍼니 온라인 사옥">
+<meta property="og:description" content="내 캐릭터를 만들어 입사하고, 3D 사옥에서 다른 사원과 명함을 교환해 보세요. 비공식 팬 사이트입니다.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0c0c0d">
+<link rel="icon" href="assets/logo_symbol.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-kr@5/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-kr@5/900.css">
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D 사옥. 방향키로 걷고 마우스로 끌어 둘러봅니다."></canvas>
+
+<!-- 이름표와 말풍선, 층을 옮길 때의 암전, 사원증 찍기 -->
+<div id="tags" aria-hidden="true"></div>
+<div id="fade" aria-hidden="true"></div>
+<div id="cardtap" role="status" hidden></div>
+
+<!-- 켜지는 동안 -->
+<div id="boot" role="status">
+  <img src="assets/logo_symbol.png" alt="" width="88" height="74">
+  <p class="corp">SAJANG<br>COMPANY</p>
+  <p id="bootMsg">사옥 문을 여는 중이에요</p>
+  <p class="slow">오래 걸리면 새로고침해 주세요.</p>
+</div>
+<noscript><p class="nojs">자바스크립트를 켜야 사옥에 들어올 수 있어요.</p></noscript>
+
+<!-- 게임 화면 -->
+<div id="hud" hidden>
+  <div id="hLook" aria-hidden="true"></div>
+  <i id="hCross" aria-hidden="true"></i>
+  <div class="hTop">
+    <div class="hSign"><b id="hFloor">1F</b><p><strong id="hRoom">로비</strong><span id="hFloorName">공용시설</span></p><time id="hClock"></time></div>
+    <button type="button" id="hMenuBtn" aria-controls="hMenu"><span id="hOnline">접속</span><b>메뉴</b></button>
+  </div>
+  <div id="banner" role="status" hidden></div>
+  <div class="hMid">
+    <div class="hLeft">
+      <div class="hTodo" hidden><button type="button" id="hTasksBtn" aria-controls="hTasks" aria-expanded="false">오늘의 업무 <span id="hTasksN"></span></button><ol id="hTasks" hidden></ol></div>
+      <div id="hItem" role="group" aria-label="손에 든 것" hidden></div>
+    </div>
+    <div class="hSide"><div id="hViews" role="group" aria-label="시점"></div><button type="button" id="hPhoto">사진</button></div>
+  </div>
+  <div id="hOffer" role="group" aria-label="건네받기" aria-live="assertive" hidden></div>
+  <ol id="chatlog" aria-live="polite" aria-label="대화"></ol>
+  <i id="hTick" aria-hidden="true" hidden></i>
+  <div id="hActs" role="group" aria-label="지금 할 수 있는 일" hidden></div>
+  <section id="hTalk" aria-label="대화 중" hidden>
+    <div class="tkSay"><canvas id="tkPic" width="198" height="300" aria-hidden="true"></canvas><div class="tkText" aria-live="polite"><p class="tkWho"><em class="npcMark">NPC</em><b id="tkName"></b><small id="tkDept"></small></p><p id="tkLine"></p></div><button type="button" id="tkClose" aria-label="대화 마치기"></button></div>
+    <div id="tkReplies" role="group" aria-label="내 대답"></div>
+  </section>
+  <form id="say" autocomplete="off">
+    <button type="button" id="emoBtn" aria-controls="emotes">감정<kbd aria-hidden="true">T</kbd></button>
+    <input id="msg" maxlength="80" placeholder="같은 층에 말하기" aria-label="같은 층 사원에게 말하기" enterkeyhint="send">
+    <button id="sayGo">말하기</button>
+  </form>
+  <div id="emotes" hidden>
+    <h2>동작</h2><div id="hPoses"></div>
+    <h2>도장</h2><div id="hStamps"></div>
+  </div>
+  <div id="hStick" role="group" aria-label="이동 조이스틱"><i id="hNub"></i></div>
+  <div class="hThumbs"><button type="button" id="hDrop" hidden>내려<br>놓기</button><button type="button" id="hUse" hidden></button><button type="button" id="hJump">점프</button></div>
+  <aside id="hMenu" aria-label="메뉴" hidden>
+    <nav id="hMenuNav"></nav>
+    <h2>접속 사원 <span id="hCount"></span></h2>
+    <ul id="hPeople"></ul>
+    <button type="button" id="hMenuClose">닫기</button>
+    <p class="legal">비공식 팬 사이트입니다. 캐릭터와 도면은 사장컴퍼니 운영자에게 저작권이 있습니다.</p>
+  </aside>
+</div>
+
+<!-- 입사 신청서 -->
+<section id="entry" aria-labelledby="entryTitle" hidden>
+  <form id="entryForm" novalidate>
+    <header class="eHead">
+      <img src="assets/logo_symbol.png" alt="" width="48" height="40">
+      <h1 id="entryTitle">입사 신청서</h1>
+      <p id="entryLead">내 캐릭터와 증명사진, 사원증을 들고 온라인 사옥으로 출근하세요.</p>
+      <button type="button" id="resume" class="link">이미 다니는 사원이에요</button>
+      <button type="button" id="entryCancel" hidden>그만두기</button>
+    </header>
+    <div class="booth">
+      <canvas id="stage" role="img" aria-label="내 캐릭터 미리보기"></canvas>
+      <p id="stageNote" hidden></p>
+      <div id="poses" role="group" aria-label="동작 미리보기"></div>
+    </div>
+    <div class="sheet">
+      <div class="tabs" role="tablist" aria-label="신청서 항목">
+        <button type="button" role="tab" id="tab-info" aria-controls="pane-info"><i>1</i>사원 정보</button>
+        <button type="button" role="tab" id="tab-pics" aria-controls="pane-pics"><i>2</i>내 그림</button>
+        <button type="button" role="tab" id="tab-look" aria-controls="pane-look"><i>3</i>꾸미기</button>
+      </div>
+      <div class="pane" id="pane-info" role="tabpanel" aria-labelledby="tab-info">
+        <dl class="cells">
+          <div><dt><label for="f-name">이름</label></dt><dd><input id="f-name" name="name" maxlength="12" required placeholder="사원 이름" autocomplete="off"></dd></div>
+          <div><dt><label for="f-handle">X 아이디</label></dt><dd class="at"><span>@</span><input id="f-handle" name="handle" maxlength="80" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="명함에 적혀요"></dd></div>
+          <div><dt>구분</dt><dd><div class="seg"><label><input type="radio" name="rank" value="staff" checked><span>정식사원</span></label><label><input type="radio" name="rank" value="trainee"><span>예비사원</span></label></div></dd></div>
+          <div class="staffOnly"><dt><label for="f-dept">부서</label></dt><dd><select id="f-dept" name="dept"></select></dd></div>
+          <div class="staffOnly"><dt><label for="f-gen">기수</label></dt><dd><select id="f-gen" name="gen"></select></dd></div>
+          <div><dt><label for="f-no">사번</label></dt><dd><input id="f-no" name="no" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="SC-05-002 (없으면 비워 두세요)"></dd></div>
+          <div id="codeRow" hidden><dt><label for="f-code">입장 코드</label></dt><dd><input id="f-code" name="code" autocomplete="off" placeholder="사원끼리 공유한 코드"></dd></div>
+          <div><dt><label for="f-motto">한마디</label></dt><dd><input id="f-motto" name="motto" maxlength="30" autocomplete="off" placeholder="명함 아래에 들어가요"></dd></div>
+        </dl>
+        <button type="button" id="goPics" class="main">다음으로 내 그림 올리기</button>
+        <ul class="fine">
+          <li>그림이 없어도 괜찮아요. 꾸미기에서 기본 캐릭터를 골라 바로 입사할 수 있어요.</li>
+          <li>예비사원은 1층만 다닐 수 있어요.</li>
+          <li>이름, X 아이디, 올린 그림은 접속한 사람 모두에게 보여요.</li>
+          <li>비밀번호는 어디에서도 묻지 않아요. X 아이디는 명함에 적을 뿐 로그인이 아니에요.</li>
+          <li>사장컴퍼니 비공식 팬 사이트예요.</li>
+        </ul>
+      </div>
+      <div class="pane" id="pane-pics" role="tabpanel" aria-labelledby="tab-pics" hidden>
+        <p class="lead">캐릭터 그림, 증명사진, 사원증을 한꺼번에 올려도 돼요.</p>
+        <div class="row"><button type="button" id="picsMany" class="main">여러 장 한꺼번에 올리기</button><button type="button" id="picsClear" class="quiet" hidden>캐릭터 그림 비우기</button></div>
+        <p class="note">파일 이름에 사원증, 증명사진, 걷기, 기쁨, walk, joy 같은 말이 있으면 알아서 자리를 찾아요. 끌어다 놓거나 붙여 넣어도 돼요.</p>
+        <p id="picsBusy" class="note" role="status" hidden></p>
+        <div id="ask" hidden><canvas id="askPic" width="96" height="96"></canvas><p><b id="askText"></b><small id="askLeft"></small></p><button type="button" id="askSkip">건너뛰기</button></div>
+        <section class="part" aria-labelledby="papersTitle">
+          <h2 id="papersTitle">사원증과 증명사진</h2>
+          <p class="note">둘 다 올리지 않아도 되고, 나중에 바꿀 수 있어요. 자르거나 배경을 지우지 않고 그대로 보여 줘요.</p>
+          <ol id="papers"></ol>
+          <ul class="fine">
+            <li>증명사진은 명함과 프로필에 쓰여요. 증명사진만 올리면 사옥을 걸을 때는 꾸미기 캐릭터가 나와요.</li>
+            <li>사원증은 문 앞에서 찍을 때와 명함의 사원증 보기에서 보여요. 올린 사원증이 본인 확인이 되는 것은 아니에요.</li>
+          </ul>
+        </section>
+        <section class="part" aria-labelledby="slotsTitle">
+          <h2 id="slotsTitle">캐릭터 그림</h2>
+          <p class="note">사옥을 걸어 다닐 모습이에요. 서 있기 하나만 올려도 돼요. 나머지는 움직임을 더해 보여 줘요.</p>
+          <ol id="slots"></ol>
+          <fieldset id="cutTools" hidden>
+            <legend id="cutTitle"></legend>
+            <div class="seg" id="cutMode"><label><input type="radio" name="cut" value="cut"><span>배경 지우기</span></label><label><input type="radio" name="cut" value="photo"><span>사진 그대로</span></label></div>
+            <label class="slide" id="tolRow"><span>지우는 정도</span><input id="tol" type="range" min="4" max="90" value="30"></label>
+            <label class="slide" id="zoomRow"><span>확대</span><input id="pz" type="range" min="1" max="4" step="0.05" value="1"></label>
+            <label class="slide" id="posRow"><span>위아래</span><input id="py" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+            <div class="row"><button type="button" id="picChange">다른 그림으로 바꾸기</button><button type="button" id="cutAll">다른 그림에도 똑같이</button></div>
+          </fieldset>
+        </section>
+        <details id="thingBox" class="part">
+          <summary><h2>내 물건</h2><span id="thingN">0/4</span></summary>
+          <p class="note">손에 들고 다니고, 내려놓고, 다른 사원에게 건넬 수 있는 물건이에요. 입사한 뒤 메뉴의 내 물건에서 올려도 돼요.</p>
+          <ol id="thingSlots"></ol>
+          <div id="thingEdit" hidden></div>
+        </details>
+        <p class="fine">직접 그렸거나 써도 된다고 허락받은 그림만 올려 주세요. 캐릭터와 물건은 투명 PNG를 추천해요.</p>
+        <input id="file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      </div>
+      <div class="pane" id="pane-look" role="tabpanel" aria-labelledby="tab-look" hidden>
+        <div class="lookBar"><div id="lookGroups" class="seg" role="radiogroup" aria-label="꾸밀 곳"></div><button type="button" id="lookRandom">무작위</button><button type="button" id="lookReset">처음으로</button></div>
+        <div id="lookRows"></div>
+      </div>
+      <p id="entryErr" role="alert" hidden></p>
+      <div class="actions"><p id="entryProg" role="status"></p><button type="button" id="entrySkip" hidden>먼저 들어가기</button><button id="entryGo">입사하기</button></div>
+    </div>
+    <span id="okStamp" aria-hidden="true">입사<br>승인</span>
+  </form>
+</section>
+
+<dialog id="dlg" aria-labelledby="dlgTitle"><header><h2 id="dlgTitle"></h2><button type="button" id="dlgClose">닫기</button></header><div id="dlgBody"></div></dialog>
+<p id="toast" role="status" popover="manual" hidden></p>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
