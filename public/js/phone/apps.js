@@ -9,10 +9,13 @@
 // 컴퓨터: 넓은 화면에서도 같은 앱을 쓴다. const shell = createShell(G, { wide: true, exit }) 의 el 을 창에 넣고 shell.go('board') 로 앱을 연다.
 //      왼쪽 메뉴처럼 바깥 틀은 컴퓨터 쪽이 만들고, 앱은 ctx.wide 로 두 단 배치를 고른다. 닫을 때 shell.clear().
 export const APPS = {
+  texts: { name: '문자', icon: 'talk', load: () => import('./texts.js') },
   camera: { name: '카메라', icon: 'camera', load: () => import('./camera.js') },
   board: { name: '사내게시판', icon: 'board', load: () => import('./board.js') },
   log: { name: '근무일지', icon: 'book', load: () => import('./log.js') },
   notice: { name: '회사 공지', icon: 'all', load: () => import('./notice.js') },
+  album: { name: '사진첩', icon: 'image', load: () => import('./album.js') },
+  x: { name: '트위터', icon: 'x', load: () => import('./x.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['camera', 'board'];
+export const PHONE = ['texts', 'camera', 'album', 'x', 'board'];

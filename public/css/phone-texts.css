@@ -1,0 +1,52 @@
+/* ── 사내폰 문자 ── 내 말은 흰 바탕에 검은 글씨로 오른쪽, 상대의 말은 어두운 회색으로 왼쪽 */
+.txFace{flex:none;display:grid;place-content:center;width:44px;height:50px;overflow:hidden;border-radius:var(--r);background:var(--tile);color:#111114}
+.txFace img{display:block;width:44px;height:50px;object-fit:cover;object-position:50% 0}
+.txFace img.photo{object-fit:contain;object-position:50% 50%}
+.txFace img:not([src]){visibility:hidden}
+.txHome .dvList,.txPick .dvList{margin-top:-6px}
+.txHome .dvList b,.txPick .dvList b{display:flex;align-items:baseline;gap:7px}
+:is(.txHome,.txPick) .dvList b i{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 13px/1.5 var(--sans);color:var(--soft)}
+.txHome>.note{margin-top:18px;font-size:13px;text-align:center}
+.txHome .blank+.note{margin-top:0}
+/* 받을 사람 고르기 */
+.txPick h3{margin:18px 0 10px;font-size:13.5px;font-weight:700;color:var(--soft)}
+.txFind{position:relative;display:block}
+.txFind .ic{position:absolute;left:12px;top:12px;color:var(--soft);pointer-events:none}
+.txFind input{width:100%;height:44px;padding:0 12px 0 42px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:500 16px/1.5 var(--sans)}
+.txPick>.note{margin-top:22px;text-align:center}
+/* 대화 */
+.txTalk{display:flex;flex-direction:column}
+.txBody{position:relative;flex:1;min-height:0;display:flex}
+.txLog{flex:1;min-width:0;overflow:hidden auto;overflow-anchor:none;overscroll-behavior:contain;padding:14px 14px 12px}
+.txWho{display:grid;justify-items:center;gap:1px;padding:6px 0 4px;text-align:center}
+.txWho .txFace{margin-bottom:7px}
+.txWho b{font:900 17px/1.4 var(--serif)}
+.txWho small{font-size:13px;color:var(--soft)}
+.txNote{max-width:270px;margin:12px auto 4px;font-size:13px;line-height:1.55;text-align:center;text-wrap:balance;color:var(--soft)}
+.txDay{display:flex;align-items:center;gap:12px;margin:20px 0 4px;font-size:12.5px;font-weight:600;color:var(--soft)}
+.txDay::before,.txDay::after{content:"";flex:1;height:1px;background:#34353c}
+.txG{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:12px}
+.txG.mine{align-items:flex-end}
+.txB{max-width:76%;padding:8px 13px;border-radius:17px;background:#2d2e35;color:#fff;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.txB .vh{user-select:none;-webkit-user-select:none}
+.mine .txB{background:#fff;color:#111114}
+.mine .txB.wait{opacity:.72}
+.mine .txB.bad{background:none;color:#fff;border:1px dashed #a9abb3}
+.theirs .txB:nth-last-child(2){border-bottom-left-radius:5px}
+.mine .txB:nth-last-child(2){border-bottom-right-radius:5px}
+.txAt{display:flex;gap:7px;padding:1px 4px 0;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.txAt b{font-weight:700;color:#dfe0e5}
+.txAgain{max-width:88%;min-height:44px;gap:6px;padding:4px 6px;background:none!important;border:0;color:var(--red)!important;font-size:13px;font-weight:600;line-height:1.45;text-align:left}
+.txAgain .ic{width:18px;height:18px}
+.txAgain span{text-decoration:underline;text-underline-offset:3px}
+.txNew{position:absolute;left:50%;bottom:10px;translate:-50% 0;min-height:44px;padding:0 18px 0 13px;border-color:var(--silver);border-radius:22px;background:#17181c;box-shadow:var(--lift);font-size:14px}
+.txLeft{flex:none;padding:5px 70px 0 0;font-size:12.5px;text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}
+.txTalk .dvWrite textarea{height:44px;max-height:132px;overflow-y:auto;scrollbar-width:thin}
+/* 눕힌 폰: 얼굴과 이름을 한 줄에 두어 말이 보일 자리를 남긴다 */
+@media (max-height:520px){
+  .txLog{padding-top:8px}
+  .txWho{grid-template-columns:auto auto;justify-content:center;column-gap:12px;justify-items:start}
+  .txWho .txFace{grid-row:1/4;margin:0}
+  .txTalk .dvWrite{padding-block:6px}
+  .txTalk .dvWrite textarea{max-height:70px}
+}

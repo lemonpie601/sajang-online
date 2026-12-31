@@ -45,7 +45,7 @@ let tt; export function toast(m, ms = 4200) { const t = $('#toast'); t.textConte
 export function applyTheme(night) { document.documentElement.classList.toggle('night', !!night); const m = $('meta[name=theme-color]'); if (m) m.content = night ? '#0c0c0d' : '#ffffff'; }
 
 /* ── 사람 그림 ── */
-const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => window.open(u, '_blank', 'noopener');
+export const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => window.open(u, '_blank', 'noopener');
 export const serial = (p) => `${parseInt(p.gen) || 0}-${String(hash([...p.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 10000).padStart(4, '0')}`;
 export const badge = (p) => `${!p.gen || p.gen === '예비' ? '' : p.gen + ' '}${DEPTS[p.dept] || ''}`;
 let shade; function silhouette() { // 가렸거나 그림을 모르는 사원
@@ -89,7 +89,7 @@ export function personCard(e, G) {
     hidden && note('가려 둔 사원이에요. 그림과 말이 내 화면에 나오지 않아요.'),
     !hidden && !near && note(e.gone ? '지금은 퇴근했어요. 다시 만나면 건넬 수 있어요.' : `지금 ${e.f}에 있어요. 같은 층에서 만나면 건넬 수 있어요.`),
     !hidden && h('div', { className: 'row pair' }, mine && act('give', `${mine.n} 건네기`, () => G.offer(p.id, 'item')), mine?.k === 'drink' && theirs?.k === 'drink' && act('cheers', '건배하기', () => G.cheer(p.id, 'toast')), act('five', '하이파이브', () => G.cheer(p.id, 'five'))),
-    !hidden && links(paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => personCard(e, G))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
+    !hidden && links(!G.net.solo && ['talk', '문자 보내기', go(() => G.phone.open('texts', { to: p.id }))], paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => personCard(e, G))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
     h('div', { className: 'row tail' }, ib(hidden ? 'view1' : 'eyeoff', hidden ? '다시 보이기' : '이 사원 가리기', { className: 'quiet', onclick: () => { G.hide(p.id, !hidden); close(); } }), !G.net.solo && ib('flag', '신고', { className: 'quiet', onclick: () => report(p, G) })),
     !hidden && foot(act('card', '내 명함 건네기', () => { sfx('card_swish'); G.offer(p.id, 'card'); }, 'main'))], { sound: 'paper', kind: 'card' });
 }
@@ -104,17 +104,13 @@ export function cardBinder(G) {
   open(`명함첩 ${l.length}장`, [desk(h('div', { className: 'binder' }, ...l.map((p) => h('button', { 'aria-label': `${p.name} 명함`, onclick: () => one(p) }, bizcard(p, face(p))))))], { wide: true, sound: 'paper', kind: 'album' });
   function one(p) {
     open('명함', [desk(bizcard(p, face(p))), note(`${longDate(p.at)}에 받은 명함이에요.`),
-      links(!G.hidden.has(p.id) && paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => one(p))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
+      links(!G.net.solo && !G.hidden.has(p.id) && ['talk', '문자 보내기', () => { close(); G.phone.open('texts', { to: p.id }); }], !G.hidden.has(p.id) && paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => one(p))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),
       foot(ib('back', '명함첩으로', { className: 'main', onclick: () => cardBinder(G) }), ib('trash', '버리기', { onclick: () => { daily.dropCard(p.id); cardBinder(G); } }))], { sound: 'card_swish', kind: 'card' });
   }
 }
 
 /* ── 트윗 ── */
-const signed = (p) => `${badge(p)} ${p.name}\n#${HASHTAG}`;
-export function photo(G, canvas) {
-  use(G); canvas.className = 'shot print'; canvas.removeAttribute?.('style');
-  open('사옥 사진', [desk(canvas), note(G.net.solo ? '다른 사원이 찍혔다면 올리기 전에 먼저 물어봐 주세요.' : '트윗에 사진과 링크가 같이 들어가요. 다른 사원이 찍혔다면 먼저 물어봐 주세요.'), tweetRow(G, { get: () => canvas, kind: 'photo', text: () => `사장컴퍼니 온라인 사옥에서 찍은 사진\n${signed(G.me.prof)}` })], { wide: true, sound: 'paper' });
-}
+export const signed = (p) => `${badge(p)} ${p.name}\n#${HASHTAG}`;
 
 /* ── 출입증과 근무일지 ── */
 export function resume(go) {
@@ -134,7 +130,7 @@ export async function pass(G) {
 }
 export function quit(G) {
   use(G); const solo = G.net.solo;
-  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '명함첩과 근무일지'] : ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '보관실에 남긴 기록', '명함첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
+  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '명함첩, 근무일지, 사진첩'] : ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '보관실에 남긴 기록', '명함첩과 사진첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
     foot(h('button', { textContent: '계속 다니기', className: 'main', onclick: close }), h('button', { textContent: '모두 지우고 퇴사', onclick: (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '짐을 싸는 중'; Promise.resolve(G.quit()).finally(() => close()); } }))]);
 }
 export async function dayLog(G, { leaving = false } = {}) {
@@ -262,7 +258,7 @@ export function settings(G) {
 /* ── 조작법 ── */
 export function keys(G) {
   use(G); const k = (...a) => a.map((t) => h('kbd', { textContent: t })), table = (title, rows) => h('section', { className: 'group' }, h('h3', { textContent: title }), h('dl', { className: 'keymap' }, ...rows.map(([a, b]) => h('div', {}, h('dt', {}, ...[].concat(a)), h('dd', { textContent: b })))));
-  const kb = table('키보드와 마우스', [[k('W', 'A', 'S', 'D'), '걷기 (방향키도 돼요)'], [k('Shift'), '누르고 있으면 달리기'], [k('Space'), '점프'], [['휠', ...k('E')], '선택지가 여럿이면 휠로 오르내리고 E나 왼쪽 클릭으로 골라요. 대화할 때 대답도 같아요'], [k('1', '2', '3', '4'), '숫자로 바로 고르기'], [k('Esc'), '대화 마치기, 대화 기록 닫기'], [k('R'), '들고 있는 것 마시기, 먹기'], [k('G'), '들고 있는 것 내려놓기'], [k('Q'), '빈손 만들기, 다시 꺼내기. 물건은 주머니 네 칸에 남아요'], ['화이트보드', '누른 채 그리고 휠로 확대해요. Z는 되돌리기, Esc나 걷기는 그만 그리기예요'], [k('T'), '감정 창 열고 닫기. 열려 있을 때 숫자를 누르면 그 동작을 해요'], [k('V'), '시점 바꾸기'], [k('P'), '사내폰 꺼내고 넣기. 사진은 폰의 카메라로 찍어요'], [k('Y', 'N'), '건네받기, 거절하기'], [k('Enter'), '말하기'], [k('↑', '↓'), '말을 쓰는 동안 범위 바꾸기: 주변, 같은 층, 전체'], [k('C'), '대화 기록 열고 닫기. 열어 둔 채로 걸을 수 있어요'], ['마우스 움직이기', '1인칭에서 둘러보기. 별이 가리키는 것을 클릭하면 골라요'], [k('Alt'), '1인칭에서 누르고 있는 동안 커서 꺼내기. Esc로도 나와요'], ['마우스로 끌기', '3인칭에서 둘러보기'], ['휠', '카메라 거리. 1인칭에서는 주머니에서 골라 들기'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
+  const kb = table('키보드와 마우스', [[k('W', 'A', 'S', 'D'), '걷기 (방향키도 돼요)'], [k('Shift'), '누르고 있으면 달리기'], [k('Space'), '점프'], [['휠', ...k('E')], '선택지가 여럿이면 휠로 오르내리고 E나 왼쪽 클릭으로 골라요. 대화할 때 대답도 같아요'], [k('1', '2', '3', '4'), '숫자로 바로 고르기'], [k('Esc'), '대화 마치기, 대화 기록 닫기'], [k('R'), '들고 있는 것 마시기, 먹기'], [k('G'), '들고 있는 것 내려놓기'], [k('Q'), '빈손 만들기, 다시 꺼내기. 물건은 주머니 네 칸에 남아요'], ['화이트보드', '누른 채 그리고 휠로 확대해요. Z는 되돌리기, Esc나 걷기는 그만 그리기예요'], [k('T'), '감정 창 열고 닫기. 열려 있을 때 숫자를 누르면 그 동작을 해요'], [k('V'), '시점 바꾸기'], [k('P'), '사내폰 꺼내고 넣기. 사진은 폰의 카메라로 찍어요'], ['카메라', '끌어서 방향을 맞추고 Space로 찍어요. 휠은 확대, V는 앞뒤 카메라 바꾸기, Esc는 그만 찍기예요'], [k('Y', 'N'), '건네받기, 거절하기'], [k('Enter'), '말하기'], [k('↑', '↓'), '말을 쓰는 동안 범위 바꾸기: 주변, 같은 층, 전체'], [k('C'), '대화 기록 열고 닫기. 열어 둔 채로 걸을 수 있어요'], ['마우스 움직이기', '1인칭에서 둘러보기. 별이 가리키는 것을 클릭하면 골라요'], [k('Alt'), '1인칭에서 누르고 있는 동안 커서 꺼내기. Esc로도 나와요'], ['마우스로 끌기', '3인칭에서 둘러보기'], ['휠', '카메라 거리. 1인칭에서는 주머니에서 골라 들기'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
   const tc = table('터치', [['왼쪽 아래 원', '걷기, 끝까지 밀면 달리기'], ['오른쪽 화면 끌기', '둘러보기. 도는 방향은 시점에 적혀 있어요'], ['오른쪽 아래', '점프. 뭔가 들고 있으면 옆에 마시기와 내려놓기가 나와요'], ['빈손, 꺼내기', '왼쪽 위 든 물건 옆의 버튼. 숫자를 누르면 주머니 네 칸이 펴져요'], ['점프 위 버튼', '지금 할 수 있는 일. 맨 아래가 가장 가까운 것이고, 할 일이 없으면 안 보여요'], ['대화할 때', '오른쪽 버튼으로 대답하고, X로 마쳐요'], ['화이트보드', '손가락 하나로 그리고, 두 손가락으로 확대하고 옮겨요'], ['말하기 칸 왼쪽', '말할 범위 고르기: 주변, 같은 층, 전체'], ['말풍선 버튼', '대화 기록 열기. 닫을 때는 X를 누르거나 창 머리를 밀어요'], ['사원 누르기', '명함, 건네기, 건배, 하이파이브']]);
   const vw = table('시점', [['1인칭', '내 눈으로 봐요. 마우스를 움직이는 쪽을 봐요. 터치로 끌면 눈앞의 장면이 손을 따라와요.'], ['3인칭', '뒤에서 따라가며 봐요. 끄는 쪽으로 시점이 돌아요.'], ['반대가 편하면', '설정의 조작에서 바꿀 수 있어요.']]);
   const tips = h('section', { className: 'group' }, h('h3', { textContent: '알아 두면 좋아요' }), h('ul', { className: 'tips' }, ...['명함이나 물건을 건네면 상대가 받을지 고를 수 있어요.', '물건은 손에 든 것까지 네 개를 가지고 다닐 수 있어요. 네 칸이 다 찼을 때 새로 집으면 들고 있던 것을 내려놓아요.', '내려놓은 물건은 30분 동안 그 자리에 있고, 지나가던 사원이 집어 갈 수 있어요.', '메뉴의 내 물건에서 직접 그린 물건을 올려 들고 다닐 수 있어요.', '감정 버튼에서 앉기, 기쁨, 슬픔 같은 동작을 고를 수 있어요. 움직이면 풀려요.', '밤 10시부터 새벽 5시까지는 사옥이 밤이 되고 간부들의 자리와 대사가 달라져요.'].map((t) => h('li', { textContent: t }))));
