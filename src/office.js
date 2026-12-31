@@ -5,6 +5,7 @@ import {
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
+import { LIFT_HANDLERS, LIFT_RATES, Lifts } from './lifts.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
@@ -55,12 +56,13 @@ const CHEERS = ['toast', 'five'];
 // 그림을 올릴 수 있는 자리 전부: 동작, 신분 서류, 물건
 const SLOTS = { ...SPRITES, ...PAPERS, ...Object.fromEntries(THINGS.map((k) => [k, '물건'])) };
 const RATES = {
-  move: [12, 1000], pose: [4, 1000], lift: [3, 1000], chat: [5, 10_000], emote: [3, 1000],
+  move: [12, 1000], pose: [4, 1000], chat: [5, 10_000], emote: [3, 1000],
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
   wishes: [3, 10_000], wish: [3, 5000],
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
   cam: [6, 5000],
   ...BOARD_RATES,
+  ...LIFT_RATES,
   ...POST_RATES,
   ...TEXT_RATES,
   ...PLAY_RATES,
@@ -268,7 +270,7 @@ function stow(a) {
 }
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
-const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}) });
+const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
 
 function parseFields(form, current) {
   const get = (key) => {
@@ -319,6 +321,7 @@ export class Office extends DurableObject {
     this.texts = new Texts(this, clean);
     this.pics = new Pics(this);
     this.play = new Play(this);
+    this.lifts = new Lifts(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -329,6 +332,7 @@ export class Office extends DurableObject {
       const a = this.state(ws);
       if (a?.id && !a.dead && ws.readyState === 1) this.online.set(a.id, { ws, a });
     }
+    this.lifts.wake();
   }
 
   migrate() {
@@ -430,6 +434,7 @@ export class Office extends DurableObject {
   }
 
   tidy() {
+    this.lifts.keep();
     for (const ws of [...this.dirty]) this.save(ws, this.state(ws));
     this.boards.save();
     this.texts.save();
@@ -1113,6 +1118,12 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     return [...this.online.values()].filter((p) => p.ws.readyState === 1);
   }
 
+  // a 의 말이 b 에게 들리나. 같은 엘리베이터에 탄 사람은 화면마다 층이 바뀌는 때가 조금 달라도 들린다. 주변 말은 닫힌 엘리베이터 문을 넘지 못한다
+  hears(a, b, close = false) {
+    if (a.lc != null && a.lc === b.lc) return true;
+    return a.f === b.f && (!close || (near(a, b, NEAR) && this.lifts.together(a, b)));
+  }
+
   // 같은 층에 있는 사람 한 명
   neighbor(a, id) {
     const p = this.online.get(id);
@@ -1198,6 +1209,12 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (this.moves.get(a.f)?.has(a.id)) this.flushMoves(a.f);
   }
 
+  // 엘리베이터에 타거나 내렸다. 어느 층에 있든 모두의 화면에서 보이고 안 보이는 것이 달라진다
+  tellRide(ws, a) {
+    this.settleMove(a);
+    this.broadcast({ t: 'ride', id: a.id, ...place(a) }, { except: ws });
+  }
+
   // 끝난 접속. dead 표시를 남겨서 close 이벤트가 와도 다시 처리하지 않는다.
   retire(ws) {
     const a = this.state(ws) || {};
@@ -1210,6 +1227,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.online.delete(a.id);
     this.dropMove(a);
     this.play.left(a);
+    this.lifts.gone(a);
   }
 
   shut(ws, code, reason) {
@@ -1243,6 +1261,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       const { ws, a } = p;
       a.rank = profile.rank;
       const demoted = !canEnter(a.rank, a.f);
+      if (a.rank !== 'staff') this.lifts.leave(ws, a, !demoted); // 예비사원은 1층까지라 탈 수 없다
       if (demoted || !canEnter(a.rank, a.v)) a.v = null;
       if (demoted) {
         this.dropMove(a);
@@ -1471,6 +1490,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       d: null, // 앞에 서서 그리고 있는 화이트보드
       w: null, // 내가 물어본 전부 지우기 {b, at}
       v: null, // CCTV 로 보고 있는 다른 층
+      lc: null, // 타고 있는 엘리베이터(0, 1)
     };
     this.save(ws, a);
     this.online.set(a.id, { ws, a });
@@ -1485,6 +1505,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
       ...(a.g ? { bag: bagOf(a) } : {}),
       post: this.posts.newest(),
+      lifts: this.lifts.state(),
       ...(dm ? { dm } : {}),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
@@ -1525,6 +1546,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 
 const HANDLERS = {
   ...BOARD_HANDLERS,
+  ...LIFT_HANDLERS,
   ...POST_HANDLERS,
   ...TEXT_HANDLERS,
   ...PLAY_HANDLERS,
@@ -1563,11 +1585,6 @@ const HANDLERS = {
     this.broadcast({ t: 'pose', id: a.id, a: a.p, ...(seat === null ? {} : { s: seat }) }, { floor: a.f, except: ws, cams: true });
   },
 
-  lift(ws, a, msg) {
-    if ((msg.c !== 0 && msg.c !== 1) || !canEnter(a.rank, msg.f)) return;
-    this.broadcast({ t: 'lift', id: a.id, c: msg.c, f: msg.f }, { floor: a.f, except: ws });
-  },
-
   floor(ws, a, msg) {
     if (!canEnter(a.rank, msg.f)) {
       this.send(ws, { t: 'error', code: 'floor', message: '들어갈 수 없는 층이에요.' });
@@ -1575,6 +1592,7 @@ const HANDLERS = {
     }
     this.dropMove(a);
     this.boards.leave(ws, a, ws);
+    if (a.lc != null && msg.c !== a.lc) this.lifts.leave(ws, a, false); // 엘리베이터로 옮긴 것이 아니면 내린 것이다
     if (a.f !== msg.f) a.v = null; // 다른 층으로 가면 CCTV 는 꺼진다
     a.f = msg.f;
     a.x = coord(msg.x) ?? a.x;
@@ -1598,7 +1616,7 @@ const HANDLERS = {
     a.v = f;
     this.save(ws, a);
     if (!f) return;
-    const l = this.people().filter((p) => p.a.f === f).map(({ a: q }) => [q.id, q.x, q.y, q.z, q.h, q.p, q.s ?? null]);
+    const l = this.people().filter((p) => p.a.f === f && p.a.lc == null).map(({ a: q }) => [q.id, q.x, q.y, q.z, q.h, q.p, q.s ?? null]);
     this.send(ws, { t: 'cam', f, l });
     this.boards.show(ws, f);
   },
@@ -1610,7 +1628,7 @@ const HANDLERS = {
     const out = { t: 'chat', id: a.id, m, r };
     if (r === 'near') {
       const text = JSON.stringify(out);
-      for (const p of this.people()) if (p.ws !== ws && p.a.f === a.f && near(a, p.a, NEAR)) this.post(p, text);
+      for (const p of this.people()) if (p.ws !== ws && this.hears(a, p.a, true)) this.post(p, text);
       return;
     }
     if (r === 'all') {
@@ -1622,7 +1640,8 @@ const HANDLERS = {
         return;
       }
     }
-    this.broadcast(out, { floor: r === 'all' ? undefined : a.f, except: ws });
+    if (r === 'all') this.broadcast(out, { except: ws });
+    else for (const p of this.people()) if (p.ws !== ws && this.hears(a, p.a)) this.post(p, JSON.stringify(out));
   },
 
   emote(ws, a, msg) {
@@ -1676,7 +1695,7 @@ const HANDLERS = {
   },
 
   drop(ws, a, msg) {
-    if (!a.i) return;
+    if (!a.i || a.lc != null) return; // 엘리베이터 바닥에 두면 칸만 떠나고 물건이 허공에 남는다
     const to = { x: coord(msg.x), y: coord(msg.y), z: Number.isFinite(msg.z) ? height(msg.z) : a.z };
     if (to.x === null || to.y === null || !near(a, to, REACH)) return;
     if (this.tooMany(`drop:${a.id}`, DROPS_PER_MIN) || this.tooMany(`drops:${a.id}`, DROPS_PER_DAY, DAY) || !this.canSave(ws, a)) return;

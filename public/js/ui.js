@@ -229,14 +229,14 @@ export function notes(G) {
   G.askNotes();
 }
 
-/* ── 엘리베이터 버튼판 ── floors: [{f, name, rooms, locked, here}] 위층부터. 잠긴 층은 여기서 한마디 하고 onPick을 부르지 않는다. */
+/* ── 엘리베이터 버튼판 ── floors: [{f, name, rooms, locked, here, lit}] 위층부터. lit 은 누가 이미 누른 층. 잠긴 층은 여기서 한마디 하고 onPick을 부르지 않는다. */
 export function elevator(G, { floors, onPick }) {
   use(G); const here = floors.find((x) => x.here)?.f || G.floor, no = h('b', { textContent: here }), say = h('span', { role: 'status', textContent: '층을 눌러 주세요' }), dir = h('span', { className: 'arrow', 'aria-hidden': 'true' }), order = floors.map((x) => x.f); let done = false;
-  const btn = (x) => h('li', { className: `${x.here ? 'here' : ''} ${x.locked ? 'locked' : ''}` }, h('button', { className: 'key', 'aria-label': `${x.f} ${x.name}${x.locked ? ', 잠긴 층' : ''}${x.here ? ', 지금 있는 층' : ''}`, onclick: (e) => {
+  const btn = (x) => h('li', { className: `${x.here ? 'here' : ''} ${x.locked ? 'locked' : ''}` }, h('button', { className: x.lit ? 'key lit' : 'key', 'aria-label': `${x.f} ${x.name}${x.locked ? ', 잠긴 층' : ''}${x.here ? ', 지금 있는 층' : ''}`, onclick: (e) => {
     if (done) return; const b = e.currentTarget; sfx('ui_click');
     if (x.here) { say.textContent = '지금 이 층이에요'; return; }
     if (x.locked) { say.textContent = rand(LOCKED_LINES[x.f] || TRAINEE_LINES); b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny'); sfx('error'); return; }
-    done = true; b.classList.add('lit'); no.textContent = x.f; dir.replaceChildren(icon(order.indexOf(x.f) < order.indexOf(here) ? 'rise' : 'fall')); say.textContent = `${x.name}, 문이 닫힙니다`; setTimeout(() => { close(); onPick(x.f); }, 420);
+    done = true; b.classList.add('lit'); no.textContent = x.f; dir.replaceChildren(icon(order.indexOf(x.f) < order.indexOf(here) ? 'rise' : 'fall')); say.textContent = x.lit ? `${x.name}, 이미 눌러 둔 층이에요` : `${x.name}, 문이 닫힙니다`; setTimeout(() => { close(); onPick(x.f); }, 420);
   } }, h('b', { textContent: x.f })), h('div', { className: 'dir' }, h('strong', {}, x.name, x.locked ? icon('lock') : null, x.here && h('em', { textContent: '지금 층' })), x.rooms && h('small', { textContent: x.rooms })));
   open('엘리베이터', [h('div', { className: 'cop' }, h('div', { className: 'ind' }, no, say, dir), h('ol', { className: 'keys' }, ...floors.map(btn)), h('p', { className: 'plate', textContent: '정원 13명 / 1,000kg\n비상시 관리실에 알려 주세요' }))], { kind: 'lift' });
 }

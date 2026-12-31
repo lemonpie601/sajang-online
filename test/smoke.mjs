@@ -842,9 +842,8 @@ async function cctv() {
     p.send({ t: 'chat', m: '옆', r: 'near' });
     p.send({ t: 'emote', e: 'ok' });
     p.send({ t: 'do', k: 'sip', n: 1 });
-    p.send({ t: 'lift', c: 0, f: '1F' });
-    await q.wait('lift');
-    for (const t of ['pose', 'chat', 'emote', 'do', 'lift']) await w.none(t, 60);
+    await q.wait('do');
+    for (const t of ['pose', 'chat', 'emote', 'do']) await w.none(t, 60);
     await n.none('pose', 0);
     w.send({ t: 'chat', m: '2층', r: 'floor' });
     await n.wait('chat');
@@ -2149,27 +2148,28 @@ async function run() {
     assert.equal((await ca.wait('pose')).a, null);
     for (const x of [ca, cb, ct]) x.inbox.length = 0;
   });
-  await check('lift: 같은 층 중계, 못 가는 층은 무시', async () => {
-    cb.send({ t: 'lift', c: 1, f: '3F' });
-    assert.deepEqual(await ca.wait('lift'), { t: 'lift', id: b.profile.id, c: 1, f: '3F' });
-    await ct.wait('lift');
-    await cb.none('lift', 0);
-    ct.send({ t: 'lift', c: 0, f: '2F' });
-    cb.send({ t: 'lift', c: 2, f: '3F' });
-    cb.send({ t: 'lift', c: 0, f: 'B1' });
+  await check('lift: 부르면 두 대의 상태가 모두에게 오고, 예비사원은 못 탄다', async () => {
+    cb.send({ t: 'lift', k: 'call' });
+    const got = await ca.wait('lifts');
+    assert.equal(got.l.length, 2);
+    assert.ok(Math.abs(got.n - Date.now()) < 5000);
+    ct.send({ t: 'lift', k: 'in', c: 0 });
+    assert.equal((await ct.wait('lift')).why, 'rank');
+    ct.send({ t: 'lift', k: 'go', c: 0, f: '2F' });
+    cb.send({ t: 'lift', c: 0, f: '3F' }); // 예전 화면
     await ca.none('lift');
+    await sleep(300);
+    for (const x of [ca, cb, ct]) x.inbox.length = 0;
   });
-  await check('속도 제한: move 12 / pose 4 / lift 3 (초당)', async () => {
+  await check('속도 제한: move 12 / pose 4 (초당)', async () => {
     await sleep(1100);
     for (let i = 0; i < 20; i += 1) {
       ct.send({ t: 'move', x: i, y: 0, h: 0, a: 1 });
       ct.send({ t: 'pose', a: 'joy' });
-      ct.send({ t: 'lift', c: 0, f: '1F' });
     }
     await sleep(400);
-    const count = (type) => ca.inbox.filter((m) => m.t === type && m.id === t.profile.id).length;
     const joys = ca.inbox.filter((m) => m.t === 'pose' && m.id === t.profile.id && m.a === 'joy').length; // 나머지는 걸어서 풀린 것
-    assert.deepEqual([joys, count('lift')], [4, 3]);
+    assert.equal(joys, 4);
     const last = ca.inbox.filter((m) => m.t === 'move' && m.id === t.profile.id).at(-1);
     assert.equal(last.x, 11); // 12번째까지만 받는다
     for (const x of [ca, cb]) x.inbox.length = 0;
@@ -2182,10 +2182,9 @@ async function run() {
     cb.send({ t: 'chat', m: '2층' });
     cb.send({ t: 'move', x: 7, y: 8, z: 9, h: 90, a: 0 });
     cb.send({ t: 'pose', a: 'joy' });
-    cb.send({ t: 'lift', c: 0, f: '1F' });
     cb.send({ t: 'emote', e: 'ok' });
     await ca.none('chat');
-    for (const type of ['move', 'emote', 'pose', 'lift']) await ca.none(type, 0);
+    for (const type of ['move', 'emote', 'pose']) await ca.none(type, 0);
     ca.send({ t: 'floor', f: '2F', x: 1, y: 2 });
     assert.deepEqual(await ca.wait('floor'), { t: 'floor', id: b.profile.id, f: '2F', x: 7, y: 8, z: 9, h: 90, a: 'joy' });
     await cb.wait('floor');
