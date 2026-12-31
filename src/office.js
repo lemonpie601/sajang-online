@@ -8,6 +8,7 @@ import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
+import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
 import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 
 const MAX_PEOPLE = 500;
@@ -62,6 +63,7 @@ const RATES = {
   ...BOARD_RATES,
   ...POST_RATES,
   ...TEXT_RATES,
+  ...PLAY_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -316,6 +318,7 @@ export class Office extends DurableObject {
     this.posts = new Posts(this);
     this.texts = new Texts(this, clean);
     this.pics = new Pics(this);
+    this.play = new Play(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -381,6 +384,7 @@ export class Office extends DurableObject {
     this.posts.migrate();
     this.texts.migrate();
     this.pics.migrate();
+    this.play.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -1204,6 +1208,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (a.g) this.pockets.set(a.id, bagText(a));
     this.online.delete(a.id);
     this.dropMove(a);
+    this.play.left(a);
   }
 
   shut(ws, code, reason) {
@@ -1245,6 +1250,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       }
       this.save(ws, a);
       if (demoted) this.broadcast({ t: 'floor', id: a.id, ...place(a) });
+      if (demoted) this.play.moved(ws, a);
     }
     this.broadcast({ t: 'profile', p: profile });
   }
@@ -1520,6 +1526,7 @@ const HANDLERS = {
   ...BOARD_HANDLERS,
   ...POST_HANDLERS,
   ...TEXT_HANDLERS,
+  ...PLAY_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
@@ -1577,6 +1584,7 @@ const HANDLERS = {
     a.o = null; // 층을 옮기면 걸어 둔 건네기는 취소
     this.save(ws, a);
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });
+    this.play.moved(ws, a);
     // 다른 층의 이동은 받지 못했으므로, 새 층에 있는 사람들의 현재 위치와 자세를 알려 준다.
     for (const p of this.people()) {
       if (p.ws !== ws && p.a.f === a.f) this.post({ ws, a }, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }));

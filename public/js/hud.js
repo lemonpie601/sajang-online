@@ -206,7 +206,7 @@ export function createHud(G, handlers = {}) {
 
   /* 감정: 내 캐릭터가 실제로 짓는 모습을 보여 준다 */
   const poseBox = $('#hPoses'); let shown = '';
-  const poses = Object.entries(POSES).map(([k, n], i) => { const c = h('canvas', { width: TILE, height: TILE, 'aria-hidden': 'true' }); return { k, c, b: h('button', { type: 'button', onclick: () => { tray.set(false); on('onPose', k); } }, c, h('kbd', { textContent: String((i + 1) % 10), 'aria-hidden': 'true' }), h('span', { textContent: n })) }; });
+  const poses = Object.entries(POSES).map(([k, n], i) => { const c = h('canvas', { width: TILE, height: TILE, 'aria-hidden': 'true' }); return { k, c, b: h('button', { type: 'button', onclick: () => { tray.set(false); on('onPose', k); } }, c, i < 10 && h('kbd', { textContent: String((i + 1) % 10), 'aria-hidden': 'true' }), h('span', { textContent: n })) }; });
   poseBox.append(...poses.map((p) => p.b));
   $('#hStamps').append(...Object.entries(EMOTES).map(([k, t]) => h('button', { type: 'button', className: `s-${k}`, textContent: t, onclick: () => { tray.set(false); on('onEmote', k); } })));
   const tray = pop($('#emoBtn'), $('#emotes'), () => {
