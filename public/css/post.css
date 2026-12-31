@@ -1,0 +1,81 @@
+/* ── 사내게시판, 회사 공지, 근무일지 ── 폰과 컴퓨터가 같이 쓴다. 줄 목록과 빈 자리는 phone.css 의 dv* 조각 */
+.dvShell[data-app=board] :is(.dvView,.ptCol){overflow-anchor:none} /* 새 글이 끼어들 때 제자리에 두는 것은 board.js 가 한다 */
+
+/* 위에 붙인 공지: 조금 밝은 띠에 공지 줄과 공식 채널 */
+.ptPin{margin:-14px -16px 0;padding:4px 16px 2px;background:#18191e;border-bottom:1px solid var(--rim)}
+.ptNote li+li{border-top:1px solid var(--in)}
+.ptNote a{display:flex;align-items:center;gap:10px;min-height:46px;padding:7px 0;font-size:15px;font-weight:600;line-height:1.4;text-decoration:none}
+.ptNote em{flex:none;padding:1px 6px 2px;border:1px solid var(--silver);border-radius:3px;font:700 12px/1.4 var(--sans);color:var(--silver)}
+.ptNote span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ptNote time{flex:none;font-size:13px;font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
+.ptNote .ic,.ptLinks .ic{width:15px;height:15px;color:var(--soft)}
+.ptNote a:hover span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.ptPin .quiet{width:100%;min-height:44px;justify-content:flex-start;padding-inline:0;border-top:1px solid var(--in)}
+.ptPin .quiet .ic{width:15px;height:15px}
+.ptLinks{display:flex;flex-wrap:wrap;gap:0 20px}
+.ptPin .ptLinks{border-top:1px solid var(--in)}
+.ptLinks a{display:inline-flex;align-items:center;gap:5px;min-height:44px;font-size:13.5px;font-weight:600;color:#cfd1d8;text-decoration-color:var(--line)}
+.ptLinks a:hover{color:#fff;text-decoration-color:currentColor}
+
+/* 사원들이 쓴 글 */
+.ptHead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-top:10px}
+.ptHead h3,.ptAllNote h3{font:900 16px/1.4 var(--serif)}
+.ptHead button{flex:none;min-height:44px}
+.ptAll>.note{margin-bottom:8px}
+.ptSay{margin-bottom:10px;padding:9px 12px;border-radius:var(--r);background:var(--wash);color:#c9cbd2;font-size:13.5px;font-weight:600;line-height:1.5}
+.ptAll .dvList b .ic{width:10px;height:10px;margin-right:6px}
+.dvList li>button[aria-current=true]{background:var(--in)!important;box-shadow:inset 0 0 0 1px var(--rim)}
+.ptAll .dvWait{min-height:150px}
+.ptMore button{width:100%;min-height:46px;margin-top:10px}
+
+/* 글 하나 */
+.ptRead h3{font:900 21px/1.45 var(--serif);overflow-wrap:anywhere;text-wrap:pretty}
+.ptBy{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:9px;padding-bottom:12px;border-bottom:1px solid var(--rim);font-size:14px;color:var(--soft)}
+.ptBy b{font-weight:700;color:var(--ink)}
+.ptBy time{margin-left:auto;font-variant-numeric:tabular-nums}
+.ptBody{max-width:42em;min-height:120px;padding:16px 0 28px;font-size:16px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.ptDo{display:flex;flex-wrap:wrap;gap:4px;padding-top:10px;border-top:1px solid var(--in)}
+.ptDo button,.ptAsk button{min-height:44px}
+.ptDo .ic{width:18px;height:18px}
+.ptAsk{display:grid;gap:14px;max-width:460px;padding-top:16px;border-top:1px solid var(--in)}
+.ptAsk .main{flex:1}
+
+/* 글쓰기 */
+.ptWrite{display:flex;flex-direction:column;gap:7px;overflow:auto;padding:12px 16px 14px}
+.ptWrite>*{flex:none}
+.ptLab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;font-weight:700}
+.ptLab span{font-size:13px;font-weight:600;color:var(--soft);font-variant-numeric:tabular-nums}
+.ptLab .over{color:var(--red)}
+.ptWrite :is(input,textarea){width:100%;margin-bottom:7px;padding:11px 13px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:600 16px/1.5 var(--sans)}
+.ptWrite textarea{flex:1 0 130px;font-weight:500;line-height:1.7;resize:none}
+.ptWrite :is(input,textarea):read-only{color:var(--soft)}
+.ptWrite ::placeholder{color:var(--soft)}
+.ptWrite .main{flex:1;min-height:50px;font-size:16px}
+.ptWrite .row button{min-height:50px}
+
+/* 컴퓨터에서 두 단: 왼쪽 목록, 오른쪽 글이나 글쓰기. 저마다 따로 스크롤한다 */
+.ptTwo{display:grid;grid-template:minmax(0,1fr)/minmax(286px,37%) minmax(0,1fr)}
+.ptCol{min-width:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px 20px}
+.ptCol+.ptCol{padding:22px 28px 24px;border-left:1px solid var(--rim)}
+.ptCol+.ptCol>.blank{min-height:100%;align-content:center}
+.ptCol .ptWrite{height:100%;min-height:340px;overflow:visible;padding:0}
+.ptCol .ptRead h3{font-size:24px}
+
+/* 회사 공지, 근무일지 */
+.ptAllNote{max-width:680px}
+.ptAllNote h3+*{margin-top:4px}
+.ptAllNote h3:not(:first-child){margin-top:26px}
+.ptAllNote .ptNote{border-block:1px solid var(--rim)}
+.ptAllNote .ptNote a{min-height:54px}
+.ptAllNote .note{margin-top:8px}
+.ptLog{display:grid;gap:18px;max-width:640px}
+.ptLog .field input{background:#17181c}
+.ptLog .main{min-height:50px}
+.ptLog .note{margin-top:-6px}
+@media (max-height:520px){
+  .ptBody{min-height:70px;padding-bottom:16px}
+  .ptWrite{padding-block:8px 10px}
+  .ptWrite textarea{flex-basis:96px}
+  .ptCol+.ptCol{padding:14px 18px 16px}
+  .ptCol .ptWrite{min-height:280px}
+}

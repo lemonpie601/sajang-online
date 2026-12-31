@@ -23,7 +23,7 @@ const mk = (w, ht) => { const c = document.createElement('canvas'); c.width = Ma
 
 /* ── 창 하나를 돌려 쓴다 ── */
 const dlg = $('#dlg'); let onClose = null, turn = 0, sfx = () => {};
-const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
+export const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
 const fin = () => { const f = onClose; onClose = null; f?.(); };
 export function open(title, kids, { wide = false, close: done, sound = 'ui_open', kind = '' } = {}) {
   fin(); onClose = done || null; turn++;
@@ -134,7 +134,7 @@ export async function pass(G) {
 }
 export function quit(G) {
   use(G); const solo = G.net.solo;
-  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '명함첩과 근무일지'] : ['이름과 사원 정보', '올린 그림과 물건', '보관실에 남긴 기록', '명함첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
+  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '명함첩과 근무일지'] : ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '보관실에 남긴 기록', '명함첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
     foot(h('button', { textContent: '계속 다니기', className: 'main', onclick: close }), h('button', { textContent: '모두 지우고 퇴사', onclick: (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '짐을 싸는 중'; Promise.resolve(G.quit()).finally(() => close()); } }))]);
 }
 export async function dayLog(G, { leaving = false } = {}) {
@@ -146,7 +146,7 @@ export async function dayLog(G, { leaving = false } = {}) {
   open(title, [logSheet(daily.forCard()), h('label', { className: 'field' }, '한마디', memo), h('h3', { className: 'cap', textContent: '트윗에 붙는 그림' }), box, tweetRow(G, { get: () => c, kind: 'log', text, last: !leaving }), leaving && foot(h('button', { className: 'main', textContent: '퇴근하기', onclick: () => { close(); G.leave(); } }), h('button', { textContent: '조금 더 일하기', onclick: close }))], { sound: null, kind: 'log' });
 }
 // 근무일지 한 장
-function logSheet(l) {
+export function logSheet(l) {
   const cell = (k, v) => h('div', {}, h('dt', { textContent: k }), h('dd', { textContent: v })), some = (a) => (a.length ? a.join(', ') : '없음');
   return h('section', { className: 'report' }, h('p', { className: 'date' }, h('strong', { textContent: longDate(l.date) }), l.duty && h('span', { textContent: `오늘 당직 ${l.duty}` })),
     h('dl', { className: 'clock' }, cell('출근', l.in || '기록 없음'), cell('퇴근', l.out || '근무 중'), cell('머문 시간', span(l.minutes))),
