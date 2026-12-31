@@ -62,7 +62,7 @@ body:has(dialog.read[open]) :is(#hud,#tags){opacity:0}
 .pg.left::after{transform:scaleX(-1)}
 .one .pg::after{background:linear-gradient(90deg,rgba(40,28,10,.2),transparent 7%)}
 .k-mag .pg{--paper:#fdfdfc;--mid:#dadade}.k-file .pg{--paper:#f6f5ef;--mid:#d8d8d2}.k-note .pg{--paper:#fcfaf2}
-.pg.measure{visibility:hidden;pointer-events:none}
+.pg.measure{right:auto;width:var(--pw);visibility:hidden;pointer-events:none}
 .tx{position:absolute;inset:2.7em 2.35em 3em 2.7em;overflow:hidden;display:flow-root;font:400 calc(.97em*var(--k,1))/1.72 "Gowun Batang",var(--serif);word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
 .pg.left .tx{inset:2.7em 2.7em 3em 2.35em}
 .one .pg .tx{inset:2.1em 1.6em 2.6em 1.75em}
