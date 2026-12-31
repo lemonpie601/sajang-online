@@ -11,6 +11,7 @@ import { paperUrl } from './cardtap.js';
 import { drawItem, itemCanvas, picture, whenReady } from './itemart.js';
 import { icon } from './icons.js';
 import { tweetRow } from './tweet.js';
+import { copyText, newTab } from './inapp.js';
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)];
 export function h(tag, props = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list' && k !== 'style') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.filter((x) => x != null && x !== false)); return e; }
 // 창에서 같이 쓰는 조각: 그림 있는 단추, 줄 목록, 물건을 올려놓는 검은 자리, 아래에 붙는 단추 줄, 빈 자리
@@ -45,7 +46,7 @@ let tt; export function toast(m, ms = 4200) { const t = $('#toast'); t.textConte
 export function applyTheme(night) { document.documentElement.classList.toggle('night', !!night); const m = $('meta[name=theme-color]'); if (m) m.content = night ? '#0c0c0d' : '#ffffff'; }
 
 /* ── 사람 그림 ── */
-export const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => window.open(u, '_blank', 'noopener');
+export const xUrl = (hd) => `https://x.com/${encodeURIComponent(hd)}`, blankTab = (u) => newTab(u);
 export const serial = (p) => `${parseInt(p.gen) || 0}-${String(hash([...p.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 10000).padStart(4, '0')}`;
 export const badge = (p) => `${!p.gen || p.gen === '예비' ? '' : p.gen + ' '}${DEPTS[p.dept] || ''}`;
 let shade; function silhouette() { // 가렸거나 그림을 모르는 사원
@@ -119,7 +120,7 @@ export function resume(go) {
   open('이어 하기', [h('p', { textContent: '이미 만든 캐릭터로 이 기기에서 이어서 출근해요.' }), h('form', { className: 'line', onsubmit: async (e) => { e.preventDefault(); const c = inp.value.trim(); if (!c) { say(true, '코드를 먼저 붙여 넣어 주세요.'); inp.focus(); return; } ok.disabled = true; say(false, '사원 명부를 확인하는 중이에요.'); try { await go(c); } catch (x) { say(true, x.message); } finally { ok.disabled = false; } } }, inp, ok), msg]);
 }
 function moveDevice(G) {
-  open('다른 기기에서 이어 하기', [h('ol', { className: 'steps' }, h('li', { textContent: '아래 단추로 코드를 복사해요.' }), h('li', { textContent: '새 기기의 첫 화면에서 "이미 다니는 사원이에요"나 "다른 기기에서 이어 하기"를 눌러요.' }), h('li', { textContent: '코드를 붙여 넣고 들어가요.' })), h('p', { className: 'warn' }, icon('lock'), h('span', { textContent: '코드를 아는 사람은 내 캐릭터로 들어올 수 있어요. 다른 사람에게 보내지 마세요.' })), note('명함첩은 기기마다 따로 저장돼요.'), foot(ib('copy', '코드 복사', { className: 'main', onclick: async () => { try { await navigator.clipboard.writeText(G.net.token); close(); toast('코드를 복사했어요.'); } catch { toast('복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); } } }))]);
+  open('다른 기기에서 이어 하기', [h('ol', { className: 'steps' }, h('li', { textContent: '아래 단추로 코드를 복사해요.' }), h('li', { textContent: '새 기기의 첫 화면에서 "이미 다니는 사원이에요"나 "다른 기기에서 이어 하기"를 눌러요.' }), h('li', { textContent: '코드를 붙여 넣고 들어가요.' })), h('p', { className: 'warn' }, icon('lock'), h('span', { textContent: '코드를 아는 사람은 내 캐릭터로 들어올 수 있어요. 다른 사람에게 보내지 마세요.' })), note('명함첩은 기기마다 따로 저장돼요.'), foot(ib('copy', '코드 복사', { className: 'main', onclick: async () => { if (await copyText(G.net.token)) { close(); toast('코드를 복사했어요.'); } else toast('복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); } }))]);
 }
 const loadPic = (url) => (url ? new Promise((ok) => picture(url).on((e) => ok(e.img))) : null);
 const longDate = (s) => { const [y, m, d] = String(s || '').split(/\D+/).map(Number); return d ? `${y}년 ${m}월 ${d}일 ${'일월화수목금토'[new Date(y, m - 1, d).getDay()]}요일` : s || ''; };

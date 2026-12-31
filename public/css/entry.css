@@ -345,3 +345,13 @@ body.entering #toast{top:auto;bottom:calc(92px + var(--sb))}
   #gGo{grid-area:3/2;width:calc(100% - 24px);margin:0 24px 0 0;min-height:48px;padding-inline:10px;font-size:16px}
   .gCap{padding-top:6px}.gCap b{font-size:14px}
 }
+
+/* 앱 안에서 열었을 때 한 번 뜨는 안내. 머리판 아래에 한 줄로 붙는다 */
+:is(.eHead,.gRoom header):has(.inTip){flex-wrap:wrap}
+.inTip{flex:1 0 100%;order:9;display:flex;align-items:center;min-height:44px;border-top:1px solid rgba(201,204,211,.22);font-size:14px;font-weight:600;color:var(--ink)}
+.inTip span{margin-right:auto}
+.inTip button,.eHead .inTip button{min-height:44px;margin:0;padding:0 12px;border:0;background:none;font-size:14px}
+.inTip .link{text-decoration:underline;text-underline-offset:4px}
+.inTip .x{min-width:44px;padding:0;margin-right:-12px!important}
+.inTip .ic{width:18px;height:18px}
+@media (max-height:520px){.inTip{display:none}}

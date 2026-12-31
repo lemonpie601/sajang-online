@@ -7,6 +7,7 @@ import { Avatar } from './avatar.js';
 import { DEPTS } from './shared.js';
 import { paperUrl } from './cardtap.js';
 import { icon } from './icons.js';
+import { copyText } from './inapp.js';
 import { badge, close as closeDlg, h, isOpen, open as openDlg, portrait, toast } from './ui.js';
 const $ = (s) => document.querySelector(s), STRAIGHT = 'sajang-straight', never = () => new Promise(() => {});
 const T = { fly: 440, read: 420, still: 550, doors: 860 };
@@ -72,7 +73,7 @@ export function setupGate(host) {
   /* 빼기: 서버의 사원은 그대로 두고 이 브라우저에서만 잊는다. 서버 없이 만든 사원은 여기에만 있으므로 정말로 사라진다 */
   function remove(c) {
     const n = c.profile.name, solo = c.profile.id === 'me', para = (textContent, className = '') => h('p', { className, textContent });
-    const copy = async () => { try { await navigator.clipboard.writeText(c.token); toast('코드를 복사했어요. 다른 사람에게 보내지 마세요.'); } catch { toast('복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); } };
+    const copy = async () => { toast(await copyText(c.token) ? '코드를 복사했어요. 다른 사람에게 보내지 마세요.' : '복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); };
     const yes = async (e) => { e.currentTarget.disabled = true; store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
     openDlg('사원증 빼기', [
       para(solo ? `${n} 사원은 이 브라우저에만 저장돼 있어요. 빼면 캐릭터와 올린 그림, 근무일지, 명함첩, 사진첩이 모두 사라지고 되돌릴 수 없어요.` : `${n} 사원증을 이 브라우저에서만 빼요. 퇴사가 아니라서 캐릭터와 올린 그림은 서버에 그대로 있어요.`, 'lead'),

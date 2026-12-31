@@ -3,6 +3,7 @@
 // 링크는 그림이 큰 카드로 붙는 /s/ 주소라서, 붙여 넣지 않아도 그림이 보인다.
 import { h, toast } from './ui.js';
 import { icon } from './icons.js';
+import { copyTweet, inApp, keepImage } from './inapp.js';
 import * as studio from './studio.js';
 const FILES = { pass: '사옥_출입증', log: '근무일지', photo: '사옥_사진' }, HOLD = 1900;
 const mac = () => /Mac/.test(navigator.platform || navigator.userAgent), coarse = () => matchMedia('(pointer:coarse)').matches, rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -14,7 +15,7 @@ export function fit(text, max = 280 - 24) {
 }
 
 const pngOf = (canvas) => new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('이미지를 만들지 못했어요. 다시 눌러 주세요.'))), 'image/png'));
-export async function saveImage(canvas, kind) { try { const a = h('a', { href: URL.createObjectURL(await pngOf(canvas)), download: `${FILES[kind] || '사옥'}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; } catch (x) { toast(x.message); return false; } }
+export async function saveImage(canvas, kind) { if (inApp && coarse()) { keepImage(canvas, '이미지 저장'); return true; } try { const a = h('a', { href: URL.createObjectURL(await pngOf(canvas)), download: `${FILES[kind] || '사옥'}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; } catch (x) { toast(x.message); return false; } }
 const jpg = (blob) => new File([blob], 'sajang.jpg', { type: 'image/jpeg' });
 const canSend = () => { try { return coarse() && !!navigator.canShare?.({ files: [jpg(new Blob(['x']))], text: 'x' }); } catch { return false; } };
 // 그림을 서버에 맡기고 링크를 받는다. 같은 그림이면 다시 올리지 않는다. 서버가 없으면 사이트 주소를 쓴다
@@ -41,9 +42,12 @@ async function byPaste(G, canvas, kind, text) {
     if (w && !w.closed) { w.opener = null; w.location = to; } else if (!w && !window.open(to, '_blank')) return { again: to }; // 새 창이 막혔으면 한 번 더 누르게 한다
   } catch (x) { w?.close(); throw x; }
 }
+const again = new WeakSet();
 async function bySheet(G, canvas, kind, text) {
-  const [{ url }, file] = await Promise.all([linkOf(G, canvas, kind), fileOf(canvas)]); try { await navigator.share({ files: [file], text: `${text}\n${url}` }); } catch (x) { if (x.name === 'AbortError') return; if (x.name === 'NotAllowedError') return { again: true }; throw new Error('공유 창을 열지 못했어요. 링크로 트윗을 눌러 주세요.'); }
+  const [{ url }, file] = await Promise.all([linkOf(G, canvas, kind), fileOf(canvas)]); try { await navigator.share({ files: [file], text: `${text}\n${url}` }); } catch (x) { if (x.name === 'AbortError') return; if (x.name === 'NotAllowedError' && !(inApp && again.has(canvas))) { again.add(canvas); return { again: true }; } if (inApp) return copyTweet(canvas, text, url); throw new Error('공유 창을 열지 못했어요. 링크로 트윗을 눌러 주세요.'); }
 }
+// 앱 안의 화면은 새 창도 파일 저장도 막혀 있어서, 복사해 붙여 넣게 한다
+const byCopy = async (G, canvas, kind, text) => copyTweet(canvas, text, (await linkOf(G, canvas, kind)).url);
 async function byLink(G, canvas, kind, text) {
   const w = window.open('', '_blank'); try { const { url } = await linkOf(G, canvas, kind), to = intent(text, url); if (w) { w.opener = null; w.location = to; } else location.href = to; } catch (x) { w?.close(); throw x; }
 }
@@ -51,7 +55,7 @@ async function byLink(G, canvas, kind, text) {
 // 어디서나 이것 하나로 트윗한다. canvas: 붙일 그림, kind: pass | log | photo, text: 트윗 글, btn: 누른 단추, link: 휴대폰에서도 공유 창 없이 링크만
 export async function tweet(G, { canvas, kind = 'photo', text = '', btn = null, link = false }) {
   if (G.net.solo && window.self !== window.top) return toast('여기는 미리보기라 트윗 창이 안 열려요. 사이트를 올린 뒤에는 바로 열려요.', 6000);
-  const t = fit(text), way = !coarse() ? byPaste : link || !canSend() ? byLink : bySheet; if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+  const t = fit(text), way = !coarse() ? byPaste : link || !canSend() ? (inApp ? byCopy : byLink) : bySheet; if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
   try { const r = await way(G, canvas, kind, t); if (r?.again) toast(r.again === true ? '준비됐어요. 한 번 더 누르면 공유 창이 열려요.' : '새 창이 막혔어요. 팝업을 허용하고 한 번 더 눌러 주세요.', 7000); else G.sfx?.('success'); }
   catch (x) { toast(x.message); G.sfx?.('error'); } finally { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
 }

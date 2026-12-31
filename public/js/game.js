@@ -16,6 +16,7 @@ import { Net, store } from './net.js';
 import { setupEntry } from './entry.js';
 import { createHud } from './hud.js';
 import { watchKeyboard } from './softkey.js';
+import { setupInApp } from './inapp.js';
 import { withSprites, clearSprites } from './localdb.js';
 import * as photos from './phone/photos.js';
 import { EMOTES, POSES, RANGES, OPEN_FLOORS, canEnter, eul, itemOf } from './shared.js';
@@ -115,6 +116,8 @@ const fader = $('#fade'); let fading = false; function fade(fn) { if (fading) re
 watchKeyboard({ onChange: () => { try { hud.fitLog(); } catch { /* 아직 화면이 다 만들어지지 않음 */ } } });
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), busy = () => paused || ui.isOpen() || document.body.classList.contains('entering');
 const release = () => { keys.clear(); stick.x = stick.y = 0; };
+// 아이폰은 손가락을 뗄 때만 소리를 켤 수 있고, 전화가 오거나 앱을 옮겨 다니면 소리가 다시 멈춘다
+for (const t of ['touchend', 'click']) addEventListener(t, () => { if (audio.unlocked || me.prof) audio.unlock(); }, { capture: true, passive: true });
 addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyQ') IA.toggle(); else if (c === 'KeyV') setView(view === 1 ? 3 : 1); });
 // 뗀 글쇠는 말하기 칸이나 폰 안에서 떼더라도 꼭 받는다. 놓치면 걷기가 눌린 채로 남아 다른 글쇠까지 엉뚱한 쪽으로 간다
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.key === 'Meta') release(); }, true); addEventListener('focusin', () => { if (typing()) release(); }); addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
@@ -397,7 +400,7 @@ function takeOver() {
     const old = store.list().find((c) => c.profile.id === profile.id); if (!(old ? store.use(old.id) : store.fresh())) throw new Error('이 브라우저의 저장 공간이 모자라 사원증을 넣지 못했어요.'); store.set({ token: code, profile, seen: Date.now() }); ui.close(); entry.close(); lobby.open(); hud.toast(`${profile.name} 사원증을 넣었어요.`);
   });
 }
-const straight = isAgain() || hurt.on; theme(true); if (!straight) lobby.open(); const waited = lobby.on;
+setupInApp(); const straight = isAgain() || hurt.on; theme(true); if (!straight) lobby.open(); const waited = lobby.on;
 let entry = null; const hired = net.probe().then((cfg) => { served = !net.solo; lobby.served(served); entry = setupEntry({ net, needCode: cfg.needCode, onResume: takeOver,
   async onDone(res, edited) { if (res.token) net.token = res.token; audio.unlock(); if (edited && me.prof) { Object.assign(me.prof, res.profile); if (res.profile.src) me.prof.src = res.profile.src; me.actor.avatar.update(me.prof); refreshPeople(); hud.toast('출입증을 새로 뽑았어요.'); return; } if (!G.booted) { const b = $('#boot'); if (b) b.hidden = false; await world; } daily.forget(); enter(res.profile, true); } }); });
 await hired; logo = await logoReady; const boot = $('#bootMsg'); prepare('1F'); { let n = 0; await new Promise((ok) => { const go = () => { work(24); if (boot) boot.textContent = `사옥 문을 여는 중이에요${'.'.repeat(n++ / 6 % 4 | 0)}`; ready('1F') ? ok() : setTimeout(go, 0); }; go(); }); }
