@@ -1373,6 +1373,25 @@ async function whiteboards() {
     await d.none('wbs');
     late.ws.close();
   });
+  await check('화이트보드: 다른 층에서 CCTV 로 보면 그림을 한 번 받고, 그다음은 바뀐 것만 온다', async () => {
+    d.send({ t: 'cam', f: '2F' });
+    await d.wait('cam');
+    const shot = await d.wait('wb');
+    await d.none('wb');
+    assert.deepEqual([shot.b, shot.who, shot.l.length], ['creative', [[A.id, '']], 1]); // 빈 판은 오지 않고 이름은 비어 있다
+    const s = await line(a, 'creative', [200, 200, 10, 10]);
+    assert.deepEqual(await d.wait('wbs'), { t: 'wbs', b: 'creative', s, id: A.id, c: 0, w: 0, p: [200, 200, 10, 10] });
+    a.send({ t: 'wbu' });
+    assert.deepEqual(await d.wait('wbd'), { t: 'wbd', b: 'creative', s: [s] });
+    await d.none('wb');
+    d.send({ t: 'cam', f: null });
+    await sleep(300);
+    await line(a, 'creative', [300, 300]);
+    a.send({ t: 'wbu' });
+    await b.wait('wbd', (m) => m.s[0] > s);
+    for (const t of ['wbs', 'wbd', 'wb']) await d.none(t);
+    await hush(...all);
+  });
   await check('화이트보드: 틀린 값은 거절하고 판 밖의 점은 당긴다', async () => {
     const p = [10, 10];
     const bad = [

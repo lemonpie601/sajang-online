@@ -1583,7 +1583,7 @@ const HANDLERS = {
     }
   },
 
-  // 다른 층을 CCTV 로 본다. 지금 있는 사람들을 한 번 주고, 그다음은 그 층의 moves 와 pose 가 함께 온다. 못 보는 층이면 끈다.
+  // 다른 층을 CCTV 로 본다. 지금 있는 사람들과 화이트보드의 그림을 한 번 주고, 그다음은 그 층의 moves, pose, 그림이 바뀐 것이 함께 온다. 못 보는 층이면 끈다.
   cam(ws, a, msg) {
     const f = canEnter(a.rank, msg.f) && msg.f !== a.f ? msg.f : null;
     a.v = f;
@@ -1591,6 +1591,7 @@ const HANDLERS = {
     if (!f) return;
     const l = this.people().filter((p) => p.a.f === f).map(({ a: q }) => [q.id, q.x, q.y, q.z, q.h, q.p, q.s ?? null]);
     this.send(ws, { t: 'cam', f, l });
+    this.boards.show(ws, f);
   },
 
   chat(ws, a, msg) {

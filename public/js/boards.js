@@ -7,7 +7,16 @@ import { Billboard, damp } from './actor.js';
 import { itemCanvas } from './itemart.js';
 import { createPen } from './boardpen.js';
 const SOLO = 'sajang-boards', UPLOAD = 100, SEND = 160, PEN = 0.24; // 텍스처를 올리는 간격과 보내는 간격(ms), 펜 크기(m)
-const savedSolo = () => { try { return JSON.parse(localStorage.getItem(SOLO)) || {}; } catch { return {}; } };
+export const savedSolo = () => { try { return JSON.parse(localStorage.getItem(SOLO)) || {}; } catch { return {}; } };
+
+// 판 v {bd, m, size, fl} 에 그림 한 장을 붙인다. CCTV 로 보는 다른 층의 판도 이것을 쓴다(cctvset.js).
+// 텍스처는 그 층에 있을 때, 그림이 있는 판에만 만든다. 보이는 동안 0.1초에 한 번까지만 올린다
+export function sheet(v, { hidden, lite: half, lightAt }) {
+  v.ink = new Ink(v.bd.W, 0.5, (by) => hidden.has(by)); const src = half ? document.createElement('canvas') : v.ink.cv; if (half) { src.width = v.ink.w >> 1; src.height = v.ink.h >> 1; }
+  const tex = (v.tex = new THREE.CanvasTexture(src)); tex.colorSpace = THREE.SRGBColorSpace; tex.premultiplyAlpha = true; tex.anisotropy = 4; const mesh = (v.mesh = new THREE.Mesh(new THREE.PlaneGeometry(...v.size), new THREE.MeshBasicMaterial({ map: tex, transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }))); mesh.name = 'ink'; mesh.applyMatrix4(v.m); mesh.translateZ(0.004); v.fl.group.add(mesh);
+  mesh.onBeforeRender = () => { const now = performance.now(); if (!v.dirty || now - v.at < UPLOAD) return; v.at = now; v.dirty = false; if (half) { const g = src.getContext('2d'); g.clearRect(0, 0, src.width, src.height); g.drawImage(v.ink.cv, 0, 0, src.width, src.height); } mesh.material.color.setRGB(...lightAt(mesh.position.x, mesh.position.z)); tex.needsUpdate = true; };
+}
+export function unsheet(v) { if (!v.ink) return; v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.ink = v.tex = v.mesh = null; }
 
 // c: { G, scene, camera, canvas, net, me, people, hidden, hud, audio, fired, lightAt, lite(), floor(), space(), sendNow(), stepUp(x, z, h), away() }
 export function createBoards(c) {
@@ -15,13 +24,8 @@ export function createBoards(c) {
   const mine = () => me.id, nameOf = (id) => (id === me.id ? me.prof?.name : people.get(id)?.prof.name || names.get(id)) || (id ? '퇴근한 사원' : '예전에 그린 그림');
 
   /* ── 판과 텍스처 ── */
-  // 텍스처는 그 층에 있을 때, 그림이 있는 판에만 만든다. 보이는 동안 0.1초에 한 번까지만 올린다
-  function show(v) {
-    if (v.ink) return v; v.ink = new Ink(v.bd.W, 0.5, (by) => hidden.has(by)); const half = c.lite(), src = half ? document.createElement('canvas') : v.ink.cv; if (half) { src.width = v.ink.w >> 1; src.height = v.ink.h >> 1; }
-    const tex = (v.tex = new THREE.CanvasTexture(src)); tex.colorSpace = THREE.SRGBColorSpace; tex.premultiplyAlpha = true; tex.anisotropy = 4; const mesh = (v.mesh = new THREE.Mesh(new THREE.PlaneGeometry(...v.size), new THREE.MeshBasicMaterial({ map: tex, transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }))); mesh.name = 'ink'; mesh.applyMatrix4(v.m); mesh.translateZ(0.004); v.fl.group.add(mesh);
-    mesh.onBeforeRender = () => { const now = performance.now(); if (!v.dirty || now - v.at < UPLOAD) return; v.at = now; v.dirty = false; if (half) { const g = src.getContext('2d'); g.clearRect(0, 0, src.width, src.height); g.drawImage(v.ink.cv, 0, 0, src.width, src.height); } mesh.material.color.setRGB(...c.lightAt(mesh.position.x, mesh.position.z)); tex.needsUpdate = true; }; repaint(v); return v;
-  }
-  function hide(v) { if (!v.ink) return; v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.ink = v.tex = v.mesh = null; }
+  function show(v) { if (!v.ink) { sheet(v, { hidden, lite: c.lite(), lightAt: c.lightAt }); repaint(v); } return v; }
+  const hide = unsheet;
   function repaint(v) { if (!v.ink) return; v.ink.redraw(v.bd.list); v.dirty = true; }
   // 뺀 선들이 있던 자리만 다시 그린다
   function erase(v, gone) { if (!v.ink || !gone.length) return; const r = [1e9, 1e9, 0, 0]; for (const st of gone) { const b = v.ink.box(st); r[0] = Math.min(r[0], b[0]); r[1] = Math.min(r[1], b[1]); r[2] = Math.max(r[2], b[2]); r[3] = Math.max(r[3], b[3]); } v.ink.redraw(v.bd.list, r); v.dirty = true; }

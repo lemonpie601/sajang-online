@@ -119,9 +119,11 @@ export function createInteract(c) {
       case 'plant': tell(a); hud.toast(rand(['잎이 조금 고개를 들었다.', '흙이 물을 꿀꺽 마셨다.', '나무꾼이 보면 좋아할 것이다.']), 2600); fired('plant'); return true; case 'printer': tell(a); hud.toast('따끈한 종이가 나온다.', 2600); setTimeout(() => hold('doc'), 2300); return true; case 'coffee': case 'vend': case 'items': if (a.take) { if (l.some((e) => e?.i === a.items[0])) { hud.toast('주머니에 이미 하나 있어요. 꺼내서 들어 보세요.', 2600); return true; } snd(a.sfx, a); hold(a.items[0]); return true; } source = a; open(); return true;
     } return false;
   }
+  // 꺼 둔 불과 화면을 층에 맞춘다. CCTV 로 보는 다른 층에도 쓴다
+  function fit(fl) { for (const s of fl.switches || []) fl.setLight?.(s.n, !offs[fl.f]?.has(s.n)); for (const [k, on] of tvs) { const [f, n] = k.split(':'); if (f === fl.f) fl.setScreen?.(+n, on); } }
   return {
-    drops, hold(i) { const a = source; source = null; if (i && a && (a.type === 'coffee' || a.type === 'vend') && !THINGS.includes(i)) return make(a, i); hold(i); }, closeSource() { source = null; }, setHand, enter, got(i, u) { load({ l: [i ? [i, u] : null, null, null, null], n: 0 }); if (i) news(i); }, slot, toggle, wheel, refit, get full() { return full(); }, use, drop: () => drop(), pick, offer, cheer, find, doing, hands, taken, act,
-    floor() { for (const e of drops.values()) show(e); const fl = c.floor(); for (const s of fl.switches || []) fl.setLight?.(s.n, !offs[me.f]?.has(s.n)); for (const [k, on] of tvs) { const [f, n] = k.split(':'); if (f === me.f) fl.setScreen?.(+n, on); } },
+    drops, art, fit, hold(i) { const a = source; source = null; if (i && a && (a.type === 'coffee' || a.type === 'vend') && !THINGS.includes(i)) return make(a, i); hold(i); }, closeSource() { source = null; }, setHand, enter, got(i, u) { load({ l: [i ? [i, u] : null, null, null, null], n: 0 }); if (i) news(i); }, slot, toggle, wheel, refit, get full() { return full(); }, use, drop: () => drop(), pick, offer, cheer, find, doing, hands, taken, act,
+    floor() { for (const e of drops.values()) show(e); fit(c.floor()); },
     update(dt, view) { hands(dt, view); for (const e of drops.values()) if (e.b) { e.b.u.tint.value.setRGB(...lightAt(e.x, e.z)); e.b.place(e.x, e.y, e.z, camera.position.x, camera.position.z); if (HOT.test(e.d.i) && Math.random() < dt * 0.7) marks.add(e.x, e.y + 0.25, e.z, 'steam', 0, 0.2, 0, 1.2, 0.15); } },
     tags(tag) { for (const e of drops.values()) if (e.b && typeof e.d.i === 'object' && Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.6) tag('i:' + e.d.id, e.x, e.y + 0.42, e.z, name(e.d.i), ''); },
     drop1: gone, leave(e) { e.hand?.dispose(); e.hand = null; }, reset() { for (const id of [...drops.keys()]) gone(id); },

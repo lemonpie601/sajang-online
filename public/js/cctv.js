@@ -6,6 +6,7 @@ import { Actor } from './actor.js';
 import { newFrame } from './avatar.js';
 import { Npcs } from './npcs.js';
 import { ORDER } from './elevator.js';
+import { createSet } from './cctvset.js';
 import { planOf } from './world/building.js';
 import { LF, MODE } from './world/materials.js';
 import { canEnter } from './shared.js';
@@ -22,10 +23,10 @@ export const camsOf = (rank) => CAMS.filter((c) => canEnter(rank, c.f));
 
 const PIC = [480, 270], WALK = [0, 2.35, 4.7, 0], TELL_MS = 700;
 
-// host: 게임의 {장면, 그리개, 조명, 하늘, 간부, 엘리베이터, 반사, 서버, 나, 사원들, 지어 둔 층(built)…}. things() 는 내 층에 놓인 물건 그림, now() 는 지금의 {ph, night, view, lamp, mood}
+// host: 게임의 {장면, 그리개, 조명, 하늘, 간부, 엘리베이터, 반사, 물건(IA), 서버, 나, 사원들, 지어 둔 층(built)…}. things() 는 내 층에 놓인 물건 그림, now() 는 지금의 {ph, night, view, lamp, mood}
 export function createCctv(host) {
   const { scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built } = host, V3 = THREE.Vector3;
-  const eye = new THREE.PerspectiveCamera(62, PIC[0] / PIC[1], 0.08, 260), cast = new THREE.Group(), others = new Npcs(cast), folk = new Map(); // folk: 다른 층 화면에 나오는 사원들 {id: {a, at}}
+  const eye = new THREE.PerspectiveCamera(62, PIC[0] / PIC[1], 0.08, 260), cast = new THREE.Group(), others = new Npcs(cast), set = createSet({ net, hidden, IA: host.IA, cast, eye }), folk = new Map(); // folk: 다른 층 화면에 나오는 사원들 {id: {a 사람, hand 손에 든 것}}
   let on = null, last = 0, told = null, toldAt = 0, home = null, cost = 0, ready = null, state = '';
   const say = (s) => { if (on && s !== state) { state = s; on.state?.(s); } };
 
@@ -40,16 +41,17 @@ export function createCctv(host) {
 
   /* ── 보기 시작하고 그만두기 ── canvas 는 앱의 2D 그림판, state(말) 은 wait 여는 중 | live 나오는 중 | off 3D 를 못 그림 */
   function open(canvas, id, tellState) {
-    const cam = CAMS.find((c) => c.id === id) || CAMS[0], my = { canvas, g: canvas.getContext('2d', { alpha: false }), cam, state: tellState }; if (on?.cam.f !== cam.f) clear(); on = my; state = ''; last = 0; ready = null; aim(cam); canvas.width = PIC[0]; canvas.height = PIC[1]; say(renderer ? 'wait' : 'off'); tell(performance.now(), true);
+    const cam = CAMS.find((c) => c.id === id) || CAMS[0], my = { canvas, g: canvas.getContext('2d', { alpha: false }), cam, state: tellState }; if (on?.cam.f !== cam.f) clear(); on = my; state = ''; last = 0; ready = null; aim(cam); set.watch(cam.f === me.f ? null : cam.f); canvas.width = PIC[0]; canvas.height = PIC[1]; say(renderer ? 'wait' : 'off'); tell(performance.now(), true);
     return { cam, close() { if (on !== my) return; on = null; clear(); tell(performance.now(), true); }, count: () => count(cam.f) };
   }
-  function clear() { for (const q of folk.values()) q.a.dispose(); folk.clear(); for (const e of others.list) e.b.dispose(); others.list = []; others.fl = null; }
+  const bye = (q) => { q.a.dispose(); q.hand?.dispose(); };
+  function clear() { set.watch(null); for (const q of folk.values()) bye(q); folk.clear(); for (const e of others.list) e.b.dispose(); others.list = []; others.fl = null; }
   const count = (f) => [...people.values()].filter((e) => e.f === f && !hidden.has(e.id)).length + (me.prof && me.f === f ? 1 : 0);
   function aim(c) { const P = planOf(c.f), a = c.yaw * Math.PI / 180, t = c.tilt * Math.PI / 180, x = P.x(c.px), z = P.z(c.py), y = P.F.h - 0.32; eye.position.set(x, y, z); eye.lookAt(x + Math.sin(a) * Math.cos(t), y - Math.sin(t), z + Math.cos(a) * Math.cos(t)); eye.updateMatrixWorld(); }
 
   /* ── 한 프레임을 시작할 때마다 부른다. 때가 되었으면 한 장 그린다 ── */
   function tick() {
-    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); if (!renderer) return;
+    if (!on) { if (told) tell(performance.now()); return; } const now = performance.now(), f = on.cam.f; tell(now); set.watch(f === me.f ? null : f); if (!renderer) return;
     if (!on.canvas.isConnected) { if (on.seen) { on = null; clear(); } return; } on.seen = true; let x = built.get(f);
     if (!x) { say('wait'); ready = null; if (!lifts.riding) host.prepare(f); return; } // 엘리베이터가 움직이는 동안에는 그 층이 먼저다
     const gap = Math.max(MODE.lite ? 480 : 205, cost * 7), age = Math.min(0.6, (now - last) / 1000); if (now - last < gap) return;
@@ -95,12 +97,12 @@ export function createCctv(host) {
   const tintOf = (x, ph, night) => (px, pz) => { const [r, g, b] = x.lightmap.at(px, pz), out = (!!x.F.roof && !/evhall|storage/.test(x.roomAt(px, pz)?.id || '')) || (x.f === '1F' && pz > x.d / 2), base = out ? (night ? [0.36, 0.4, 0.56] : ph === 'dusk' ? [0.86, 0.72, 0.68] : [1, 1, 1]) : night ? [0.5, 0.48, 0.47] : [0.66, 0.65, 0.64], k = night ? 0.62 : 0.5; return [Math.min(1.04, base[0] + r * k), Math.min(1.03, base[1] + g * k), Math.min(1.02, base[2] + b * k)]; };
   const cone = new THREE.Frustum(), mat = new THREE.Matrix4(), ball = new THREE.Sphere(new V3(), 0.9);
   function crowd(x, dt, tint) {
-    newFrame(); if (others.fl !== x) others.setFloor(x, x.space); others.update(dt, Date.now(), eye.position, tint); cone.setFromProjectionMatrix(mat.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
+    newFrame(); if (others.fl !== x) others.setFloor(x, x.space); others.update(dt, Date.now(), eye.position, tint); cone.setFromProjectionMatrix(mat.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)); set.update(x, cone, tint);
     const now = performance.now(), list = []; for (const e of people.values()) if (e.f === x.f && !hidden.has(e.id)) { const v = (now - e.at) / 1000 < 1.4 ? WALK[e.move] * dt : 0; if (v) { const nx = e.to.x + Math.sin(e.hTo) * v, nz = e.to.z + Math.cos(e.hTo) * v; if (x.space.ray(e.to.x, 0.9, e.to.z, nx, 0.9, nz, 0.1, 0.5) >= 1) { e.to.x = nx; e.to.z = nz; } } if (e.s != null && x.seats[e.s]) { host.seatAt(e.to, x.seats[e.s]); e.hTo = x.seats[e.s].h; } ball.center.set(e.to.x, e.to.y + 0.8, e.to.z); if (cone.intersectsSphere(ball)) list.push([ball.center.distanceToSquared(eye.position), e]); }
-    list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, MODE.lite ? 6 : 10); const keep = new Set(list.map(([, e]) => e.id)); for (const [id, q] of folk) if (!keep.has(id)) { q.a.dispose(); folk.delete(id); }
+    list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, MODE.lite ? 6 : 10); const keep = new Set(list.map(([, e]) => e.id)); for (const [id, q] of folk) if (!keep.has(id)) { bye(q); folk.delete(id); }
     for (const [, e] of list) {
       let q = folk.get(e.id); if (!q) { q = { a: new Actor(cast, e.prof, { k: 0.34, lazy: true }) }; q.a.pos.copy(e.to); q.a.heading = q.a.lastH = e.hTo; folk.set(e.id, q); } const a = q.a, k = a.pos.distanceTo(e.to) > 4 ? 1 : 1 - Math.exp(-8 * dt); a.pos.lerp(e.to, k); let d = e.hTo - a.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); a.heading += d * (1 - Math.exp(-10 * dt)); a.move = e.move && now - e.at > 2400 ? 0 : e.move; a.setPose(e.pose); a.show(true);
-      e.pos.copy(a.pos); a.update(dt, eye.position, e.s != null ? a.pos.y : Math.min(a.pos.y, x.space.ground(a.pos.x, a.pos.z, a.pos.y + 0.1)), tint(a.pos.x, a.pos.z));
+      e.pos.copy(a.pos); a.update(dt, eye.position, e.s != null ? a.pos.y : Math.min(a.pos.y, x.space.ground(a.pos.x, a.pos.z, a.pos.y + 0.1)), tint(a.pos.x, a.pos.z)); set.hold(q, e);
     }
   }
   return { open, tick, count, stats, get floor() { return on?.cam.f ?? null; }, reset() { on = null; clear(); told = null; },

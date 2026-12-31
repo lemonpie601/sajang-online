@@ -255,7 +255,7 @@ function lightSwitch(lm, list, group, roomAt) {
   const state = list.map(() => null), O = lm.data;
   const prep = (s) => { const cells = [], bulbs = []; for (let j = 0; j < lm.D; j++) for (let i = 0; i < lm.W; i++) if (roomAt(lm.x0 + (i + 0.5) * lm.cell, lm.z0 + (j + 0.5) * lm.cell) === s.rm) { const k = (j * lm.W + i) * 4; cells.push(k, O[k], O[k + 1], O[k + 2]); }
     group.updateMatrixWorld(); group.traverse((o) => { if (o.name !== 'bulb' && o.name !== 'bulbSoft') return; const p = o.geometry.attributes.position, c = o.geometry.attributes.color, v = []; for (let i = 0; i < p.count; i++) if (roomAt(p.getX(i), p.getZ(i)) === s.rm) v.push(i, c.getX(i), c.getY(i), c.getZ(i)); if (v.length) bulbs.push({ c, v }); }); return { cells, bulbs, on: true }; };
-  return (n, on = true) => { const s = list[n]; if (!s) return false; const st = state[n] || (state[n] = prep(s)); if (st.on === on) return on; st.on = on; const k = on ? 1 : 0.36, { cells, bulbs } = st;
+  return (n, on = true) => { const s = list[n]; if (!s) return false; const st = state[n] || (on ? null : (state[n] = prep(s))); if (!st || st.on === on) return on; /* 끈 적이 없는 방은 셈할 것이 없다 */ st.on = on; const k = on ? 1 : 0.36, { cells, bulbs } = st;
     for (let i = 0; i < cells.length; i += 4) { const p = cells[i]; O[p] = cells[i + 1] * k; O[p + 1] = cells[i + 2] * k; O[p + 2] = cells[i + 3] * k; O[p + 3] = on ? 255 : 90; } lm.tex.needsUpdate = true;
     for (const { c, v } of bulbs) { const q = on ? 1 : 0.14; for (let i = 0; i < v.length; i += 4) c.setXYZ(v[i], v[i + 1] * q, v[i + 2] * q, v[i + 3] * q); c.needsUpdate = true; } return on; };
 }

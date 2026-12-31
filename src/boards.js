@@ -9,6 +9,7 @@ export const BOARD_RATES = {
   draw: [15, 1000], board: [3, 10_000], // 예전 화면
 };
 const STROKES_PER_MIN = 240;
+const CAMS = new Set(['wbs', 'wbd', 'wbc']);
 const ASK_REACH = 1200; // 지워도 되는지 물어볼 사람을 찾는 거리(cm)
 const isIndex = (list, i, more = 0) => Number.isInteger(i) && i >= 0 && i < list.length + more;
 
@@ -66,8 +67,18 @@ export class Boards {
     this.o.tidyLater();
   }
 
+  // cams 면 그 층을 CCTV 로 보는 사람에게도 보낸다. 그림이 바뀐 것만이다(묻고 답하는 말은 그 층의 일이다)
   tell(id, message, except) {
-    this.o.broadcast({ ...message, b: id }, { floor: BOARDS[id].f, except });
+    this.o.broadcast({ ...message, b: id }, { floor: BOARDS[id].f, except, cams: CAMS.has(message.t) });
+  }
+
+  // CCTV 를 켠 사람에게 그 층의 그림을 한 번 준다. 빈 판은 건너뛰고, 이름은 쓰지 않으므로 비워 둔다
+  show(ws, f) {
+    for (const [id, q] of Object.entries(BOARDS)) {
+      if (q.f !== f) continue;
+      const { who, l } = this.get(id).pack();
+      if (l.length) this.o.send(ws, { t: 'wb', b: id, who: who.map((by) => [by, '']), l });
+    }
   }
 
   // 그 판에 손이 닿는 곳에 있나. 위치는 화면이 알려 준 마지막 값이다
