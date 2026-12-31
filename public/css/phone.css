@@ -85,7 +85,7 @@
 /* 손가락 화면: 폰을 보는 동안 엄지 자리의 단추를 비킨다 */
 .touch.phoning :is(.hThumbs,#hActs){display:none}
 /* 세로 폰: 화면을 다 쓴다 */
-@media (max-width:699px) and (min-height:521px){
+@media (max-width:559px),(max-width:699px) and (min-height:521px){
   #phone{inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;box-shadow:none;z-index:8}
   .phoning :is(.hTop,.hMid,#hStick,#chatlog,#say){visibility:hidden}
   .phScreen{border-radius:0;padding:var(--st) 0 0}
@@ -96,7 +96,7 @@
   #phPing{top:calc(8px + var(--st));right:12px;left:12px;width:auto;z-index:9}
 }
 /* 눕힌 폰: 오른쪽 판 */
-@media (max-height:520px){
+@media (min-width:560px) and (max-height:520px){
   .phoning #say{visibility:hidden}
   #phone{top:0;right:0;bottom:0;width:calc(min(400px,56vw) + var(--sr));height:auto;padding:0 var(--sr) 0 0;border-width:0 0 0 1px;border-radius:0;box-shadow:-14px 0 34px -10px rgba(0,0,0,.6);z-index:8;animation-name:drawer}
   .phScreen{border-radius:0}
@@ -112,3 +112,5 @@
   .phMine{padding-top:8px}
   #phPing{top:calc(64px + var(--st))}
 }
+/* 화면 자판이 떠 있으면 쓰는 칸이 자판 바로 위에 오게 첫 화면 단추를 접는다 */
+.kbOpen .touch .phHome{display:none}

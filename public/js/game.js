@@ -15,6 +15,7 @@ import { GameAudio } from './audio.js';
 import { Net, store } from './net.js';
 import { setupEntry } from './entry.js';
 import { createHud } from './hud.js';
+import { watchKeyboard } from './softkey.js';
 import { withSprites, clearSprites } from './localdb.js';
 import * as photos from './phone/photos.js';
 import { EMOTES, POSES, RANGES, OPEN_FLOORS, canEnter, eul, itemOf } from './shared.js';
@@ -111,6 +112,7 @@ function takeStairs(s) { const i = ORDER.indexOf(me.f); let j = i + s.dir; const
 const fader = $('#fade'); let fading = false; function fade(fn) { if (fading) return; fading = true; fader.classList.add('on'); setTimeout(() => { fn(); requestAnimationFrame(() => setTimeout(() => { fader.classList.remove('on'); fading = false; }, 120)); }, 260); }
 
 /* ---------- 조작 ---------- */
+watchKeyboard({ onChange: () => { try { hud.fitLog(); } catch { /* 아직 화면이 다 만들어지지 않음 */ } } });
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ''), busy = () => paused || ui.isOpen() || document.body.classList.contains('entering');
 const release = () => { keys.clear(); stick.x = stick.y = 0; };
 addEventListener('keydown', (e) => { audio.unlock(); if (busy() || typing() || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASD]|Arrow|Shift|Space)/.test(c)) { keys.add(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Space' && !e.repeat) jump(); return; } if (e.repeat) return; if (c === 'KeyR') IA.use(); else if (c === 'KeyG') IA.drop(); else if (c === 'KeyQ') IA.toggle(); else if (c === 'KeyV') setView(view === 1 ? 3 : 1); });

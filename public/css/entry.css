@@ -1,5 +1,5 @@
 /* ── 입사 신청서 ── 검은 에나멜 틀(위 머리판과 왼쪽 증명사진 부스)에 흰 신청서 한 장을 끼운 모양 */
-#entry{position:fixed;inset:0;z-index:10;background:var(--paper);--p:36px}
+#entry{position:fixed;inset:var(--vt) 0 var(--kb);z-index:10;background:var(--paper);--p:36px}
 #entry.over::after{content:"";position:absolute;inset:10px;border:2px dashed var(--silver);border-radius:var(--R);pointer-events:none;z-index:6}
 #entryForm{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(320px,38%) minmax(0,1fr)}
 .eHead{grid-column:1/-1;position:relative;display:flex;align-items:center;gap:14px;background:var(--black);padding:calc(12px + var(--st)) calc(28px + var(--sr)) 17px calc(24px + var(--sl));min-height:72px}
@@ -248,6 +248,7 @@
   #entryForm{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
   .booth{display:none}
 }
+@media (max-width:759px){.kbOpen #entryForm{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}.kbOpen .booth{display:none}}
 
 /* 신청서와 사원증 화면에서는 알림을 아래에 띄워 리더기와 제목을 가리지 않는다 */
 body.entering #toast{top:auto;bottom:calc(92px + var(--sb))}

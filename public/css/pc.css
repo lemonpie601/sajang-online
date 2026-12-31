@@ -33,7 +33,7 @@ dialog.pc>header{display:none}
 .pcScreen ::-webkit-scrollbar-thumb:hover{background:var(--silver);background-clip:padding-box}
 /* 폰에서는 화면을 다 쓰고 메뉴가 위 한 줄로 간다 */
 @media (max-width:759px),(max-height:520px){
-  dialog.pc{width:100vw;height:100dvh;margin:0;padding:var(--st) var(--sr) var(--sb) var(--sl);border:0;border-radius:0}
+  dialog.pc{width:100vw;height:calc(100dvh - var(--kb) - var(--vt));margin:0;padding:var(--st) var(--sr) var(--sb) var(--sl);border:0;border-radius:0}
   dialog.pc::after{display:none}
   .pcScreen{border-radius:0;grid-template:"bar" 46px "menu" auto "view" minmax(0,1fr)/minmax(0,1fr)}
   .pcBar{padding-left:16px}

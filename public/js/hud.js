@@ -249,7 +249,7 @@ export function createHud(G, handlers = {}) {
       const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, r && rangeTag(r), name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
     },
     // 간부가 대화 창 밖에서 한 말(헤어지는 인사). 기록에만 남는다
-    said, refreshChat: () => chat.refresh(), chat,
+    fitLog() { wallsAt = 0; trimLog(); }, said, refreshChat: () => chat.refresh(), chat,
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },

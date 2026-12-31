@@ -1,5 +1,5 @@
 /* ── 게임 화면 ── 3D 위에 뜬 것은 낮밤 없이 검은 판에 은색 가는 선(.dark). 위쪽은 차례로 쌓고, 아래쪽은 자리를 고정한다 */
-#hud{--gap:12px;--plate:rgba(13,13,16,.92);--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);position:fixed;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;padding:calc(var(--gap) + var(--st)) calc(var(--gap) + var(--sr)) 0 calc(var(--gap) + var(--sl))}
+#hud{--gap:12px;--plate:rgba(13,13,16,.92);--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);position:fixed;inset:var(--vt) 0 var(--kb);z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;padding:calc(var(--gap) + var(--st)) calc(var(--gap) + var(--sr)) 0 calc(var(--gap) + var(--sl))}
 #hud button,#hud input,#hud aside,#emotes,#hStick{pointer-events:auto}
 /* 판 하나의 모양. 판 안의 단추는 테두리 없이 얹힌다 */
 .hSign,#hMenuBtn,#banner,#hNet,.hTodo,#hItem,.hTools,#say,#hActs,#hTalk,#hOffer,#emotes{background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift)}
@@ -337,6 +337,7 @@
 .touch.talking #hStick,.touch.talking .hThumbs,.touch.talking #hActs,.touch.talking #hTalk{display:none}
 .touch.talking #chatlog{bottom:calc(66px + var(--sb))}
 @media (max-height:430px){.touch.talking .hMid,.touch.talking #banner{display:none}}
+.kbLow .touch.talking :is(.hMid,#banner){display:none}
 
 /* 알림 한 줄 */
 #toast{background:rgba(13,13,16,.95);color:var(--ink);border:1px solid rgba(201,204,211,.5);border-radius:var(--r);box-shadow:var(--lift);padding:10px 18px 11px;font-size:14.5px;line-height:1.45}
@@ -484,3 +485,5 @@ body.grab,body.grab #view{cursor:grabbing}
   #hud.touch.talking:not(.chatting) #say{left:calc(8px + var(--sl));right:calc(8px + var(--sr));max-width:none}
   #hud.talking.chatting{--cw:min(450px,64vw)}
 }
+/* 자판 위에 남은 자리가 아주 낮으면 말하기 칸과 마지막 대화만 남긴다 */
+.kbTiny .touch.talking .hTop{visibility:hidden}
