@@ -52,9 +52,9 @@ const MOOD = {
   sad: () => ({ droop: 1.6, squash: -0.02 }), angry: (t) => ({ shake: 0.6 + 0.4 * Math.sin(t * 3), squash: Math.sin(t * 9) * 0.012, lean: 0.03 }),
   surprise: (t, k) => ({ hop: Math.max(0, Math.sin(Math.min(k * 7, Math.PI))) * 0.16, squash: Math.exp(-k * 5) * 0.12, shake: Math.exp(-k * 3) }), shy: (t) => ({ sway: Math.sin(t * 2.4) * 0.06, squash: -0.015 }),
   sleep: (t) => ({ droop: 1.2 + Math.sin(t * 1.1) * 0.5, squash: Math.sin(t * 1.1) * 0.014, sway: Math.sin(t * 0.55) * 0.04 }), dance: (t) => ({ hop: Math.abs(Math.sin(t * 6)) * 0.07, sway: Math.sin(t * 6) * 0.12, squash: Math.sin(t * 12) * 0.03, lean: Math.sin(t * 3) * 0.06 }),
-  bow: (t, k) => { const e = Math.min(1, k * 3) * (k < 1.6 ? 1 : Math.max(0, 1 - (k - 1.6) * 2)); return { squash: -0.1 * e, droop: 2.4 * e }; }, wave: (t) => ({ sway: Math.sin(t * 7) * 0.035, hop: Math.abs(Math.sin(t * 3.5)) * 0.02 }), sit: () => ({ squash: -0.004 }),
+  bow: (t, k) => { const e = Math.min(1, k * 3) * (k < 1.6 ? 1 : Math.max(0, 1 - (k - 1.6) * 2)); return { squash: -0.1 * e, droop: 2.4 * e }; }, wave: (t) => ({ sway: Math.sin(t * 7) * 0.035, hop: Math.abs(Math.sin(t * 3.5)) * 0.02 }), clap: (t) => ({ squash: Math.abs(Math.sin(t * 10.7)) * 0.03 }), cheer: (t) => { const p = Math.abs(Math.sin(t * 4.6)); return { hop: p * 0.2, squash: (p - 0.5) * 0.09 }; }, five: (t, k) => ({ hop: Math.max(0, Math.sin(Math.min(k * 5, Math.PI))) * 0.1, lean: 0.05 }), sit: () => ({ squash: -0.004 }),
 };
-export const MOOD_MARK = { joy: '♪', sad: 'tear', angry: 'vein', surprise: '!', shy: '♥', sleep: 'z', dance: '♬', wave: null, bow: null, sit: null };
+export const MOOD_MARK = { joy: '♪', sad: 'tear', angry: 'vein', surprise: '!', shy: '♥', sleep: 'z', dance: '♬', wave: null, bow: null, sit: null, clap: '♪', cheer: '★' };
 
 // 사원 한 명: 그림 고르기 + 움직임
 export class Actor extends Billboard {

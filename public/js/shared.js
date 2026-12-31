@@ -69,6 +69,6 @@ export const SPRITES = {
 };
 export const MOVES = { 0: '멈춤', 1: '걷기', 2: '달리기', 3: '점프' };
 // 표정/자세. 누르면 그 상태로 있다가 움직이면 풀린다.
-export const POSES = { sit: '앉기', joy: '기쁨', sad: '슬픔', angry: '화남', surprise: '놀람', shy: '부끄러움', sleep: '졸림', dance: '춤', bow: '인사', wave: '손 흔들기' };
+export const POSES = { sit: '앉기', joy: '기쁨', sad: '슬픔', angry: '화남', surprise: '놀람', shy: '부끄러움', sleep: '졸림', dance: '춤', bow: '인사', wave: '손 흔들기', clap: '박수', cheer: '만세' };
 // 걸어 다니는 그림 묶음(GET /api/pack/:id?v=packKey)의 버전 표. 바뀌면 새로 받는다
 export const packKey = (sp = {}) => Object.keys(SPRITES).filter((k) => sp[k]).map((k) => `${k}${sp[k]}`).join('.');

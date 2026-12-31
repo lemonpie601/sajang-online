@@ -597,6 +597,7 @@ const FACE = {
   sit: ['open', -1, 0, 'base', 0, 0, 1], joy: ['happy', -7, -4, 'big', 0.9, 0, 0], sad: ['sad', -9, 7, 'frown', 0.3, 0, 5], angry: ['angry', 11, -5, 'pout', 0.8, 0, 0],
   surprise: ['wide', -12, -9, 'o', 0, 0, 0], shy: ['sad', -6, 3, 'wavy', 1.25, 5, 4], sleep: ['closed', -2, 3, 'sleep', 0.45, 0, 0], dance: ['spark', -5, -3, 'open', 0.5, 2, 0],
   bow: ['closed', -1, 2, 'soft', 0.2, 0, 0], wave: ['open', -5, -2, 'open', 0.45, 0, 0],
+  clap: ['happy', -5, -3, 'open', 0.6, 0, 0], cheer: ['happy', -9, -6, 'big', 0.9, 0, -3], five: ['spark', -5, -4, 'big', 0.5, 3, 0],
 };
 
 function drawHeadFront(p, F, blink) {
@@ -1049,6 +1050,9 @@ function pose(state, frame) {
     case 'dance': return { mirror: f, face: 'dance', turn: 0.5, lean: -8, headRot: 13, aL: { to: [-52, -40], bend: -1, hand: 'fist' }, aR: Object.assign([106, 146, 'open', 1], { over: 1 }), lL: [-10, 6], lR: [44, -12, 1, 0.92, 'side', 14], flare: 12, sway: 6, fx: 'dance' };
     case 'bow': return { face: 'bow', squash: 0.8, headDy: 88, pitch: 34, headK: 1.05, over: 0, shrug: 0, aL: { to: [-9, -46], bend: -1, hand: 'flat', ha: 38 }, aR: { to: [13, -52], bend: 1, hand: 'flat', ha: -42 }, lL: [-2, 1], lR: [2, -1], bow: 1 };
     case 'wave': return { face: 'wave', headRot: 5, lean: -1.5, aL: [-11, -3], aR: f ? [98, 172, 'open', 1] : [94, 140, 'open', 1], lL: [-4, 0], lR: [4, 0], over: 1, fx: 'wave' };
+    case 'clap': return { face: 'clap', headRot: f ? -2 : 2, over: 1, aL: { to: [f ? -8 : -36, -118], bend: -1, hand: 'flat', ha: 150, over: 1 }, aR: { to: [f ? 10 : 38, -118], bend: 1, hand: 'flat', ha: -150, over: 1 }, lL: [-4, 0], lR: [4, 0] };
+    case 'cheer': return { face: 'cheer', headRot: f ? -3 : 3, headDy: -3, aL: f ? [-150, -176, 'open', 1] : [-120, -150, 'open', 1], aR: f ? [150, 176, 'open', 1] : [120, 150, 'open', 1], lL: [-10, 4], lR: [10, -4], flare: 8, over: 1, fx: 'joy' };
+    case 'five': return { face: 'five', turn: 0.6, lean: 5, headRot: -3, aL: [-24, -8], aR: [128, 158, 'open', 1], lL: [-12, 2], lR: [12, -4], over: 1, flare: 6 };
     default: return { face: 'idle', headRot: 0, aL: [-12, -2], aR: [12, 2], lL: [-4, 0], lR: [4, 0] };
   }
 }

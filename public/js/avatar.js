@@ -4,7 +4,7 @@ import { SPRITES, packKey } from './shared.js';
 import { DIR_RE, dirOf, guessDir, rearOf } from './rear.js';
 export { DOLL_W, DOLL_H };
 // 그림이 없는 동작은 앞에서부터 차례로 대신할 그림을 찾는다
-const FALLBACK = { idle: [], walk1: ['idle'], walk2: ['walk1', 'idle'], run: ['walk1', 'idle'], back: ['idle'], backwalk1: ['back', 'idle'], backwalk2: ['back', 'idle'], jump: ['run', 'idle'], sit: ['idle'], joy: ['idle'], sad: ['idle'], angry: ['idle'], surprise: ['idle'], shy: ['joy', 'idle'], sleep: ['sad', 'idle'], dance: ['joy', 'idle'], bow: ['idle'], wave: ['joy', 'idle'] };
+const FALLBACK = { idle: [], walk1: ['idle'], walk2: ['walk1', 'idle'], run: ['walk1', 'idle'], back: ['idle'], backwalk1: ['back', 'idle'], backwalk2: ['back', 'idle'], jump: ['run', 'idle'], sit: ['idle'], joy: ['idle'], sad: ['idle'], angry: ['idle'], surprise: ['idle'], shy: ['joy', 'idle'], sleep: ['sad', 'idle'], dance: ['joy', 'idle'], bow: ['idle'], wave: ['joy', 'idle'], clap: ['joy', 'idle'], cheer: ['joy', 'idle'], five: ['wave', 'joy', 'idle'] };
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const dolls = new Map(); let bytes = 0, budget = 2; // 같은 모습은 한 번만 그린다. 오래 안 쓴 것부터 버린다
 const small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, MAX = (small ? 50 : 130) * 1048576;
