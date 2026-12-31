@@ -12,7 +12,7 @@ const KINDS = {
   concrete: { tex: 'concrete', r: 1 }, concreteFloor: { tex: 'concreteFloor', r: 1 }, epoxy: { tex: 'epoxy', r: 1 }, asphalt: { tex: 'asphalt', r: 1 }, pavement: { tex: 'pavement', r: 1 }, grass: { tex: 'grass', r: 1, env: 0.4 }, brick: { tex: 'brick', r: 1 },
   ceil: { tex: 'ceilGrid', r: 1, env: 0.6 },
   // 색을 입히는 것들 (흰 바탕 그림)
-  plaster: { tex: 'plaster', r: 1, env: 0.7, n: 0.18 },   // 벽
+  plaster: { tex: 'plaster', r: 1, env: 0.6, n: 0.26 },   // 벽
   paint: { r: 0.55 },        // 무광 도장, 라미네이트
   gloss: { r: 0.16, env: 1.1 },   // 유광 도장, 도기, 코팅
   plastic: { r: 0.42 },

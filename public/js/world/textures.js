@@ -45,7 +45,8 @@ function bake(n, size, px, bump) {
 }
 
 /* ---------- 재질별 그림 ---------- */
-const plaster = (col, seed = 5) => () => { const n = 256, a = fbm(n, 6, 5, seed), b = fbm(n, 64, 2, seed + 9), [r, g, bb] = hexRgb(col); return bake(n, [2, 2], (i, x, y, o) => { const k = 0.965 + a[i] * 0.07; o[0] = r * k; o[1] = g * k; o[2] = bb * k; o[3] = b[i] * 0.6 + a[i] * 0.4; o[4] = 0.86 + b[i] * 0.1; }, 0.9); };
+// 벽: 가까이 서도 뭉개져 보이지 않게 롤러 자국과 고운 알갱이를 넣는다
+const plaster = (col, seed = 5) => () => { const n = 512, a = fbm(n, 4, 4, seed), b = noise(n, 128, seed + 9), c = noise(n, 256, seed + 3), e = fbm(n, 24, 3, seed + 6), [r, g, bb] = hexRgb(col); return bake(n, [1.1, 1.1], (i, x, y, o) => { const peel = b[i] * 0.55 + c[i] * 0.45, k = 0.93 + a[i] * 0.06 + (peel - 0.5) * 0.1 + (e[i] - 0.5) * 0.05; o[0] = r * k; o[1] = g * k; o[2] = bb * k; o[3] = peel * 0.8 + e[i] * 0.4; o[4] = 0.82 + b[i] * 0.14; }, 1.1); };
 
 function planks({ n = 512, size, rows, len, a, b, dark = 0.55, seed = 3, rough = 0.45, gap = 2, grain = 1, bump = 1.6 }) {
   return () => {
