@@ -7,7 +7,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 양쪽이 함께 쓰는 상수는 `public/js/shared.js`에 있다(서버는 `../public/js/shared.js`로 import).
 
 ## 파일
-- 서버: `src/worker.js`(경로 나누기), `src/office.js`(전부), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 3분쯤. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
+- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/boards.js`(화이트보드), `src/posts.js`(사내게시판), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 3분쯤. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
 - 관리자 화면: `public/admin.html`
 - 화면: 나머지 `public/`
 - 시크릿: `ADMIN_KEY`(없으면 관리자 기능 전체 503), `STAFF_CODE`(없으면 코드 없이 정식 사원 가입). 로컬은 `.dev.vars`
@@ -22,7 +22,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `sp` 올린 그림 `{상태: 버전}`. 예 `{idle:1, photo:1, thing1:2}`. 상태는 `SPRITES`(동작), `PAPERS`(증명사진, 사원증), `THINGS`(물건) 키만. 가려졌거나 차단이면 `{}`.
   버전은 올릴 때마다 늘고, 지웠다 다시 올려도 이어진다.
 - 토큰은 랜덤 32바이트 hex. DB에는 SHA-256만 저장한다.
-- 문자열은 제어문자와 글자 방향 문자를 지우고 `LIMITS` 글자 수로 자른다.
+- 문자열은 제어문자와 글자 방향 문자를 지우고 `LIMITS` 글자 수로 자른다. 게시판 본문만 줄바꿈을 남긴다(`cleanLines`: 빈 줄은 잇달아 하나, 30줄까지).
 
 ## HTTP
 응답은 JSON. 실패는 4xx/5xx + `{error:'코드', message:'사용자에게 보일 한국어 한 문장'}`.
@@ -39,7 +39,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `DELETE /api/sprite/:state` | `{profile}`, 방송. 없는 그림이어도 200 |
 | `GET /api/sprite/:id/:state?v=N` | 그림. `v`가 현재 버전이면 7일 캐시, 아니면 no-cache. 가려졌거나 없으면 404 |
 | `GET /api/pack/:id?v=<packKey(sp)>` | 걷는 데 쓰는 그림(`SPRITES`)을 한 번에. `application/octet-stream` = 4바이트 LE 길이 + JSON 머리 `[[상태, mime, 길이], …]`(`SPRITES` 순서) + 그림들. `v`가 맞으면 7일 캐시, 아니면 no-cache. 가려졌거나 차단됐거나 그림이 없으면 404 |
-| `POST /api/report` | `{id, reason, board}`. 같은 사람은 1건. `board`(화이트보드 id)가 있으면 사유 앞에 어느 판인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
+| `POST /api/report` | `{id, reason, board, post}`. 같은 사람은 1건. `board`(화이트보드 id)나 `post`(그 사원이 쓴 게시판 글 번호)가 있으면 사유 앞에 어느 판, 어느 글인지 적고, 이미 신고한 사원이면 앞의 사유 뒤에 붙인다. 서로 다른 3명이면 자동 가림(`sp:{}`, `things:{}`로 방송). 분당 10회 |
 | `POST /api/share?kind=pass\|log\|photo` | 본문 image/jpeg 또는 png(`LIMITS.shareBytes` 이하) → `{url:'/s/<sid>'}`. 사람당 최근 10개 보관, 분당 20회 |
 | `GET /s/:sid` | 트위터 카드가 있는 HTML. 제목 "○○ 님의 출입증 / 근무일지 / 사옥 사진" |
 | `GET /api/share/:sid.jpg` | 공유 그림 |
@@ -60,6 +60,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `GET /api/admin/boards` → `{boards:[{id, f, name, W, who:[[사원 id, 이름]…], l:[선…]}]}` 그림이 있는 화이트보드만. 선은 아래 `wb` 와 같다
 - `POST /api/admin/clear-board {id}` 한 판 비우기, `id`가 없으면 전부. `POST /api/admin/strip-board {user, id}` 한 사원의 그림만 빼기
 - `POST /api/admin/delete-note {id}`
+- `GET /api/admin/posts` → `{list:[{...게시판 글, hidden}]}` 새 글부터 전부. `hidden`은 쓴 사원이 가려졌거나 차단돼서 남에게 안 보이는 글
+- `POST /api/admin/delete-post {id}`
 
 ## WebSocket `/ws`
 같은 출처만. 한 메시지 = JSON 하나, 4KB까지. 문자열 `ping`에는 `pong` 자동응답. 모르는 메시지와 깨진 JSON은 무시.
@@ -92,6 +94,10 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 | `{t:'sw', n, on}` | 지금 층의 전등 스위치. n 0~39, on 0\|1 | 3/초 |
 | `{t:'notes'}` | 3F 기록 목록(최근 100개) | 3/10초 |
 | `{t:'note', m}` | 3F에서만 | 30초에 1개, 넘으면 `error` `note_rate` |
+| `{t:'posts', b}` | 사내게시판 글을 새것부터 20개(`POSTS.page`). `b`(글 번호, 선택)를 주면 그보다 앞의 것 | 6/10초 |
+| `{t:'post', k, m, q}` | 글쓰기. `k` 제목 30자, `m` 본문 500자, `q`는 화면이 붙인 번호(정수). 정식 사원만, 가려진 사원은 안 된다. 20초에 1개, 하루 10개. 안 되면 `error` `post`가 `q`와 함께 온다 | 3/10초 |
+| `{t:'unpost', id}` | 내 글 지우기 | 5/5초 |
+| `{t:'cam', f}` | f층을 CCTV로 본다. 그 층의 지금 모습이 `cam`으로 오고, 그 뒤로 그 층의 `moves`와 `pose`를 함께 받는다. null이나 제 층, 못 가는 층, 틀린 값이면 끈다(답은 없다) | 6/5초 |
 | `{t:'wb'}` | 지금 층 화이트보드들의 그림을 달라. 층을 옮기거나 다시 이어질 때마다 보낸다 | 4/10초 |
 | `{t:'wbat', b}` | 화이트보드 `b` 앞에 서서 펜을 쥔다. null이면 물러난다. 4m 안이어야 하고, 가려진 사원은 안 된다 | 5/초 |
 | `{t:'wbs', n, b, c, w, p}` | 새 선. `n`은 화면이 붙인 번호, `c` 잉크 0~4와 지우개 5, `w` 굵기 0~4, `p` `[x, y, dx, dy, …]` 정수 160개까지. 좌표는 0~`BOARDS[b].W` × 0~1200이고 넘치면 가장자리로 당긴다 | 40/3초, 새 선은 분당 240 |
@@ -105,7 +111,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 
 ### 서버 → 클라
 - `hello`에 `b:1`을 보낸 화면은 한 프레임에 메시지 하나(객체) 또는 여러 개(배열)를 받는다. 배열이면 순서대로 처리한다. 방송은 120ms 동안 모으고, 나에게만 오는 것은 모아 둔 방송과 함께 바로 온다. `b`가 없으면 늘 하나씩 바로 온다. 서버가 쓰는 CPU는 거의 보내는 횟수에 달려 있어서, `b` 없이 400명이 한 층에 모이면 서버가 멈춘다.
-- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}}` `people`은 본인 제외. `bag`은 `g:1`일 때만. `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
+- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}, post}` `people`은 본인 제외. `bag`은 `g:1`일 때만. `post`는 게시판에서 보이는 가장 새 글의 번호(없으면 0). `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
 - 사람 = `{...프로필, f, x, y, z, h, a, i, u}`. **여기와 `floor`의 `a`는 자세(`POSES` 키 또는 null), `moves`의 `a`는 움직임(0~3)이다.**
 - `{t:'join', p:사람}` `{t:'leave', id}` `{t:'floor', id, f, x, y, z, h, a}`
 - `{t:'moves', l:[[id, x, y, z, h, a], …]}` 층마다 120ms 동안 움직인 사람만, 사람마다 마지막 값. 본인 것도 들어 있으니 화면이 건너뛴다. (예전 `move` 방송은 없앴다)
@@ -117,22 +123,26 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `{t:'offer', from, kind, i}` card면 `i`는 null. `{t:'refused', id:거절한 사람, kind}` `{t:'gave', from, to, kind, i}`
 - `{t:'give', from, kind:'card', p:보낸 사람 프로필}` `{t:'do', id, k, n}` `{t:'cheer', id, to, k}` `{t:'sw', f, n, on}`
 - `{t:'notes', list:[{id, name, dept, gen, m, at}]}` `{t:'note', n}`
+- `{t:'posts', list:[글…], more, b}` 새 글부터. 글 = `{id, by, name, dept, gen, k, m, at}`. `more:1`이면 더 있다. `b`는 물어본 값(없었으면 null)
+- `{t:'post', p:글, q}` 새 글. `q`는 쓴 사람에게만. `{t:'unpost', ids:[번호…]}` 빠진 글(지움, 가려짐, 차단, 퇴사, 넘쳐서 덜어 냄). 모르는 번호가 섞여 있을 수 있다
+- `{t:'cam', f, l:[[id, x, y, z, h, a, s], …]}` f층에 있는 사람 모두. `a`는 자세(`POSES` 키 또는 null), `s`는 의자 번호 또는 null
 - `{t:'wb', b, who:[[사원 id, 이름]…], l:[[s, who의 자리, c, w, 때, …p]]}` 판마다 하나. `s`는 서버가 붙인 선 번호, 때는 1시간 단위 시각
 - `{t:'wbs', b, s, id, c, w, p}` 새 선, `{t:'wbs', b, s, p}` 이어진 만큼. 그은 사람에게는 `{t:'wbk', b, n, s}`(받았다) 또는 `{t:'wbx', n}`(거절. 화면은 그 선을 지우고 `wb`를 다시 부른다)
 - `{t:'wbd', b, s:[번호…], old}` 빠진 선. `old`는 자리가 모자라 덜어 냈다는 뜻. `{t:'wbc', b, id, by}` 판을 비움(`id` 지우자고 한 사원, `by` 좋다고 한 사원)
 - `{t:'wbat', id, b}` 펜을 쥐거나 놓음. 본인에게 `b:null`이 오면 그리는 화면을 닫는다(`no`: far 멀다, hidden 가려졌다). 이미 쥐고 있는 사람은 위치 정보(`place`)에 `d`(판)가 붙는다
 - `{t:'wbq', b, id}` 전부 지워도 되는지 묻기(물어본 사람에게는 `n`명에게 물었다고), `{t:'wbn', b, id, by}` 그대로 두기
-- `{t:'profile', p}` `{t:'error', code, message}` `{t:'kick', message}`
+- `{t:'profile', p}` `{t:'error', code, message}`(게시판의 `post`에는 `q`도) `{t:'kick', message}`
 
 방송 범위
-- moves: 본인 포함 같은 층
-- pose, lift, emote, do: 같은 층의 다른 사람
+- moves: 본인 포함 같은 층, 그 층을 CCTV로 보는 사람
+- pose: 같은 층의 다른 사람, 그 층을 CCTV로 보는 사람
+- lift, emote, do: 같은 층의 다른 사람
 - chat: 범위에 따라 6m 안, 같은 층, 전체의 다른 사람. 화면은 다른 층의 말에 말풍선을 띄우지 않는다
 - use, cheer: 본인 포함 같은 층
 - wbs, wbat: 같은 층의 다른 사람. wbd, wbc, wbn: 본인 포함 같은 층. wbq: 같은 층에서 판 12m 안에 있거나 그 판에 그린 사원
 - floor: 다른 사람 전원. 옮긴 사람은 새 층에 있던 사람마다 `floor` 하나씩을 받아 위치와 자세를 맞춘다.
 - join, leave: 다른 사람 전원
-- put, gone, sw, note, profile: 본인 포함 전원. hold도 같지만 주머니가 있는 본인은 빼고 `bag`을 받는다
+- put, gone, sw, note, post, unpost, profile: 본인 포함 전원. hold도 같지만 주머니가 있는 본인은 빼고 `bag`을 받는다
 - offer, give: 받는 사람. refused: 준 사람. gave: 둘 다
 
 규칙
@@ -155,21 +165,24 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 전부 지우기: 남의 그림이 있으면 묻고 20초 안에 한 명이 좋다고 해야 한다. 물을 사람이 없으면 남의 그림이 모두 24시간 지났을 때만 된다.
 - 한 판은 숫자 2만 개, 선 800개까지. 넘으면 가장 많이 그린 사원의 가장 오래된 선부터 뺀다.
 - 4m 넘게 걸어 나가거나 층을 옮기면 펜을 놓는다. 가려지거나 차단되거나 나간(퇴사) 사원의 선은 모두 빠진다.
+- 게시판 글은 한 사람 30개, 모두 200개(`POSTS`)를 넘으면 오래된 것부터 지운다. 가려지거나 차단된 사원의 글은 목록에서 빠지지만 남아 있어, 되돌리면 다시 나온다(되돌린 것은 방송하지 않는다). 퇴사하면 지운다.
+- CCTV는 층을 옮기거나, 예비사원이 되거나, 다시 접속하면 꺼진다. 제 층은 볼 수 없으므로 같은 방송이 두 번 가지 않는다. 보는 층의 `floor`, `join`, `leave`, `hold`는 원래 전원에게 간다.
 - 문의 상태는 서버가 모른다.
 
 ## 저장
 - 접속 상태(id, 층, 위치, 방향, 자세, 의자, 주머니와 든 물건, 남은 횟수, 걸어 둔 건네기)는 `serializeAttachment`에 두어 잠들었다 깨도 남는다. 깨어 있는 동안은 메모리 사본(`online`)을 읽는다. 고칠 때는 `save()`를 쓴다.
-  그리고 있는 판(`d`)과 물어본 전부 지우기(`w`)도 여기에 있다.
+  그리고 있는 판(`d`), 물어본 전부 지우기(`w`), CCTV로 보는 층(`v`)도 여기에 있다.
   위치만은 `dirty`에 표시해 두고 5초마다 적는다. 속도 제한 횟수는 메모리에만 둔다.
 - 타이머는 둘뿐이고 보낼 것이나 적을 것이 있을 때만 건다: 120ms(`tickLater`, 움직임과 방송 묶음), 5초(`tidyLater`, 위치, 화이트보드, 쓴 행 수. 저장할 주머니가 있으면 30초가 될 때까지 다시 건다). 타이머가 있는 동안은 잠들지 않으므로 잃는 것이 없고, 갑자기 꺼지면 마지막 5초를 잃는다.
 - 나머지는 SQLite. 그림은 `sprites(user_id, state, ver, mime, img)`에 있고, 지우면 `img`만 NULL로 바꿔 버전을 잇는다.
   프로필의 `sp`는 `users.sp`에 적어 둔 사본이며 `refreshSprites()`만 고친다.
-- 프로필, 내려놓은 물건, 기록, 화이트보드는 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
+- 프로필, 내려놓은 물건, 기록, 게시판, 화이트보드는 처음 쓸 때 읽어 메모리에 둔다. `users`를 고친 다음에는 반드시 `publishProfile()`을 부른다.
 - 화이트보드는 판마다 `boards` 한 행이다. 바뀐 판만 5초에 한 번 통째로 다시 쓴다(가득 차면 70KB쯤). 판이 하나이던 때의 `board`, `strokes` 표는 켜질 때 크리에이티브팀 판으로 옮기고 지운다. 내려놓은 물건은 `drops`에 한 행씩 쓰고 번호는 다시 쓰지 않는다.
+- 게시판은 `posts(id, user_id, k, m, at)`에 글 하나가 한 행이다. 번호는 다시 쓰지 않는다. 이름과 부서는 적지 않고 보낼 때 프로필에서 붙인다. 한 번 쓰는 데 2행쯤, 넘쳐서 지우면 지운 만큼 더 든다.
 - 주머니는 `users.bag`에 JSON으로 적는다(접속할 때 어차피 읽는 행이라 읽기가 늘지 않는다). 바뀐 사람들의 것을 30초마다, 또 누가 물건을 내려놓거나 집을 때 모두 한꺼번에 쓴다. 따로 쓰면 갑자기 꺼졌을 때 건넨 물건이 양쪽에 남기 때문이다. 나간 사람의 것도 쓸 때까지 메모리(`pockets`)에 있다. 갑자기 꺼지면 30초를 잃을 수 있다. 한 사람 하루 300번, 전체 5만 행을 넘으면 쓰지 않고 서버가 깨어 있는 동안만 기억한다. 혼자 보기에서는 브라우저의 사원증마다 `bag`에 둔다.
 - 나중에 생긴 열(`users.no`, `users.things`, `users.bag`, `reports.ip`)은 켜질 때 없으면 붙인다.
 - 분당, 하루 제한은 메모리에만 있어 서버가 잠들면 초기화된다.
-- SQL은 모두 `rows()`를 지나며 쓴 행을 센다(`meta`의 `spent`). 하루 5만 행이면 화이트보드, 기록, 내려놓기를, 7만 행이면 가입, 프로필, 그림, 공유, 신고도 `budget`으로 거절한다. 무료 한도 10만 행을 넘으면 서버가 아예 켜지지 않기 때문이다.
+- SQL은 모두 `rows()`를 지나며 쓴 행을 센다(`meta`의 `spent`). 하루 5만 행이면 화이트보드, 게시판, 기록, 내려놓기를, 7만 행이면 가입, 프로필, 그림, 공유, 신고도 `budget`으로 거절한다. 무료 한도 10만 행을 넘으면 서버가 아예 켜지지 않기 때문이다.
 
 ## 무료 플랜 (2026-12-30 문서 기준)
 한도는 계정 전체가 나눠 쓰고 한국 시각 오전 9시(00:00 UTC)에 돌아온다. 정적 파일은 무제한.
@@ -178,7 +191,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 |---|---|
 | Durable Object 요청 10만 | HTTP, 접속, 알람은 1, 받은 메시지는 20개에 1. 보내는 것은 무료. **가장 먼저 닿는다** |
 | Worker 요청 10만 | `/api`, `/ws`, `/s` 요청. 메시지는 세지 않는다 |
-| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3 |
+| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3, 게시판 글 쓰기 2 |
 | 실행 시간 13,000GB초 | 객체 하나가 24시간 깨어 있어도 11,059 |
 
 - 잰 값: 한 사람이 초당 1.5개(걷는 사람 60%, 걷는 동안 초당 2.2개) → 한 사람 한 시간에 요청 275 → 하루 약 360인시. 220명이면 1시간은 되고 3시간(18만)은 안 된다. 1시간 30분쯤까지다.

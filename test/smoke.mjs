@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { DROPS, NEAR, OFFER_MS, SPRITES, packKey } from '../public/js/shared.js';
+import { DROPS, LIMITS, NEAR, OFFER_MS, POSTS, SPRITES, packKey } from '../public/js/shared.js';
 import { BOARDS, CAP } from '../public/js/boardcore.js';
 import { devServer, sleep } from './dev.mjs';
 
@@ -688,6 +688,216 @@ async function ranges() {
   });
 }
 
+// 사내게시판: 누구나 읽고 정식 사원만 쓴다. 가려진 사원의 글은 남아 있지만 아무에게도 안 보인다.
+async function bulletin() {
+  const [A, B, C, D] = [await hire('글쓴이', { dept: 'records', gen: '1기' }), await hire('글쓴이2'), await hire('글쓴이3'), await hire('읽는이', trainee)];
+  const a = await enter(A);
+  const b = await enter(B, { f: '3F' });
+  let c = await enter(C, { f: 'RF' });
+  const d = await enter(D, { f: '1F' });
+  const all = [a, b, c, d];
+  let q = 0;
+  const send = (x, k, m) => { q += 1; x.send({ t: 'post', k, m, q }); };
+  const write = async (x, k, m) => { send(x, k, m); return (await x.wait('post', (p) => p.q === q)).p; };
+  const refused = async (x, k, m) => {
+    send(x, k, m);
+    const e = await x.wait('error', (v) => v.q === q);
+    assert.deepEqual(Object.keys(e).sort(), ['code', 'message', 'q', 't']);
+    assert.equal(e.code, 'post');
+    return e.message;
+  };
+  const read = async (x, from) => { x.send({ t: 'posts', b: from }); return x.wait('posts'); };
+  const newest = async () => { const x = await enter(await hire('새눈')); x.ws.close(); return x.welcome.post; };
+  const admin = (path, body, key = ADMIN) => api(`/api/admin/${path}`, { method: body ? 'POST' : 'GET', admin: key, body });
+  let first; let second;
+
+  await check('게시판: 쓰면 모두에게 가고, 줄바꿈은 남기고 나머지는 다듬는다', async () => {
+    assert.equal(a.welcome.post, 0);
+    assert.deepEqual(await read(d), { t: 'posts', list: [], more: 0, b: null });
+    first = await write(a, ' 회식\n공지\u0000 ', '\n첫\t 줄  \r\n\r\n \r\n\r\n  둘째\u202E 줄\n셋째 줄\n\n');
+    assert.deepEqual(first, { id: first.id, by: A.id, name: '글쓴이', dept: 'records', gen: '1기', k: '회식공지', m: '첫 줄\n\n  둘째 줄\n셋째 줄', at: first.at });
+    assert.ok(first.id > 0 && Math.abs(Date.now() - first.at) < 5000);
+    for (const x of [b, c, d]) assert.deepEqual(await x.wait('post'), { t: 'post', p: first }); // 쓴 사람만 q 를 받는다
+    await a.none('post');
+    second = await write(b, '가'.repeat(LIMITS.postTitle + 5), '😀'.repeat(LIMITS.post + 5));
+    assert.deepEqual([second.k, second.m], ['가'.repeat(LIMITS.postTitle), '😀'.repeat(LIMITS.post)]);
+    const lines = await write(c, '줄', Array.from({ length: 40 }, (_, n) => n).join('\n'));
+    assert.equal(lines.m, Array.from({ length: 30 }, (_, n) => n).join('\n'));
+    assert.deepEqual(await read(d), { t: 'posts', list: [lines, second, first], more: 0, b: null });
+    assert.deepEqual(await read(d, second.id), { t: 'posts', list: [first], more: 0, b: second.id });
+    assert.deepEqual((await read(d, 'x')).list.length, 3);
+    assert.equal(await newest(), lines.id);
+    c.send({ t: 'unpost', id: lines.id });
+    for (const x of all) assert.deepEqual(await x.wait('unpost'), { t: 'unpost', ids: [lines.id] });
+    assert.equal(await newest(), second.id);
+    await hush(...all);
+  });
+  await check('게시판: 예비사원, 빈 글, 20초 안에 또 쓰기는 이유와 함께 거절', async () => {
+    assert.match(await refused(d, '제목', '내용'), /정식 사원/);
+    const e = await enter(await hire('빈손이'));
+    for (const [k, m] of [['', '내용'], [' \n ', '내용'], ['제목', ' \r\n \u200B ']]) assert.match(await refused(e, k, m), /제목과 내용/);
+    e.ws.close();
+    const e2 = await enter(await hire('빈손이2'));
+    for (const [k, m] of [[['제목'], '내용'], ['제목', 3], ['제목']]) assert.match(await refused(e2, k, m), /제목과 내용/);
+    e2.ws.close();
+    assert.match(await refused(a, '또', '또'), /20초/);
+    c = await enter(C); // 다시 들어와도 이어서 세고, 지워도 다시 쓸 수 있게 되지 않는다
+    all[2] = c;
+    assert.match(await refused(c, '또', '또'), /20초/);
+    for (const x of [a, b, d]) await x.none('post', 50);
+  });
+  await check('게시판: 내 글만 지우고, 이름은 늘 지금 이름이다', async () => {
+    for (const id of [first.id, String(second.id), 99_999, null]) b.send({ t: 'unpost', id });
+    await a.none('unpost');
+    await api('/api/me', { method: 'PUT', token: A.token, body: form({ name: '새이름', dept: 'facility' }) });
+    const p = (await read(b)).list.find((x) => x.id === first.id);
+    assert.deepEqual(p, { ...first, name: '새이름', dept: 'facility' });
+    first = p;
+    b.send({ t: 'unpost', id: second.id });
+    for (const x of all) assert.deepEqual(await x.wait('unpost'), { t: 'unpost', ids: [second.id] });
+    assert.deepEqual((await read(b)).list.map((x) => x.id), [first.id]);
+  });
+  await check('게시판: 가리면 안 보이고 되돌리면 다시 보인다', async () => {
+    await adminAct(A.id, 'hide');
+    for (const x of all) assert.deepEqual(await x.wait('unpost'), { t: 'unpost', ids: [first.id] });
+    assert.deepEqual((await read(a)).list, []);
+    assert.equal(await newest(), 0);
+    assert.match(await refused(a, '제목', '내용'), /지금은/);
+    assert.equal((await admin('posts', null, '')).status, 401);
+    assert.deepEqual((await admin('posts')).data, { list: [{ ...first, hidden: true }] });
+    await adminAct(A.id, 'ban'); // 이미 안 보이던 글은 또 알리지 않는다
+    await b.none('unpost');
+    await adminAct(A.id, 'restore');
+    assert.deepEqual((await read(b)).list, [first]);
+    assert.equal(await newest(), first.id);
+    assert.deepEqual((await admin('posts')).data.list.map((x) => x.hidden), [false]);
+  });
+  await check('게시판: 신고 사유에 제목이 붙고, 세 명이면 글도 가려진다', async () => {
+    const tell = (from, reason, post) => api('/api/report', { method: 'POST', token: from.token, body: { id: A.id, reason, post }, headers: { 'cf-connecting-ip': from.ip } });
+    await tell(B, '채팅');
+    for (let n = 0; n < 2; n += 1) await tell(B, '광고', first.id);
+    await tell(C, '도배', 99_999); // 없는 글
+    const reasons = (await api('/api/admin/list?filter=reported', { admin: ADMIN })).data.users.find((u) => u.id === A.id).reports.map((x) => x.reason);
+    assert.deepEqual(reasons, ['채팅 / [게시판 "회식공지"] 광고', '도배']);
+    await b.none('unpost', 50);
+    const e = await hire('신고인');
+    await tell(e, '', first.id);
+    assert.deepEqual(await b.wait('unpost'), { t: 'unpost', ids: [first.id] });
+    await adminAct(A.id, 'restore');
+  });
+  await check('게시판: 관리자가 지우고, 차단하거나 퇴사하면 글도 사라진다', async () => {
+    await sleep(Math.max(0, first.at + POSTS.gap + 100 - Date.now()));
+    const again = await enter(A); // 차단하느라 끊긴 것
+    const mine = [first, await write(again, '20초 뒤', '다시 쓸 수 있다')];
+    await b.wait('post');
+    for (const id of ['1', null, undefined]) assert.equal((await admin('delete-post', { id })).status, 400);
+    assert.equal((await admin('delete-post', { id: first.id })).status, 200);
+    assert.deepEqual(await b.wait('unpost'), { t: 'unpost', ids: [first.id] });
+    await sleep(Math.max(0, second.at + POSTS.gap + 100 - Date.now()));
+    const other = await write(b, '남는 글', '남는다');
+    await adminAct(A.id, 'ban');
+    assert.deepEqual(await b.wait('unpost'), { t: 'unpost', ids: [mine[1].id] });
+    assert.deepEqual((await read(d)).list, [other]);
+    await adminAct(A.id, 'delete');
+    await api('/api/me', { method: 'DELETE', token: B.token });
+    assert.deepEqual(await d.wait('unpost', (m) => m.ids[0] === other.id), { t: 'unpost', ids: [other.id] });
+    assert.deepEqual((await admin('posts')).data.list, []);
+  });
+  for (const x of all) x.ws.close();
+}
+
+// CCTV: 다른 층의 움직임과 자세만 함께 받는다
+async function cctv() {
+  const [W, N, P, Q, T] = [await hire('보는이'), await hire('안보는이'), await hire('찍힌이1'), await hire('찍힌이2'), await hire('예비눈', trainee)];
+  const w = await enter(W);
+  const n = await enter(N);
+  const p = await enter(P, { f: '3F', x: 100, y: 200, z: 5, h: 90 });
+  const q = await enter(Q, { f: '3F', x: 300, y: 400 });
+  const all = [w, n, p, q];
+  let x = 1000;
+  // 움직임을 하나 보내고, 받은 사람마다 몇 번 왔는지 센다
+  const seen = async (who, ...list) => {
+    x += 1;
+    who.send({ t: 'move', x, y: 500, z: 0, h: 0, a: 0 });
+    await sleep(350);
+    return list.map((c) => c.moves.flatMap((m) => m.l).filter(([id, mx]) => id === who.id && mx === x).length);
+  };
+  const look = (c, f) => c.send({ t: 'cam', f });
+
+  await check('CCTV: 지금 모습을 받고, 그다음은 움직임과 자세만 한 번씩 온다', async () => {
+    p.send({ t: 'pose', a: 'sit', s: 7 });
+    await q.wait('pose');
+    assert.deepEqual(await seen(p, w, n, q), [0, 0, 1]);
+    look(w, '3F');
+    const shot = await w.wait('cam');
+    assert.deepEqual({ ...shot, l: shot.l.sort(([, a], [, b]) => b - a) }, { t: 'cam', f: '3F', l: [[P.id, x, 500, 0, 0, 'sit', 7], [Q.id, 300, 400, 0, 0, null, null]] });
+    assert.deepEqual(await seen(p, w, n, q), [1, 0, 1]);
+    assert.deepEqual(await seen(n, w, p), [1, 0]); // 제 층 것도 그대로
+    q.send({ t: 'pose', a: 'joy' });
+    assert.deepEqual(await w.wait('pose'), { t: 'pose', id: Q.id, a: 'joy' });
+    q.send({ t: 'move', x: 1, y: 1, z: 0, h: 0, a: 1 }); // 걸어서 자세가 풀린 것도
+    assert.deepEqual(await w.wait('pose'), { t: 'pose', id: Q.id, a: null });
+    await hush(...all);
+    p.send({ t: 'chat', m: '3층', r: 'floor' });
+    p.send({ t: 'chat', m: '옆', r: 'near' });
+    p.send({ t: 'emote', e: 'ok' });
+    p.send({ t: 'do', k: 'sip', n: 1 });
+    p.send({ t: 'lift', c: 0, f: '1F' });
+    await q.wait('lift');
+    for (const t of ['pose', 'chat', 'emote', 'do', 'lift']) await w.none(t, 60);
+    await n.none('pose', 0);
+    w.send({ t: 'chat', m: '2층', r: 'floor' });
+    await n.wait('chat');
+    await p.none('chat');
+  });
+  await check('CCTV: 끄거나, 제 층이나 못 가는 층을 고르면 그만 온다', async () => {
+    for (const f of [null, '2F', 'B1', ['3F'], undefined]) {
+      await sleep(900); // cam 은 5초에 6번
+      look(w, '3F');
+      await w.wait('cam');
+      await sleep(900);
+      look(w, f);
+      assert.deepEqual(await seen(p, w, q), [0, 1], String(f));
+      await w.none('cam', 0);
+    }
+    const t = await enter(T, { f: '1F' });
+    for (const f of ['3F', '1F']) look(t, f);
+    assert.deepEqual(await seen(p, t), [0]);
+    await t.none('cam', 0);
+    t.ws.close();
+  });
+  await check('CCTV: 층을 옮기거나 다시 들어오면 꺼지고, 같은 것이 두 번 오지 않는다', async () => {
+    look(w, '3F');
+    await w.wait('cam');
+    w.send({ t: 'floor', f: '2F', x: 1000, y: 1000, z: 0, h: 0 }); // 같은 층 안에서 옮긴 것
+    assert.deepEqual(await seen(p, w), [1]);
+    w.send({ t: 'floor', f: '3F', x: 1000, y: 1000, z: 0, h: 0 });
+    assert.deepEqual(await seen(p, w, q), [1, 1]);
+    w.send({ t: 'floor', f: '2F', x: 1000, y: 1000, z: 0, h: 0 });
+    assert.deepEqual(await seen(p, w, q), [0, 1]);
+    await sleep(1000);
+    look(w, '3F');
+    await w.wait('cam');
+    assert.deepEqual(await seen(p, w), [1]);
+    const again = await enter(W);
+    assert.deepEqual(await seen(p, w, again), [0, 0]);
+    again.ws.close();
+  });
+  await check('CCTV: 예비사원이 되면 꺼진다', async () => {
+    const e = await enter(N, { f: '1F' });
+    look(e, '3F');
+    await e.wait('cam');
+    look(q, '1F'); // 예비사원이 되면 1층으로 옮겨진다
+    await q.wait('cam');
+    assert.deepEqual([await seen(p, e), await seen(e, q)], [[1], [1]]);
+    for (const who of [N, Q]) await api('/api/me', { method: 'PUT', token: who.token, body: form({ rank: 'trainee' }) });
+    await e.wait('floor', (m) => m.id === Q.id && m.f === '1F');
+    assert.deepEqual([await seen(p, e, q), await seen(e, q)], [[0, 0], [1]]);
+    e.ws.close();
+  });
+  for (const c of all) c.ws.close();
+}
+
 async function pocket() {
   const P = await hire('주머니1', { things: '{"thing1":{"n":"머그컵","k":"drink"}}' });
   const Q = await hire('주머니2');
@@ -1356,6 +1566,8 @@ async function reopened() {
   p.send({ t: 'floor', ...spot });
   p.send({ t: 'wbat', b: 'creative' });
   for (let n = 0; n < 3; n += 1) p.send({ t: 'wbs', n, b: 'creative', c: 0, w: 1, p: [n * 10, 0, 5, 5] });
+  p.send({ t: 'post', k: '남을 글', m: '첫 줄\n둘째 줄', q: 1 });
+  const { p: kept } = await p.wait('post');
   await sleep(5500); // 획은 5초마다 모아서 저장한다
   await stop();
   const openDb = () => {
@@ -1376,6 +1588,10 @@ async function reopened() {
   db.exec("INSERT INTO strokes VALUES (2, 1, '#111111', 2, '[8,8]'), (1, 2, '#222222', 3, '[9,9]')");
   db.exec('CREATE TABLE ducks (slot INTEGER PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL)'); // 없앤 기능의 표
   db.prepare('UPDATE drops SET at = at - ? WHERE id = ?').run(DROPS.ttl, ids[1].id);
+  // 게시판을 꽉 채운다: 다시1 30개(위의 글 다음에 29개), 다시2 170개
+  const fill = db.prepare("INSERT INTO posts (user_id, k, m, at) VALUES (?, ?, '채움', ?)");
+  for (let n = 1; n < POSTS.mine; n += 1) fill.run(P.id, `다시1-${n}`, n);
+  for (let n = 0; n < POSTS.keep - POSTS.mine; n += 1) fill.run(B.id, `다시2-${n}`, n);
   for (const sql of ['ALTER TABLE users DROP COLUMN no', 'ALTER TABLE users DROP COLUMN things', 'ALTER TABLE reports DROP COLUMN ip']) db.exec(sql);
   db.close();
   await start([`ADMIN_KEY:${ADMIN}`]);
@@ -1389,6 +1605,35 @@ async function reopened() {
     await p.none('hold');
     p.send({ t: 'pick', d: ids[0].id });
     assert.deepEqual((await p.wait('hold')).i, { o: P.id, s: 'thing1', v: 1, n: '물건', k: 'thing' });
+  });
+  await check('게시판: 다시 켜도 남고, 20개씩 나눠 주고, 한 사람 30개와 모두 200개를 넘으면 오래된 것부터 지운다', async () => {
+    const R = await hire('다시3');
+    const x = await enter(R, { f: '1F' });
+    const page = async (c, b) => { c.send({ t: 'posts', b }); return c.wait('posts'); };
+    const { data: { list } } = await api('/api/admin/posts', { admin: ADMIN });
+    assert.equal(list.length, POSTS.keep);
+    assert.deepEqual(list.at(-1), { ...kept, hidden: false });
+    assert.equal(x.welcome.post, list[0].id);
+    const ids = (l) => l.map((v) => v.id);
+    const one = await page(x);
+    const two = await page(x, one.list.at(-1).id);
+    assert.deepEqual([one.more, two.more, two.b], [1, 1, one.list.at(-1).id]);
+    assert.deepEqual([...ids(one.list), ...ids(two.list)], ids(list.slice(0, POSTS.page * 2)));
+    for (const [from, more] of [[list.at(-22).id, 1], [list.at(-21).id, 0], [kept.id, 0]]) {
+      const last = await page(x, from);
+      assert.deepEqual([last.more, ids(last.list)], [more, ids(list.filter((v) => v.id < from).slice(0, POSTS.page))]);
+    }
+    await sleep(100);
+    p.send({ t: 'post', k: '서른한 번째', m: '내 것만 하나 밀린다', q: 1 });
+    assert.deepEqual(await x.wait('unpost'), { t: 'unpost', ids: [kept.id] });
+    x.send({ t: 'post', k: '남의 글', m: '이제 이백한 개째', q: 1 });
+    assert.deepEqual(await p.wait('unpost', (m) => m.ids[0] !== kept.id), { t: 'unpost', ids: [list.at(-2).id] });
+    const left = (await api('/api/admin/posts', { admin: ADMIN })).data.list;
+    assert.deepEqual([left.length, ...left.slice(0, 2).map((v) => v.k)], [POSTS.keep, '남의 글', '서른한 번째']);
+    x.ws.close();
+    await adminAct(B.id, 'delete');
+    const gone = await p.wait('unpost', (m) => m.ids.length > 1);
+    assert.equal(gone.ids.length, POSTS.keep - POSTS.mine);
   });
   await check('화이트보드는 판마다 한 행이고, 옛 그림 두 가지도 옮겨 온다', async () => {
     assert.deepEqual(rows, [['creative', 3]]);
@@ -1457,12 +1702,13 @@ async function reopened() {
     c.send({ t: 'drop', x: 1000, y: 1000, z: 0, h: 0 });
     c.send({ t: 'floor', f: '3F', x: 1000, y: 1000, z: 0, h: 0 });
     c.send({ t: 'note', m: '안녕' });
+    c.send({ t: 'post', k: '안녕', m: '안녕', q: 9 });
     await v.wait('hold'); // 저장하지 않는 것은 그대로 된다
     await v.none('wbs');
     assert.equal(c.inbox.filter((m) => m.t === 'wbx').length, 5);
-    for (const t of ['put', 'note']) await v.none(t, 0);
+    for (const t of ['put', 'note', 'post']) await v.none(t, 0);
     const errors = c.inbox.filter((m) => m.t === 'error');
-    assert.deepEqual(errors.map((m) => m.code), ['budget']);
+    assert.deepEqual(errors.map((m) => [m.code, m.q]), [['budget', undefined], ['post', 9]]);
     assert.ok(errors[0].message);
     assert.equal((await putSprite(Q.token, 'idle')).status, 200);
     for (const x of [c, v]) x.ws.close();
@@ -1864,6 +2110,8 @@ async function run() {
   });
   await items();
   await ranges();
+  await bulletin();
+  await cctv();
   await pocket();
   await whiteboards();
   await crowd();

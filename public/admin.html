@@ -60,6 +60,7 @@ figcaption{font-size:12.5px;line-height:1.35;margin-top:4px;color:var(--soft)}
 .why::before{content:"";position:absolute;left:1px;top:.75em;width:6px;height:1px;background:currentColor}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .notes .actions{grid-template-columns:1fr}
+.body{white-space:pre-wrap}
 .wb{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 20px;padding:16px 0;border-top:1px solid var(--line)}
 .wb canvas{width:100%;background:#f3f4f3;border:1px solid var(--line);border-radius:6px}
 .wb li{display:flex;align-items:center;gap:10px;padding:6px 0}
@@ -118,6 +119,8 @@ td.none{padding:34px 0;text-align:center;color:var(--soft)}
   <table class="users"><thead><tr><th>그림</th><th>사원</th><th>상태와 신고</th><th>관리</th></tr></thead><tbody id="all"></tbody></table>
   <h2>화이트보드 <span id="boardsN"></span></h2>
   <div id="boards"></div>
+  <h2>사내 게시판 <span id="postsN"></span></h2>
+  <table class="notes"><thead><tr><th>작성자</th><th>글</th><th>관리</th></tr></thead><tbody id="posts"></tbody></table>
   <h2>3F 기록 <span id="notesN"></span></h2>
   <table class="notes"><thead><tr><th>작성자</th><th>내용</th><th>관리</th></tr></thead><tbody id="notes"></tbody></table>
 </main>
@@ -291,6 +294,25 @@ function boardRow({ id, f, name, who, l }) {
   return row;
 }
 
+// 기록과 게시판 글 한 줄: 작성자와 시각, 내용, 삭제
+function writingRow({ name, at, hidden }, content, ask, remove) {
+  const tr = el('tr');
+  const who = el('td');
+  who.append(el('div', name, 'name'), el('div', new Date(at).toLocaleString('ko-KR'), 'sub'));
+  if (hidden) who.append(el('span', '가려짐', 'flag'));
+  const text = el('td');
+  text.append(...content);
+  const td = el('td');
+  const box = el('div', undefined, 'actions');
+  box.append(button(ask.label, async () => {
+    if (!confirm(ask.text)) return false;
+    await remove();
+  }, 'danger'));
+  td.append(box);
+  tr.append(who, text, td);
+  return tr;
+}
+
 function emptyRow(text, cols) {
   const tr = el('tr');
   const td = el('td', text, 'none');
@@ -302,11 +324,12 @@ function emptyRow(text, cols) {
 async function load(message = '') {
   say('불러오는 중이에요.');
   try {
-    const [reported, all, notes, { boards }] = await Promise.all([
+    const [reported, all, notes, { boards }, posts] = await Promise.all([
       api('/api/admin/list?filter=reported').then((r) => r.json()),
       api('/api/admin/list?filter=all').then((r) => r.json()),
       api('/api/admin/notes').then((r) => r.json()),
       api('/api/admin/boards').then((r) => r.json()),
+      api('/api/admin/posts').then((r) => r.json()),
     ]);
     watcher.disconnect();
     urls.forEach((u) => URL.revokeObjectURL(u));
@@ -319,20 +342,13 @@ async function load(message = '') {
     $('boardsN').textContent = boards.length + '장';
     $('boards').replaceChildren(...(boards.length ? boards.map(boardRow) : [el('p', '그림이 있는 화이트보드가 없어요.', 'sub')]));
     $('notesN').textContent = notes.list.length + '개';
-    $('notes').replaceChildren(...(notes.list.length ? notes.list.slice().reverse().map((n) => {
-      const tr = el('tr');
-      const td = el('td');
-      const box = el('div', undefined, 'actions');
-      td.append(box);
-      box.append(button('기록 삭제', async () => {
-        if (!confirm('이 기록을 삭제할까요?')) return false;
-        await api('/api/admin/delete-note', { id: n.id });
-      }, 'danger'));
-      const who = el('td');
-      who.append(el('div', n.name, 'name'), el('div', new Date(n.at).toLocaleString('ko-KR'), 'sub'));
-      tr.append(who, el('td', n.m), td);
-      return tr;
-    }) : [emptyRow('남긴 기록이 없어요.', 3)]));
+    $('notes').replaceChildren(...(notes.list.length ? notes.list.slice().reverse().map((n) => writingRow(
+      n, [n.m], { label: '기록 삭제', text: '이 기록을 삭제할까요?' }, () => api('/api/admin/delete-note', { id: n.id }),
+    )) : [emptyRow('남긴 기록이 없어요.', 3)]));
+    $('postsN').textContent = posts.list.length + '개';
+    $('posts').replaceChildren(...(posts.list.length ? posts.list.map((p) => writingRow(
+      p, [el('div', p.k, 'name'), el('div', p.m, 'body')], { label: '글 삭제', text: '"' + p.k + '" 글을 삭제할까요? 되돌릴 수 없어요.' }, () => api('/api/admin/delete-post', { id: p.id }),
+    )) : [emptyRow('올린 글이 없어요.', 3)]));
     show(true);
     say(message);
   } catch (err) {
