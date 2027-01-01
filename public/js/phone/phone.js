@@ -49,7 +49,7 @@ export function createPhone(G) {
   new MutationObserver(place).observe(dlg, { attributes: true, attributeFilter: ['open'] });
   // 알림을 누르면 앞을 가린 것을 치우고 그 화면을 연다. 컴퓨터나 카메라를 보던 중이면 뒤로 눌러 돌아간다
   function answer(app, arg) {
-    ping.hidden = true; let ret = null; const pc = G.pc?.on && [G.pc.app, G.pc.shell.arg], front = G.finder?.on && G.finder.self;
+    ping.hidden = true; if (G.pc?.on && G.pc.has(app)) return G.pc.open(app, arg); let ret = null; const pc = G.pc?.on && [G.pc.app, G.pc.shell.arg], front = G.finder?.on && G.finder.self;
     if (pc) ret = () => G.pc.open(...pc); else if (G.finder?.on) { ret = () => G.finder.open(front); G.finder.off(); }
     if (isOpen()) closeWindow(); open(app, arg, ret && (() => { close(); ret(); }));
   }

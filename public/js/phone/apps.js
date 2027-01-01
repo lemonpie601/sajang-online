@@ -18,9 +18,10 @@ export const APPS = {
   album: { name: '사진첩', icon: 'image', load: () => import('./album.js') },
   memo: { name: '메모장', icon: 'memo', load: () => import('../pc/memo.js') },
   paint: { name: '그림판', icon: 'paint', load: () => import('../pc/paint.js') },
+  mail: { name: '메일함', icon: 'mail', load: () => import('../pc/mail.js') },
   tube: { name: '유튜브', icon: 'film', load: () => import('../pc/tube.js') },
   wall: { name: '배경 바꾸기', icon: 'wall', load: () => import('../pc/wall.js') },
   mines: { name: '반려 찾기', icon: 'reject', load: () => import('../pc/mines.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['texts', 'camera', 'album', 'board', 'cctv'];
+export const PHONE = ['texts', 'camera', 'album', 'board', 'mail', 'cctv'];
