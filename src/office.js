@@ -18,6 +18,7 @@ import { PIC_BYTES, VIDEO_BYTES, Pics, durOf, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
 import { PHONE_HANDLERS, PHONE_RATES } from './phones.js';
+import { SPEAKER_HANDLERS, SPEAKER_RATES, Speakers } from './speakers.js';
 import { Records } from './records.js';
 import { XPost, X_IMAGE_MAX } from './x.js';
 
@@ -89,6 +90,7 @@ const RATES = {
   ...TV_RATES,
   ...READ_RATES,
   ...PHONE_RATES,
+  ...SPEAKER_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -451,6 +453,7 @@ export class Office extends DurableObject {
     this.play = new Play(this);
     this.lifts = new Lifts(this);
     this.tvs = new Tvs(this);
+    this.speakers = new Speakers(this);
     this.logins = new Logins(this, WRITES_MAX);
     this.records = new Records(this);
     this.x = new XPost(this);
@@ -1902,6 +1905,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (!entry || entry.ws !== ws) return;
     entry.q = null;
     this.boards.live.delete(a.id);
+    this.speakers.remove(a.id);
     if (a.g) this.pockets.set(a.id, bagText(a));
     this.online.delete(a.id);
     this.byFloor.get(a.f)?.delete(entry);
@@ -2294,6 +2298,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       + `,"post":${this.posts.newest()}`
       + `,"lifts":${JSON.stringify(this.lifts.state())}`
       + `,"tv":${tvJson}`
+      + `,"spks":${this.speakers.listJson()}`
       + (dm ? `,"dm":${dm}` : '')
       + (ml ? `,"ml":${ml}` : '')
       + (this.logins.of(a.id) ? `,"rec":${JSON.stringify(this.records.versions(a.id))}` : '')
@@ -2356,6 +2361,7 @@ const HANDLERS = {
   ...TV_HANDLERS,
   ...READ_HANDLERS,
   ...PHONE_HANDLERS,
+  ...SPEAKER_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
@@ -2422,6 +2428,7 @@ const HANDLERS = {
     a.o = null; // 층을 옮기면 걸어 둔 건네기는 취소
     this.save(ws, a);
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });
+    this.speakers.movedFloor(a);
     this.play.moved(ws, a);
     // 다른 층의 이동은 받지 못했으므로, 새 층에 있는 사람들의 현재 위치와 자세를 알려 준다.
     if (entry) {

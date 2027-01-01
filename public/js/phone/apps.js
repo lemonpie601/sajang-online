@@ -26,6 +26,7 @@ export const APPS = {
   arcade: { name: '오락실', icon: 'play', load: () => import('./arcade.js') },
   radar: { name: '레이더', icon: 'radar', load: () => import('./radar.js') },
   radio: { name: '라디오', icon: 'radio', load: () => import('./radio.js') },
+  music: { name: '음악', icon: 'music', load: () => import('./music.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['texts', 'camera', 'album', 'board', 'mail', 'cctv', 'fortune', 'arcade', 'radar', 'radio'];
+export const PHONE = ['texts', 'camera', 'album', 'music', 'board', 'mail', 'cctv', 'fortune', 'arcade', 'radar', 'radio'];
