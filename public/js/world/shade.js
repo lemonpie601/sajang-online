@@ -32,11 +32,11 @@ export class Shade {
     if (fl.shade?.key !== key) { this.drop(fl, fl.shade); this.start(fl, key, has ? s : null); } this.lend(fl);
   }
   // 이 층의 재질들이 읽을 햇빛을 갈아 끼운다. 되돌리는 함수를 준다 (CCTV 가 다른 층을 비출 때도 쓴다)
-  lend(fl) { const was = KEYS.map((k) => LF[k].value), q = fl.shade; if (q?.worn && this.on) { LF.uFl.value = q.rt.texture; LF.uFlB.value = q.box; LF.uFlK.value = 1; } else { LF.uFl.value = LF.none; LF.uFlK.value = 0; } if (q?.sun && this.on) { LF.uSunD.value = q.map.depthTexture; LF.uSunM.value = q.m; LF.uSunC.value = q.c; LF.uSunV.value = q.sun.dir; } else LF.uSunC.value = NONE; return () => { KEYS.forEach((k, i) => { LF[k].value = was[i]; }); }; }
+  lend(fl) { const was = KEYS.map((k) => LF[k].value), q = fl.shade; if (q?.worn && this.on) { LF.uFl.value = q.rt.texture; LF.uFlB.value = q.box; LF.uFlK.value = 1; } else { LF.uFl.value = LF.none; LF.uFlK.value = 0; } if (q?.sun && !q.sunPending && this.on) { LF.uSunD.value = q.map.depthTexture; LF.uSunM.value = q.m; LF.uSunC.value = q.c; LF.uSunV.value = q.sun.dir; } else LF.uSunC.value = NONE; return () => { KEYS.forEach((k, i) => { LF[k].value = was[i]; }); }; }
   start(fl, key, sun) {
-    const lite = this.small(), k = lite ? 24 : MODE.fine ? 44 : 36, W = Math.round((fl.w + PAD * 2) * k), D = Math.round((fl.d + PAD * 2) * k), rt = new THREE.WebGLRenderTarget(W, D, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); rt.texture.channel = 1;
-    const q = (fl.shade = { key, rt, n: 0, N: lite ? 20 : 40, sun, map: null, box: new THREE.Vector4(-fl.w / 2 - PAD, -fl.d / 2 - PAD, fl.w + PAD * 2, fl.d + PAD * 2), m: new M4(), c: sun ? new V3(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.k) : NONE }); q.dispose = () => this.drop(fl, q); this.job = { fl, q, rnd: halton() };
-    if (sun) { q.map = this.depth(lite ? 1024 : MODE.fine ? 2048 : 1536); this.shoot(fl, sun.dir, q.map, true, q.m); }
+    const lite = this.small(), k = lite ? 20 : MODE.fine ? 44 : 28, W = Math.round((fl.w + PAD * 2) * k), D = Math.round((fl.d + PAD * 2) * k), rt = new THREE.WebGLRenderTarget(W, D, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: lite ? 2 : 4 }); rt.texture.channel = 1;
+    const q = (fl.shade = { key, rt, n: 0, N: lite ? 14 : MODE.fine ? 40 : 24, sun, sunPending: !!sun, map: null, box: new THREE.Vector4(-fl.w / 2 - PAD, -fl.d / 2 - PAD, fl.w + PAD * 2, fl.d + PAD * 2), m: new M4(), c: sun ? new V3(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.k) : NONE }); q.dispose = () => this.drop(fl, q); this.job = { fl, q, rnd: halton() };
+    if (sun) q.map = this.depth(lite ? 768 : MODE.fine ? 2048 : 1280);
   }
   drop(fl, q) { if (!q) return; if (this.job?.q === q) this.job = null; for (const m of fl.group.children) if (m.userData.shade) { const u = m.userData.shade; u.uSh.value = 0; u.uSunF.value = NONE; if (m.material.aoMap === q.rt.texture) m.material.aoMap = u.was; } if (LF.uSunD.value === q.map?.depthTexture) { LF.uSunC.value = NONE; LF.uSunD.value = LF.none; } if (LF.uFl.value === q.rt.texture) { LF.uFl.value = LF.none; LF.uFlK.value = 0; } q.rt.dispose(); q.map?.depthTexture.dispose(); q.map?.dispose(); if (fl.shade === q) fl.shade = null; }
   // dir 쪽에서 내려다본 깊이를 찍는다. all 이면 천장까지(햇빛), 아니면 천장은 뺀다(천장 전등)
@@ -53,15 +53,18 @@ export class Shade {
   leafy(m) { if (!this.leaf.has(m.map)) this.leaf.set(m.map, new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false })); return this.leaf.get(m.map); }
   // 남은 몫을 per 번만큼 쌓는다
   tick(per) {
-    const j = this.job; if (!j || !j.fl.group.parent) return; const t0 = performance.now(), { fl, q } = j, r = this.r, u = this.u, d = this._d ||= new V3(), X = this._x ||= new V3(), Y = this._y ||= new V3(), sd = this._s ||= new V3(); this.a ||= this.depth(this.small() ? 512 : 768); this.b ||= this.depth(this.small() ? 768 : 1024); u.uTx.value.set(1 / this.a.width, 1 / this.b.width);
+    const j = this.job; if (!j || !j.fl.group.parent) return false; const t0 = performance.now(), { fl, q } = j;
+    if (q.sunPending) { q.sunPending = false; this.shoot(fl, q.sun.dir, q.map, true, q.m); if (this.fl === fl) this.lend(fl); this.stats.n++; this.stats.ms = performance.now() - t0; return true; }
+    const r = this.r, u = this.u, d = this._d ||= new V3(), X = this._x ||= new V3(), Y = this._y ||= new V3(), sd = this._s ||= new V3(), lite = this.small(); this.a ||= this.depth(lite ? 384 : MODE.fine ? 768 : 512); this.b ||= this.depth(lite ? 512 : MODE.fine ? 1024 : 768); u.uTx.value.set(1 / this.a.width, 1 / this.b.width);
+    const wearAt = Math.min(8, q.N);
     for (let i = 0; i < per && q.n < q.N; i++) {
       const [x, y] = j.rnd(), wide = q.n % 5 > 2 ? 58 : 30, z = Math.acos(1 - x * (1 - Math.cos(wide * RAD))), p = y * Math.PI * 2; d.set(Math.sin(z) * Math.cos(p), Math.cos(z), Math.sin(z) * Math.sin(p)); this.shoot(fl, d, this.a, false, u.uMa.value);
       if (q.sun) { const e = q.sun.blur * RAD * Math.sqrt(x), s = q.sun.dir; X.set(s.z, 0, -s.x).normalize(); Y.crossVectors(s, X); sd.copy(s).addScaledVector(X, Math.sin(p) * e).addScaledVector(Y, Math.cos(p) * e).normalize(); this.shoot(fl, sd, this.b, true, u.uMb.value); }
-      u.uA.value = this.a.depthTexture; u.uB.value = this.b.depthTexture; u.uSun.value = q.sun ? 1 : 0; u.uW.value = 1 / (q.n + 1); u.uBox.value.set(-fl.w / 2 - PAD, -fl.d / 2 - PAD, fl.w + PAD * 2, fl.d + PAD * 2); const was = r.getRenderTarget(), ac = r.autoClear; r.autoClear = false; q.rt.texture.generateMipmaps = i === per - 1 || q.n === q.N - 1; r.setRenderTarget(q.rt); r.render(this.lay, this.eye); r.setRenderTarget(was); r.autoClear = ac; q.n++;
+      u.uA.value = this.a.depthTexture; u.uB.value = this.b.depthTexture; u.uSun.value = q.sun ? 1 : 0; u.uW.value = 1 / (q.n + 1); u.uBox.value.set(-fl.w / 2 - PAD, -fl.d / 2 - PAD, fl.w + PAD * 2, fl.d + PAD * 2); const was = r.getRenderTarget(), ac = r.autoClear, nextN = q.n + 1; r.autoClear = false; q.rt.texture.generateMipmaps = nextN === wearAt || nextN === q.N || (q.worn && (nextN & 7) === 0); r.setRenderTarget(q.rt); r.render(this.lay, this.eye); r.setRenderTarget(was); r.autoClear = ac; q.n = nextN;
     }
     // 몇 장만 쌓여도 바꿔 끼운다. 그 뒤로 점점 부드러워진다
-    if (q.n >= Math.min(8, q.N) && !q.worn) { q.worn = true; for (const m of fl.group.children) if (m.userData.shade) { const s = m.userData.shade; s.was = m.material.aoMap; m.material.aoMap = q.rt.texture; s.uSh.value = 1; s.uSunF.value = q.c; } if (this.fl === fl) this.lend(fl); }
-    if (q.n >= q.N) { this.job = null; this.a.depthTexture.dispose(); this.a.dispose(); this.b.depthTexture.dispose(); this.b.dispose(); this.a = this.b = null; } this.stats.n++; this.stats.ms = performance.now() - t0;
+    if (q.n >= wearAt && !q.worn) { q.worn = true; for (const m of fl.group.children) if (m.userData.shade) { const s = m.userData.shade; s.was = m.material.aoMap; m.material.aoMap = q.rt.texture; s.uSh.value = 1; s.uSunF.value = q.c; } if (this.fl === fl) this.lend(fl); }
+    if (q.n >= q.N) { this.job = null; this.a.depthTexture.dispose(); this.a.dispose(); this.b.depthTexture.dispose(); this.b.dispose(); this.a = this.b = null; } this.stats.n++; this.stats.ms = performance.now() - t0; return true;
   }
 }
 const NONE = new V3(0, 0, 0), KEYS = ['uSunD', 'uSunM', 'uSunC', 'uSunV', 'uFl', 'uFlB', 'uFlK'];

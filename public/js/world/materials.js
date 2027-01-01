@@ -1,6 +1,6 @@
 // 재질 창고. 이름은 '종류' 또는 '종류:#색'. 색은 꼭짓점 색으로 들어가서 같은 종류끼리는 한 번에 그려진다.
 import * as THREE from 'three';
-import { TEX, LEAF, makeCanvas } from './textures.js';
+import { TEX, LEAF, makeCanvas, TEX_OPT } from './textures.js';
 
 // tex: textures.js 의 그림, r 거칠기, m 금속성, n 요철 세기, env 반사 세기
 const KINDS = {
@@ -66,7 +66,7 @@ const sheen = () => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return { map: t };
 };
 const texCache = new Map(), matCache = new Map();
-const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) texCache.set(k, (leaf ? LEAF : TEX)[name]()); return texCache.get(k); };
+const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) { TEX_OPT.size = MODE.fine ? 512 : 256; TEX_OPT.lite = MODE.lite; texCache.set(k, (leaf ? LEAF : TEX)[name]()); } return texCache.get(k); };
 
 export const parseMat = (name) => { const i = name.indexOf(':'); return i < 0 ? [name, null] : [name.slice(0, i), name.slice(i + 1)]; };
 // 그래픽 장치가 없거나 약한 컴퓨터용. 요철과 반사를 빼고 가장 단순한 재질로 그린다. 방을 짓기 전에 정해야 한다.

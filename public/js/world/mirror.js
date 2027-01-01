@@ -98,14 +98,14 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
     set(o) { const n = { ...opt, ...o }; if (n.off || n.max !== opt.max || n.ms !== opt.ms) drop(); opt = n; },
     // 한 프레임을 시작할 때마다. 앞 프레임의 카메라로 그리고, 사람들의 방향은 뒤이어 도는 갱신이 다시 맞춘다
     tick(dt) {
-      if (opt.off) return;
+      if (opt.off) return false;
       pace += (Math.min(0.2, dt) - pace) * 0.05; const t = performance.now();
       const camMoved = camera.position.distanceToSquared(pickCamPos) > 0.02 || Math.abs(camera.quaternion.dot(pickCamQ)) < 0.999;
       if (t - pickAt > PICK_MS || camMoved || (picked && !shown(picked))) {
         picked = pick(); pickAt = t; pickCamPos.copy(camera.position); pickCamQ.copy(camera.quaternion);
       }
       const m = picked;
-      if (!m) { if (rt && t - seen > 15000) drop(); if (now) { now.material.uniforms.uOn.value = 0; now.userData.mirror.gone ||= t; now = null; } return; }
+      if (!m) { if (rt && t - seen > 15000) drop(); if (now) { now.material.uniforms.uOn.value = 0; now.userData.mirror.gone ||= t; now = null; } return false; }
       seen = t;
       const u = m.material.uniforms;
       const switched = m !== now;
@@ -113,9 +113,9 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
       const camChanged = switched || camera.position.distanceToSquared(lastCamPos) > 1e-5 || Math.abs(camera.quaternion.dot(lastCamQ)) < 0.99999;
       const slow = pace > 0.045 ? 240 : pace > 0.028 ? 110 : 0;
       const wait = !camChanged && !anyMoving && u.uOn.value > 0 ? Math.max(IDLE_MS, opt.gap) : Math.max(opt.gap, slow, cost * 4);
-      if (t - last < wait) return;
+      if (t - last < wait) return false;
       last = t; lastCamPos.copy(camera.position); lastCamQ.copy(camera.quaternion);
-      draw(m); u.uOn.value = 1; const ms = performance.now() - t; cost = cost ? cost * 0.8 + ms * 0.2 : ms; stats.ms = cost; stats.n++;
+      draw(m); u.uOn.value = 1; const ms = performance.now() - t; cost = cost ? cost * 0.8 + ms * 0.2 : ms; stats.ms = cost; stats.n++; return true;
     },
   };
 }

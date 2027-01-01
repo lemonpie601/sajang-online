@@ -37,6 +37,7 @@ export class Fx {
     this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.85 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1 }) };
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
   }
+  setTaps(n) { if (this.m.ao.defines.TAPS === n) return; this.m.ao.defines.TAPS = n; this.m.ao.needsUpdate = true; }
   make(w, h) {
     this.dispose(); this.w = w; this.h = h; const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
     this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }

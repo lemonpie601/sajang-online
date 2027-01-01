@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { createMirrors } from './world/mirror.js';
 import { Shade } from './world/shade.js';
+import { MODE } from './world/materials.js';
 import { createFalls } from './falls.js';
 import { Fx } from './fx.js';
 import { kst } from './time.js';
 
-const MIRROR = { lite: { max: 256, k: 0.4, gap: 120, ms: 0, far: 18 }, low: { max: 384, k: 0.55, gap: 70, ms: 0, far: 22 }, mid: { max: 512, k: 0.65, gap: 36, ms: 0, far: 26 }, high: { max: 768, k: 0.85, gap: 24, ms: 0, far: 34 } }, FALLS = { lite: 6, low: 10, mid: 20, high: 34 };
+const MIRROR = { lite: { max: 256, k: 0.4, gap: 120, ms: 0, far: 18 }, low: { max: 384, k: 0.55, gap: 80, ms: 0, far: 22 }, mid: { max: 512, k: 0.65, gap: 55, ms: 0, far: 26 }, high: { max: 768, k: 0.85, gap: 24, ms: 0, far: 34 } }, FALLS = { lite: 6, low: 10, mid: 14, high: 34 };
 export function createGfx(host) {
-  const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0; if (shade) shade.touch = touch;
+  const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0, shadeSkip = 0, busyFrame = false; if (shade) shade.touch = touch;
   const real = () => !!settings.real;
   // 화면 전체에 드는 효과. 2 전부, 1 빛 번짐과 색만, 0 없음. 폰과 낮은 화질에서는 쓰지 않는다
   const level = () => (real() && !touch && (settings.quality === 'mid' || settings.quality === 'high') ? Math.max(0, 2 - (settings.ease || 0)) : 0);
@@ -28,14 +29,15 @@ export function createGfx(host) {
     apply() {
       const n = level(), q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
       mirrors.set({ ...MIRROR[mq], off: settings.mirror === false });
-      if (shade) shade.on = real(); if (reflect) { reflect.wide = q === 'high' ? 640 : 420; reflect.gap = q === 'high' ? 0 : 32; reflect.on = (q === 'high' && ease < 2) || n > 1; } if (fx) { const ao = n > 1, ms = q === 'high' ? 4 : 2; if (!n || ao !== fx.ao || ms !== fx.ms) fx.dispose(); fx.on = n > 0; fx.ao = ao; fx.ms = ms; }
+      if (shade) shade.on = real(); if (reflect) { reflect.wide = q === 'high' ? 640 : 320; reflect.gap = q === 'high' ? 0 : 64; reflect.on = (q === 'high' && ease < 2) || n > 1; } if (fx) { const ao = n > 1, ms = q === 'high' ? 4 : 2; fx.setTaps(q === 'high' ? 7 : 5); if (!n || ao !== fx.ao || ms !== fx.ms) fx.dispose(); fx.on = n > 0; fx.ao = ao; fx.ms = ms; }
     },
+    prep(f) { reflect?.prep(f); },
     floor(f, cars) { fl = f; mirrors.floor(fl, cars); },
     // 층을 옮기거나 시간대가 바뀔 때. 그늘을 이 층과 이 시각에 맞춘다. 햇빛과 그늘이 살도록 고르게 깔린 빛은 조금 낮춘다
     dress(ph) { if (!shade || !fl) return; shade.on = real(); const k = kst(); shade.floor(fl, ph, k.h + k.m / 60); if (real() && !fl.F.roof) { const day = ph === 'day'; light.lampGain *= day ? 0.82 : 0.88; light.sun.intensity *= 0.72; scene.environmentIntensity *= day ? 0.86 : 0.92; } },
-    tick(dt) { mirrors.tick(dt); shade?.tick(1); if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
+    tick(dt) { const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (shade?.job && !ranMirror) { const pace = !MODE.fine && shade.job.q.worn; if (!pace || (++shadeSkip & 1) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
     before(dt) { if (light) cast(dt); }, // 3D를 못 켜는 브라우저에는 빛이 없다
-    draw() { reflect.render(camera); if (fx?.on) fx.render(scene, camera); else renderer.render(scene, camera); },
+    draw() { reflect.render(camera, busyFrame); if (fx?.on) fx.render(scene, camera); else renderer.render(scene, camera); },
     // 느릴 때 무거운 것부터 하나 끈다. 껐으면 참
     ease() { if (!level()) return false; settings.ease = (settings.ease || 0) + 1; this.apply(); return true; },
     lend: (x) => shade?.lend(x),

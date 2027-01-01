@@ -7,18 +7,21 @@ const FRAG = `if (uAmt > 0.) { vec3 v = normalize(vViewPosition); float f = pow(
 export class Reflect {
   constructor(r, scene) { this.r = r; this.scene = scene; this.on = false; this.wide = 640; this.gap = 32; this.idleGap = 180; this.cam = new THREE.PerspectiveCamera(); this.rt = new THREE.WebGLRenderTarget(64, 64, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.rt.isXRRenderTarget = true; this.rt.texture.internalFormat = 'RGBA8'; this.u = { uRt: { value: this.rt.texture }, uRm: { value: new THREE.Matrix4() } }; this.meshes = []; this.near = true; this.w = this.h = 512; this._f = new THREE.Vector3(); this._up = new THREE.Vector3(); this._n = new THREE.Vector3(0, 1, 0); this._cp = new THREE.Vector3(); this._cq = new THREE.Quaternion(); this._pe = [0, 0, 0, 0]; this._at = 0; this._fl = null; this._has = false; }
   size(w, h) { this.w = w; this.h = h; const k = this.on ? Math.min(1, this.wide / w) : 0; this.rt.setSize(Math.max(64, w * k | 0), Math.max(64, h * k | 0)); this._has = false; }
-  floor(fl) {
-    this.fl = fl; this._has = false; if (MODE.lite) { this.meshes = []; return; }
-    this.meshes = fl.group.children.filter((m) => SHINY.test(m.name)); for (const m of this.meshes) { const M = m.material; if (M.userData.refl) continue; const base = M.onBeforeCompile, amt = { value: 0 }; M.userData.refl = amt; amt.max = AMT[m.name];
+  prep(fl) {
+    if (!fl || MODE.lite) return [];
+    const list = fl.group.children.filter((m) => SHINY.test(m.name)); for (const m of list) { const M = m.material; if (M.userData.refl) continue; const base = M.onBeforeCompile, amt = { value: 0 }; M.userData.refl = amt; amt.max = AMT[m.name];
       M.onBeforeCompile = (s, r) => { base(s, r); Object.assign(s.uniforms, this.u, { uAmt: amt }); s.vertexShader = 'varying vec4 vRf; uniform mat4 uRm;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvRf = uRm * modelMatrix * vec4(transformed, 1.);'); s.fragmentShader = ('varying vec4 vRf; uniform sampler2D uRt; uniform float uAmt;\n' + s.fragmentShader).replace('#include <opaque_fragment>', FRAG); }; M.customProgramCacheKey = () => 'lffloor-r'; M.needsUpdate = true; }
+    return list;
   }
+  floor(fl) { this.fl = fl; this._has = false; this.meshes = this.prep(fl); }
   // 화면의 여러 점에서 바닥으로 선을 내려, 가려지지 않은 매끈한 바닥이 하나라도 있는지 본다
   look(cam, space) {
     if (!this.on || !this.meshes.length) return; const o = cam.position, v = this.v ||= new THREE.Vector3(), shiny = (x, z) => { const r = this.fl.roomAt(x, z); return !r || SHINY.test('floor-' + r.f); }; this.near = shiny(o.x, o.z); if (this.near) return;
     for (const y of [-0.9, -0.55, -0.25, -0.05]) for (const x of [-0.9, -0.45, 0, 0.45, 0.9]) { v.set(x, y, 0.5).unproject(cam).sub(o); if (v.y > -1e-3) continue; const t = -o.y / v.y, px = o.x + v.x * t, pz = o.z + v.z * t; if (Math.hypot(v.x * t, v.z * t) > 22 || !shiny(px, pz)) continue; if (space.ray(o.x, o.y, o.z, px, 0.05, pz, 0, 1.9) > 0.98) { this.near = true; return; } }
   }
-  render(cam) {
+  render(cam, busy = false) {
     const go = this.on && this.near && this.meshes.length && cam.position.y > 0.05; for (const m of this.meshes) m.material.userData.refl.value = go ? m.material.userData.refl.max : 0; if (!go) { this._has = false; return; }
+    if (busy && this._has && this._fl === this.fl) return;
     const now = performance.now(), pe = cam.projectionMatrix.elements, p = cam.position, cq = cam.quaternion;
     const projDiff = Math.abs(pe[0] - this._pe[0]) > 1e-4 || Math.abs(pe[5] - this._pe[1]) > 1e-4 || Math.abs(pe[8] - this._pe[2]) > 1e-4 || Math.abs(pe[9] - this._pe[3]) > 1e-4;
     if (this._has && this._fl === this.fl && !projDiff) {

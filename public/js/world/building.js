@@ -176,8 +176,8 @@ export function* buildSteps(f, { logo = null } = {}) {
   const switches = wallSwitches(b, F, X, Z, roomAt);
 
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
-  for (const [mat, rects] of floorParts) group.add(floorMesh(mat, rects, ao, d));
-  yield; const lightmap = lightField(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), tvs = screens(acts, group);
+  for (const [mat, rects] of floorParts) { yield; group.add(floorMesh(mat, rects, ao, d)); }
+  yield; const lightmap = yield* lightFieldSteps(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), tvs = screens(acts, group);
   return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, placed, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
@@ -192,9 +192,10 @@ function stallDoor(b, { w = 0.95, d = 1.45, col = '#2f5a4a' }, doors) {
 
 /* ---------- 바닥: 물건 아래가 어두워지는 그림을 곱한다 ---------- */
 function aoTexture(cols, F, X, Z, d) {
-  const k = MODE.fine ? 34 : MODE.lite ? 26 : 30, m = 1, c = makeCanvas((WIDTH + 2 * m) * k, (d + 2 * m) * k), g = c.getContext('2d', CPU); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, (WIDTH / 2 + m) * k, (d / 2 + m) * k);
-  for (const q of cols) { if (q.y0 > 0.35 || q.y0 < -0.5) continue; const tall = Math.min(1, q.h / 1.2); g.save(); g.translate(q.x, q.z); g.rotate(-q.ry); for (let i = 7; i >= 0; i--) { const e = 0.03 + i * i * 0.0085; g.fillStyle = `rgba(14,15,18,${0.05 + 0.055 * tall})`; const r = Math.min(e, q.hw + e, q.hd + e); rr(g, -q.hw - e, -q.hd - e, (q.hw + e) * 2, (q.hd + e) * 2, r); g.fill(); } g.restore(); }
-  const t = new THREE.CanvasTexture(c); t.channel = 1; t.anisotropy = 4; t.userData = { m, d }; return t;
+  const k = MODE.fine ? 34 : MODE.lite ? 18 : 24, rings = MODE.fine ? 8 : 5, m = 1, c = makeCanvas((WIDTH + 2 * m) * k, (d + 2 * m) * k), g = c.getContext('2d', CPU); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, (WIDTH / 2 + m) * k, (d / 2 + m) * k);
+  const scaleA = 8 / rings;
+  for (const q of cols) { if (q.y0 > 0.35 || q.y0 < -0.5) continue; const tall = Math.min(1, q.h / 1.2); g.save(); g.translate(q.x, q.z); g.rotate(-q.ry); for (let i = rings - 1; i >= 0; i--) { const s = i * (7 / (rings - 1)), e = 0.03 + s * s * 0.0085; g.fillStyle = `rgba(14,15,18,${Math.min(0.45, (0.05 + 0.055 * tall) * scaleA)})`; const r = Math.min(e, q.hw + e, q.hd + e); rr(g, -q.hw - e, -q.hd - e, (q.hw + e) * 2, (q.hd + e) * 2, r); g.fill(); } g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.channel = 1; t.anisotropy = MODE.lite ? 2 : 4; t.userData = { m, d }; return t;
 }
 const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 // 벽에 받침으로 고정한 손잡이. pts = [[높이, z]...], 꺾이는 곳은 공으로 이어 끊겨 보이지 않는다
@@ -226,14 +227,35 @@ function floorMesh(mat, rects, ao, d) {
 
 /* ---------- 조명 지도 ---------- */
 const lit = new THREE.Color();
-function lightField(lights, cols, d, F) {
-  const cell = 0.25, m = 1, W = Math.ceil((WIDTH + 2 * m) / cell), D = Math.ceil((d + 2 * m) / cell), A = new Float32Array(W * D * 3), wall = cols.filter((c) => c.h > 2.4 && !c.glass && c.y0 < 0.5);
-  const B = 3, grid = new Map(); for (const c of wall) { const ex = Math.abs(Math.cos(c.ry)) * c.hw + Math.abs(Math.sin(c.ry)) * c.hd, ez = Math.abs(Math.sin(c.ry)) * c.hw + Math.abs(Math.cos(c.ry)) * c.hd, q = { x0: c.x - ex, x1: c.x + ex, z0: c.z - ez, z1: c.z + ez }; for (let i = Math.floor(q.x0 / B); i <= Math.floor(q.x1 / B); i++) for (let j = Math.floor(q.z0 / B); j <= Math.floor(q.z1 / B); j++) { const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); } }
-  for (const l of lights) {
-    lit.set(l.color); const R = l.r * 1.9, near = new Set(); for (let i = Math.floor((l.x - R) / B); i <= Math.floor((l.x + R) / B); i++) for (let j = Math.floor((l.z - R) / B); j <= Math.floor((l.z + R) / B); j++) for (const q of grid.get(i + ',' + j) || []) near.add(q);
-    const seg = (ax, az, bx, bz) => { for (const q of near) { let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az; let ok = true; for (const [p, v, lo, hi] of [[ax, dx, q.x0, q.x1], [az, dz, q.z0, q.z1]]) { if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) { ok = false; break; } } else { let a = (lo - p) / v, b = (hi - p) / v; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) { ok = false; break; } } } if (ok) return true; } return false; };
-    const i0 = Math.max(0, Math.floor((l.x - R + WIDTH / 2 + m) / cell)), i1 = Math.min(W - 1, Math.ceil((l.x + R + WIDTH / 2 + m) / cell)), j0 = Math.max(0, Math.floor((l.z - R + d / 2 + m) / cell)), j1 = Math.min(D - 1, Math.ceil((l.z + R + d / 2 + m) / cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * cell - WIDTH / 2 - m, z = (j + 0.5) * cell - d / 2 - m, q = Math.hypot(x - l.x, z - l.z); if (q > R) continue; const s = 1 - q / R, v = l.power * s * s / (1 + (q / l.r) ** 2 * 1.6); if (v < 0.004 || seg(l.x, l.z, x, z)) continue; const k = (j * W + i) * 3; A[k] += lit.r * v; A[k + 1] += lit.g * v; A[k + 2] += lit.b * v; }
+function* lightFieldSteps(lights, cols, d, F) {
+  const cell = MODE.fine ? 0.25 : 0.34, m = 1, W = Math.ceil((WIDTH + 2 * m) / cell), D = Math.ceil((d + 2 * m) / cell), A = new Float32Array(W * D * 3), wall = cols.filter((c) => c.h > 2.4 && !c.glass && c.y0 < 0.5);
+  const B = 3, grid = new Map(), seen = new Set(); for (const c of wall) { const cs = Math.abs(Math.cos(c.ry)), sn = Math.abs(Math.sin(c.ry)), ex = cs * c.hw + sn * c.hd, ez = sn * c.hw + cs * c.hd, q = { x0: c.x - ex, x1: c.x + ex, z0: c.z - ez, z1: c.z + ez }; for (let i = Math.floor(q.x0 / B); i <= Math.floor(q.x1 / B); i++) for (let j = Math.floor(q.z0 / B); j <= Math.floor(q.z1 / B); j++) { const k = i + ',' + j; let arr = grid.get(k); if (!arr) grid.set(k, (arr = [])); arr.push(q); } }
+  const near = [], xOff = WIDTH / 2 + m, zOff = d / 2 + m;
+  for (let li = 0; li < lights.length; li++) {
+    if (li && (li & 7) === 0) yield;
+    const l = lights[li]; lit.set(l.color); const lx = l.x, lz = l.z, R = l.r * 1.9, R2 = R * R, invR = 1 / R, invLr2 = 1.6 / (l.r * l.r), pw = l.power, lr = lit.r, lg = lit.g, lb = lit.b;
+    seen.clear(); near.length = 0;
+    for (let i = Math.floor((lx - R) / B); i <= Math.floor((lx + R) / B); i++) for (let j = Math.floor((lz - R) / B); j <= Math.floor((lz + R) / B); j++) { const arr = grid.get(i + ',' + j); if (!arr) continue; for (let u = 0; u < arr.length; u++) { const q = arr[u]; if (!seen.has(q)) { seen.add(q); near.push(q); } } }
+    const nLen = near.length;
+    const i0 = Math.max(0, Math.floor((lx - R + xOff) / cell)), i1 = Math.min(W - 1, Math.ceil((lx + R + xOff) / cell)), j0 = Math.max(0, Math.floor((lz - R + zOff) / cell)), j1 = Math.min(D - 1, Math.ceil((lz + R + zOff) / cell));
+    for (let j = j0; j <= j1; j++) {
+      const z = (j + 0.5) * cell - zOff, dz = z - lz, dz2 = dz * dz, row = j * W;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) * cell - xOff, dx = x - lx, d2 = dx * dx + dz2; if (d2 > R2) continue;
+        const s = 1 - Math.sqrt(d2) * invR, v = pw * s * s / (1 + d2 * invLr2); if (v < 0.004) continue;
+        let hit = false;
+        for (let u = 0; u < nLen; u++) {
+          const q = near[u]; let t0 = 0, t1 = 1;
+          if (dx > -1e-9 && dx < 1e-9) { if (lx < q.x0 || lx > q.x1) continue; }
+          else { const inv = 1 / dx; let a = (q.x0 - lx) * inv, b = (q.x1 - lx) * inv; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+          if (dz > -1e-9 && dz < 1e-9) { if (lz < q.z0 || lz > q.z1) continue; }
+          else { const inv = 1 / dz; let a = (q.z0 - lz) * inv, b = (q.z1 - lz) * inv; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
+          hit = true; break;
+        }
+        if (hit) continue;
+        const k = (row + i) * 3; A[k] += lr * v; A[k + 1] += lg * v; A[k + 2] += lb * v;
+      }
+    }
   }
   // 살짝 번지게 한 뒤, 값의 제곱근으로 저장
   const O = new Uint8Array(W * D * 4); const at = (i, j, c) => A[(Math.min(D - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))) * 3 + c];
@@ -241,7 +263,7 @@ function lightField(lights, cols, d, F) {
   const t = new THREE.DataTexture(O, W, D); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; void F;
   // at: [r, g, b]. 불 끈 방은 주변광이 줄어든 만큼 값에서 뺀다(음수가 될 수 있다)
   const out = [0, 0, 0];
-  return { tex: t, data: O, W, D, cell, x0: -WIDTH / 2 - m, z0: -d / 2 - m, rect: [-WIDTH / 2 - m, -d / 2 - m, W * cell, D * cell], at(x, z) { const i = Math.floor((x + WIDTH / 2 + m) / cell), j = Math.floor((z + d / 2 + m) / cell); if (i < 0 || j < 0 || i >= W || j >= D) { out[0] = out[1] = out[2] = 0; return out; } const k = (j * W + i) * 4, q = (1 - O[k + 3] / 255) * 0.62, r = O[k] / 255, g = O[k + 1] / 255, b = O[k + 2] / 255; out[0] = r * r - q; out[1] = g * g - q; out[2] = b * b - q; return out; } };
+  return { tex: t, data: O, W, D, cell, x0: -xOff, z0: -zOff, rect: [-xOff, -zOff, W * cell, D * cell], at(x, z) { const i = Math.floor((x + xOff) / cell), j = Math.floor((z + zOff) / cell); if (i < 0 || j < 0 || i >= W || j >= D) { out[0] = out[1] = out[2] = 0; return out; } const k = (j * W + i) * 4, q = (1 - O[k + 3] / 255) * 0.62, r = O[k] / 255, g = O[k + 1] / 255, b = O[k + 2] / 255; out[0] = r * r - q; out[1] = g * g - q; out[2] = b * b - q; return out; } };
 }
 
 /* ---------- 방 전등 스위치 ---------- */

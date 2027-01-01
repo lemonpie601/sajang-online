@@ -31,7 +31,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const mods = new Map(), today = () => Math.floor((now() + 9 * 36e5) / 864e5) - DAY0, keyOf = (e) => `${today()}|${e.spec?.key?.(ctx(e)) ?? ''}`;
   function* make(e) {
     if (!mods.has(e.file)) { let bad = null; file(e.file).then((m) => mods.set(e.file, m), (x) => { bad = x; }); while (!mods.has(e.file)) { if (bad) throw bad; yield 'wait'; } }
-    const s = (e.spec = mods.get(e.file)[e.id]); if (!s) throw new Error('없는 구경거리: ' + e.id); const key = keyOf(e), b = new Batch(), c = ctx(e); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : 1.5; b.stack = [e.m.clone()]; s.make?.(b, c); yield; const g = yield* b.steps(), R = G.state.renderer; if (R) yield* textures(R, g);
+    const s = (e.spec = mods.get(e.file)[e.id]); if (!s) throw new Error('없는 구경거리: ' + e.id); const key = keyOf(e), b = new Batch(), c = ctx(e); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : MODE.fine ? 1.5 : 1.2; b.stack = [e.m.clone()]; s.make?.(b, c); yield; const g = yield* b.steps(), R = G.state.renderer; if (R) yield* textures(R, g);
     if (e.gone) return trash(g); const old = e.g; g.name = 'look'; g.visible = !!old?.visible; g.traverse((o) => { if (o.isMesh) o.castShadow = false; }); e.hit = {}; e.n = {}; e.key = key; e.g = g; e.movers = b.movers; e.home.group.add(g); for (const m of e.movers) { run(e, m, 0); m.r = 9; m.far = false; if (!m.g) continue; const w = new THREE.Box3().setFromObject(m.g); m.r = w.isEmpty() ? 9 : w.getSize(P).length() / 2; } if (old) trash(old);
   }
   const fail = (e, x) => { console.error('구경거리', e.id, x); e.bad = performance.now(); e.job = null; };
@@ -41,7 +41,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const build = (e) => (e.g && !e.job ? undefined : (e.busy ||= new Promise((ok) => { const go = () => { const end = performance.now() + 5; let r; do r = nudge(e); while (!r.done && r.value !== 'wait' && performance.now() < end); r.done ? ok() : setTimeout(go, 0); }; go(); }).finally(() => { e.busy = null; })));
   function prep(x) {
     if (x.looked) return x.looked; const L = (x.looked = { at: performance.now(), done: false, list: (x.looks || []).map((q) => ({ ...q, home: x, m: new THREE.Matrix4().makeRotationY(q.a).setPosition(q.x, q.y, q.z), g: null, movers: [], d: 99, seenAt: -1e9 })) });
-    L.job = (function* () { const R = G.state.renderer, c = G.state.camera; if (R) yield* textures(R, x.group); for (const e of L.list) if (!e.auto) for (;;) { if (e.g && !e.job) break; /* 먼저 보러 와서 이미 지은 것 */ const r = nudge(e); if (r.done) break; yield r.value; } if (R && fl) yield* shaders(R, x.group, G.state.scene, c); /* 첫 층은 game.js 가 켤 때 짓는다 */ L.done = true; while (fl !== x) yield 'wait'; if (R) yield* firstDraw(R, x.group, G.state.scene, c, [G.state.light.sun, G.state.light.hemi]); })(); return L;
+    L.job = (function* () { const R = G.state.renderer, c = G.state.camera; G.gfx?.prep?.(x); if (R) yield* textures(R, x.group); for (const e of L.list) if (!e.auto) for (;;) { if (e.g && !e.job) break; /* 먼저 보러 와서 이미 지은 것 */ const r = nudge(e); if (r.done) break; yield r.value; } if (R && fl) yield* shaders(R, x.group, G.state.scene, c); /* 첫 층은 game.js 가 켤 때 짓는다 */ L.done = true; while (fl !== x) yield 'wait'; if (R) yield* firstDraw(R, x.group, G.state.scene, c, [G.state.light.sun, G.state.light.hemi]); })(); return L;
   }
   // ms 만큼 이어서 한다. 층을 기다리는 동안에는 많이, 걸어 다닐 때는 조금씩
   function pump(x, ms) { const L = x?.looked; if (!L?.job) return false; const end = performance.now() + ms; let r; try { do r = L.job.next(); while (!r.done && r.value !== 'wait' && performance.now() < end); } catch (q) { console.error('구경거리 준비', q); r = { done: true }; } if (r.done) { L.job = null; L.done = true; } return r.value !== 'wait' && !r.done; }
@@ -68,8 +68,24 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
 
   // 벽 너머의 것은 그리지 않는다. 가운데와 양옆 세 점 가운데 하나라도 보이면 그린다(유리벽은 지나 본다)
   function sees(c, e) {
-    const sp = G.state.space, L = Math.hypot(e.x - c.x, e.z - c.z) || 1, px = -(e.z - c.z) / L * 0.9, pz = (e.x - c.x) / L * 0.9, n = [Math.sin(e.a), Math.cos(e.a)]; if (!sp) return true;
-    for (const k of [0, 1, -1]) { const bx = e.x + n[0] * 0.3 + px * k, bz = e.z + n[1] * 0.3 + pz * k, dx = bx - c.x, dz = bz - c.z; let hit = false; for (const w of sp.near(Math.min(c.x, bx), Math.min(c.z, bz), Math.max(c.x, bx), Math.max(c.z, bz))) { if (w.glass || w.top - w.y0 < 2.2 || w.y0 > 0.5) continue; const ox = c.x - w.x, oz = c.z - w.z, u = ox * w.cs - oz * w.sn, v = ox * w.sn + oz * w.cs, du = dx * w.cs - dz * w.sn, dv = dx * w.sn + dz * w.cs; let t0 = 0, t1 = 1; for (const [p, d, h] of [[u, du, w.hw], [v, dv, w.hd]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) t0 = 2; } else { const a = (-h - p) / d, b = (h - p) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); } } if (t0 < t1 && t0 > 0) { hit = true; break; } } if (!hit) return true; }
+    const sp = G.state.space; if (!sp) return true;
+    const L = Math.hypot(e.x - c.x, e.z - c.z) || 1, px = -(e.z - c.z) / L * 0.9, pz = (e.x - c.x) / L * 0.9, nx = Math.sin(e.a) * 0.3, nz = Math.cos(e.a) * 0.3;
+    for (let s = 0; s < 3; s++) {
+      const k = s === 0 ? 0 : s === 1 ? 1 : -1, bx = e.x + nx + px * k, bz = e.z + nz + pz * k, dx = bx - c.x, dz = bz - c.z;
+      let hit = false;
+      const list = sp.near(Math.min(c.x, bx), Math.min(c.z, bz), Math.max(c.x, bx), Math.max(c.z, bz));
+      for (let i = 0; i < list.length; i++) {
+        const w = list[i]; if (w.glass || w.top - w.y0 < 2.2 || w.y0 > 0.5) continue;
+        const ox = c.x - w.x, oz = c.z - w.z, u = ox * w.cs - oz * w.sn, v = ox * w.sn + oz * w.cs, du = dx * w.cs - dz * w.sn, dv = dx * w.sn + dz * w.cs;
+        let t0 = 0, t1 = 1;
+        if (du > -1e-9 && du < 1e-9) { if (Math.abs(u) > w.hw) continue; }
+        else { const inv = 1 / du; let a = (-w.hw - u) * inv, b = (w.hw - u) * inv; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+        if (dv > -1e-9 && dv < 1e-9) { if (Math.abs(v) > w.hd) continue; }
+        else { const inv = 1 / dv; let a = (-w.hd - v) * inv, b = (w.hd - v) * inv; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+        if (t0 > 0) { hit = true; break; }
+      }
+      if (!hit) return true;
+    }
     return false;
   }
 
