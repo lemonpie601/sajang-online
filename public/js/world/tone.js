@@ -7,7 +7,7 @@ export const HUE = {
 const OFF = 0.02, GOODS = 0.07; // 방의 색이 아닌 것, 상품처럼 알록달록해야 하는 것의 채도 한도
 // 눈에 띄어야 안전한 것은 그대로 둔다: 소화기, 비상구, 화재 경보, 작은 빨간 의자
 export const RAW = new Set(['extinguisher', 'fireAlarm', 'exitSign', 'evacMap', 'cctv', 'elecPanel', 'veggieBox', 'gardenBed', 'fishTank']);
-const KEEP = new Set(['#c8352c']), SHOPS = /store|vending|snackShelf|iceFreezer|cafeBack/i;
+const KEEP = new Set(['#c8352c']), SHOPS = /store|vending|snackShelf|iceFreezer|cafeBack|trophy/i;
 
 /* ── 색 셈: #rrggbb ↔ OKLCH ── */
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), gam = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055);
@@ -25,8 +25,8 @@ export function toneOf(pal = 'hall', loose = 1) {
   const f = (kind, hex, goods) => {
     if (!hex || hex[0] !== '#' || KEEP.has(hex) || kind.startsWith('glow') || kind.startsWith('bulb')) return hex; const key = kind + hex + (goods ? 1 : 0); let r = seen.get(key); if (r) return r; let [L, C, H] = toLch(hex);
     if (kind === 'timber') { [L, C, H] = wood(L, C); if (pal === 'hall' && L < 0.6) { L = 0.27 + (L - 0.43) * 0.3; C = 0.008; } } // 흑백 로비와 복도에서는 짙은 나무가 검은 나무가 된다
-    else if (kind.startsWith('leaf')) { C *= 0.72; H += (142 - H) * 0.25; L *= 0.97; } else if (kind === 'metal' || kind === 'chrome') { if (C > 0.02) { C = 0.014; H = 82; L = Math.min(L, 0.74); } }
-    else if (C > 0.036 && !goods && (kind === 'fabric' || kind === 'leather')) { H = hue; C = cap; } // 방석, 의자, 소파처럼 색을 내는 천은 방의 색을 입는다
+    else if (kind.startsWith('leaf')) { C *= 0.72; H += (142 - H) * 0.25; L *= 0.97; } else if (kind === 'metal' || kind === 'chrome') { if (C > 0.02 && !goods) { C = 0.014; H = 82; L = Math.min(L, 0.74); } }
+    else if (C > 0.036 && (kind === 'fabric' || kind === 'leather')) { H = hue; C = cap; } // 방석, 의자, 소파처럼 색을 내는 천은 방의 색을 입는다
     else if (C > 0.012) C = goods ? soft(C, GOODS) : gap(H, hue) < 42 ? soft(C, cap) : soft(C, off); r = toHex(L, C, H); seen.set(key, r); return r;
   };
   f.pal = pal; f.hue = hue; f.k = loose; memo.set(id, f); return f;
