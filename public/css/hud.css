@@ -360,6 +360,8 @@ dialog>header .kHint{margin-left:auto}
 #toast:not([hidden]){animation:show .18s var(--ease)}
 @media (max-width:559px) and (min-height:521px){#toast{top:calc(286px + var(--st))}}
 @media (max-width:559px) and (min-height:720px){.conv~#toast{top:calc(286px + var(--st))}.touch #hOffer{top:calc(288px + var(--st))}#hud:has(#hOffer:not([hidden]))~#toast{top:calc(64px + var(--st))}}
+/* 폰은 왼쪽 위 상자들이 메뉴 안으로 들어가서, 알림이 캐릭터를 가리지 않게 위로 붙인다 */
+@media (max-width:559px) and (min-height:521px){#hud.touch:not(:has(#hOffer:not([hidden])))~#toast{top:calc(116px + var(--st))}#hud.touch #hOffer{top:calc(116px + var(--st))}.kbOpen #hud.touch~#toast{top:calc(78px + var(--st))!important}}
 @media (max-height:520px){#toast{top:calc(158px + var(--st))}#hud:has(#hOffer:not([hidden]))~#toast{top:calc(62px + var(--st))}}
 
 /* ── 대화 기록 창 ── 넓은 화면은 층 표지 아래 왼쪽 기둥, 세로 폰은 아래에서 올라오는 판, 눕힌 폰은 오른쪽 판. 말하기 칸(#say)은 열려 있는 동안 이 창의 맨 아래 줄이 된다 */
