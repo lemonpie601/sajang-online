@@ -2399,7 +2399,7 @@ async function run() {
 
   await check('설정 조회와 보안 헤더', async () => {
     const r = await api('/api/config');
-    assert.deepEqual({ ...r.data, now: 0 }, { needCode: true, online: 0, now: 0, tube: false, login: true, records: true });
+    assert.deepEqual({ ...r.data, now: 0 }, { needCode: true, online: 0, now: 0, tube: false, x: false, login: true, records: true });
     assert.ok(Math.abs(r.data.now - Date.now()) < 5000);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   });

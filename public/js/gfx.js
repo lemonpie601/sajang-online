@@ -6,7 +6,7 @@ import { createFalls } from './falls.js';
 import { Fx } from './fx.js';
 import { kst } from './time.js';
 
-const MIRROR = { lite: { max: 384, k: 0.5, gap: 90, ms: 0 }, low: { max: 512, k: 0.7, gap: 40, ms: 0 }, mid: { max: 1024, k: 1, gap: 0, ms: 4 }, high: { max: 1280, k: 1, gap: 0, ms: 4 } }, FALLS = { lite: 8, low: 14, mid: 30, high: 45 };
+const MIRROR = { lite: { max: 256, k: 0.4, gap: 120, ms: 0, far: 18 }, low: { max: 384, k: 0.55, gap: 70, ms: 0, far: 22 }, mid: { max: 512, k: 0.65, gap: 36, ms: 0, far: 26 }, high: { max: 768, k: 0.85, gap: 24, ms: 0, far: 34 } }, FALLS = { lite: 8, low: 14, mid: 30, high: 45 };
 export function createGfx(host) {
   const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches; let fl = null, look = 0; if (shade) shade.touch = touch;
   const real = () => !!settings.real;
@@ -23,7 +23,11 @@ export function createGfx(host) {
   return {
     mirrors, shade, falls, fx,
     get level() { return level(); }, get busy() { return !!shade?.job; },
-    apply() { const n = level(), q = settings.quality; mirrors.set(MIRROR[q]); if (shade) shade.on = real(); if (reflect) { reflect.wide = q === 'high' ? 900 : 640; reflect.on = q === 'high' || n > 1; } if (fx) { const ao = n > 1; if (!n || ao !== fx.ao) fx.dispose(); fx.on = n > 0; fx.ao = ao; } },
+    apply() {
+      const n = level(), q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
+      mirrors.set({ ...MIRROR[mq], off: settings.mirror === false });
+      if (shade) shade.on = real(); if (reflect) { reflect.wide = q === 'high' ? 900 : 640; reflect.on = q === 'high' || n > 1; } if (fx) { const ao = n > 1; if (!n || ao !== fx.ao) fx.dispose(); fx.on = n > 0; fx.ao = ao; }
+    },
     floor(f, cars) { fl = f; mirrors.floor(fl, cars); },
     // 층을 옮기거나 시간대가 바뀔 때. 그늘을 이 층과 이 시각에 맞춘다. 햇빛과 그늘이 살도록 고르게 깔린 빛은 조금 낮춘다
     dress(ph) { if (!shade || !fl) return; shade.on = real(); const k = kst(); shade.floor(fl, ph, k.h + k.m / 60); if (real() && !fl.F.roof) { const day = ph === 'day'; light.lampGain *= day ? 0.82 : 0.88; light.sun.intensity *= 0.72; scene.environmentIntensity *= day ? 0.86 : 0.92; } },

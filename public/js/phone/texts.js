@@ -6,9 +6,9 @@ import { picOf } from '../chatlog.js';
 import { Avatar } from '../avatar.js';
 import * as daily from '../daily.js';
 import { MAX, SHOWN } from './inbox.js';
-import { gist, savePic, shrink } from './pics.js';
+import { fmtDur, gist, isVideoX, prepareMedia, savePic } from './pics.js';
 const GAP = 3 * 60_000, NEAR = 24, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
-const NOTE = '문자와 사진은 서버에 저장되고, 사진은 30일쯤 지나면 지워져요. 전화번호나 주소 같은 개인정보는 보내지 마세요.', GONE = '퇴사한 사원';
+const NOTE = '문자와 사진·동영상은 서버에 저장되고, 사진·동영상은 30일쯤 지나면 지워져요. 전화번호나 주소 같은 개인정보는 보내지 마세요.', GONE = '퇴사한 사원';
 const blank = (ic, title, text, ...kids) => h('div', { className: 'blank' }, icon(ic), h('strong', { textContent: title }), h('p', { textContent: text }), ...kids), note = (textContent) => h('p', { className: 'note', textContent });
 const touch = () => !!document.querySelector('#hud')?.classList.contains('touch'), full = (p) => ({ ...p, look: p.look || {}, sp: p.sp || {} }), face = (p) => h('span', { className: 'txFace' }, p ? picOf({ id: p.id, prof: full(p) }) : icon('person'));
 const dayOf = (at) => { const k = kst(at); return `${k.y === kst().y ? '' : `${k.y}년 `}${+k.md.slice(0, 2)}월 ${+k.md.slice(3)}일`; }, when = (at) => { const k = kst(at); return k.date === kst().date ? k.hm : k.date === kst(Date.now() - 864e5).date ? '어제' : dayOf(at); };
@@ -51,35 +51,50 @@ function talk(ctx, id) {
   let end = true, newest = 0, sig = '', head = null, made = 0, sentM = '', making = false, waitT = 0;
   const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), '새 문자');
   const left = h('p', { className: 'txLeft', role: 'status', hidden: true }), text = h('textarea', { rows: 1, maxLength: MAX, placeholder: '문자 쓰기', 'aria-label': '문자 쓰기', autocomplete: 'off', value: box.drafts.get(id) || '' }), send = h('button', { type: 'submit', className: 'main', 'aria-label': '보내기' }, icon('send'));
-  const file = h('input', { type: 'file', accept: 'image/*', className: 'vh', tabIndex: -1, 'aria-hidden': 'true', onchange: () => { const f = file.files[0]; file.value = ''; if (f) attach(f); } });
-  const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
-  const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서')), menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
+  const file = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm', className: 'vh', tabIndex: -1, 'aria-hidden': 'true', onchange: () => { const f = file.files[0]; file.value = ''; if (f) attach(f); } });
+  const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진이나 동영상 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
+  const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진·동영상 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서')), menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
   const form = h('form', { className: 'dvWrite' }, plus, text, send, file), el = h('div', { className: 'txTalk' }, h('div', { className: 'txBody' }, log, more), voice, from, clip, left, form);
   const bottom = () => { end = true; more.hidden = true; log.scrollTop = log.scrollHeight; };
   log.addEventListener('scroll', () => { end = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR; if (end) more.hidden = true; }, { passive: true });
   log.addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End|Space)$/.test(e.code)) e.stopPropagation(); }); // 글쇠로 목록을 넘길 때 걷지 않게
   const eye = globalThis.ResizeObserver && new ResizeObserver(() => { if (end) bottom(); }); eye?.observe(log); // 자판이 올라와 줄어도 맨 아래 말이 보이게
 
-  /* 붙인 사진: 보내기를 누르기 전까지 쓰기 줄 위에 놓여 있다 */
+  /* 붙인 사진·동영상: 보내기를 누르기 전까지 쓰기 줄 위에 놓여 있다 */
   let busy = 0;
   function drawClip() {
-    const c = box.clips.get(id); clip.hidden = !c && !busy; send.disabled = busy > 0; if (busy) return clip.replaceChildren(h('p', { role: 'status', textContent: '사진을 준비하는 중이에요' }));
-    if (c) clip.replaceChildren(h('img', { src: c.url, alt: '보낼 사진' }), h('p', { textContent: '글을 같이 적어도 돼요.' }), h('button', { type: 'button', 'aria-label': '붙인 사진 빼기', onclick: () => { box.clips.delete(id); drawClip(); if (!touch()) text.focus(); } }, icon('close')));
+    const c = box.clips.get(id); clip.hidden = !c && !busy; send.disabled = busy > 0; if (busy) return clip.replaceChildren(h('p', { role: 'status', textContent: '사진이나 동영상을 준비하는 중이에요' }));
+    if (c) {
+      const isVid = c.kind === 'video';
+      const thumb = isVid
+        ? h('span', { className: 'txVidThumb' }, c.posterUrl ? h('img', { src: c.posterUrl, alt: '보낼 동영상' }) : h('video', { src: `${c.url}#t=0.001`, muted: true, playsInline: true, preload: 'metadata' }), h('i', { className: 'txPlay', textContent: c.dur ? `▶ ${fmtDur(c.dur)}` : '▶' }))
+        : h('img', { src: c.url, alt: '보낼 사진' });
+      clip.replaceChildren(thumb, h('p', { textContent: isVid ? '동영상 · 글을 같이 적어도 돼요.' : '글을 같이 적어도 돼요.' }), h('button', { type: 'button', 'aria-label': isVid ? '붙인 동영상 빼기' : '붙인 사진 빼기', onclick: () => { box.clips.delete(id); drawClip(); if (!touch()) text.focus(); } }, icon('close')));
+    }
   }
-  async function attach(f) { menu(false); busy++; drawClip(); try { box.clips.set(id, await shrink(f)); } catch (x) { toast(x.message); G.sfx?.('error'); } busy--; if (!ctx.on) return; drawClip(); if (end) bottom(); if (!touch()) text.focus({ preventScroll: true }); }
-  text.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((v) => v.type.startsWith('image/')); if (f) { e.preventDefault(); attach(f); } });
+  async function attach(f) { menu(false); busy++; drawClip(); try { box.clips.set(id, await prepareMedia(f)); } catch (x) { toast(x.message); G.sfx?.('error'); } busy--; if (!ctx.on) return; drawClip(); if (end) bottom(); if (!touch()) text.focus({ preventScroll: true }); }
+  text.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((v) => v.type.startsWith('image/') || v.type.startsWith('video/')); if (f) { e.preventDefault(); attach(f); } });
 
-  /* 사진 말풍선: 새 말이 올 때마다 깜박이지 않게 한 번 만든 것을 다시 쓰고, 보일 때 받아 온다 */
+  /* 사진·동영상 말풍선: 새 말이 올 때마다 깜박이지 않게 한 번 만든 것을 다시 쓰고, 보일 때 받아 온다 */
   const shots = new Map(), look = globalThis.IntersectionObserver && new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { look.unobserve(e.target); box.pics.load(e.target.dataset.pic); } }, { root: log, rootMargin: '240px' });
   function shot(x) {
-    const [pid, w, ht] = x.x, k = pid || `q${x.q}`, e = pid ? box.pics.get(pid) : { url: x.url }, sig = e?.url ? 'ok' : e?.why || (e?.lost ? 'lost' : 'wait'); let s = shots.get(k); if (s?.sig === sig) return s.el;
-    const z = Math.min(1, 212 / w, 260 / ht), old = !e?.url && e?.why, el = h('button', { type: 'button', className: `txPic${old ? ' gone' : ''}`, disabled: !!old || !!x.st, onclick: () => (box.pics.get(pid)?.url ? big(x) : box.pics.load(pid)) }, ...(e?.url ? [h('img', { src: e.url, alt: '사진', draggable: false })] : [icon('image'), h('span', { textContent: old ? (/기간/.test(old) ? '기간이 지난 사진' : '볼 수 없는 사진') : sig === 'lost' ? '눌러서 다시 받기' : '사진을 받는 중' })]));
-    if (!old) { el.style.width = `${Math.max(72, Math.round(w * z))}px`; el.style.height = `${Math.max(56, Math.round(ht * z))}px`; } if (e?.url && pid) el.setAttribute('aria-label', '사진 크게 보기');
+    const [pid, w, ht] = x.x, isVid = isVideoX(x.x), dur = x.x[4] || 0, k = pid || `q${x.q}`, e = pid ? box.pics.get(pid) : { url: x.url, posterUrl: x.posterUrl }, sig = e?.url ? 'ok' : e?.why || (e?.lost ? 'lost' : 'wait'); let s = shots.get(k); if (s?.sig === sig) return s.el;
+    const z = Math.min(1, 212 / w, 260 / ht), old = !e?.url && e?.why, kind = isVid ? '동영상' : '사진';
+    const kids = e?.url
+      ? (isVid
+        ? [e.posterUrl ? h('img', { src: e.posterUrl, alt: '동영상', draggable: false }) : h('video', { src: `${e.url}#t=0.001`, muted: true, playsInline: true, preload: 'metadata' }), h('span', { className: 'txPlay', textContent: dur ? `▶ ${fmtDur(dur)}` : '▶ 동영상' })]
+        : [h('img', { src: e.url, alt: '사진', draggable: false })])
+      : [icon(isVid ? 'film' : 'image'), h('span', { textContent: old ? (/기간/.test(old) ? `기간이 지난 ${kind}` : `볼 수 없는 ${kind}`) : sig === 'lost' ? '눌러서 다시 받기' : `${kind}을 받는 중` })];
+    const el = h('button', { type: 'button', className: `txPic${isVid ? ' vid' : ''}${old ? ' gone' : ''}`, disabled: !!old || !!x.st, onclick: () => (box.pics.get(pid)?.url ? big(x) : box.pics.load(pid)) }, ...kids);
+    if (!old) { el.style.width = `${Math.max(72, Math.round(w * z))}px`; el.style.height = `${Math.max(56, Math.round(ht * z))}px`; } if (e?.url && pid) el.setAttribute('aria-label', isVid ? '동영상 재생' : '사진 크게 보기');
     if (pid && sig === 'wait' && !e) { el.dataset.pic = pid; look ? look.observe(el) : box.pics.load(pid); } shots.set(k, { sig, el }); return el;
   }
   function big(x) {
-    const e = box.pics.get(x.x[0]), p = box.who(id); if (!e?.url) return; const save = h('button', { type: 'button', className: 'main', onclick: async () => { save.disabled = true; try { await savePic(e.blob); } catch (y) { toast(y.message); } save.disabled = false; } }, icon('save'), '사진 저장');
-    open(x.me ? '보낸 사진' : `${name()} 사원의 사진`, [h('div', { className: 'desk txBig' }, h('img', { src: e.url, alt: x.m || '사진' })), x.m && h('p', { className: 'txSay', textContent: x.m }), touch() && h('p', { className: 'note', textContent: '사진을 길게 눌러도 저장할 수 있어요.' }), h('div', { className: 'row foot' }, save, !x.me && p && h('button', { type: 'button', onclick: () => report(p, G, { pic: x.x[0] }) }, icon('flag'), '사진 신고'))], { wide: true });
+    const isVid = isVideoX(x.x), e = box.pics.get(x.x[0]), p = box.who(id); if (!e?.url) return;
+    const kind = isVid ? '동영상' : '사진';
+    const save = h('button', { type: 'button', className: 'main', onclick: async () => { save.disabled = true; try { await savePic(e.blob, isVid); } catch (y) { toast(y.message); } save.disabled = false; } }, icon('save'), `${kind} 저장`);
+    const body = isVid ? h('video', { src: e.url, controls: true, playsInline: true, autoplay: true }) : h('img', { src: e.url, alt: x.m || '사진' });
+    open(x.me ? `보낸 ${kind}` : `${name()} 사원의 ${kind}`, [h('div', { className: 'desk txBig' }, body), x.m && h('p', { className: 'txSay', textContent: x.m }), !isVid && touch() && h('p', { className: 'note', textContent: '사진을 길게 눌러도 저장할 수 있어요.' }), h('div', { className: 'row foot' }, save, !x.me && p && h('button', { type: 'button', onclick: () => report(p, G, { pic: x.x[0] }) }, icon('flag'), `${kind} 신고`))], { wide: true });
   }
 
   /* 말풍선 */

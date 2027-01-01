@@ -4,7 +4,7 @@
 //   load() 목록 묻기  watch(id) 대화를 펴 둔 동안 부르고, 돌려받은 함수로 끝낸다  send(id, 글)  again(id, 줄)  drop(id)  drafts 쓰다 만 글  clips 붙여 놓고 아직 안 보낸 사진  hand 받을 사람을 고르는 동안 들고 있는 사진
 import * as daily from '../daily.js';
 import { LIMITS } from '../shared.js';
-import { createPics, gist } from './pics.js';
+import { createPics, gist, isVideoX } from './pics.js';
 export const MAX = LIMITS.text || 200, SHOWN = 60;
 const ROWS = 6, KEEP = 300, WAIT = 12_000, SKEW = 120_000;
 // 서버는 여섯 줄까지 받는다. 넘치는 줄은 버리지 않고 마지막 줄에 잇는다
@@ -23,15 +23,19 @@ export function createInbox(G) {
   const pics = createPics(G, () => G.phone?.tell('texts'));
   const load = () => { if (Date.now() - asked < 5000 || !live()) return; asked = Date.now(); net.send({ t: 'dms' }); }, fetch = (id) => { if (live()) net.send({ t: 'dmo', id }); }, read = (c) => { c.n = 0; net.send({ t: 'dmr', id: c.id }); };
   const bad = (x, why, lost) => { x.st = 'bad'; x.why = why; x.lost = !!lost; };
-  // 사진은 웹소켓에 싣기에 커서 따로 올린다. 답이 오기 전에 다시 이어져 같은 말을 이미 받았으면 하나만 남긴다
+  // 사진·동영상은 웹소켓에 싣기에 커서 따로 올린다. 답이 오기 전에 다시 이어져 같은 말을 이미 받았으면 하나만 남긴다
   async function post(id, x) {
-    const f = new FormData(); f.append('to', id); f.append('m', x.m); f.append('w', x.x[1]); f.append('h', x.x[2]); f.append('img', x.blob, 'photo.jpg');
-    try { const v = await net.api('/api/pic', { method: 'POST', body: f }); pics.keep(v.x[0], x.blob, x.url); const c = of(id); if (c.l.some((y) => y !== x && y.me && y.at === v.at)) c.l = c.l.filter((y) => y !== x); Object.assign(x, { m: v.m, at: v.at, x: v.x, st: '', why: '', blob: null, url: '' }); }
+    const isVid = isVideoX(x.x);
+    const ext = isVid ? (/mp4/i.test(x.blob.type || '') ? 'mp4' : 'webm') : 'jpg';
+    const f = new FormData(); f.append('to', id); f.append('m', x.m); f.append('w', x.x[1]); f.append('h', x.x[2]);
+    if (isVid && x.x[4]) f.append('dur', String(x.x[4]));
+    f.append('img', x.blob, isVid ? `video.${ext}` : 'photo.jpg');
+    try { const v = await net.api('/api/pic', { method: 'POST', body: f }); pics.keep(v.x[0], x.blob, x.url, x.posterUrl || ''); const c = of(id); if (c.l.some((y) => y !== x && y.me && y.at === v.at)) c.l = c.l.filter((y) => y !== x); Object.assign(x, { m: v.m, at: v.at, x: v.x, st: '', why: '', blob: null, url: '', posterUrl: '' }); }
     catch (e) { bad(x, e.message, !e.status); } changed();
   }
   function fire(id, x) { if (!live()) return bad(x, '연결이 끊겨 있어요.'); if (x.blob) return post(id, x); net.send({ t: 'dm', to: id, m: x.m, q: x.q }); setTimeout(() => { if (x.st === 'wait') { bad(x, '보냈는지 확인하지 못했어요.', true); changed(); } }, WAIT); }
-  function send(id, text, pic) { const m = tidy(text); if (!m && !pic) return false; const x = { me: 1, m, at: Date.now(), q: ++q, st: 'wait', why: '', ...(pic ? { x: ['', pic.w, pic.h], blob: pic.blob, url: pic.url } : {}) }; add(of(id), x); fire(id, x); changed(); return true; }
-  function again(id, x) { const c = all.get(id); if (!c || x.st !== 'bad') return; c.l = c.l.filter((y) => y !== x); send(id, x.m, x.blob ? { blob: x.blob, url: x.url, w: x.x[1], h: x.x[2] } : null); }
+  function send(id, text, pic) { const m = tidy(text); if (!m && !pic) return false; const isVid = pic?.kind === 'video'; const x = { me: 1, m, at: Date.now(), q: ++q, st: 'wait', why: '', ...(pic ? { x: isVid ? ['', pic.w, pic.h, 'v', pic.dur || 0] : ['', pic.w, pic.h], blob: pic.blob, url: pic.url, posterUrl: pic.posterUrl || '' } : {}) }; add(of(id), x); fire(id, x); changed(); return true; }
+  function again(id, x) { const c = all.get(id); if (!c || x.st !== 'bad') return; c.l = c.l.filter((y) => y !== x); send(id, x.m, x.blob ? { kind: isVideoX(x.x) ? 'video' : 'image', blob: x.blob, url: x.url, posterUrl: x.posterUrl || '', w: x.x[1], h: x.x[2], dur: x.x[4] || 0 } : null); }
   function watch(id) { eyes.set(id, (eyes.get(id) || 0) + 1); const c = of(id); if (!c.full) fetch(id); else if (c.n) read(c); changed(); return () => { const n = eyes.get(id) - 1; n > 0 ? eyes.set(id, n) : eyes.delete(id); }; }
   function drop(id) { if (!live()) return false; all.delete(id); drafts.delete(id); clips.delete(id); net.send({ t: 'dmx', id }); changed(); return true; }
 

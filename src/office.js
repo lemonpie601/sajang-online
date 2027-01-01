@@ -13,7 +13,7 @@ import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
-import { PIC_BYTES, Pics, isPid, side } from './pics.js';
+import { PIC_BYTES, VIDEO_BYTES, Pics, durOf, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
 import { PHONE_HANDLERS, PHONE_RATES } from './phones.js';
@@ -237,10 +237,12 @@ function ipKey(ip) {
 }
 
 function sniff(bytes) {
-  const at = (offset, sig) => sig.every((b, i) => bytes[offset + i] === b);
+  const at = (offset, sig) => bytes.byteLength >= offset + sig.length && sig.every((b, i) => bytes[offset + i] === b);
   if (at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
   if (at(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
   if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
+  if (at(0, [0x1a, 0x45, 0xdf, 0xa3])) return 'video/webm';
+  if (bytes.byteLength >= 12 && at(4, [0x66, 0x74, 0x79, 0x70])) return 'video/mp4';
   return null;
 }
 
@@ -282,6 +284,18 @@ async function readPic(form) {
   if (!img || !w || !h || sniff(img) !== 'image/jpeg') throw new Fail('image');
   if (img.byteLength > PIC_BYTES) throw new Fail('too_large');
   return { img, w, h };
+}
+
+// 문자용 사진(JPEG) 또는 동영상(MP4/WebM)
+async function readMedia(form) {
+  const file = form.get('img');
+  const [w, h] = [side(form.get('w')), side(form.get('h'))];
+  const img = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null;
+  const mime = img ? sniff(img) : null;
+  if (!img || !w || !h || (mime !== 'image/jpeg' && mime !== 'video/mp4' && mime !== 'video/webm')) throw new Fail('image');
+  const max = mime === 'image/jpeg' ? PIC_BYTES : VIDEO_BYTES;
+  if (img.byteLength > max) throw new Fail('too_large');
+  return { img, w, h, mime, dur: mime === 'image/jpeg' ? 0 : durOf(form.get('dur')) };
 }
 
 async function readJson(request, max = 4096) {
@@ -758,9 +772,9 @@ export class Office extends DurableObject {
     }
     if (path === '/api/pic' && method === 'POST') return this.sendPic(request, await this.auth(request));
     if ((m = path.match(/^\/api\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
-      const img = this.pics.get(m[1], (await this.auth(request)).id);
-      if (typeof img === 'string') throw new Fail(img);
-      return imageResponse(img, 'image/jpeg', 'private, max-age=600'); // 가려지거나 지워진 사진이 기기에 오래 남지 않게
+      const media = this.pics.get(m[1], (await this.auth(request)).id);
+      if (typeof media === 'string') throw new Fail(media);
+      return imageResponse(media.buf, media.mime, 'private, max-age=600'); // 가려지거나 지워진 사진·동영상이 기기에 오래 남지 않게
     }
     if (/^\/api\/(tv|tube)(\/|$)/.test(path)) return this.tv(request, path, method, url);
     if ((m = path.match(/^\/s\/([a-z0-9]{12})$/)) && method === 'GET') return this.sharePage(m[1], url);
@@ -1234,17 +1248,18 @@ export class Office extends DurableObject {
     return json({ ok: true });
   }
 
-  // 문자로 사진을 보낸다. multipart: to, m(선택), w, h, img(JPEG)
+  // 문자로 사진(JPEG) 또는 동영상(MP4/WebM)을 보낸다. multipart: to, m(선택), w, h, dur(동영상 선택), img
   async sendPic(request, me) {
-    const form = await readForm(request, PIC_BYTES + FORM_BYTES);
-    const { img, w, h } = await readPic(form);
+    const form = await readForm(request, VIDEO_BYTES + FORM_BYTES);
+    const { img, w, h, mime, dur } = await readMedia(form);
     const to = form.get('to');
-    const message = this.pics.refusal(this.stillHere(me.id)) || this.texts.refusal(me.id, to);
+    const isVid = mime.startsWith('video/');
+    const message = this.pics.refusal(this.stillHere(me.id), isVid) || this.texts.refusal(me.id, to);
     if (message) return json({ error: 'dm', message }, 409);
     if (!this.pics.room(img.byteLength)) throw new Fail('storage');
-    const pic = [randomId(16), w, h];
+    const pic = isVid ? [randomId(16), w, h, 'v', dur] : [randomId(16), w, h];
     const m = this.texts.tidyText(form.get('m'));
-    this.pics.add(pic[0], me.id, to, img);
+    this.pics.add(pic[0], me.id, to, img, mime);
     return json({ m, x: pic, at: this.texts.pass(me.id, to, m, pic) });
   }
 
@@ -1484,9 +1499,9 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     }
     if (path === '/api/admin/pics' && method === 'GET') return json({ list: this.pics.reported() });
     if ((m = path.match(/^\/api\/admin\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
-      const img = this.pics.image(m[1]);
-      if (!img) throw new Fail('not_found');
-      return imageResponse(img, 'image/jpeg', 'no-store');
+      const media = this.pics.image(m[1]);
+      if (!media) throw new Fail('not_found');
+      return imageResponse(media.buf, media.mime, 'no-store');
     }
     if (path === '/api/admin/delete-pic' && method === 'POST') {
       const { id } = await readJson(request);

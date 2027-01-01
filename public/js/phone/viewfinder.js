@@ -294,7 +294,7 @@ export function createViewfinder(G) {
     recStream = new MediaStream(tracks);
 
     try {
-      rec = new MediaRecorder(recStream, { ...(recMime ? { mimeType: recMime } : {}), videoBitsPerSecond: 2_800_000 });
+      rec = new MediaRecorder(recStream, { ...(recMime ? { mimeType: recMime } : {}), videoBitsPerSecond: 1_800_000 });
     } catch {
       for (const t of vStream.getVideoTracks()) t.stop();
       recStream = null; recCanvas = null; recCtx = null;
