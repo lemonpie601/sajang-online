@@ -351,7 +351,7 @@ export const PROPS_A = {
   },
   // 깔개(걸어서 지나감)
   rug(b, { w = 3, d = 2, col = '#6b6a5c' } = {}) {
-    const c = 'fabric:' + col, e = 'fabric:' + DIM(col, 0.8), l = 'fabric:' + DIM(col, 1.12); cb(b, e, w, 0.012, d, 0, 0, 0, { r: 0.005 }); b.plane(c, w - 0.14, d - 0.14, 0, 0.0128, 0, FLAT()); for (const s of [-1, 1]) { b.plane(l, w - 0.3, 0.025, 0, 0.0136, s * (d / 2 - 0.16), FLAT()); b.plane(l, 0.025, d - 0.3, s * (w / 2 - 0.16), 0.0136, 0, FLAT()); }
+    const c = 'fabric:' + col, e = 'fabric:' + DIM(col, 0.8), l = 'fabric:' + DIM(col, 1.12); cb(b, e, w, 0.01, d, 0, 0, 0, { r: 0.004 }); b.plane(c, w - 0.14, d - 0.14, 0, 0.0135, 0, FLAT()); for (const s of [-1, 1]) { b.plane(l, w - 0.3, 0.025, 0, 0.017, s * (d / 2 - 0.16), FLAT()); b.plane(l, 0.025, Math.max(0.05, d - 0.35), s * (w / 2 - 0.16), 0.017, 0, FLAT()); }
   },
   floorLamp(b) {
     b.lathe('metal:#434344', [[0, 0], [0.145, 0], [0.145, 0.014], [0.03, 0.026], [0.012, 0.04], [0, 0.04]], 0, 0, 0, { seg: 24 }); rod(b, 'metal:#434344', [0, 0.03, 0], [0, 1.42, 0], 0.011, { seg: 8 }); const s = turned([[0.2, 0], [0.155, 0.27]], 24); b.geo('bulbSoft:#fff3df', s, mat4(0, 1.32, 0)); for (const [r, y] of [[0.2, 1.32], [0.155, 1.59]]) b.ring('fabric:#c4c8cd', r, 0.004, 0, y, 0, { rx: H, segT: 5, seg: 24 }); disc(b, 'bulb:#ffeecf', 0.15, 0, 1.585, 0, { seg: 20 }); b.geo('bulb:#ffeecf', once('ddn', () => { const g = new THREE.CircleGeometry(1, 20).toNonIndexed(); g.rotateX(H); return g; }), mat4(0, 1.325, 0, { sx: 0.196, sz: 0.196 })); pipe(b, 'metal:#b9bdc3', [[0.012, 1.3, 0.06], [0.012, 1.14, 0.06]], 0.0015, { seg: 4 }); b.ball('metal:#b9bdc3', 0.007, 0.012, 1.135, 0.06, { seg: 6, segV: 4 }); b.light(0, 1.45, 0, { color: '#ffe6c6', power: 0.9, r: 3.2 }); b.collide(0.3, 0.3, 0, 0, { h: 1.6 });
