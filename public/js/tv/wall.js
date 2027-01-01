@@ -6,7 +6,7 @@ import { h, toast } from '../ui.js';
 import { icon } from '../icons.js';
 import { createReel } from './reel.js';
 const NEAR = 8, FAR = 10.5, FULL = 2.2; // 이 안에 들어오면 켜고, 이보다 멀어지면 끈다. FULL 안에서는 제 소리(m)
-const COLS = 7, ROWS = 5, SIZE = { lite: 640, low: 640 }; // 얼마나 보이는지 재는 점, 재생기의 폭(px)
+const COLS = 7, ROWS = 5, SIZE = { lite: 640, low: 640 }; // 얼마나 보이는지 재는 점, 재생기의 폭(px). 작은 화면일 때도 폭은 그대로 두고 줄여 그린다. 폭이 바뀌면 유튜브가 화질을 바꾸느라 멈칫한다
 const FADE = ['.hSign', '.hTools', '#hNet', '.hTodo', '#hItem', '#plBtn', '#plLines', '#chatlog', '#say', '#hStick', '.hThumbs', '#hActs', '#hTick', '#hCross', '#tbVol', '#banner', '#count']; // 겹치면 숨기는 것
 const POPS = ['#hMenu', '#phone', '#emotes', '#hChat', '#hTalk', '#hOffer', '.plPane:not([hidden])', '#ranges', '#hTasks', '#phPing']; // 겹치면 영상이 비켜 가는 것
 
@@ -17,8 +17,8 @@ export function createWall(c, tv) {
   const bar = h('div', { className: 'tbBar' }, name, h('button', { type: 'button', 'aria-label': '크게 보기', title: '크게 보기', onclick: () => { G.sfx('ui_click'); tv.watch(now.id); } }, icon('max')), h('button', { type: 'button', 'aria-label': '작은 화면 끄기', title: '끄기', onclick: () => { G.sfx('ui_click'); now.shut = true; } }, icon('close'))); box.append(bar); document.body.append(box); reel.home(show);
   // now: 지금 켜 둔 TV. mode '' 안 보임, 'wall' 벽, 'mini' 구석. met: 이 영상을 벽에서 한 번 보았다, shut: 작은 화면을 껐다, lent: 크게 보기 창이 빌려 갔다
   const now = { id: null, v: null, mode: '', met: '', shut: false, lent: false, out: 0, clear: true, gone: 0, pops: false, rect: null, ducked: false, lean: false };
-  const P = new THREE.Matrix4(), M = new THREE.Matrix4(), S = new THREE.Matrix4(), q4 = new THREE.Vector4(), a3 = new THREE.Vector3(), nrm = new THREE.Vector3(), dirs = new THREE.Vector3(); let size = 960, tall = 540, polled = -1e9, looked = -1e9, rays = -1e9, said = null, killed = 0;
-  const wide = () => SIZE[c.quality()] || 960;
+  const P = new THREE.Matrix4(), M = new THREE.Matrix4(), S = new THREE.Matrix4(), q4 = new THREE.Vector4(), a3 = new THREE.Vector3(), nrm = new THREE.Vector3(), dirs = new THREE.Vector3(); let size = 768, tall = 432, polled = -1e9, looked = -1e9, rays = -1e9, said = null, killed = 0;
+  const wide = () => SIZE[c.quality()] || (coarse ? 640 : 768);
 
   /* ── TV 화면 자리 ── 재생기의 px 를 TV 면의 m 로, 다시 카메라를 거쳐 화면의 px 로 옮기는 행렬 하나 */
   function project(v) {
@@ -48,7 +48,7 @@ export function createWall(c, tv) {
   const pops = () => { const out = POPS.map((q) => rectOf($(q))).filter(Boolean); if ($('#say')?.contains(document.activeElement)) out.push(rectOf($('#say'))); return out.filter(Boolean); };
   // 작은 화면의 자리. 200px 보다 작아지지 않게, 열린 창이 있는 쪽은 피한다
   function corner() {
-    const W = innerWidth, H = innerHeight, flat = H < 520, w = Math.round(Math.min(W - 24, flat || coarse ? 356 : Math.max(356, Math.min(426, W * 0.3)))), hh = Math.max(200, Math.round(w * 9 / 16)), y = flat ? 8 : (rectOf($('.hTools'))?.[3] || 64) + 10, full = hh + 44, l = pops(), list = flat ? [[(W - w) / 2, y], [12, y], [W - w - 12, y]] : [[W - w - 12, y], [12, y], [12, H - full - 76], [W - w - 12, H - full - 12]];
+    const W = innerWidth, H = innerHeight, flat = H < 520, w = Math.round(Math.min(W - 24, flat || coarse ? 356 : Math.max(356, Math.min(426, W * 0.3)))), hh = Math.round(w * 9 / 16), y = flat ? 8 : (rectOf($('.hTools'))?.[3] || 64) + 10, full = hh + 44, l = pops(), list = flat ? [[(W - w) / 2, y], [12, y], [W - w - 12, y]] : [[W - w - 12, y], [12, y], [12, H - full - 76], [W - w - 12, H - full - 12]];
     for (const [x, t] of list) { const r = [x, t, x + w, t + full]; if (t > 0 && !l.some((q) => hit(q, r))) return { x: Math.round(x), y: Math.round(t), w, h: hh }; } return null;
   }
 
@@ -91,13 +91,13 @@ export function createWall(c, tv) {
     if (t - polled > 160) { polled = t; found = document.hidden ? null : pick(); const key = found && `${found.v.id}${found.y.v}${found.y.at}`; if (found) { now.gone = 0; now.v = found.v; now.id = found.v.id; now.d = found.d; if (now.key !== key) { now.key = key; now.shut = false; if (now.met !== key) now.met = ''; } } else if (!now.gone) now.gone = t; }
     const v = found?.v, held = c.busy() || !!G.lens || G.boards?.on || G.pc?.on; if (!v || held) { if (now.mode) dress(''); reel.run(false); duck(false); if (!found && now.gone && t - now.gone > 20_000 && reel.alive) reel.kill(); now.lean = false; if (!vol.hidden) vol.hidden = true; panelOn = ''; if (said && !v) { said = null; tv.seat(null); } return bodies(null, null, dt); }
     // 벽에서 잘 보이나
-    layout(now.mode === 'mini' && mini ? mini.w : wide(), now.mode === 'mini' && mini ? mini.h : wide() * 9 / 16); const m = project(v), q = measure(v); if (t - rays > 100) { rays = t; now.clear = q.face > 0.06 && q.in > 0 && open(v); now.pops = pops().some((r) => hit(r, q.rect)); } now.rect = q.rect;
+    layout(wide(), wide() * 9 / 16); const m = project(v), q = measure(v); if (t - rays > 100) { rays = t; now.clear = q.face > 0.06 && q.in > 0 && open(v); now.pops = pops().some((r) => hit(r, q.rect)); } now.rect = q.rect;
     const good = q.face > 0.06 && q.in >= 0.5 && now.clear && !now.pops, ok = reel.state !== 'end' && reel.state !== 'fail'; if (good) now.out = 0; else if (!now.out) now.out = t; if (good && !now.met) { now.met = now.key; now.shut = false; }
     if (now.met) { reel.load(found.y); reel.tick(); if (reel.state === 'fail') { failed = `${found.y.v}${found.y.at}`; toast(reel.why); } }
     const late = now.out && t - now.out > (now.clear && !now.pops ? 260 : 0), want = !now.met || !ok ? '' : good || (now.mode === 'wall' && !late) ? 'wall' : now.shut ? '' : 'mini';
     if (want === 'mini' && (now.mode !== 'mini' || t - looked > 250)) mini = corner(); const mode = want === 'mini' && !mini ? '' : want; if (good) now.shut = false;
     if (mode !== now.mode) { dress(mode); if (mode === 'mini') name.textContent = found.y.k || '유튜브 영상'; }
-    if (mode === 'wall') { if (size !== wide()) { layout(wide(), wide() * 9 / 16); project(v).forEach((x, i) => { m[i] = x; }); } put(`matrix3d(${m.map((x) => +x.toFixed(6)).join(',')})`); } else if (mode === 'mini') { layout(mini.w, mini.h); put(`translate(${mini.x}px,${mini.y}px)`); const b = `translate(${mini.x}px,${mini.y + mini.h}px)`; if (bar.style.transform !== b) { bar.style.transform = b; bar.style.width = `${mini.w}px`; } }
+    if (mode === 'wall') { put(`matrix3d(${m.map((x) => +x.toFixed(6)).join(',')})`); } else if (mode === 'mini') { put(`translate(${mini.x}px,${mini.y}px) scale(${(mini.w / size).toFixed(4)})`); const b = `translate(${mini.x}px,${mini.y + mini.h}px)`; if (bar.style.transform !== b) { bar.style.transform = b; bar.style.width = `${mini.w}px`; } }
     reel.run(!!mode); const sing = !!mode && (reel.state === 'play' || reel.state === 'wait'); duck(sing); if (mode && said !== v.id) { said = v.id; tv.seat(v.id); } else if (!mode && said) { said = null; tv.seat(null); }
     now.lean = c.view() === 3 && !!now.met && ok && ahead(v); bodies(v, mode === 'wall' ? q.rect : null, dt);
     if (t - looked > 250) { looked = t; const k = level() * (settings.master ?? 0.8); reel.volume(100 * Math.min(1, k * 1.25) * gain(now.d), !level()); const r = mode === 'wall' ? q.rect : mode ? [mini.x, mini.y, mini.x + mini.w, mini.y + mini.h + 44] : null; document.body.classList.toggle('tbLow', !!hit(r, [innerWidth / 2 - 210, 50, innerWidth / 2 + 210, innerWidth < 560 ? 340 : 170])); show.classList.toggle('tap', mode === 'wall' && reel.stuck && coarse); if (mode === 'wall' && q.rect) hud(q.rect); panel(mode, t); }
