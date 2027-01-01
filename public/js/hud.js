@@ -257,7 +257,10 @@ export function createHud(G, handlers = {}) {
   });
 
   /* 터치 조작: 왼쪽 반 아무 곳이나 누르면 손가락 위치로 조이스틱이 이동(플로팅 조이스틱) */
-  const movePad = $('#hMove'), stick = $('#hStick'), nub = $('#hNub');
+  let movePad = $('#hMove');
+  if (!movePad) { movePad = h('div', { id: 'hMove', 'aria-hidden': 'true' }); root.prepend(movePad); }
+  const stick = $('#hStick'), nub = $('#hNub');
+  stick.style.pointerEvents = 'none';
   let sid = null, stickSt = null, run = false, last = '0,0';
   const move = (x, y, r) => { const k = `${x.toFixed(2)},${y.toFixed(2)}`; if (k !== last) { last = k; on('onMove', +x.toFixed(3), +y.toFixed(3)); } if (r !== run) { run = r; stick.classList.toggle('run', r); on('onRun', r); } };
   const placeStick = (cx, cy, R) => {
@@ -305,20 +308,23 @@ export function createHud(G, handlers = {}) {
       else $('#view')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
     }
   };
-  movePad?.addEventListener('pointerdown', (e) => {
+  const startStick = (e) => {
     if (sid !== null) return;
     e.preventDefault();
     sid = e.pointerId;
-    movePad.setPointerCapture?.(sid);
+    e.currentTarget?.setPointerCapture?.(sid);
     closeAll(); msg.blur();
     const R = (stick.offsetWidth || 100) / 2;
     const [cx, cy] = placeStick(e.clientX, e.clientY, R);
     stickSt = { sx: e.clientX, sy: e.clientY, cx, cy, R, at: performance.now(), far: false };
     stick.classList.add('on');
     nub.style.transform = '';
-  });
-  movePad?.addEventListener('pointermove', (e) => { if (e.pointerId === sid) steer(e); });
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) movePad?.addEventListener(t, drop);
+  };
+  for (const el of [movePad, stick]) {
+    el.addEventListener('pointerdown', startStick);
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === sid) steer(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, drop);
+  }
   addEventListener('blur', () => drop());
   const pad = $('#hLook'); let look = null;
   pad.addEventListener('pointerdown', (e) => { closeAll(); msg.blur(); if (look) return; look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, at: performance.now(), far: false }; pad.setPointerCapture?.(e.pointerId); });

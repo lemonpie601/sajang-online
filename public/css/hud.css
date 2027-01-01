@@ -244,7 +244,7 @@ dialog>header .kHint{margin-left:auto}
 #hLook,#hMove,#hStick,.hThumbs{display:none}
 .touch #hMove{display:block;position:absolute;inset:0 50% 0 0;pointer-events:auto;touch-action:none}
 .touch #hLook{display:block;position:absolute;inset:0 0 0 50%;pointer-events:auto;touch-action:none}
-.touch>:not(#hLook,#hMove){z-index:1}
+.touch>:not(#hLook):not(#hMove){z-index:1}
 #hud.touch>.hMid{z-index:3}.touch>#emotes{z-index:4}.touch>#hOffer{z-index:5}.touch>#hMenu{z-index:6}
 .touch :is(#hNetBtn,#hTasksBtn){min-height:44px}
 .touch #chatlog{bottom:calc(196px + var(--sb))}

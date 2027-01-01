@@ -45,7 +45,7 @@ void main() {
     vec3 cold = mix(vec3(lum) * vec3(.88, .93, .98), c, mix(.52, .95, redKeep));
     float hLift = clamp(uHbr - 1., 0., 1.);
     float hDark = clamp(1. - uHbr, 0., .5) * 2.;
-    cold = pow(max(cold, vec3(0.)), vec3(mix(1.14, .68, hLift) + hDark * .26));
+    cold = pow(max(cold, vec3(.0001)), vec3(mix(1.14, .68, hLift) + hDark * .26));
     cold = mix(cold, cold * vec3(.96, .98, 1.03) + vec3(.004, .007, .012), .45) + vec3(.018, .021, .026) * hLift;
     // 실제 카메라 고감도 ISO 노이즈 (어두운 곳일수록 입자감 증가)
     float gn = fract(sin(dot(gl_FragCoord.xy + fract(uHor.z) * 137.3, vec2(12.9898, 78.233))) * 43758.5453) - .5;

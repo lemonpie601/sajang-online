@@ -190,7 +190,7 @@ function snapToWall(curFl, rawX, rawZ, halfW = 0.25) {
   const sh = F.shaft?.r ? [X(F.shaft.r[0]), Z(F.shaft.r[1]), X(F.shaft.r[2]), Z(F.shaft.r[3])] : null;
   const inShaft = (x, z) => !!sh && x > sh[0] && x < sh[2] && z > sh[1] && z < sh[3];
   let best = null, bestScore = 12.25; // 최대 3.5m 이내 벽면에만 부착 (벽 없으면 공중에 띄우지 않음)
-  for (const [x0, y0, x1, y1, o = {}] of F.walls) {
+  for (const [x0, y0, x1, y1, o = {}] of F.walls || []) {
     if (o.hall) continue;
     const ax = y0 === y1 ? 'x' : 'z';
     const T = ax === 'x' ? X : Z;

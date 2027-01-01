@@ -148,9 +148,11 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 .hrRank b{font:400 28px/1.15 var(--h-scary);letter-spacing:.06em;color:#fff}
 .hrRank p{font-size:13px;line-height:1.55;color:#d6d2cf;margin:0}
 
+@media (max-width:720px){
+  #horrorFx .hCam{top:calc(64px + var(--st));gap:6px;padding:3px 8px;font-size:10.5px}
+}
 @media (max-width:559px){
   #horrorFx .hFrame{inset:8px}
-  #horrorFx .hCam{gap:6px;padding:3px 8px;font-size:10.5px}
   #horrorFx .hcEcg{display:none}
   #horrorFx .hSub{bottom:calc(126px + var(--sb,0px));font-size:14px;padding:10px 14px}
 }
