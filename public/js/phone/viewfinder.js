@@ -31,13 +31,13 @@ function createStick() {
   const rod2M = new THREE.MeshLambertMaterial({ color: '#d8dde6', emissive: '#2a2e38' });
   const cyl = (r1, r2, len, seg = 10) => { const geo = new THREE.CylinderGeometry(r1, r2, len, seg); geo.rotateX(Math.PI / 2); return geo; };
 
-  const grip = new THREE.Mesh(cyl(0.017, 0.019, 0.17), dark); grip.position.z = 0.085;
-  const collar = new THREE.Mesh(cyl(0.0205, 0.0205, 0.015), ringM); collar.position.z = 0.174;
-  const btnDot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.02), ringM); btnDot.position.set(0, 0.018, 0.12);
-  const shaft1 = new THREE.Mesh(cyl(0.0095, 0.011, 1), rod1M);
-  const shaft2 = new THREE.Mesh(cyl(0.0064, 0.0078, 1), rod2M);
-  const joint = new THREE.Mesh(cyl(0.0115, 0.0115, 0.018), dark);
-  const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.024, 0.032), dark);
+  const grip = new THREE.Mesh(cyl(0.014, 0.016, 0.16), dark); grip.position.z = 0.08;
+  const collar = new THREE.Mesh(cyl(0.017, 0.017, 0.013), ringM); collar.position.z = 0.164;
+  const btnDot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.01, 0.018), ringM); btnDot.position.set(0, 0.015, 0.11);
+  const shaft1 = new THREE.Mesh(cyl(0.0068, 0.0082, 1), rod1M);
+  const shaft2 = new THREE.Mesh(cyl(0.0048, 0.006, 1), rod2M);
+  const joint = new THREE.Mesh(cyl(0.009, 0.009, 0.016), dark);
+  const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.024), dark);
   for (const m of [grip, collar, btnDot, shaft1, shaft2, joint, clamp]) { m.frustumCulled = false; g.add(m); }
 
   const hand = new THREE.Vector3(), tip = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), WUP = new THREE.Vector3(0, 1, 0);
@@ -46,13 +46,13 @@ function createStick() {
     right.crossVectors(fwd, WUP);
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize();
     up.crossVectors(right, fwd).normalize();
-    // 오른손 위치(카메라 기준 왼쪽 아래) → 렌즈 바로 아래 거치대까지 잇는다
+    // 캐릭터 오른손 바깥쪽 → 화면 왼쪽 아래 구석으로 빼서 중앙(얼굴·배경)을 가리지 않게 한다
     hand.set(
-      pos.x - right.x * 0.22 + fwd.x * 0.08,
-      pos.y + (seated ? 0.72 : 0.86) + swayY * 0.35,
-      pos.z - right.z * 0.22 + fwd.z * 0.08,
+      pos.x - right.x * 0.34 - fwd.x * 0.04,
+      pos.y + (seated ? 0.62 : 0.74) + swayY * 0.35,
+      pos.z - right.z * 0.34 - fwd.z * 0.04,
     );
-    tip.copy(cam.position).addScaledVector(fwd, 0.19).addScaledVector(up, -0.125).addScaledVector(right, -0.055);
+    tip.copy(cam.position).addScaledVector(fwd, 0.24).addScaledVector(up, -0.22).addScaledVector(right, -0.16);
     const d = hand.distanceTo(tip);
     if (d < 0.3) { g.visible = false; return; }
     g.visible = true;
