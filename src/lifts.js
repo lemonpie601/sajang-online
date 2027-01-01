@@ -6,6 +6,7 @@ import { canEnter } from '../public/js/shared.js';
 export const LIFT_RATES = { lift: [10, 1000] };
 const LATE = 1500; // 막 떠난 칸이라도 이만큼은 탄 것으로 봐준다(소식이 오는 데 걸린 시간)
 const KEEPERS = 6; // 잠들었다 깨도 남게, 상태를 적어 두는 접속 수
+const sameSnap = (a, b) => a[0].every((v, i) => v === b[0][i]) && a[1].every((v, i) => v === b[1][i]);
 
 export class Lifts {
   constructor(office) {
@@ -32,7 +33,8 @@ export class Lifts {
     this.kept = this.v;
     const L = [this.v, this.bank.snap()];
     let n = 0;
-    for (const { ws, a } of this.o.people()) {
+    for (const { ws, a } of this.o.online.values()) {
+      if (ws.readyState !== 1) continue;
       if (a.lc == null && n >= KEEPERS) continue;
       n += 1;
       a.L = L;
@@ -41,11 +43,11 @@ export class Lifts {
   }
 
   riders(c) {
-    return this.o.people().filter((p) => p.a.lc === c);
+    return this.o.byLift[c];
   }
 
   recount(now) {
-    for (const i of [0, 1]) this.bank.count(i, this.riders(i).length, now);
+    for (const i of [0, 1]) this.bank.count(i, this.o.byLift[i].size, now);
   }
 
   state() {
@@ -56,10 +58,10 @@ export class Lifts {
   // 무엇을 하고, 바뀌었으면 모두에게 알린다
   change(fn) {
     const now = Date.now();
-    const was = JSON.stringify(this.bank.sync(now).snap());
+    const was = this.bank.sync(now).snap();
     fn(now);
     const l = this.bank.snap();
-    if (JSON.stringify(l) === was) return false;
+    if (sameSnap(l, was)) return false;
     this.v += 1;
     this.o.tidyLater();
     this.o.broadcast({ t: 'lifts', n: now, l });
@@ -81,7 +83,7 @@ export class Lifts {
 
   leave(ws, a, tell = true) {
     if (a.lc == null) return;
-    a.lc = null;
+    this.o.setLift(a.id, null);
     this.o.save(ws, a);
     if (tell) this.o.tellRide(ws, a);
     this.change((now) => this.recount(now));
@@ -90,7 +92,7 @@ export class Lifts {
   // 접속이 끝났다
   gone(a) {
     if (a.lc == null) return;
-    a.lc = null;
+    this.o.setLift(a.id, null);
     this.change((now) => this.recount(now));
   }
 }
@@ -111,12 +113,12 @@ export const LIFT_HANDLERS = {
       const now = Date.now();
       const car = lifts.bank.sync(now).cars[c];
       const here = ORDER[car.f] === a.f && (car.p !== MOVE || now - car.at < LATE);
-      const why = a.rank !== 'staff' ? 'rank' : lifts.riders(c).length >= CAP ? 'full' : here || msg.back === 1 ? null : 'away';
+      const why = a.rank !== 'staff' ? 'rank' : lifts.riders(c).size >= CAP ? 'full' : here || msg.back === 1 ? null : 'away';
       if (why) {
         this.send(ws, { t: 'lift', k: 'no', c, why });
         return;
       }
-      a.lc = c;
+      this.setLift(a.id, c);
       this.boards.leave(ws, a);
       this.save(ws, a);
       this.tellRide(ws, a);
@@ -132,7 +134,12 @@ export const LIFT_HANDLERS = {
     else if (k === 'open' || k === 'close') lifts.change((now) => lifts.bank[k](c, now));
     else if (k === 'go' && canEnter(a.rank, msg.f)) {
       lifts.change((now) => lifts.bank.go(c, ORDER.indexOf(msg.f), now));
-      for (const p of lifts.riders(c)) if (p.ws !== ws) this.post(p, JSON.stringify({ t: 'lift', k: 'go', id: a.id, c, f: msg.f }));
+      const text = JSON.stringify({ t: 'lift', k: 'go', id: a.id, c, f: msg.f });
+      let queued = false;
+      for (const p of lifts.riders(c)) {
+        if (p.ws !== ws && p.ws.readyState === 1 && this.post(p, text, false)) queued = true;
+      }
+      if (queued) this.tickLater();
     }
   },
 };

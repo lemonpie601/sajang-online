@@ -14,6 +14,8 @@ export class Stamp {
     this.o = play.o;
     this.runs = new Map(); // {사원: {seed, day, at, timer}}
     this.top = null; // 오늘의 순위 {day, at, list}
+    this.scoreDay = -1;
+    this.scores = new Map(); // {사원: 오늘 최고 점수}
   }
 
   migrate() {
@@ -22,6 +24,7 @@ export class Stamp {
 
   forget(id) {
     this.top = null;
+    this.scores.delete(id);
     this.o.rows('DELETE FROM stamps WHERE id = ?', id);
   }
 
@@ -62,7 +65,15 @@ export class Stamp {
 
   // 오늘의 내 최고 점수
   mine(id, day) {
-    return this.o.row('SELECT n FROM stamps WHERE id = ? AND day = ?', id, day)?.n || 0;
+    if (this.scoreDay !== day) {
+      this.scoreDay = day;
+      this.scores.clear();
+    }
+    if (this.scores.has(id)) return this.scores.get(id);
+    const n = this.o.row('SELECT n FROM stamps WHERE id = ? AND day = ?', id, day)?.n || 0;
+    if (this.scores.size > 3000) this.scores.clear();
+    this.scores.set(id, n);
+    return n;
   }
 
   save(a, day, n) {
@@ -72,6 +83,7 @@ export class Stamp {
       this.o.rows('DELETE FROM stamps WHERE day < ?', day);
     }
     this.o.rows('INSERT OR REPLACE INTO stamps (id, day, n, at) VALUES (?, ?, ?, ?)', a.id, day, n, Date.now());
+    this.scores.set(a.id, n);
     this.top = null;
     return true;
   }

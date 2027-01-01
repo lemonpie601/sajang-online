@@ -83,6 +83,7 @@ export class Omok {
   }
 
   list(f) {
+    if (!this.games.size) return [];
     return [...new Set(this.games.values())].filter((g) => !g.over && g.fs.has(f)).map((g) => [g.n, ...g.ids]);
   }
 

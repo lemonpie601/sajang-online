@@ -141,7 +141,7 @@ export class Hide {
     this.g.it.add(id);
     const p = this.o.online.get(id);
     if (!p?.a.v) return;
-    p.a.v = null;
+    this.o.setCam(id, null);
     this.o.save(p.ws, p.a);
   }
 
@@ -230,10 +230,22 @@ export class Hide {
     const { g } = this;
     const text = (m) => m && JSON.stringify({ t: 'hide', ...m });
     const [a, b, c] = [text(mine), text(other), only ? text({ ...mine, ...only }) : null];
-    for (const p of this.o.people()) {
-      const line = !g.who.has(p.a.id) ? b : c && g.it.has(p.a.id) ? c : a;
-      if (line) this.o.post(p, line);
+    let queued = false;
+    if (!b) {
+      for (const id of g.who) {
+        const p = this.o.online.get(id);
+        if (!p || p.ws.readyState !== 1) continue;
+        const line = c && g.it.has(id) ? c : a;
+        if (line && this.o.post(p, line, false)) queued = true;
+      }
+    } else {
+      for (const p of this.o.online.values()) {
+        if (p.ws.readyState !== 1) continue;
+        const line = !g.who.has(p.a.id) ? b : c && g.it.has(p.a.id) ? c : a;
+        if (line && this.o.post(p, line, false)) queued = true;
+      }
     }
+    if (queued) this.o.tickLater();
   }
 
   later() {

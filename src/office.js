@@ -17,6 +17,7 @@ import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
 import { Records } from './records.js';
+import { XPost, X_IMAGE_MAX } from './x.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
@@ -120,6 +121,11 @@ const ERRORS = {
   admin_key: [401, '관리자 키가 맞지 않아요.'],
   origin: [403, '허용되지 않은 접속이에요.'],
   full: [503, '지금은 사옥이 가득 찼어요.'],
+  x_off: [503, '이 서버에서는 X 자동 첨부 기능이 꺼져 있어요.'],
+  x_auth: [401, 'X 계정을 먼저 연결해 주세요.'],
+  x_denied: [403, 'X에서 게시 권한을 거절했어요. 다시 연결하거나 X 창으로 열어 주세요.'],
+  x_rate: [429, 'X 게시 한도에 도달했어요. 잠시 뒤에 다시 시도하거나 X 창으로 열어 주세요.'],
+  x_fail: [502, 'X에 올리지 못했어요. 잠시 뒤에 다시 시도하거나 X 창으로 열어 주세요.'],
   server: [500, '잠시 문제가 생겼어요.'],
 };
 
@@ -153,8 +159,40 @@ const imageResponse = (buf, mime, cache) => new Response(buf, {
 });
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const sha256 = async (text) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+const ENC = new TextEncoder();
+const DEC = new TextDecoder();
+const MOVE_SET = new Set(Object.keys(MOVES).map(Number));
+const SPRITE_KEYS = Object.keys(SPRITES);
+const SPRITE_PACK_SQL = `SELECT state, ver, mime, img FROM sprites WHERE user_id = ? AND state IN (${SPRITE_KEYS.map(() => '?').join(',')})`;
+const PACK_SYNC_MAX = 1_000_000;
+const PACK_CACHE_ITEM_MAX = 512 * 1024;
+const PACK_CACHE_BYTES = 8 * 1024 * 1024;
+const sha256 = async (text) => crypto.subtle.digest('SHA-256', ENC.encode(text));
 const sha256Hex = async (text) => hex(await sha256(text));
+
+const sameRefs = (a, b) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+function evictOldest(map, keep) {
+  let drop = map.size - keep;
+  if (drop <= 0) return;
+  for (const k of map.keys()) {
+    map.delete(k);
+    if ((drop -= 1) <= 0) break;
+  }
+}
+
+function personJson(head, a) {
+  let out = `${head},"f":${JSON.stringify(a.f)},"x":${a.x},"y":${a.y},"z":${a.z},"h":${a.h},"a":${a.p == null ? 'null' : JSON.stringify(a.p)}`;
+  if (a.s != null) out += `,"s":${a.s}`;
+  if (a.d) out += `,"d":${JSON.stringify(a.d)}`;
+  if (a.r) out += `,"r":${JSON.stringify(a.r)}`;
+  if (a.lc != null) out += `,"lc":${a.lc}`;
+  return `${out},"i":${a.i == null ? 'null' : JSON.stringify(a.i)},"u":${a.u ?? 0}}`;
+}
 
 async function sameSecret(a, b) {
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
@@ -242,7 +280,7 @@ async function readPic(form) {
 async function readJson(request, max = 4096) {
   const body = await readBody(request, max);
   try {
-    const data = JSON.parse(new TextDecoder().decode(body));
+    const data = JSON.parse(DEC.decode(body));
     if (data && typeof data === 'object') return data;
   } catch { /* 아래에서 처리 */ }
   throw new Fail('bad_request');
@@ -301,7 +339,12 @@ const toProfile = (u) => ({
   sp: u.hidden || u.banned ? {} : JSON.parse(u.sp),
 });
 
-const toDrop = (d) => ({ id: d.id, f: d.f, x: d.x, y: d.y, z: d.z, h: d.h, i: JSON.parse(d.i), u: d.u, by: d.by_id, at: d.at });
+const hydrateDrop = (d) => {
+  d._i = JSON.parse(d.i);
+  d._out = { id: d.id, f: d.f, x: d.x, y: d.y, z: d.z, h: d.h, i: d._i, u: d.u, by: d.by_id, at: d.at };
+  return d;
+};
+const toDrop = (d) => d._out || hydrateDrop(d)._out;
 // 주머니(아래 setHand 의 설명). 든 것까지 합친 모양 {l: [[i, u] 또는 null, 네 칸], n}
 const bagOf = (a) => ({ l: a.g.map((e, k) => (k === a.n ? [a.i, a.u] : e)), n: a.n });
 const bagText = (a) => (a.i || a.g.some(Boolean) ? JSON.stringify(bagOf(a)) : '');
@@ -343,20 +386,33 @@ export class Office extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.hits = new Map(); // 분당 횟수 제한. 메모리에만 둔다.
-    this.floods = new WeakMap();
+    this.wsMeta = new WeakMap(); // 접속별 상태·속도 제한 묶음 {a, flood, rates, msgHit, entry}
     this.off = new Map(); // 층마다 꺼진 전등 스위치 번호. 잠들면 모두 켜진 것으로 돌아간다.
-    this.states = new WeakMap(); // 접속 상태(attachment)의 사본. 방송마다 전원 것을 다시 풀지 않으려고 둔다.
-    this.rates = new WeakMap(); // 접속마다 메시지 종류별 횟수
-    this.online = new Map(); // 인증을 마친 접속 {id: {ws, a}}
+    this.online = new Map(); // 인증을 마친 접속 {id: {ws, a, q}}
+    this.byFloor = new Map(); // 층별 접속 {층: Set(entry)}
+    this.byCam = new Map(); // CCTV 로 보는 층별 접속 {층: Set(entry)}
+    this.byLift = [new Set(), new Set()]; // 엘리베이터 호기별 탑승 접속
+    this.pending = new Set(); // 인증 전 접속
     this.dirty = new Set(); // 위치가 바뀌었지만 attachment 에 아직 안 적은 접속
-    this.moves = new Map(); // 곧 보낼 움직임 {층: {id: [id, x, y, z, h, a]}}
-    this.outbox = new Map(); // 묶음을 받는 접속(hello 의 b)에 곧 보낼 메시지들 {ws: [JSON]}
+    this.moves = new Map(); // 곧 보낼 움직임 {층: Map(id -> [id, x, y, z, h, a])}
+    this.queued = []; // 묶음 전송 대기 중인 접속 목록
     this.pockets = new Map(); // 나간 사람의 주머니 {id: JSON}. 저장하고 나면 지운다
     this.bagDirty = new Map(); // 주머니를 아직 저장하지 않은 사람 {id: 바뀐 때}
+    this.bagTrades = new Set(); // 물건을 건네 주고받아 아직 저장하지 않은 사람
+    this.savedBags = new Map(); // DB 에 저장된 주머니 사본 {id: JSON}
+    this.userRows = new Map(); // users 행 사본 {id: row}
     this.profiles = new Map(); // 남에게 보이는 프로필. publishProfile 과 deleteUser 가 맞춘다.
-    this.packs = new Map(); // 그림 묶음의 머리 {id: {v, head, size}}
+    this.profileHeads = new Map(); // 프로필 JSON 앞부분(닫는 } 제외)
+    this.packs = new Map(); // 그림 묶음의 머리 {id: {v, head, list, size}}
+    this.packData = new Map(); // 자주 받는 그림 묶음 본문 LRU {id: {v, buf}}
+    this.packDataBytes = 0;
+    this.salt = null;
+    this.alarmAt = undefined;
+    this.shareCount = null;
     // 처음 쓸 때 저장소에서 읽는 것들. null 이면 아직 안 읽었다.
     this.drops = null; // {번호: 저장된 행}
+    this.dropsCache = null;
+    this.oldestDropAt = Infinity;
     this.notes = null;
     this.wishes = null;
     this.boards = new Boards(this);
@@ -368,6 +424,7 @@ export class Office extends DurableObject {
     this.tvs = new Tvs(this);
     this.logins = new Logins(this, WRITES_MAX);
     this.records = new Records(this);
+    this.x = new XPost(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -376,9 +433,60 @@ export class Office extends DurableObject {
     if (spent?.day === this.spent.day) for (const k of ['w', 'r']) this.spent[k] += spent[k];
     for (const ws of ctx.getWebSockets()) {
       const a = this.state(ws);
-      if (a?.id && !a.dead && ws.readyState === 1) this.online.set(a.id, { ws, a });
+      if (!a || a.dead || ws.readyState !== 1) continue;
+      if (a.id) this.addOnline(ws, a);
+      else this.pending.add(ws);
     }
     this.lifts.wake();
+  }
+
+  floorSet(f) {
+    let set = this.byFloor.get(f);
+    if (!set) this.byFloor.set(f, set = new Set());
+    return set;
+  }
+
+  camSet(f) {
+    let set = this.byCam.get(f);
+    if (!set) this.byCam.set(f, set = new Set());
+    return set;
+  }
+
+  addOnline(ws, a) {
+    const entry = { ws, a, q: null };
+    this.online.set(a.id, entry);
+    this.floorSet(a.f).add(entry);
+    if (a.v) this.camSet(a.v).add(entry);
+    if (a.lc === 0 || a.lc === 1) this.byLift[a.lc].add(entry);
+    const meta = this.metaOf(ws);
+    meta.entry = entry;
+    meta.msgHit = null;
+    return entry;
+  }
+
+  setFloor(entry, f) {
+    if (entry.a.f === f) return;
+    this.byFloor.get(entry.a.f)?.delete(entry);
+    entry.a.f = f;
+    this.floorSet(f).add(entry);
+  }
+
+  setCam(id, f) {
+    const entry = this.online.get(id);
+    if (!entry) return;
+    if (entry.a.v === f) return;
+    if (entry.a.v) this.byCam.get(entry.a.v)?.delete(entry);
+    entry.a.v = f;
+    if (f) this.camSet(f).add(entry);
+  }
+
+  setLift(id, lc) {
+    const entry = this.online.get(id);
+    if (!entry) return;
+    if (entry.a.lc === lc) return;
+    if (entry.a.lc === 0 || entry.a.lc === 1) this.byLift[entry.a.lc].delete(entry);
+    entry.a.lc = lc;
+    if (lc === 0 || lc === 1) this.byLift[lc].add(entry);
   }
 
   migrate() {
@@ -438,6 +546,7 @@ export class Office extends DurableObject {
     this.tvs.migrate();
     this.logins.migrate();
     this.records.migrate();
+    this.x.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -484,7 +593,13 @@ export class Office extends DurableObject {
 
   tidy() {
     this.lifts.keep();
-    for (const ws of [...this.dirty]) this.save(ws, this.state(ws));
+    if (this.dirty.size) {
+      for (const ws of this.dirty) {
+        const a = this.state(ws);
+        if (a) ws.serializeAttachment(a);
+      }
+      this.dirty.clear();
+    }
     this.boards.save();
     this.texts.save();
     this.tvs.save();
@@ -493,36 +608,81 @@ export class Office extends DurableObject {
       else this.tidyLater();
     }
     if (!this.unsaved) return;
-    this.spent.w += 2; // 아래의 쓰기 자신
+    this.spent.w += 1; // 아래의 쓰기 자신(ON CONFLICT DO UPDATE 는 1행)
     this.unsaved = 0;
-    this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('spent', ?)", JSON.stringify(this.spent));
+    this.sql.exec("INSERT INTO meta (k, v) VALUES ('spent', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify(this.spent));
   }
 
   row(query, ...args) {
     return this.rows(query, ...args)[0] || null;
   }
 
+  cacheUser(u) {
+    if (!u) return null;
+    if (this.userRows.size > 3000) evictOldest(this.userRows, 2500);
+    this.userRows.set(u.id, u);
+    return u;
+  }
+
+  cacheProfile(profile) {
+    if (this.profiles.size > 3000) {
+      evictOldest(this.profiles, 2500);
+      evictOldest(this.profileHeads, 2500);
+    }
+    this.profiles.set(profile.id, profile);
+    this.profileHeads.set(profile.id, JSON.stringify(profile).slice(0, -1));
+    return profile;
+  }
+
+  invalidateUser(id) {
+    this.userRows.delete(id);
+    this.dropPackCache(id);
+  }
+
+  dropPackCache(id) {
+    this.packs.delete(id);
+    const cached = this.packData.get(id);
+    if (cached) {
+      this.packDataBytes -= cached.buf.byteLength;
+      this.packData.delete(id);
+    }
+  }
+
   userById(id) {
-    return this.row(`SELECT ${PROFILE_COLS} FROM users WHERE id = ?`, id);
+    const cached = this.userRows.get(id);
+    if (cached) return cached;
+    return this.cacheUser(this.row(`SELECT ${PROFILE_COLS} FROM users WHERE id = ?`, id));
   }
 
   // 남에게 보이는 프로필들 {id: 프로필}. 없는 사람은 빠진다.
   profilesOf(ids) {
-    let missing = ids.filter((id) => !this.profiles.has(id));
-    if (missing.length) {
-      if (this.profiles.size > 3000) {
-        this.profiles.clear();
-        missing = ids;
+    const missing = [];
+    let seen = null;
+    for (let i = 0; i < ids.length; i += 1) {
+      const id = ids[i];
+      if (this.profiles.has(id)) continue;
+      if (!seen) seen = new Set();
+      if (!seen.has(id)) {
+        seen.add(id);
+        missing.push(id);
       }
+    }
+    if (missing.length) {
       for (const u of this.rows(`SELECT ${PROFILE_COLS} FROM users WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(missing))) {
-        this.profiles.set(u.id, toProfile(u));
+        this.cacheUser(u);
+        this.cacheProfile(toProfile(u));
       }
     }
     return this.profiles;
   }
 
   profile(id) {
-    return this.profilesOf([id]).get(id) || null;
+    let p = this.profiles.get(id);
+    if (!p) {
+      const u = this.userById(id);
+      if (u) p = this.cacheProfile(toProfile(u));
+    }
+    return p || null;
   }
 
   // ---------- HTTP ----------
@@ -546,9 +706,9 @@ export class Office extends DurableObject {
 
     if (path === '/ws') return this.upgrade(request, url);
     if (path === '/api/config' && method === 'GET') {
-      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나. records: 기록이 기기를 따라가나
+      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나. records: 기록이 기기를 따라가나. x: X 직접 이미지 트윗이 되나
       const records = await this.records.able();
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able(), records });
+      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able(), records, x: this.x.able() });
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
@@ -583,6 +743,7 @@ export class Office extends DurableObject {
     if ((m = path.match(/^\/api\/pack\/([a-z0-9]{10})$/)) && method === 'GET') return this.pack(m[1], url);
     if (path === '/api/report' && method === 'POST') return this.report(request, await this.auth(request));
     if (path === '/api/share' && method === 'POST') return this.share(request, url, await this.auth(request));
+    if (path === '/api/x' || path.startsWith('/api/x/')) return this.xRoute(request, path, method, url);
     if ((m = path.match(/^\/api\/share\/([a-z0-9]{12})\.jpg$/)) && method === 'GET') {
       const s = this.shareRow(m[1], 's.img, s.mime');
       if (!s) throw new Fail('not_found');
@@ -611,8 +772,7 @@ export class Office extends DurableObject {
   }
 
   // 1분(span)에 max 번을 넘으면 true. 잠들면 초기화되지만 남용을 막는 데는 충분하다.
-  tooMany(key, max, span = MINUTE) {
-    const now = Date.now();
+  tooMany(key, max, span = MINUTE, now = Date.now()) {
     if (this.hits.size > 5000 && now - (this.swept || 0) >= MINUTE) {
       this.swept = now;
       for (const [k, v] of this.hits) if (now - v.since >= v.span) this.hits.delete(k);
@@ -633,17 +793,18 @@ export class Office extends DurableObject {
 
   // IP 원문은 저장하지 않는다. 소금을 섞은 해시만 가입 시도에 1시간, 신고에 신고가 지워질 때까지 보관한다.
   async ipHash(request) {
-    let salt = this.row("SELECT v FROM meta WHERE k = 'salt'")?.v;
-    if (!salt) {
-      this.rows("INSERT OR IGNORE INTO meta (k, v) VALUES ('salt', ?)", randomId(24));
-      salt = this.row("SELECT v FROM meta WHERE k = 'salt'").v;
+    if (!this.salt) {
+      this.salt = this.row("SELECT v FROM meta WHERE k = 'salt'")?.v;
+      if (!this.salt) {
+        this.rows("INSERT OR IGNORE INTO meta (k, v) VALUES ('salt', ?)", randomId(24));
+        this.salt = this.row("SELECT v FROM meta WHERE k = 'salt'").v;
+      }
     }
-    return sha256Hex(`${salt}:${ipKey(request.headers.get('cf-connecting-ip') || 'local')}`);
+    return sha256Hex(`${this.salt}:${ipKey(request.headers.get('cf-connecting-ip') || 'local')}`);
   }
 
   checkTries(h) {
-    this.rows('DELETE FROM tries WHERE at < ?', Date.now() - HOUR);
-    if (this.row('SELECT COUNT(*) AS n FROM tries WHERE h = ?', h).n >= JOIN_PER_HOUR) throw new Fail('rate');
+    if (this.row('SELECT COUNT(*) AS n FROM tries WHERE h = ? AND at >= ?', h, Date.now() - HOUR).n >= JOIN_PER_HOUR) throw new Fail('rate');
   }
 
   async recordTry(h) {
@@ -686,14 +847,22 @@ export class Office extends DurableObject {
     const key = this.checkHandle(f.handle);
     if (own) this.checkLogin(own.key, own.pw, true);
     const id = randomId(10);
+    const created = Date.now();
     this.rows(
       `INSERT INTO users (id, name, handle, handle_key, dept, gen, rank, motto, no, look, things, token_hash, created)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id, f.name, f.handle, key, f.dept, f.gen, f.rank, f.motto, f.no, f.look, f.things, tokenHash, Date.now(),
+      id, f.name, f.handle, key, f.dept, f.gen, f.rank, f.motto, f.no, f.look, f.things, tokenHash, created,
     );
+    const row = this.cacheUser({
+      id, name: f.name, handle: f.handle, dept: f.dept, gen: f.gen, rank: f.rank, motto: f.motto, no: f.no,
+      look: f.look, things: f.things, sp: '{}', hidden: 0, banned: 0,
+    });
+    this.savedBags.set(id, '');
+    this.logins.cacheToken(tokenHash, id, false);
     if (own) this.logins.set(id, own.key, own.pw);
+    else this.logins.cacheKey(id, '');
     await this.recordTry(h);
-    return json({ token, profile: toProfile(this.userById(id)), login: own?.key || '' });
+    return json({ token, profile: this.cacheProfile(toProfile(row)), login: own?.key || '' });
   }
 
   // ---------- 아이디와 비밀번호 ----------
@@ -868,7 +1037,8 @@ export class Office extends DurableObject {
        WHERE id = ?`,
       f.name, f.handle, key, f.dept, f.gen, f.rank, f.motto, f.no, f.look, f.things, me.id,
     );
-    const profile = toProfile(this.userById(me.id));
+    const row = this.cacheUser({ ...current, name: f.name, handle: f.handle, dept: f.dept, gen: f.gen, rank: f.rank, motto: f.motto, no: f.no, look: f.look, things: f.things });
+    const profile = toProfile(row);
     this.publishProfile(profile);
     return json({ profile });
   }
@@ -918,6 +1088,7 @@ export class Office extends DurableObject {
        WHERE id = ?`,
       id,
     );
+    this.invalidateUser(id);
     const profile = toProfile(this.userById(id));
     this.publishProfile(profile);
     return json({ profile });
@@ -935,29 +1106,72 @@ export class Office extends DurableObject {
   }
 
   // 걸어 다니는 데 쓰는 그림을 한 번에: 4바이트 LE 길이 + 머리 JSON [[상태, mime, 길이]…] + 그림들.
-  // 여럿이 한꺼번에 받아도 메모리가 넘치지 않게, 받는 속도에 맞춰 그림을 하나씩 읽어 보낸다.
+  // 작은 묶음은 쿼리 한 번으로 모아 보내고 자주 찾는 묶음은 8MB 안에서 기억한다. 큰 묶음은 하나씩 흘려보낸다.
   pack(id, url) {
     const sp = this.profile(id)?.sp || {};
     const v = packKey(sp);
     if (!v) throw new Fail('not_found');
+    const cache = url.searchParams.get('v') === v ? 'public, max-age=604800' : 'no-cache';
+    const hit = this.packData.get(id);
+    if (hit?.v === v) {
+      this.packData.delete(id);
+      this.packData.set(id, hit);
+      return imageResponse(hit.buf, 'application/octet-stream', cache);
+    }
     let pack = this.packs.get(id);
+    let fetched = null;
     if (pack?.v !== v) {
-      const states = Object.keys(SPRITES).filter((k) => sp[k]);
-      const rows = new Map(this.rows(
-        'SELECT state, mime, LENGTH(img) AS n FROM sprites WHERE user_id = ? AND state IN (SELECT value FROM json_each(?))',
-        id, JSON.stringify(states),
-      ).map((s) => [s.state, s]));
-      const list = states.map((k) => [k, rows.get(k).mime, rows.get(k).n]);
-      const text = new TextEncoder().encode(JSON.stringify(list));
+      fetched = new Map();
+      for (const s of this.rows(SPRITE_PACK_SQL, id, ...SPRITE_KEYS)) {
+        if (s.img && sp[s.state] === s.ver) fetched.set(s.state, s);
+      }
+      const states = SPRITE_KEYS.filter((k) => sp[k] && fetched.has(k));
+      const list = states.map((k) => [k, fetched.get(k).mime, fetched.get(k).img.byteLength]);
+      const text = ENC.encode(JSON.stringify(list));
       const head = new Uint8Array(4 + text.length);
       new DataView(head.buffer).setUint32(0, text.length, true);
       head.set(text, 4);
-      if (this.packs.size > 1000) this.packs.clear();
+      if (this.packs.size > 1000) evictOldest(this.packs, 800);
       this.packs.set(id, pack = { v, head, list, size: list.reduce((sum, [, , n]) => sum + n, head.length) });
+    }
+    if (pack.size <= PACK_SYNC_MAX) {
+      if (!fetched) {
+        fetched = new Map();
+        for (const s of this.rows(SPRITE_PACK_SQL, id, ...SPRITE_KEYS)) {
+          if (s.img && sp[s.state] === s.ver) fetched.set(s.state, s);
+        }
+      }
+      const buf = new Uint8Array(pack.size);
+      buf.set(pack.head, 0);
+      let at = pack.head.length;
+      let ok = true;
+      for (const [state, , n] of pack.list) {
+        const img = fetched.get(state)?.img;
+        if (!img || img.byteLength !== n) {
+          ok = false;
+          break;
+        }
+        buf.set(new Uint8Array(img), at);
+        at += n;
+      }
+      if (ok && at === pack.size) {
+        if (pack.size <= PACK_CACHE_ITEM_MAX) {
+          if (hit) this.packDataBytes -= hit.buf.byteLength;
+          this.packData.delete(id);
+          while (this.packDataBytes + buf.byteLength > PACK_CACHE_BYTES && this.packData.size) {
+            const [oldId, old] = this.packData.entries().next().value;
+            this.packData.delete(oldId);
+            this.packDataBytes -= old.buf.byteLength;
+          }
+          this.packData.set(id, { v, buf });
+          this.packDataBytes += buf.byteLength;
+        }
+        return imageResponse(buf, 'application/octet-stream', cache);
+      }
     }
     const { readable, writable } = new FixedLengthStream(pack.size);
     this.ctx.waitUntil(this.writePack(writable, id, sp, pack).catch(() => {})); // 받다가 끊은 것
-    return imageResponse(readable, 'application/octet-stream', url.searchParams.get('v') === v ? 'public, max-age=604800' : 'no-cache');
+    return imageResponse(readable, 'application/octet-stream', cache);
   }
 
   async writePack(writable, id, sp, { head, list }) {
@@ -1003,6 +1217,7 @@ export class Office extends DurableObject {
     );
     if (n >= REPORTS_TO_HIDE && !target.hidden) {
       this.rows('UPDATE users SET hidden = 1 WHERE id = ?', target.id);
+      this.invalidateUser(target.id);
       this.purgeThings(target.id);
       this.boards.purge(target.id);
       this.posts.hide(target.id);
@@ -1056,6 +1271,36 @@ export class Office extends DurableObject {
     return out.no ? json({ error: 'tv', message: out.no }, out.status) : json(out);
   }
 
+  async xRoute(request, path, method, url) {
+    if (path === '/api/x/callback' && method === 'GET') return this.x.callback(url);
+    const me = await this.auth(request);
+    if (path === '/api/x/status' && method === 'GET') return json(this.x.status(me.id));
+    if (path === '/api/x/start' && method === 'POST') {
+      const r = await this.x.start(me, url.origin);
+      if (r.error) throw new Fail(r.error);
+      return json(r);
+    }
+    if (path === '/api/x' && method === 'DELETE') return json(await this.x.disconnect(me));
+    if (path === '/api/x/tweet' && method === 'POST') {
+      const form = await readForm(request, X_IMAGE_MAX + FORM_BYTES);
+      const file = form.get('img');
+      let img = null;
+      let mime = null;
+      if (file instanceof Blob && file.size > 0) {
+        if (file.size > X_IMAGE_MAX) throw new Fail('too_large');
+        img = new Uint8Array(await file.arrayBuffer());
+        mime = sniff(img);
+        if (mime !== 'image/jpeg' && mime !== 'image/png') throw new Fail('image');
+      }
+      const text = typeof form.get('text') === 'string' ? form.get('text') : '';
+      this.stillHere(me.id);
+      const r = await this.x.tweet(me, { text, img, mime });
+      if (r.error) throw new Fail(r.error);
+      return json(r);
+    }
+    throw new Fail('not_found');
+  }
+
   async share(request, url, me) {
     const kind = url.searchParams.get('kind');
     if (!isKey(SHARE_TITLES, kind)) throw new Fail('bad_request');
@@ -1072,13 +1317,18 @@ export class Office extends DurableObject {
       'INSERT INTO shares (sid, user_id, kind, mime, img, at) VALUES (?, ?, ?, ?, ?, ?)',
       sid, me.id, kind, mime, body.buffer, Date.now(),
     );
-    this.rows(
+    const trimmed = this.rows(
       `DELETE FROM shares WHERE sid IN (
-         SELECT sid FROM shares WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)`,
+         SELECT sid FROM shares WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?) RETURNING sid`,
       me.id, SHARES_KEPT,
-    );
-    const { n } = this.row('SELECT COUNT(*) AS n FROM shares');
-    if (n > SHARES_ALL) this.rows('DELETE FROM shares WHERE sid IN (SELECT sid FROM shares ORDER BY at, rowid LIMIT ?)', n - SHARES_ALL);
+    ).length;
+    if (this.shareCount === null) this.shareCount = this.row('SELECT COUNT(*) AS n FROM shares').n;
+    else this.shareCount += 1 - trimmed;
+    if (this.shareCount > SHARES_ALL) {
+      const over = this.shareCount - SHARES_ALL;
+      this.rows('DELETE FROM shares WHERE sid IN (SELECT sid FROM shares ORDER BY at, rowid LIMIT ?)', over);
+      this.shareCount = SHARES_ALL;
+    }
     return json({ url: `/s/${sid}` });
   }
 
@@ -1295,6 +1545,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     } else {
       throw new Fail('bad_request');
     }
+    this.invalidateUser(id);
     this.publishProfile(toProfile(this.userById(id)));
   }
 
@@ -1309,16 +1560,22 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.clearDrops((d) => d.by_id === id);
     this.rows('DELETE FROM reports WHERE target = ? OR reporter = ?', id, id);
     this.rows('DELETE FROM shares WHERE user_id = ?', id);
+    this.shareCount = null;
     this.rows('DELETE FROM sprites WHERE user_id = ?', id);
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
     this.rows('DELETE FROM wishes WHERE user_id = ?', id);
     this.logins.purge(id);
     this.records.purge(id);
+    this.x.purge(id);
     this.rows('DELETE FROM users WHERE id = ?', id);
+    this.userRows.delete(id);
     this.profiles.delete(id);
+    this.profileHeads.delete(id);
     this.pockets.delete(id);
+    this.savedBags.delete(id);
     this.bagDirty.delete(id);
-    this.packs.delete(id);
+    this.bagTrades.delete(id);
+    this.dropPackCache(id);
     this.notes = null;
     this.wishes = null;
   }
@@ -1338,50 +1595,59 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (!allowed) throw new Fail('origin');
     const ip = (await this.ipHash(request)).slice(0, 16);
     this.dropStale();
-    const open = this.ctx.getWebSockets();
-    if (open.length >= MAX_SOCKETS) throw new Fail('full');
-    const pending = open.filter((ws) => {
+    if (this.online.size + this.pending.size >= MAX_SOCKETS) throw new Fail('full');
+    let pendingCount = 0;
+    for (const ws of this.pending) {
       const a = this.state(ws);
-      return a && !a.id && !a.dead && ws.readyState === 1 && a.ip === ip;
-    });
-    if (pending.length >= PENDING_PER_IP) throw new Fail('rate');
+      if (a && !a.id && !a.dead && ws.readyState === 1 && a.ip === ip) pendingCount += 1;
+    }
+    if (pendingCount >= PENDING_PER_IP) throw new Fail('rate');
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
+    this.pending.add(server);
     this.save(server, { since: Date.now(), ip });
     await this.wakeAt(Date.now() + HELLO_MS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  metaOf(ws) {
+    let m = this.wsMeta.get(ws);
+    if (!m) this.wsMeta.set(ws, m = { a: null, flood: null, rates: null, msgHit: null, entry: null });
+    return m;
+  }
+
   // 접속 상태는 잠들었다 깨도 남도록 attachment 에 두고, 깨어 있는 동안에는 사본을 쓴다.
   state(ws) {
-    let a = this.states.get(ws);
-    if (!a && (a = ws.deserializeAttachment())) this.states.set(ws, a);
-    return a;
+    const m = this.metaOf(ws);
+    if (!m.a) m.a = ws.deserializeAttachment();
+    return m.a;
   }
 
   save(ws, a) {
-    this.states.set(ws, a);
+    this.metaOf(ws).a = a;
     this.dirty.delete(ws);
     ws.serializeAttachment(a);
   }
 
   async wakeAt(time) {
-    const current = await this.ctx.storage.getAlarm();
-    if (current === null || time < current) await this.setAlarm(time);
+    if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm();
+    if (this.alarmAt === null || time < this.alarmAt) await this.setAlarm(time);
   }
 
   async setAlarm(time) {
+    this.alarmAt = time;
     this.count(1); // 알람 하나도 한 행 쓴 것으로 친다
     await this.ctx.storage.setAlarm(time);
   }
 
   async alarm() {
+    this.alarmAt = null;
     const now = Date.now();
     this.dropStale();
     this.rows('DELETE FROM tries WHERE at < ?', now - HOUR);
     await this.records.sweep();
     let next = Infinity;
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of this.pending) {
       const a = this.state(ws);
       if (a && !a.id && !a.dead) next = Math.min(next, a.since + HELLO_MS);
     }
@@ -1391,16 +1657,20 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   }
 
   dropStale() {
+    if (!this.pending.size) return;
     const limit = Date.now() - HELLO_MS;
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of [...this.pending]) {
       const a = this.state(ws);
-      if (a && !a.id && !a.dead && a.since <= limit) this.shut(ws, 4001, 'hello timeout');
+      if (!a || a.id || a.dead || ws.readyState !== 1) this.pending.delete(ws);
+      else if (a.since <= limit) this.shut(ws, 4001, 'hello timeout');
     }
   }
 
   // 인증을 마치고 살아 있는 접속들
   people() {
-    return [...this.online.values()].filter((p) => p.ws.readyState === 1);
+    const list = [];
+    for (const p of this.online.values()) if (p.ws.readyState === 1) list.push(p);
+    return list;
   }
 
   // a 의 말이 b 에게 들리나. 같은 엘리베이터에 탄 사람은 화면마다 층이 바뀌는 때가 조금 달라도 들린다. 주변 말은 닫힌 엘리베이터 문을 넘지 못한다
@@ -1421,9 +1691,10 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   }
 
   sendText(ws, text) {
-    const list = this.outbox.get(ws);
+    const entry = this.wsMeta.get(ws)?.entry;
+    const list = entry?.q;
     if (list) {
-      this.outbox.delete(ws);
+      entry.q = null;
       text = `[${list.join()},${text}]`;
     }
     this.write(ws, text);
@@ -1437,34 +1708,84 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 
   // 여럿에게 보내는 것. 서버가 쓰는 시간은 거의 보내는 횟수에 달려 있으므로, 묶음을 받는 접속에는
   // TICK_MS 동안 모아 JSON 배열 하나로 보낸다.
-  post({ ws, a }, text) {
-    if (!a.b) return this.write(ws, text);
-    const list = this.outbox.get(ws);
-    if (list) list.push(text);
-    else this.outbox.set(ws, [text]);
-    this.tickLater();
+  post(p, text, schedule = true) {
+    if (!p.a.b) {
+      this.write(p.ws, text);
+      return false;
+    }
+    if (p.q) p.q.push(text);
+    else {
+      p.q = [text];
+      this.queued.push(p);
+    }
+    if (schedule) this.tickLater();
+    return true;
   }
 
   // cams 면 그 층을 CCTV 로 보는 사람(a.v)에게도 보낸다. 제 층은 볼 수 없으므로 같은 것이 두 번 가지 않는다.
   broadcast(message, { floor, except, cams } = {}) {
     const text = JSON.stringify(message);
-    for (const p of this.online.values()) {
-      if (p.ws !== except && (!floor || p.a.f === floor || (cams && p.a.v === floor)) && p.ws.readyState === 1) this.post(p, text);
+    let queued = false;
+    if (!floor) {
+      for (const p of this.online.values()) {
+        if (p.ws !== except && p.ws.readyState === 1 && this.post(p, text, false)) queued = true;
+      }
+    } else {
+      const onFloor = this.byFloor.get(floor);
+      if (onFloor) {
+        for (const p of onFloor) {
+          if (p.ws !== except && p.ws.readyState === 1 && this.post(p, text, false)) queued = true;
+        }
+      }
+      if (cams) {
+        const onCam = this.byCam.get(floor);
+        if (onCam) {
+          for (const p of onCam) {
+            if (p.ws !== except && p.ws.readyState === 1 && this.post(p, text, false)) queued = true;
+          }
+        }
+      }
     }
+    if (queued) this.tickLater();
   }
 
   tickLater() {
     this.tickTimer ??= setTimeout(() => {
-      for (const f of [...this.moves.keys()]) this.flushMoves(f);
+      for (const [f, list] of this.moves) if (list.size) this.flushMoves(f);
       this.tickTimer = null; // 위에서 다시 걸지 않게 여기서 비운다
-      for (const ws of [...this.outbox.keys()]) this.flushOut(ws);
+      const queued = this.queued;
+      this.queued = [];
+      const cache = [];
+      for (let i = 0; i < queued.length; i += 1) {
+        const p = queued[i];
+        const list = p.q;
+        if (!list) continue;
+        p.q = null;
+        if (list.length === 1) {
+          this.write(p.ws, list[0]);
+          continue;
+        }
+        let joined = null;
+        for (let j = 0; j < cache.length; j += 1) {
+          if (sameRefs(cache[j][0], list)) {
+            joined = cache[j][1];
+            break;
+          }
+        }
+        if (joined === null) {
+          joined = `[${list.join()}]`;
+          if (cache.length < 8) cache.push([list, joined]);
+        }
+        this.write(p.ws, joined);
+      }
     }, TICK_MS);
   }
 
   flushOut(ws) {
-    const list = this.outbox.get(ws);
+    const entry = this.wsMeta.get(ws)?.entry;
+    const list = entry?.q;
     if (!list) return;
-    this.outbox.delete(ws);
+    entry.q = null;
     this.write(ws, list.length === 1 ? list[0] : `[${list.join()}]`);
   }
 
@@ -1474,14 +1795,25 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   queueMove(a, move) {
     let list = this.moves.get(a.f);
     if (!list) this.moves.set(a.f, list = new Map());
-    list.set(a.id, [a.id, a.x, a.y, a.z, a.h, move]);
+    const slot = list.get(a.id);
+    if (slot) {
+      slot[1] = a.x;
+      slot[2] = a.y;
+      slot[3] = a.z;
+      slot[4] = a.h;
+      slot[5] = move;
+    } else {
+      list.set(a.id, [a.id, a.x, a.y, a.z, a.h, move]);
+    }
     this.tickLater();
   }
 
   flushMoves(f) {
     const list = this.moves.get(f);
-    this.moves.delete(f);
-    if (list?.size) this.broadcast({ t: 'moves', l: [...list.values()] }, { floor: f, cams: true });
+    if (!list?.size) return;
+    const values = [...list.values()];
+    list.clear();
+    this.broadcast({ t: 'moves', l: values }, { floor: f, cams: true });
   }
 
   // 층을 옮기거나 나가는 사람의 남은 움직임은 버린다. 떠난 뒤에 앞 층에 다시 나타나지 않게, 층을 바꾸기 전에 부른다.
@@ -1502,14 +1834,19 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 
   // 끝난 접속. dead 표시를 남겨서 close 이벤트가 와도 다시 처리하지 않는다.
   retire(ws) {
+    this.pending.delete(ws);
     const a = this.state(ws) || {};
     a.dead = true;
     this.save(ws, a);
-    this.outbox.delete(ws);
-    if (!a.id || this.online.get(a.id)?.ws !== ws) return;
+    const entry = a.id ? this.online.get(a.id) : null;
+    if (!entry || entry.ws !== ws) return;
+    entry.q = null;
     this.boards.live.delete(a.id);
     if (a.g) this.pockets.set(a.id, bagText(a));
     this.online.delete(a.id);
+    this.byFloor.get(a.f)?.delete(entry);
+    if (a.v) this.byCam.get(a.v)?.delete(entry);
+    if (a.lc === 0 || a.lc === 1) this.byLift[a.lc].delete(entry);
     this.dropMove(a);
     this.play.left(a);
     this.lifts.gone(a);
@@ -1538,7 +1875,9 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 
   // users 를 고친 다음에는 반드시 부른다.
   publishProfile(profile) {
-    this.profiles.set(profile.id, profile);
+    this.cacheProfile(profile);
+    this.tvs.invalidateViews();
+    this.play.hunt.invalidateDone();
     this.notes = null; // 기록 목록에 이름과 부서가 들어 있다
     this.wishes = null;
     const p = this.online.get(profile.id);
@@ -1547,11 +1886,12 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       a.rank = profile.rank;
       const demoted = !canEnter(a.rank, a.f);
       if (a.rank !== 'staff') this.lifts.leave(ws, a, !demoted); // 예비사원은 1층까지라 탈 수 없다
-      if (demoted || !canEnter(a.rank, a.v)) a.v = null;
+      if (demoted || !canEnter(a.rank, a.v)) this.setCam(a.id, null);
       if (demoted) {
         this.dropMove(a);
         this.boards.leave(ws, a);
-        Object.assign(a, { f: '1F', z: 0, p: null, s: null, o: null });
+        this.setFloor(p, '1F');
+        Object.assign(a, { z: 0, p: null, s: null, o: null });
       }
       this.save(ws, a);
       if (demoted) this.broadcast({ t: 'floor', id: a.id, ...place(a) });
@@ -1605,17 +1945,57 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.send(ws, { t: 'error', code, message: '주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.' });
   }
 
-  // 바뀐 주머니를 모두 한꺼번에 저장한다. 따로 저장하면 서버가 갑자기 꺼졌을 때 건넨 물건이 양쪽에 남는다.
-  // 바닥에 내려놓거나 집은 것은 바로 저장되므로 그때도 부른다. 못 쓰는 날에는 pockets 에만 남는다.
-  saveBags() {
-    for (const id of this.bagDirty.keys()) {
+  // 바뀐 주머니를 저장한다. 건네기로 얽힌 사원들은 함께 저장해 갑자기 꺼져도 물건이 양쪽에 남지 않게 한다.
+  // 여러 명을 저장할 때는 SQL 한 번으로 묶어 30초 정리 때의 지연 튐을 막는다.
+  flushBags(ids) {
+    const pairs = [];
+    let left = this.writesLeft(WRITES_FUN);
+    for (const id of ids) {
+      if (!this.bagDirty.has(id)) continue;
       const a = this.online.get(id)?.a;
       const text = a?.g ? bagText(a) : this.pockets.get(id);
-      if (text === undefined || this.writesLeft(WRITES_FUN) <= 0 || this.tooMany(`bag:${id}`, BAGS_PER_DAY, DAY)) continue;
-      this.rows('UPDATE users SET bag = ? WHERE id = ?', text, id);
+      this.bagDirty.delete(id);
+      if (text === undefined) continue;
+      if (this.savedBags.get(id) === text) {
+        this.pockets.delete(id);
+        continue;
+      }
+      if (left <= 0 || this.tooMany(`bag:${id}`, BAGS_PER_DAY, DAY)) continue;
+      left -= 1;
+      pairs.push([id, text]);
+    }
+    if (!pairs.length) return;
+    if (pairs.length === 1) {
+      this.rows('UPDATE users SET bag = ? WHERE id = ?', pairs[0][1], pairs[0][0]);
+    } else {
+      this.rows(
+        `UPDATE users SET bag = v.bag
+         FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS bag FROM json_each(?)) AS v
+         WHERE users.id = v.id`,
+        JSON.stringify(pairs),
+      );
+    }
+    if (this.savedBags.size + pairs.length > 3000) evictOldest(this.savedBags, 2500);
+    for (const [id, text] of pairs) {
+      this.savedBags.set(id, text);
       this.pockets.delete(id);
     }
-    this.bagDirty.clear();
+  }
+
+  saveBag(id) {
+    if (this.bagTrades.has(id)) {
+      const group = [...this.bagTrades];
+      this.bagTrades.clear();
+      this.flushBags(group);
+    } else {
+      this.flushBags([id]);
+    }
+  }
+
+  saveBags() {
+    const ids = [...this.bagDirty.keys()];
+    this.bagTrades.clear();
+    this.flushBags(ids);
   }
 
   // 다시 들어온 사람의 주머니. 그사이 그림이 바뀌거나 지워진 물건은 빠진다.
@@ -1632,24 +2012,44 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
 
   // 내려놓은 물건은 많아야 층마다 40개라 메모리에 두고 고른다. 저장소에는 번호로만 넣고 지운다.
   allDrops() {
-    this.drops ??= new Map(this.rows('SELECT * FROM drops ORDER BY id').map((d) => [d.id, d]));
+    if (!this.drops) {
+      this.drops = new Map();
+      this.oldestDropAt = Infinity;
+      for (const d of this.rows('SELECT * FROM drops ORDER BY id')) {
+        hydrateDrop(d);
+        this.drops.set(d.id, d);
+        if (d.at < this.oldestDropAt) this.oldestDropAt = d.at;
+      }
+      this.dropsCache = null;
+      this.dropsStr = null;
+    }
     return this.drops;
   }
 
+  invalidateDrops() {
+    this.dropsCache = null;
+    this.dropsStr = null;
+    this.oldestDropAt = Infinity;
+    if (this.drops) for (const d of this.drops.values()) if (d.at < this.oldestDropAt) this.oldestDropAt = d.at;
+  }
+
   clearDrops(match) {
-    const ids = [...this.allDrops().values()].filter(match).map((d) => d.id);
+    const ids = [];
+    for (const d of this.allDrops().values()) if (match(d)) ids.push(d.id);
     if (!ids.length) return;
     this.rows('DELETE FROM drops WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids));
     for (const id of ids) {
       this.drops.delete(id);
       this.broadcast({ t: 'gone', d: id });
     }
+    this.invalidateDrops();
   }
 
   // 이 사람이 올린 물건 그림으로 된 것을 바닥과 모두의 손에서 없앤다. slot 을 주면 그 자리만.
   purgeThings(id, slot = null) {
-    this.clearDrops((d) => d.owner === id && (!slot || JSON.parse(d.i).s === slot));
-    for (const { ws, a } of this.people()) {
+    this.clearDrops((d) => d.owner === id && (!slot || d._i.s === slot));
+    for (const { ws, a } of this.online.values()) {
+      if (ws.readyState !== 1) continue;
       const mine = (i) => i?.o === id && (!slot || i.s === slot);
       const had = a.g?.some((e) => mine(e?.[0]));
       if (had) a.g = a.g.map((e) => (mine(e?.[0]) ? null : e));
@@ -1663,9 +2063,17 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   }
 
   dropList() {
+    const drops = this.allDrops();
     const limit = Date.now() - DROPS.ttl;
-    this.clearDrops((d) => d.at <= limit);
-    return [...this.allDrops().values()].map(toDrop);
+    if (this.oldestDropAt <= limit) this.clearDrops((d) => d.at <= limit);
+    if (!this.dropsCache) this.dropsCache = [...drops.values()].map(toDrop);
+    return this.dropsCache;
+  }
+
+  dropsJson() {
+    const list = this.dropList();
+    if (!this.dropsStr) this.dropsStr = JSON.stringify(list);
+    return this.dropsStr;
   }
 
   webSocketClose(ws) {
@@ -1686,23 +2094,36 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (a.id) this.broadcast({ t: 'leave', id: a.id });
   }
 
-  flooding(ws) {
-    const now = Date.now();
-    let bucket = this.floods.get(ws);
-    if (!bucket || now - bucket[0] >= FLOOD[1]) this.floods.set(ws, bucket = [now, 0]);
+  flooding(meta, now) {
+    let bucket = meta.flood;
+    if (!bucket || now - bucket[0] >= FLOOD[1]) meta.flood = bucket = [now, 0];
     bucket[1] += 1;
     return bucket[1] > FLOOD[0];
   }
 
+  overDailyMessages(meta, id, now) {
+    let hit = meta.msgHit;
+    if (!hit || now - hit.since >= DAY) {
+      const key = `messages:${id}`;
+      hit = this.hits.get(key);
+      if (!hit || now - hit.since >= DAY) this.hits.set(key, hit = { since: now, n: 0, span: DAY });
+      meta.msgHit = hit;
+    }
+    hit.n += 1;
+    return hit.n > MESSAGES_PER_DAY;
+  }
+
   async webSocketMessage(ws, raw) {
-    const a = this.state(ws);
+    const meta = this.metaOf(ws);
+    const a = meta.a || (meta.a = ws.deserializeAttachment());
     if (!a || a.dead) return;
-    if (this.flooding(ws) || (a.id && this.tooMany(`messages:${a.id}`, MESSAGES_PER_DAY, DAY))) {
+    const now = Date.now();
+    if (this.flooding(meta, now) || (a.id && this.overDailyMessages(meta, a.id, now))) {
       this.gone(ws);
       this.refuse(ws, 'rate');
       return;
     }
-    if (typeof raw !== 'string' || raw.length > 4096 || (raw.length > 1365 && new TextEncoder().encode(raw).length > 4096)) return;
+    if (typeof raw !== 'string' || raw.length > 4096 || (raw.length > 1365 && ENC.encode(raw).length > 4096)) return;
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -1712,21 +2133,20 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (!msg || typeof msg.t !== 'string') return;
     if (!a.id) {
       if (msg.t !== 'hello') return;
-      if (Date.now() - a.since > HELLO_MS) this.shut(ws, 4001, 'hello timeout');
+      if (now - a.since > HELLO_MS) this.shut(ws, 4001, 'hello timeout');
       else await this.hello(ws, msg);
       return;
     }
     const handler = Object.hasOwn(HANDLERS, msg.t) ? HANDLERS[msg.t] : null;
     if (!handler) return;
-    if (!this.allow(ws, msg.t)) return;
+    if (!this.allow(ws, meta, msg.t, now)) return;
     handler.call(this, ws, a, msg);
   }
 
-  allow(ws, type) {
+  allow(ws, meta, type, now) {
     const [max, span] = RATES[type] || RATE_DEFAULT;
-    const now = Date.now();
-    let rates = this.rates.get(ws);
-    if (!rates) this.rates.set(ws, rates = {});
+    let rates = meta.rates;
+    if (!rates) meta.rates = rates = {};
     let bucket = rates[type];
     if (!bucket || now - bucket[0] >= span) bucket = rates[type] = [now, 0];
     bucket[1] += 1;
@@ -1742,12 +2162,13 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     const tokenHash = await sha256Hex(msg.token);
     const pending = this.state(ws);
     if (!pending || pending.dead || pending.id) return;
-    const user = this.logins.userOf(tokenHash, `${PROFILE_COLS}, bag`);
-    if (!user) return this.refuse(ws, 'auth');
+    const found = this.logins.resolve(tokenHash);
+    if (!found) return this.refuse(ws, 'auth');
+    const user = found.user;
     if (user.banned) return this.refuse(ws, 'banned');
     if (this.tooMany(`hello:${user.id}`, HELLOS_PER_MIN)) return this.refuse(ws, 'rate');
 
-    this.logins.touch(tokenHash);
+    if (found.session) this.logins.touch(tokenHash);
     const previous = this.online.get(user.id);
     if (!previous && this.online.size >= MAX_PEOPLE) return this.refuse(ws, 'full');
     if (previous) {
@@ -1755,9 +2176,18 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.shut(previous.ws, 4002, 'kick');
     }
     const others = this.people();
-    const profile = toProfile(user);
-    this.profiles.set(user.id, profile);
-    const tv = this.tvs.views(); // 지난 사진을 치운 소식이 welcome 보다 먼저 가지 않게, 접속자에 넣기 전에 읽는다
+    const profile = this.profiles.get(user.id) || this.cacheProfile(toProfile(user));
+    const tvJson = this.tvs.viewsJson(); // 지난 사진을 치운 소식이 welcome 보다 먼저 가지 않게, 접속자에 넣기 전에 읽는다
+
+    let savedBag = '';
+    if (msg.g === 1 && !this.pockets.has(user.id)) {
+      if (this.savedBags.has(user.id)) savedBag = this.savedBags.get(user.id);
+      else {
+        savedBag = this.row('SELECT bag FROM users WHERE id = ?', user.id)?.bag || '';
+        if (this.savedBags.size > 3000) evictOldest(this.savedBags, 2500);
+        this.savedBags.set(user.id, savedBag);
+      }
+    }
 
     const a = {
       id: user.id,
@@ -1771,7 +2201,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       s: null, // 앉은 의자 번호
       i: null, // 든 물건
       u: 0, // 남은 횟수
-      ...(msg.g === 1 ? this.loadBag(user.id, user.bag) : {}), // 주머니를 아는 화면이면 두고 간 그대로(g, n, i, u)
+      ...(msg.g === 1 ? this.loadBag(user.id, savedBag) : {}), // 주머니를 아는 화면이면 두고 간 그대로(g, n, i, u)
       b: msg.b === 1 ? 1 : 0, // 여러 메시지를 배열 하나로 받을 수 있는 화면
       o: null, // 내가 걸어 둔 건네기 {to, kind, at}
       d: null, // 앞에 서서 그리고 있는 화이트보드
@@ -1780,24 +2210,33 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       lc: null, // 타고 있는 엘리베이터(0, 1)
       k: tokenHash.slice(0, 16), // 어느 기기인지
     };
+    this.pending.delete(ws);
     this.save(ws, a);
-    this.online.set(a.id, { ws, a });
+    this.addOnline(ws, a);
 
     const dm = this.texts.unread(a.id);
-    this.send(ws, {
-      t: 'welcome',
-      id: user.id,
-      me: profile,
-      people: this.peopleProfiles(others),
-      drops: this.dropList(),
-      off: Object.fromEntries([...this.off].filter(([, set]) => set.size).map(([f, set]) => [f, [...set]])),
-      ...(a.g ? { bag: bagOf(a) } : {}),
-      post: this.posts.newest(),
-      lifts: this.lifts.state(),
-      tv,
-      ...(dm ? { dm } : {}),
-      ...(this.logins.of(a.id) ? { rec: this.records.versions(a.id) } : {}),
-    });
+    const peopleParts = [];
+    for (let k = 0; k < others.length; k += 1) {
+      const o = others[k].a;
+      let head = this.profileHeads.get(o.id);
+      if (!head && this.profile(o.id)) head = this.profileHeads.get(o.id);
+      if (head) peopleParts.push(personJson(head, o));
+    }
+    const offObj = {};
+    for (const [f, set] of this.off) if (set.size) offObj[f] = [...set];
+    const meHead = this.profileHeads.get(user.id);
+    const welcome = `{"t":"welcome","id":${JSON.stringify(user.id)},"me":${meHead}}`
+      + `,"people":[${peopleParts.join()}]`
+      + `,"drops":${this.dropsJson()}`
+      + `,"off":${JSON.stringify(offObj)}`
+      + (a.g ? `,"bag":${JSON.stringify(bagOf(a))}` : '')
+      + `,"post":${this.posts.newest()}`
+      + `,"lifts":${JSON.stringify(this.lifts.state())}`
+      + `,"tv":${tvJson}`
+      + (dm ? `,"dm":${dm}` : '')
+      + (this.logins.of(a.id) ? `,"rec":${JSON.stringify(this.records.versions(a.id))}` : '')
+      + '}';
+    this.sendText(ws, welcome);
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
   }
 
@@ -1847,8 +2286,11 @@ const HANDLERS = {
     const x = coord(msg.x);
     const y = coord(msg.y);
     if (x === null || y === null) return;
-    const move = Number.isInteger(msg.a) && Object.hasOwn(MOVES, msg.a) ? msg.a : 0;
-    Object.assign(a, { x, y, z: height(msg.z), h: heading(msg.h) ?? a.h });
+    const move = MOVE_SET.has(msg.a) ? msg.a : 0;
+    a.x = x;
+    a.y = y;
+    a.z = height(msg.z);
+    if (Number.isFinite(msg.h)) a.h = ((Math.round(msg.h) % 360) + 360) % 360;
     if (move && a.p !== null) {
       // 걷거나 뛰면 자세가 풀리고 자리에서 일어난다. 묶음에는 마지막 값만 남아 못 알아챌 수 있어 따로 알린다.
       a.p = a.s = null;
@@ -1867,9 +2309,13 @@ const HANDLERS = {
     if (msg.a !== null && !isKey(POSES, msg.a)) return;
     // s 는 의자 번호. 앉은 채 표정을 지으면 자리는 그대로고, 한 의자에는 먼저 앉은 한 사람만 앉는다
     const seat = msg.a !== null && Number.isInteger(msg.s) && msg.s >= 0 && msg.s < SEATS ? msg.s : null;
-    if (seat !== null && this.people().some((p) => p.a !== a && p.a.f === a.f && p.a.s === seat)) {
-      this.send(ws, { t: 'error', code: 'seat', message: '다른 사원이 앉아 있어요.' });
-      return;
+    if (seat !== null) {
+      for (const p of this.floorSet(a.f)) {
+        if (p.a !== a && p.a.s === seat && p.ws.readyState === 1) {
+          this.send(ws, { t: 'error', code: 'seat', message: '다른 사원이 앉아 있어요.' });
+          return;
+        }
+      }
     }
     this.settleMove(a);
     a.p = msg.a;
@@ -1886,8 +2332,12 @@ const HANDLERS = {
     this.dropMove(a);
     this.boards.leave(ws, a, ws);
     if (a.lc != null && msg.c !== a.lc) this.lifts.leave(ws, a, false); // 엘리베이터로 옮긴 것이 아니면 내린 것이다
-    if (a.f !== msg.f) a.v = null; // 다른 층으로 가면 CCTV 는 꺼진다
-    a.f = msg.f;
+    const entry = this.online.get(a.id);
+    if (a.f !== msg.f) {
+      this.setCam(a.id, null); // 다른 층으로 가면 CCTV 는 꺼진다
+      if (entry) this.setFloor(entry, msg.f);
+      else a.f = msg.f;
+    }
     a.x = coord(msg.x) ?? a.x;
     a.y = coord(msg.y) ?? a.y;
     a.z = height(msg.z);
@@ -1898,18 +2348,25 @@ const HANDLERS = {
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });
     this.play.moved(ws, a);
     // 다른 층의 이동은 받지 못했으므로, 새 층에 있는 사람들의 현재 위치와 자세를 알려 준다.
-    for (const p of this.people()) {
-      if (p.ws !== ws && p.a.f === a.f) this.post({ ws, a }, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }));
+    if (entry) {
+      let queued = false;
+      for (const p of this.floorSet(a.f)) {
+        if (p.ws !== ws && p.ws.readyState === 1 && this.post(entry, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }), false)) queued = true;
+      }
+      if (queued) this.tickLater();
     }
   },
 
   // 다른 층을 CCTV 로 본다. 지금 있는 사람들과 화이트보드의 그림을 한 번 주고, 그다음은 그 층의 moves, pose, 그림이 바뀐 것이 함께 온다. 못 보는 층이거나 숨바꼭질의 술래면 끈다.
   cam(ws, a, msg) {
     const f = canEnter(a.rank, msg.f) && msg.f !== a.f && !this.play.hide.seeks(a.id) ? msg.f : null;
-    a.v = f;
+    this.setCam(a.id, f);
     this.save(ws, a);
     if (!f) return;
-    const l = this.people().filter((p) => p.a.f === f && p.a.lc == null).map(({ a: q }) => [q.id, q.x, q.y, q.z, q.h, q.p, q.s ?? null]);
+    const l = [];
+    for (const p of this.floorSet(f)) {
+      if (p.ws.readyState === 1 && p.a.lc == null) l.push([p.a.id, p.a.x, p.a.y, p.a.z, p.a.h, p.a.p, p.a.s ?? null]);
+    }
     this.send(ws, { t: 'cam', f, l });
     this.boards.show(ws, f);
   },
@@ -1919,11 +2376,6 @@ const HANDLERS = {
     if (!m) return;
     const r = isKey(RANGES, msg.r) ? msg.r : 'floor'; // 범위를 모르는 예전 화면은 같은 층
     const out = { t: 'chat', id: a.id, m, r };
-    if (r === 'near') {
-      const text = JSON.stringify(out);
-      for (const p of this.people()) if (p.ws !== ws && this.hears(a, p.a, true)) this.post(p, text);
-      return;
-    }
     if (r === 'all') {
       const last = `all:${a.id}`; // 다시 접속해도 이어서 센다. 화면이 재는 시간과 조금 어긋나도 막지 않게 1초 봐준다
       const mine = this.tooMany(last, 1, ALL_GAP - 1000);
@@ -1932,9 +2384,21 @@ const HANDLERS = {
         this.send(ws, { t: 'error', code: 'chat_all', message: mine ? `전체 말하기는 ${ALL_GAP / 1000}초에 한 번 할 수 있어요.` : '지금은 전체 대화가 붐벼요. 잠시 뒤에 다시 보내 주세요.' });
         return;
       }
+      this.broadcast(out, { except: ws });
+      return;
     }
-    if (r === 'all') this.broadcast(out, { except: ws });
-    else for (const p of this.people()) if (p.ws !== ws && this.hears(a, p.a)) this.post(p, JSON.stringify(out));
+    const close = r === 'near';
+    const text = JSON.stringify(out);
+    let queued = false;
+    for (const p of this.floorSet(a.f)) {
+      if (p.ws !== ws && p.ws.readyState === 1 && this.hears(a, p.a, close) && this.post(p, text, false)) queued = true;
+    }
+    if (a.lc === 0 || a.lc === 1) {
+      for (const p of this.byLift[a.lc]) {
+        if (p.ws !== ws && p.a.f !== a.f && p.ws.readyState === 1 && this.post(p, text, false)) queued = true;
+      }
+    }
+    if (queued) this.tickLater();
   },
 
   emote(ws, a, msg) {
@@ -1994,16 +2458,19 @@ const HANDLERS = {
     if (this.tooMany(`drop:${a.id}`, DROPS_PER_MIN) || this.tooMany(`drops:${a.id}`, DROPS_PER_DAY, DAY) || !this.canSave(ws, a)) return;
     const drops = this.allDrops();
     const now = Date.now();
-    const d = this.row(
+    const d = hydrateDrop(this.row(
       `INSERT INTO drops (f, x, y, z, h, i, u, by_id, owner, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
       a.f, to.x, to.y, to.z, heading(msg.h) ?? a.h, JSON.stringify(a.i), a.u, a.id, a.i.o ?? null, now,
-    );
+    ));
     drops.set(d.id, d);
+    this.dropsCache = null;
+    this.dropsStr = null;
+    if (d.at < this.oldestDropAt) this.oldestDropAt = d.at;
     this.broadcast({ t: 'put', d: toDrop(d) });
     this.setHand(ws, a, null);
-    this.saveBags();
+    this.saveBag(a.id);
     // 내 것부터 줄인 다음에 층을 센다. 한꺼번에 세면 남의 것까지 하나 더 사라진다.
-    this.clearDrops((x) => x.at <= now - DROPS.ttl);
+    if (this.oldestDropAt <= now - DROPS.ttl) this.clearDrops((x) => x.at <= now - DROPS.ttl);
     for (const [max, same] of [[DROPS.mine, (x) => x.by_id === a.id], [DROPS.floor, (x) => x.f === a.f]]) {
       const old = new Set([...drops.values()].filter(same).slice(0, -max));
       if (old.size) this.clearDrops((x) => old.has(x));
@@ -2017,9 +2484,10 @@ const HANDLERS = {
     if (a.g && freeSlot(a) < 0) return void this.bagFull(ws);
     this.rows('DELETE FROM drops WHERE id = ?', d.id);
     this.drops.delete(d.id);
+    this.invalidateDrops();
     this.broadcast({ t: 'gone', d: d.id, id: a.id });
-    this.gain(ws, a, JSON.parse(d.i), d.u);
-    this.saveBags();
+    this.gain(ws, a, d._i, d.u);
+    this.saveBag(a.id);
   },
 
   offer(ws, a, msg) {
@@ -2055,6 +2523,8 @@ const HANDLERS = {
     if (kind === 'item') {
       let u;
       ({ i, u } = giver.a);
+      this.bagTrades.add(from);
+      this.bagTrades.add(a.id);
       this.setHand(giver.ws, giver.a, null);
       this.gain(ws, a, i, u);
     } else {

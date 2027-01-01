@@ -18,6 +18,7 @@ export class Records {
     this.bytes = null; // 모든 사진첩의 크기 합. null 이면 아직 안 셌다
     this.works = undefined;
     this.dead = false; // 비우다 만 사진첩이 있나
+    this.vers = new Map(); // {user_id: [records v, boxes v]}
   }
 
   migrate() {
@@ -48,10 +49,22 @@ export class Records {
 
   // 지금의 판번호 [근무일지와 명함첩, 사진첩]. 아직 없으면 0
   versions(user) {
-    return [
-      this.o.row('SELECT v FROM records WHERE user_id = ?', user)?.v || 0,
-      this.o.row('SELECT v FROM boxes WHERE user_id = ?', user)?.v || 0,
-    ];
+    let v = this.vers.get(user);
+    if (!v) {
+      if (this.vers.size > 3000) {
+        let drop = this.vers.size - 2500;
+        for (const k of this.vers.keys()) {
+          this.vers.delete(k);
+          if ((drop -= 1) <= 0) break;
+        }
+      }
+      v = [
+        this.o.row('SELECT v FROM records WHERE user_id = ?', user)?.v || 0,
+        this.o.row('SELECT v FROM boxes WHERE user_id = ?', user)?.v || 0,
+      ];
+      this.vers.set(user, v);
+    }
+    return v;
   }
 
   get(user, seen) {
@@ -72,6 +85,8 @@ export class Records {
     const ids = [id, ...(had?.ids.split(' ') || [])].slice(0, PUSHES).join(' ');
     if (had) this.o.rows('UPDATE records SET v = ?, ids = ?, at = ?, log = COALESCE(?, log), cards = COALESCE(?, cards) WHERE user_id = ?', v + 1, ids, Date.now(), l, c, user);
     else this.o.rows('INSERT INTO records (user_id, v, ids, at, log, cards) VALUES (?, ?, ?, ?, ?, ?)', user, 1, ids, Date.now(), l || '{}', c || '[]');
+    const cached = this.vers.get(user);
+    if (cached) cached[0] = v + 1;
     return { v: v + 1 };
   }
 
@@ -107,7 +122,12 @@ export class Records {
     this.o.count(w);
     this.bytes = null;
     const b = this.o.row('UPDATE boxes SET v = v + 1, n = ?, bytes = ? WHERE user_id = ? AND dead = 0 RETURNING v', n, bytes, user);
-    if (b) return b.v;
+    if (b) {
+      const cached = this.vers.get(user);
+      if (cached) cached[1] = b.v;
+      return b.v;
+    }
+    this.vers.delete(user);
     this.o.rows('INSERT INTO boxes (user_id, v, n, bytes, dead) VALUES (?, 0, 0, 0, 1) ON CONFLICT (user_id) DO UPDATE SET dead = 1', user);
     this.bury();
     return 0;
@@ -123,6 +143,7 @@ export class Records {
   }
 
   purge(user) {
+    this.vers.delete(user);
     this.o.rows('DELETE FROM records WHERE user_id = ?', user);
     if (this.o.rows('UPDATE boxes SET dead = 1, n = 0, bytes = 0 WHERE user_id = ? RETURNING 1 AS x', user).length) this.bury();
   }

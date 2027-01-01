@@ -24,6 +24,7 @@ export class Texts {
     this.dirty = new Set();
     this.last = 0; // 마지막 말의 때
     this.cold = new Map(); // {사원: Map(답이 없는 상대: 보낸 때)}
+    this.empty = null; // texts 표가 비어 있으면 true (접속마다 빈 표를 조회하지 않으려고)
   }
 
   migrate() {
@@ -33,9 +34,11 @@ export class Texts {
     o.rows('CREATE INDEX IF NOT EXISTS texts_b ON texts (b)');
     // 잠들었다 깰 때마다 표를 다 훑지 않게 하루에 한 번만 치운다
     const day = String(Math.floor(Date.now() / DAY));
-    if (o.row("SELECT v FROM meta WHERE k = 'texts'")?.v === day) return;
-    o.rows('DELETE FROM texts WHERE at < ?', Date.now() - TTL_DAYS * DAY);
-    o.rows("INSERT OR REPLACE INTO meta (k, v) VALUES ('texts', ?)", day);
+    if (o.row("SELECT v FROM meta WHERE k = 'texts'")?.v !== day) {
+      o.rows('DELETE FROM texts WHERE at < ?', Date.now() - TTL_DAYS * DAY);
+      o.rows("INSERT OR REPLACE INTO meta (k, v) VALUES ('texts', ?)", day);
+    }
+    this.empty = !o.row('SELECT 1 AS x FROM texts LIMIT 1');
   }
 
   save() {
@@ -78,13 +81,16 @@ export class Texts {
     const k = ids.join(' ');
     const p = this.pairs.get(k);
     if (p) return p;
-    const row = this.o.row('SELECT a, b, v, at FROM texts WHERE a = ? AND b = ?', ...ids);
-    if (row) return this.read(row);
+    if (!this.empty) {
+      const row = this.o.row('SELECT a, b, v, at FROM texts WHERE a = ? AND b = ?', ...ids);
+      if (row) return this.read(row);
+    }
     return make ? this.put({ k, ids, l: [], r: [0, 0], x: [0, 0], y: [0, 0], at: 0 }) : null;
   }
 
   // 이 사원에게 보이는 대화들, 새것부터 [{p: 쌍, i: 내 쪽, l: 보이는 말, n: 안 읽은 수}]
   list(id) {
+    if (this.empty) return [];
     let keys = this.lists.get(id);
     if (!keys) {
       keys = new Set();
@@ -134,7 +140,7 @@ export class Texts {
   // 못 보내는 까닭. 보낼 수 있으면 null
   refusal(id, to) {
     if (to === id) return '나에게는 문자를 보낼 수 없어요.';
-    const user = isId(to) ? this.o.row('SELECT banned FROM users WHERE id = ?', to) : null;
+    const user = isId(to) ? this.o.userById(to) : null;
     if (!user) return '퇴사했거나 없는 사원이에요.';
     if (user.banned) return '지금은 문자를 받을 수 없는 사원이에요.';
     if (this.o.tooMany(`dm:${id}`, ...BURST)) return '조금 천천히 보내 주세요. 10초에 6개까지 보낼 수 있어요.';
@@ -165,6 +171,7 @@ export class Texts {
 
   // pic: 붙인 사진 [번호, 가로, 세로]
   add(from, to, m, pic) {
+    this.empty = false;
     const p = this.get(from, to, true);
     const i = p.ids.indexOf(from);
     // 때로 순서를 매기고 읽은 때, 지운 때와 견주므로 겹치지 않게 한다

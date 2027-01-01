@@ -9,6 +9,7 @@ export class Box extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.w = 0;
+    this.ready = false;
   }
 
   rows(query, ...args) {
@@ -27,9 +28,11 @@ export class Box extends DurableObject {
   // gone 은 지운 사진의 번호. 그 사진을 가지고 있던 다른 기기도 지우게 하려고 남긴다
   open() {
     this.w = 0;
+    if (this.ready) return;
     this.rows(`CREATE TABLE IF NOT EXISTS photos (
       at INTEGER PRIMARY KEY, f TEXT NOT NULL, r TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, n INTEGER NOT NULL, img BLOB NOT NULL)`);
     this.rows('CREATE TABLE IF NOT EXISTS gone (at INTEGER PRIMARY KEY)');
+    this.ready = true;
   }
 
   sum() {
@@ -49,17 +52,22 @@ export class Box extends DurableObject {
   put(items, max) {
     this.open();
     const took = [];
-    let { n } = this.sum();
+    let { n, bytes } = this.sum();
+    const ats = JSON.stringify(items.map((p) => p.at));
+    const gone = new Set(this.rows('SELECT at FROM gone WHERE at IN (SELECT value FROM json_each(?))', ats).map((r) => r.at));
+    const have = new Set(this.rows('SELECT at FROM photos WHERE at IN (SELECT value FROM json_each(?))', ats).map((r) => r.at));
     for (const p of items) {
-      if (this.rows('SELECT 1 AS x FROM gone WHERE at = ?', p.at).length) continue;
-      if (!this.rows('SELECT 1 AS x FROM photos WHERE at = ?', p.at).length) {
+      if (gone.has(p.at)) continue;
+      if (!have.has(p.at)) {
         if (n >= max) continue;
         this.rows('INSERT INTO photos (at, f, r, w, h, n, img) VALUES (?, ?, ?, ?, ?, ?, ?)', p.at, p.f, p.r, p.w, p.h, p.img.byteLength, p.img.slice().buffer);
+        have.add(p.at);
         n += 1;
+        bytes += p.img.byteLength;
       }
       took.push(p.at);
     }
-    return { took, ...this.sum(), w: this.w };
+    return { took, n, bytes, w: this.w };
   }
 
   drop(ats) {
@@ -79,6 +87,7 @@ export class Box extends DurableObject {
 
   // 퇴사한 사원의 것. 통째로 비운다
   async wipe() {
+    this.ready = false;
     await this.ctx.storage.deleteAll();
   }
 }
