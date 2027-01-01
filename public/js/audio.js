@@ -1704,11 +1704,45 @@ export class GameAudio {
   _stopMusic() {
     const m = this._music; if (!m) return; this._music = null; m.dead = true; clearInterval(m.tick);
     const t = this.ctx.currentTime; this._to(m.out.gain, 0, 0.35, t);
-    for (const s of m.live) quiet(() => s.stop(t + 2)); if (!this._off) setTimeout(() => quiet(() => m.out.disconnect()), 2400);
+    for (const s of m.live) quiet(() => s.stop(t + 2));
+    if (m.media) {
+      const b = m.media;
+      setTimeout(() => quiet(() => { if (this._music?.media !== b) { b.el.pause(); b.el.currentTime = 0; } b.src.disconnect(m.out); m.out.disconnect(); }), 1500);
+    } else if (!this._off) setTimeout(() => quiet(() => m.out.disconnect()), 2400);
   }
   _startMusic(kind) {
     const c = this.ctx, st = STYLES[kind], m = (this._music = { kind, st, live: new Set(), out: this._g(0, this._musBus), t: c.currentTime + 0.25, bar: 0, s: { key: 0, prev: null, mel: null }, dead: false });
-    m.out.gain.setValueAtTime(0, c.currentTime); this._to(m.out.gain, st.lv, 0.8); m.s.key = pickOf(st.keys);
+    m.out.gain.setValueAtTime(0, c.currentTime);
+    // 공포 테마는 무료 CC0 오디오 트랙(horror_bgm.mp3)을 우선 루프 재생하고, 실패 시 합성 공포 드론으로 자동 폴백
+    if (kind === 'horror' && !this._off && typeof Audio === 'function') {
+      try {
+        if (!this._horrorBgm) {
+          const el = new Audio('assets/horror/horror_bgm.mp3');
+          el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+          const src = c.createMediaElementSource(el);
+          this._horrorBgm = { el, src };
+        }
+        const b = this._horrorBgm;
+        m.media = b;
+        b.src.connect(m.out);
+        this._to(m.out.gain, 0.56, 1.3);
+        const p = b.el.play();
+        if (p?.catch) p.catch(() => {
+          if (m.dead) return;
+          m.media = null;
+          quiet(() => b.src.disconnect(m.out));
+          this._startSynthMusic(m);
+        });
+        return;
+      } catch {
+        // 미디어 요소 생성 실패 시 합성 드론으로 폴백
+      }
+    }
+    this._startSynthMusic(m);
+  }
+  _startSynthMusic(m) {
+    const c = this.ctx, st = m.st;
+    this._to(m.out.gain, st.lv, 0.8); m.s.key = pickOf(st.keys);
     const begin = () => {
       if (m.dead) return; m.t = Math.max(m.t, c.currentTime + 0.1);
       const pump = () => quiet(() => {

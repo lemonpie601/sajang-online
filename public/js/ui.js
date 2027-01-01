@@ -88,6 +88,7 @@ export function idCard(p, back) {
 
 /* ── 명함 ── */
 export function personCard(e, G) {
+  if (G.horror?.active) return toast('공포 모드에서는 명함을 열 수 없어요.', 2200);
   use(G); const p = e.prof, hidden = G.hidden.has(p.id), mine = itemOf(G.me.i), theirs = itemOf(e.i), near = !e.gone && (!e.f || e.f === G.floor), go = (f) => () => { close(); f(); }, act = (ic, text, f, className = '') => ib(ic, text, { className, disabled: !near, onclick: go(f) });
   open('명함', [desk(bizcard(p, hidden ? null : e.avatar || e.actor?.avatar)),
     hidden && note('가려 둔 사원이에요. 그림과 말이 내 화면에 나오지 않아요.'),
@@ -103,6 +104,7 @@ export function report(p, G, { pic } = {}) {
   open('신고하기', [h('p', { textContent: pic ? `${p.name} 사원이 보낸 이 사진을 신고할까요? 신고하면 관리자가 이 사진을 볼 수 있고, 내 화면에서 이 사원을 가려요.` : `${p.name} 사원을 신고할까요? 관리자가 캐릭터 그림은 물론 증명사진, 사원증, 물건 그림까지 모두 확인해요.` }), h('label', { className: 'field' }, '이유', sel), foot(h('button', { className: 'main', textContent: '신고 보내기', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await G.net.api('/api/report', { method: 'POST', body: { id: p.id, reason: sel.value, pic } }); G.hide(p.id, true); close(); toast('신고했어요. 내 화면에서는 바로 가려 둘게요.'); } catch (x) { toast(x.message); sfx('error'); } finally { b.disabled = false; } } }), h('button', { textContent: '그만두기', onclick: close }))]);
 }
 export function cardBinder(G) {
+  if (G.horror?.active) return toast('공포 모드에서는 명함첩을 열 수 없어요.', 2200);
   use(G); const l = daily.cards(); if (!l.length) return open('명함첩', blank('cards', '아직 받은 명함이 없어요', '사원을 누르고 내 명함을 먼저 건네 보세요.'), { sound: 'paper' });
   // 지금 접속해 있으면 최신 모습, 아니면 명함에 적힌 모습
   const face = (p) => { if (G.hidden.has(p.id)) return null; const on = G.people.get(p.id); return on?.avatar || (p.look || p.sp ? new Avatar(G.net.solo ? { ...p, sp: {} } : p) : null); };

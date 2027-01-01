@@ -167,6 +167,7 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!busy() && !bo
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function tap(x, y) {
   if (busy() || G.lens) return; ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); if (G.play.acts) return void G.play.poke(ndc.x, ndc.y); ray.setFromCamera(ndc, camera); const car = inCab(); if (car) { const hit = ray.intersectObjects(lifts.copMeshes(car))[0]; if (hit && lifts.tap(car, hit.uv) !== null) return; }
+  if (horror?.active) return;
   const list = []; for (const e of IA.drops.values()) if (e.b) list.push([e.b.mesh, () => { if (Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.4) G.pickDrop(e); else hud.toast('조금 더 가까이 가야 해요.'); }]); for (const e of people.values()) if (e.actor && e.actor.root.visible && !e.disguise) list.push([e.actor.mesh, () => openPerson(e)]); for (const n of npcs.list) if (n.ok) list.push([n.b.mesh, () => { if (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 3.4) talkTo(n); else hud.toast('조금 더 가까이 가야 해요.', 1800); }]);
   let best = null; for (const [m, fn] of list) { const h = ray.intersectObject(m)[0]; if (h && h.distance < 14 && (!best || h.distance < best.d)) best = { d: h.distance, p: h.point, fn }; } if (best && space.ray(camera.position.x, camera.position.y, camera.position.z, best.p.x, best.p.y, best.p.z, 0, 1.5) > 0.96) best.fn();
 }
@@ -204,11 +205,23 @@ function findActs() {
     let g = null, near = 2.05; for (const d of fl.doors) { if (d.kind !== 'gate') continue; const q = Math.hypot(d.x - p.x, d.z - p.z); if (d.open > 0.45 && d.mine && gateIn(d, p, 2)) { g = null; break; } if (q < near && d.open < 0.45 && d.unlockedUntil <= time) { near = q; g = d; } } // 이미 열린 통로 앞에서는 옆 통로를 권하지 않는다
     if (g) put(g.x + (p.z > g.z ? 0.2 : -0.2), g.z, 2, { id: 'gate:' + g.id, label: '사원증 찍기', y: 1.05, turn: -0.25, w: -1.1, run: () => openGate(g) });
   }
-  const pc = c ? null : nearestPc(fl.acts, p); if (!c) fl.acts.forEach((a, i) => { const need = a.type === 'pc' ? a === pc : a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true; if (need) put(...spotOf(a, p), a.on ? (a.type === 'call' || a.type === 'tv' ? 1.5 : a.type === 'draw' ? 1.25 : a.type === 'pc' && me.seat ? 1.15 : ARM) : 0.8, { id: 'a' + i, low: true, front: [a.x, a.z], label: a.type === 'call' && lifts.coming() ? `엘리베이터 오는 중, 지금 ${lifts.coming()}` : a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : a.type === 'call' ? -1 : a.type === 'look' ? (a.auto ? 0.3 : -0.1) : -0.25 }); }); if (!c) { IA.find(put, me.seat); G.play.find(put); G.tv.find(put, me.seat); G.music.find(put); }
-  for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.35, { over: 2.1, id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.3, { over: 2, id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
-  for (const e of people.values()) if (e.f === me.f && e.actor && !e.disguise && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.35, { over: 2, id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.3, { over: 2, id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
-  // 밤 옥상에서는 언제든 불꽃놀이를 쏠 수 있다. 불꽃이 터지는 동안은 환호·단체 사진도 함께 뜬다
-  const outRoof = party.canFire && (!room || room.open);
+  const hMode = !!horror?.active;
+  const pc = c || hMode ? null : nearestPc(fl.acts, p);
+  if (!c) fl.acts.forEach((a, i) => {
+    if (hMode && a.type !== 'call') return;
+    const need = a.type === 'pc' ? a === pc : a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true;
+    if (need) put(...spotOf(a, p), a.on ? (a.type === 'call' || a.type === 'tv' ? 1.5 : a.type === 'draw' ? 1.25 : a.type === 'pc' && me.seat ? 1.15 : ARM) : 0.8, { id: 'a' + i, low: true, front: [a.x, a.z], label: a.type === 'call' && lifts.coming() ? `엘리베이터 오는 중, 지금 ${lifts.coming()}` : a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : a.type === 'call' ? -1 : a.type === 'look' ? (a.auto ? 0.3 : -0.1) : -0.25 });
+  });
+  if (!c) {
+    G.play.find(put);
+    if (!hMode) { IA.find(put, me.seat); G.tv.find(put, me.seat); G.music.find(put); }
+  }
+  if (!hMode) {
+    for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.35, { over: 2.1, id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.3, { over: 2, id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
+    for (const e of people.values()) if (e.f === me.f && e.actor && !e.disguise && !hidden.has(e.id)) { put(e.pos.x, e.pos.z, 1.35, { over: 2, id: 'p' + e.id, label: `${e.prof.name} 사원 명함 보기`, y: 1.25, run: () => openPerson(e), w: 0.05 }); if (me.i && itemOf(me.i).k !== 'trash') put(e.pos.x, e.pos.z, 1.3, { over: 2, id: 'q' + e.id, label: `${e.prof.name} 사원에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => IA.offer(e.id, 'item'), w: 0.1 }); }
+  }
+  // 밤 옥상에서는 언제든 불꽃놀이를 쏠 수 있다. 공포 모드에서는 비활성
+  const outRoof = !hMode && party.canFire && (!room || room.open);
   const baseP = { x: p.x, z: p.z, y: p.y + 1.2 };
   const fireAct = outRoof && { ...baseP, id: 'fire', label: party.open ? '불꽃놀이 더 쏘기' : '불꽃놀이 쏘기', run: () => party.launch() };
   const stopAct = outRoof && party.manual && { ...baseP, id: 'firestop', label: '불꽃놀이 끄기', run: () => party.stopFire() };
@@ -245,7 +258,7 @@ function node(id, first) { const { T } = chat, q = T.nodes[id]; if (!q) return e
 function askWork() { const { T } = chat, d = daily.today(), j = todays.map((q) => status(q, d.prog)).find((q) => !q.done); speak(j ? T.work.replace('{job}', j.text.split(': ').pop()) : T.nowork, [['다녀올게요', null], ['다른 얘기도 해요', T.start[(visits.get(chat.n.npc.id) || 0) % T.start.length]]]); }
 function endChat() { if (!chat) return; const { n, T } = chat; n.say = { m: T.bye, t: 4 }; chat = null; hud.said({ name: n.npc.name, img: n.b.img }, T.bye); hud.talk(null); }
 function giveNpc(n) { const it = itemOf(me.i), i = me.i, T = TALK[n.npc.id]; if (!it) return; IA.act(me, 'give'); IA.hold(null); audio.play('plastic_rustle', { x: n.x, z: n.z }); marks.burst(n.x, 1.6, n.z, '♥', 5); daily.bump('given'); fired(`npc:${n.npc.id}:${typeof i === 'string' ? i : 'thing'}`); chat = { n, T }; speak(T.gift[it.k] || T.gift.thing, [['맛있게 드세요', null], ['또 올게요', null]].slice(it.k === 'thing' ? 1 : 0)); }
-const openPerson = (e) => { release(); ui.personCard(e, G); };
+const openPerson = (e) => { if (horror?.active) return hud.toast('공포 모드에서는 명함을 열 수 없어요.', 2200); release(); ui.personCard(e, G); };
 
 /* 오늘의 업무: 부서와 날짜마다 다르다 */
 let todays = [], jobDay = ''; function planJobs() { todays = daysJobs(me.prof, net.solo); jobDay = `${daily.today().date}${me.prof.dept}${me.prof.rank}`; showJobs(); }
@@ -427,7 +440,7 @@ function send(now, force) {
 const party = (G.party = createParty({ scene, camera, audio, net, me, people, hidden, marks, pose: (k) => setPose(k), lite: plain, night: () => night || !!newYear(), toast: (m, ms) => hud.toast(m, ms) })), group = createGroupShot({ G, camera, me, people, hidden });
 let radioCh = 'auto';
 G.radio = { get ch() { return radioCh; }, set(ch) { radioCh = ch || 'auto'; music(); }, refresh: () => music() };
-function music() { if (G.music?.activeBgm) return audio.setMusic(G.music.activeBgm); if (radioCh !== 'auto') return audio.setMusic(radioCh === 'off' ? null : radioCh); if (horror?.active) return audio.setMusic('horror'); audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
+function music() { if (horror?.active) return audio.setMusic('horror'); if (G.music?.activeBgm) return audio.setMusic(G.music.activeBgm); if (radioCh !== 'auto') return audio.setMusic(radioCh === 'off' ? null : radioCh); audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
 
 /* ---------- 화면 표시 ---------- */
 const hud = createHud(G, {
