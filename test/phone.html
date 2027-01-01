@@ -70,6 +70,7 @@ for (const s of sizes) for (const act of acts) { const [w, h] = s.split('x').map
       if (/^play/.test(act)) import('./play-samples.js').then((x) => x.openPlay(G, act.slice(5), step));
       if (/^(read|shelf|reader|covers|readcheck|readplay|readall|readlock)(:|$)/.test(act)) import('./read-samples.js').then((x) => x.openRead(c, G, act, q, step));
       if (/^(open|thing|letter|opencheck|opendeal)(:|$)/.test(act)) import('./open-samples.js').then((x) => x.openSample(c, G, act, q, step));
+      if (/^look(:|$)/.test(act)) import('./look-samples.js').then((x) => x.openLook(c, G, act, q, step));
       if (/^login/.test(act)) import('./login-samples.js').then((x) => x.openLogin(c, G, act.slice(6)));
       if (/^tv/.test(act)) import('./tv-samples.js').then((x) => (act === 'tv:sheet' ? x.sheet(c, G) : x.openTv(c, G, act.slice(3), step)));
       if (act === 'chat') openChat(c, G, step); if (act === 'bag') openBag(c, G, step);
