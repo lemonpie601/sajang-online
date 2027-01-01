@@ -51,6 +51,17 @@ export const SAMPLES = {
   },
   async boardAfter(c, G, q) { for (const t of (q.get('press') || '').split(',').filter(Boolean)) { await new Promise((ok) => setTimeout(ok, 500)); [...c.document.querySelectorAll('#phone button, #dlg button')].find((b) => b.offsetParent && (b.textContent + (b.getAttribute('aria-label') || '')).includes(t))?.click(); } },
 
+  // 메일함: 서버 흉내를 내서 사원들의 메일도 주고받는다. 간부들의 메일은 흉내 없이 진짜로 온다. crowd 와 같이 쓴다: do=pc:mail&crowd  a={"id":1} 그 메일부터, solo 를 붙이면 혼자 보기, slow 본문이 안 온다
+  mail(c, G, q) {
+    if (q.has('solo')) return; const net = G.net, me = G.me.prof, P = [...G.people.values()].map((e) => e.prof).slice(0, 4), soon = (f) => setTimeout(f, 150); net.solo = false; net.live = true; if (!P.length) return;
+    const T = [['옥상 사진 보내 드려요', '아까 찍은 사진은 게시판에 올려 뒀어요.\n\n다음에는 밤에도 한번 가 봐요. 별이 잘 보인대요.'], ['회의실 예약 바꿨습니다', '2층 회의실 B를 3시에서 4시로 옮겼어요.\n혹시 안 되는 분은 답장 주세요.'], ['인수인계 문서 제목이 아주아주 길어서 한 줄에 다 안 들어가는 메일', '제목이 길 때 어떻게 보이는지 보려고요.']];
+    let n = 100; const inn = T.map(([k, m], i) => ({ id: i + 1, p: P[i % P.length], k, m, g: m.replace(/\s+/g, ' ').slice(0, 60), at: Date.now() - (i * 190 + 12) * 6e4, r: i ? 1 : 0 })), out = [{ id: 50, p: P[0], k: '라테 잘 마셨어요', m: '고마워요! 다음에는 제가 살게요.', g: '고마워요! 다음에는 제가 살게요.', at: Date.now() - 4e6, r: 1 }], bare = ({ m, ...x }) => x;
+    net.send = (x) => {
+      if (x.t === 'mails') soon(() => net.emit('mails', { in: inn.map(bare), out: out.map(bare) })); if (x.t === 'mailo' && !q.has('slow')) soon(() => net.emit('mailo', { id: x.id, m: [...inn, ...out].find((y) => y.id === x.id).m }));
+      if (x.t === 'mail') soon(() => (/거절/.test(x.k) ? net.emit('error', { code: 'mail', message: '메일은 10초에 한 통 보낼 수 있어요. 조금 뒤에 보내 주세요.', q: x.q }) : net.emit('mail', { me: 1, id: ++n, p: P.find((p) => p.id === x.to), k: x.k, m: x.m, at: Date.now(), q: x.q }))); if (x.t === 'mailx') soon(() => net.emit('mailx', { ids: [x.id] }));
+    };
+    if (q.has('ring')) setTimeout(() => net.emit('mail', { me: 0, id: 90, p: P[1], k: '점심 메뉴 정했어요?', g: '저는 국밥이요', at: Date.now() }), 2500); void me;
+  },
   async log(c) { Object.assign((await load(c, 'daily')).today(), { in: '09:02', minutes: 134, rooms: ['1F 로비', '1F 사내 카페', '2F 크리에이티브팀', 'RF 옥상정원'], jobs: ['카페에서 음료 받기', '화이트보드에 그리기', '다른 사원에게 명함 건네기'], met: ['한별', '도윤'], items: ['카페라테', '결재 서류'], cards: 2, given: 1, memo: '라테가 맛있었다' }); },
 
   // 고른 카메라(a={"cam":"cafe"}) 앞에 사원 셋을 세운다
