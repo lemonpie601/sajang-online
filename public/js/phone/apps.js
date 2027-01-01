@@ -16,6 +16,9 @@ export const APPS = {
   log: { name: '근무일지', icon: 'book', load: () => import('./log.js') },
   notice: { name: '회사 공지', icon: 'all', load: () => import('./notice.js') },
   album: { name: '사진첩', icon: 'image', load: () => import('./album.js') },
+  memo: { name: '메모장', icon: 'memo', load: () => import('../pc/memo.js') },
+  paint: { name: '그림판', icon: 'paint', load: () => import('../pc/paint.js') },
+  mines: { name: '반려 찾기', icon: 'reject', load: () => import('../pc/mines.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
 export const PHONE = ['texts', 'camera', 'album', 'board', 'cctv'];
