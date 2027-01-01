@@ -30,6 +30,8 @@ const P = {
   radio: '<path d="M9 18V6.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M9 10.5l10-2"/>',
   music: '<path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="13.5" width="4" height="6.5" rx="1.5"/><rect x="17" y="13.5" width="4" height="6.5" rx="1.5"/>',
   bluetooth: '<path d="M7 7.5l10 9-5 4V3.5l5 4-10 9"/>',
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  unfull: '<path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/>',
 };
 const NS = 'http://www.w3.org/2000/svg';
 export function icon(name) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', `ic ic-${name}`); s.setAttribute('aria-hidden', 'true'); s.innerHTML = P[name] || P.star; return s; }

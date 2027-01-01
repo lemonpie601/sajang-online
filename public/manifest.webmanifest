@@ -1,0 +1,19 @@
+{
+  "name": "사장컴퍼니 온라인 사옥",
+  "short_name": "온라인 사옥",
+  "description": "내 캐릭터 그림과 사원증으로 출근하는 사장컴퍼니 3D 온라인 사옥",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0c0c0d",
+  "theme_color": "#0c0c0d",
+  "icons": [
+    {
+      "src": "assets/logo_symbol.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

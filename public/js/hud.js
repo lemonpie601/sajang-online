@@ -30,11 +30,40 @@ export function createHud(G, handlers = {}) {
   const list = $('#hPeople'), menu = pop($('#hMenuBtn'), $('#hMenu'), () => { drawMe(); renderPeople(); $('#hMenu').scrollTop = 0; on('onMenu', 'people'); });
   $('#hMenuNav').append(...MENU.map(([k, n, ic]) => h('button', { type: 'button', onclick: () => { menu.set(false); on('onMenu', k); } }, icon(ic), n)));
   $('#hMenuClose').addEventListener('click', () => { menu.set(false); $('#hMenuBtn').focus(); });
-  // 모바일 햄버거 빠른 조작: 시점 전환, 감정·동작, 대화
+  // 모바일 햄버거 빠른 조작: 시점 전환, 감정·동작, 대화, 전체화면
+  const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || !!navigator.standalone;
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const canFs = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+  function toggleFull() {
+    click();
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); return; }
+    const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+    if (!req) { toast('공유 → 홈 화면에 추가를 누르면 주소창 없이 전체화면으로 쓸 수 있어요.', 4500); return; }
+    Promise.resolve(req.call(document.documentElement)).catch(() => toast('이 브라우저에서는 홈 화면에 추가로 전체화면을 쓸 수 있어요.', 4200));
+  }
+  const fullBtn = $('#hFullBtn');
+  if (fullBtn) {
+    if (standalone || !canFs()) fullBtn.hidden = true;
+    fullBtn.addEventListener('click', () => { fullBtn.blur(); toggleFull(); });
+  }
   const qView = h('button', { type: 'button', onclick: () => { click(); on('onView', view === 1 ? 3 : 1); } });
   const qEmo = h('button', { type: 'button', onclick: () => { click(); menu.set(false); tray.set(true); } }, icon('mood'), h('span', { textContent: '감정·동작' }));
   const qChat = h('button', { type: 'button', onclick: () => { click(); menu.set(false); chat.set(true); } }, icon('talk'), h('span', { textContent: '대화' }));
-  $('#hMenuQuick')?.append(qView, qEmo, qChat);
+  const qFull = h('button', { type: 'button', onclick: () => { menu.set(false); toggleFull(); } }, icon('full'), h('span', { textContent: '전체화면' }));
+  if (standalone) qFull.hidden = true;
+  $('#hMenuQuick')?.append(qView, qEmo, qChat, qFull);
+  function syncFull() {
+    const onFs = !!fsEl();
+    if (fullBtn) {
+      fullBtn.replaceChildren(icon(onFs ? 'unfull' : 'full'));
+      fullBtn.setAttribute('aria-label', onFs ? '전체화면 나가기' : '전체화면');
+      fullBtn.dataset.tip = onFs ? '전체화면 나가기' : '전체화면';
+    }
+    qFull.replaceChildren(icon(onFs ? 'unfull' : 'full'), h('span', { textContent: onFs ? '화면 축소' : '전체화면' }));
+  }
+  document.addEventListener('fullscreenchange', syncFull);
+  document.addEventListener('webkitfullscreenchange', syncFull);
+  syncFull();
   const talkBtn = $('#hTalkBtn'), talkBadge = h('em', { hidden: true, 'aria-hidden': 'true' });
   talkBtn?.append(talkBadge);
   talkBtn?.addEventListener('click', () => { click(); chat.toggle(); });
@@ -113,7 +142,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
   function blocks(more = []) {
-    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
   }
   function measure(now) {
