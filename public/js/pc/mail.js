@@ -90,7 +90,7 @@ export default function mailApp({ G, sfx, mq, title, wide }, arg) {
       send.disabled = true; send.lastChild.textContent = '보내는 중'; const r = await M.send(); if (!on) return; send.disabled = false; send.lastChild.textContent = '보내기'; if (r.error) { if (r.told) return sfx('error'); return fail(r.error); }
       toast(`${r.x.p.name} 사원에게 보냈어요.`); sfx('card_swish'); if (at !== 'write') return fill(); box = true; sel = null; if (two.matches) show(r.x.id); else { go('list'); fill(); rest(); }
     }
-    pane.replaceChildren(h('div', { className: 'mlActs' }, up, h('span', { className: 'gap' }), left, btn('trash', '비우기', () => { M.draft = null; sfx('paper'); write(); }, 'quiet'), send), err, h('div', { className: 'mlDesk' }, form)); send.setAttribute('form', (form.id = 'mlForm')); send.onclick = (e) => { e.preventDefault(); post(); }; pick(); count();
+    pane.replaceChildren(h('div', { className: 'mlActs' }, up, h('span', { className: 'gap' }), left, btn('trash', '비우기', () => { M.draft = null; sfx('paper'); write(); }, 'quiet'), send), err, h('div', { className: 'mlDesk' }, form)); pane.scrollTop = 0; send.setAttribute('form', (form.id = 'mlForm')); send.onclick = (e) => { e.preventDefault(); post(); }; pick(); count();
     if (two.matches || wide) (d.p ? (d.k ? body : name) : who.querySelector('input')).focus({ preventScroll: true });
   }
 
