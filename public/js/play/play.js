@@ -77,13 +77,15 @@ export function createPlay(x) {
   for (const make of GAMES) { try { games.push(make(c)); } catch (e) { console.error(e); } }
   const each = (k, ...a) => { for (const g of games) if (g[k]) try { g[k](...a); } catch (e) { if (!g.bad) { g.bad = 1; console.error(e); } } };
   net.on('welcome', () => { each('reset'); net.send({ t: 'pl' }); }); net.on('pl', (m) => each('state', m)); net.on('down', () => each('reset'));
+  const hide = games.find((g) => g.fakes);
   return {
+    // 물건 숨바꼭질(hide.js)이 몸과 할 일과 길을 바꾸는 것: body 변한 몸(없으면 null), acts 하는 동안의 할 일 목록(없으면 null), solids 놓인 물건에 부딪히는 영역, movers 혼자 움직이는 물건, poke 찌르기
+    get body() { return hide?.body || null; }, get acts() { return hide?.acts || null; }, solids: () => hide?.solids() || [], movers: () => hide?.movers() || [], poke: (x, y) => !!hide?.poke(x, y), tags: (tag) => hide?.tags(tag),
     // 명함에서 바로 묻기
     ask(id, to) { const e = people.get(to); if (!e) return toast('방금 자리를 떠났어요.'); if (dist(e) > REACH) return toast('조금 더 가까이 가야 해요.'); games.flatMap((g) => g.items || []).find((o) => o.id === id)?.run(e); },
     get open() { return !box.hidden || [...panes.values()].some((p) => p.free); }, menu, toggle, games, c,
     // 숨바꼭질의 술래라서 CCTV 가 닫혀 있을 시간(초). 술래가 아니면 0
     get seeking() { return games.find((g) => g.seeking)?.seeking || 0; },
-    tap(ray) { for (const g of games) if (g.tap?.(ray)) return true; return false; },
     // 가까이에서 춤추거나 손뼉 치는 사원이 있으면 따라 할 수 있다
     find(put) { for (const e of here(3.2)) if (['dance', 'clap', 'cheer', 'wave', 'bow'].includes(e.pose) && me.pose !== e.pose) { put(e.pos.x, e.pos.z, 2.6, { over: 3.2, turn: 0, id: 'j' + e.id, label: `${e.prof.name} 사원과 같이 ${{ dance: '춤추기', clap: '박수 치기', cheer: '만세 하기', wave: '손 흔들기', bow: '인사하기' }[e.pose]}`, y: 1.25, w: -0.1, run: () => G.setPose(e.pose) }); break; } each('find', put); },
     update(dt) { for (const e of [me, ...people.values()]) if (e.gest && (e.gest.t -= dt) <= 0) e.gest = null; each('update', dt); },

@@ -130,7 +130,7 @@ function refreshColliders() {
       ? { x: d.x, z: d.z, hw: d.w / 2 + 0.04, hd: 0.06, y0: 0, h: 1.35, ry: 0 }
       : { x: d.x, z: d.z, hw: 0.06, hd: d.w / 2 + 0.04, y0: 0, h: 1.35, ry: 0 }
   ));
-  space.setExtra([...lifts.colliders(), ...gates]);
+  space?.setExtra([...lifts.colliders(), ...gates, ...(G.play?.solids() || [])]);
 }
 // 층을 옮긴다. cab: 타고 온 엘리베이터 칸, stair: {room, dir}
 function changeFloor(f, cab, stair) {
@@ -164,14 +164,13 @@ const drop = (e) => { if (!drag || drag.id !== e.pointerId) return; const t = dr
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!busy() && !boards.on && hud.wheel(e)) return; if (view === 1) { if (!busy() && !boards.on) IA.wheel(e); return; } dist = Math.max(1.3, Math.min(7, dist * (1 + Math.sign(e.deltaY) * 0.12))); }, { passive: false });
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function tap(x, y) {
-  if (busy() || G.lens) return; ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, camera); const car = inCab(); if (car) { const hit = ray.intersectObjects(lifts.copMeshes(car))[0]; if (hit && lifts.tap(car, hit.uv) !== null) return; }
-  if (G.play.tap(ray)) return;
+  if (busy() || G.lens) return; ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); if (G.play.acts) return void G.play.poke(ndc.x, ndc.y); ray.setFromCamera(ndc, camera); const car = inCab(); if (car) { const hit = ray.intersectObjects(lifts.copMeshes(car))[0]; if (hit && lifts.tap(car, hit.uv) !== null) return; }
   const list = []; for (const e of IA.drops.values()) if (e.b) list.push([e.b.mesh, () => { if (Math.hypot(e.x - me.pos.x, e.z - me.pos.z) < 2.4) G.pickDrop(e); else hud.toast('조금 더 가까이 가야 해요.'); }]); for (const e of people.values()) if (e.actor && e.actor.root.visible && !e.disguise) list.push([e.actor.mesh, () => openPerson(e)]); for (const n of npcs.list) if (n.ok) list.push([n.b.mesh, () => { if (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 3.4) talkTo(n); else hud.toast('조금 더 가까이 가야 해요.', 1800); }]);
   let best = null; for (const [m, fn] of list) { const h = ray.intersectObject(m)[0]; if (h && h.distance < 14 && (!best || h.distance < best.d)) best = { d: h.distance, p: h.point, fn }; } if (best && space.ray(camera.position.x, camera.position.y, camera.position.z, best.p.x, best.p.y, best.p.z, 0, 1.5) > 0.96) best.fn();
 }
 // 조준점이 가리키는 것을 한다. 가까이 할 일이 없으면 그 자리의 사람이나 엘리베이터 버튼을 누른 것으로 본다
-function shoot() { if (hud.runPicked()) return; const a = choices.find((c) => !/^(up|cop)/.test(c.id)); if (a) choose(a.id); else tap(innerWidth / 2, innerHeight / 2); }
-function setView(n) { view = n; if (n === 2 && fl && me.prof) roomyYaw(); if (n !== 2) store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); if (n === 1) aim.ask(); }
+function shoot() { if (G.play.poke()) return; if (hud.runPicked()) return; const a = choices.find((c) => !/^(up|cop)/.test(c.id)); if (a) choose(a.id); else tap(innerWidth / 2, innerHeight / 2); }
+function setView(n) { if (G.play?.body && n !== 3) return; view = n; if (n === 2 && fl && me.prof) roomyYaw(); if (n !== 2) store.set({ view: n }); hud.setView(n); camera.fov = baseFov(); camera.updateProjectionMatrix(); if (n === 1) pitch = Math.max(-0.4, Math.min(0.4, pitch)); snapCam(); audio.play('ui_click'); fired('view'); if (n === 1) aim.ask(); }
 function jump() { if (busy() || me.air) return; if (boards.on) return boards.stop(); if (me.seat) return stand(); setPose(null); me.vy = 4.6; me.air = true; audio.play('jump', { gain: 0.6 }); }
 function setPose(k, seat) { if (k === me.pose && !seat) k = me.seat ? 'sit' : null; me.pose = k; me.actor?.setPose(k); net.send({ t: 'pose', a: k, ...(me.seat && k ? { s: me.seat.n } : {}) }); if (k && k !== 'sit') { audio.play('emote_' + k); fired('pose'); } if (view === 1 && k && k !== 'sit') hud.toast('3인칭으로 바꾸면 표정이 보여요.', 2500); }
 function stand(quiet) { const s = me.seat; if (!s) return; me.seat = null; let [x, z] = s.back; if (Math.hypot(x - s.x, z - s.z) > 1.6 || !clearAt(x, z)) for (let i = 0; i < 24; i++) { const a = s.h + (i >> 1) * (i % 2 ? 1 : -1) * 0.55, d = 0.55 + (i / 8 | 0) * 0.3; if (clearAt(s.x + Math.sin(a) * d, s.z + Math.cos(a) * d)) { x = s.x + Math.sin(a) * d; z = s.z + Math.cos(a) * d; break; } } me.pos.x = x; me.pos.z = z; me.pos.y = space.ground(x, z, 0.3); setPose(null); if (!quiet) audio.play('chair', { gain: 0.5 }); }
@@ -193,6 +192,7 @@ const inCab = () => (fl && me.prof ? lifts.inside(me.pos) : null);
 // 지금 할 수 있는 일을 가까운 순서로 모은다. 할 일이 없으면 아무것도 안 보인다
 let choices = [];
 function findActs() {
+  if (G.play.acts) return G.play.acts;
   const p = me.pos, c = inCab(), cop = c && lifts.mine === c.i ? [['cop', '층 버튼 누르기', () => panel(c)], ...(lifts.here(c) ? [lifts.open(c) ? ['cop1', '문 열어 두기', () => lifts.hold(c, true)] : ['cop1', '문 열기', () => lifts.hold(c, true)]] : []), ...(lifts.open(c) ? [['cop2', '문 닫기', () => lifts.hold(c, false)]] : [])].map(([id, label, run]) => ({ id, label, x: p.x, z: p.z, y: 1.3, run })) : []; if (hud.busy) return cop.slice(0, 1);
   // 팔이 닿고, 마주 보고, 사이에 막힌 것이 없는 것만. 이미 떠 있던 것은 조금 더 봐주고, 터치는 조금 넉넉하게 본다. 붙잡은 1인칭은 조준점이 정한다
   const list = [], was = new Set(choices.map((q) => q.id)), fx = view === 1 ? -Math.sin(yaw) : Math.sin(me.heading), fz = view === 1 ? -Math.cos(yaw) : Math.cos(me.heading), lax = coarse ? 0.15 : 0, put = (x, z, far, o) => { if (Math.abs(x - p.x) > 2.6 || Math.abs(z - p.z) > 2.6) return; const k = (was.has(o.id) ? KEEP : 0) + lax, d = reaches(space, p, fx, fz, x, z, { far: far + k, turn: aim.locked ? -1 : (o.turn ?? 0.3) - k, low: o.low, over: o.over ? o.over + k : 0, front: o.front }); if (d < 0) return; list.push({ y: 1.05, ...o, x, z, s: d - 0.5 * (d > 0.05 ? ((x - p.x) * fx + (z - p.z) * fz) / d : 1) + (o.w || 0) }); };
@@ -276,11 +276,11 @@ function nudgeGate(dt) {
 function updateDoors(dt) {
   doorWho.length = 0; doorWho.push(me.pos);
   for (const e of people.values()) if (e.f === me.f && e.actor) doorWho.push(e.pos);
-  for (const n of npcs.list) if (n.moving) doorWho.push(n);
+  for (const n of npcs.list) if (n.moving) doorWho.push(n); for (const q of G.play.movers()) doorWho.push(q);
   let gateColChanged = false;
   for (const d of fl.doors) {
     if (d.kind === 'gate') {
-      const holdingMe = d.open > 0.3 && gateIn(d, me.pos); let other = null; for (let i = 1; i < doorWho.length; i++) if (gateIn(d, doorWho[i], d.want ? 1.15 : 1.35)) { other = doorWho[i]; break; } // 다른 사원과 간부는 다가오면 열린다
+      const holdingMe = d.open > 0.3 && gateIn(d, me.pos); let other = G.play.acts && gateIn(d, me.pos, 1.35) ? me.pos : null; /* 숨바꼭질을 하는 동안에는 찍지 않아도 열린다 */ for (let i = 1; i < doorWho.length; i++) if (gateIn(d, doorWho[i], d.want ? 1.15 : 1.35)) { other = doorWho[i]; break; } // 다른 사원과 간부는 다가오면 열린다
       if (d.mine && !holdingMe && d.open > 0.9 && Math.sign(me.pos.z - d.z) === -d.dir) { d.mine = false; d.unlockedUntil = Math.min(d.unlockedUntil, time + 0.5); } // 지나갔으면 곧 닫는다
       const w = d.unlockedUntil > time || holdingMe || other ? 1 : 0; if (w !== d.want) { d.want = w; if (w && d.unlockedUntil <= time && other) { if (d.open < 0.05) d.dir = other.z > d.z ? 1 : -1; audio.play('autodoor_open', { x: d.x, z: d.z, gain: 0.4 }); } else if (!w) audio.play('autodoor_close', { x: d.x, z: d.z, gain: 0.45 }); }
       d.lamp(w ? LAMP.go : d.no > time ? LAMP.no : LAMP.idle);
@@ -305,11 +305,11 @@ G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out
 
 function updateMe(dt) {
   let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (view === 2) ix = -ix; /* 카메라가 마주 보므로 화면의 오른쪽은 캐릭터의 왼쪽이다 */ if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
-  if (me.seat) { if (len > 0.3) stand(); else { me.move = 0; return; } }
+  if (me.seat) { if (len > 0.3) stand(); else { me.move = 0; return; } } const B = G.play.body; if (B?.held) { me.vel.set(0, 0, 0); me.move = 0; return; }
   if (boards.on && len > 0.3) boards.stop(); // 걸으면 그리기를 그만둔다
-  const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * (B?.k || 1) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
   if (len > 0.05 && me.pose) setPose(null);
-  const v = Math.hypot(me.vel.x, me.vel.z), n = Math.max(1, Math.ceil(v * dt / 0.1)); for (let i = 0; i < n; i++) { me.pos.x += me.vel.x * dt / n; me.pos.z += me.vel.z * dt / n; space.push(me.pos, R); }
+  const v = Math.hypot(me.vel.x, me.vel.z), n = Math.max(1, Math.ceil(v * dt / 0.1)); for (let i = 0; i < n; i++) { me.pos.x += me.vel.x * dt / n; me.pos.z += me.vel.z * dt / n; B ? B.push(space) : space.push(me.pos, R); }
   const g = space.ground(me.pos.x, me.pos.z, me.pos.y); me.gy = g; if (me.air) { me.vy -= 13.5 * dt; me.pos.y += me.vy * dt; if (me.pos.y <= g && me.vy < 0) { me.pos.y = g; me.air = false; me.actor.land = Math.min(1, -me.vy * 0.16); me.vy = 0; audio.play('land', { gain: 0.6 }); audio.play(stepOf(), { gain: 0.8 }); } } else if (g < me.pos.y - 0.32) { me.air = true; me.vy = 0; } else me.pos.y = damp(me.pos.y, g, 18, dt);
   if (v > 0.25 && len > 0.05) { const h = Math.atan2(me.vel.x, me.vel.z); me.heading = wrap(me.heading + wrap(h - me.heading) * (1 - Math.exp(-14 * dt))); } me.move = me.air ? 3 : v > 0.35 && len > 0.05 ? (v > 3.2 ? 2 : 1) : 0;
   if (!me.air && me.move) { stepAt += v * dt; if (stepAt > (me.move === 2 ? 1.15 : 0.72)) { stepAt = 0; audio.play(stepOf(), { gain: me.move === 2 ? 1 : 0.62 }); } }
@@ -341,7 +341,7 @@ function updateCam(dt) {
   if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
   pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
   camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
-  LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, 1);
+  LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, me.disguise ? 0 : 1);
   // 벽 뒤로 카메라가 나가지 않게 당긴다
   let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.high(camTo.x, camTo.z) - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
   // 계단이나 문틈처럼 뒤에 자리가 없으면 뒤통수로 화면을 채우지 않고 잠깐 눈높이로 본다. 자리가 나면 돌아온다
@@ -382,7 +382,7 @@ function updateTags(dt) {
   camera.updateMatrixWorld(); // 그리기 전이라 앞 화면의 카메라가 남아 있다. 돌아볼 때 이름표가 한 박자 늦게 따라오지 않게
   const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.disguise) continue; if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if ((m || s) && !me.disguise) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
   const now = Date.now(); for (const n of npcs.list) { if (!n.ok) continue; if (n.say && (n.say.t -= dt) <= 0) n.say = null; const m = chat?.n === n ? '' : n.say?.m || (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 6 && !n.moving && chat?.n !== n ? npcMutter(n.npc, n.i, now) : '') || ''; tag('n:' + n.npc.id, n.x, (n.b.ph || 1.7) + 0.1, n.z, n.npc.name, n.npc.dept, m, '', true); }
-  for (const t of [IA, G.read, G.music]) t.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
+  for (const t of [IA, G.read, G.music, G.play]) t.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
   tags.finish(dt);
 }
 
@@ -418,7 +418,7 @@ let moodT = 0; function moodMarks(dt) { if ((moodT += dt) < 0.55) return; moodT 
 // 방향이나 속도가 바뀌면 바로, 곧게 걷는 동안은 띄엄띄엄 보낸다. 사람이 많을수록 더 아낀다
 let sent = { x: 0, z: 0, h: 0, a: 0, y: 0 };
 function send(now, force) {
-  if (net.solo) return; const p = me.pos, a = me.move, gap = now - lastSend, h = a === 1 || a === 2 ? Math.atan2(me.vel.x, me.vel.z) : me.heading, beat = people.size > 120 ? 1000 : people.size > 40 ? 700 : 450; if (!force) { if (me.seat) return; if (gap < 90) return; const turn = Math.abs(wrap(h - sent.h)), off = Math.hypot(p.x - sent.x, p.z - sent.z); if (a === sent.a && !(a ? turn > 0.21 && gap > 160 || gap > beat : turn > 0.35 && gap > 300 || off > 0.05 && gap > 200 || Math.abs(p.y - sent.y) > 0.05)) return; }
+  if (net.solo) return; const p = me.pos, a = me.move, gap = now - lastSend, h = me.disguise ? me.spin || 0 : a === 1 || a === 2 ? Math.atan2(me.vel.x, me.vel.z) : me.heading, beat = people.size > 120 ? 1000 : people.size > 40 ? 700 : 450; if (!force) { if (me.seat) return; if (gap < 90) return; const turn = Math.abs(wrap(h - sent.h)), off = Math.hypot(p.x - sent.x, p.z - sent.z); if (a === sent.a && !(a ? turn > 0.21 && gap > 160 || gap > beat : turn > 0.35 && gap > 300 || off > 0.05 && gap > 200 || Math.abs(p.y - sent.y) > 0.05)) return; }
   lastSend = now; sent = { x: p.x, z: p.z, y: p.y, h, a }; net.send({ t: 'move', x: enc(p.x), y: enc(p.z), z: Math.max(-400, Math.min(800, Math.round(p.y * 100))), h: deg(h), a: force && me.pose ? 0 : a });
 }
 const party = (G.party = createParty({ scene, camera, audio, net, me, people, hidden, marks, pose: (k) => setPose(k), lite: plain, night: () => night || !!newYear(), toast: (m, ms) => hud.toast(m, ms) })), group = createGroupShot({ G, camera, me, people, hidden });
@@ -439,7 +439,7 @@ lifts = new Lifts(scene, { audio, inCab, rides: () => me.prof?.rank === 'staff',
 G.read = createRead({ G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.look = createLook({ G, hud, me, audio, fired, camera, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.open = createOpen({ G, hud, me, audio, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
-G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab });
+G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab, remesh: refreshColliders, light: () => light, renderer: () => renderer });
 G.tv = createTv({ G, camera, net, me, people, hidden, audio, fired, built, soft, quality: () => settings.quality, space: () => space, fl: () => fl, sendNow: () => send(Date.now(), true) });
 // 글쇠로 메뉴와 창 고르기. 다른 글쇠 처리(놀이, 폰)를 먼저 보게 맨 뒤에 둔다
 G.pick = createKeypick({ root: $('#hud'), menu: hud.menu, talk: hud.talkPick, closeAll: () => hud.closeAll(), locked: () => aim.locked, ready: () => !!me.prof && !paused && !boards.on, click: (gain) => audio.play('ui_click', { gain: gain || 1 }), chat: { get open() { return hud.chat.open; }, scroll(d) { const l = document.querySelector('.hcList:not([hidden])'); l?.scrollBy({ top: d * l.clientHeight * 0.7 }); } } });

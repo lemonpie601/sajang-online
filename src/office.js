@@ -14,6 +14,7 @@ import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
+import { VEIL } from './play/hide.js';
 import { PIC_BYTES, VIDEO_BYTES, Pics, durOf, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
@@ -468,6 +469,7 @@ export class Office extends DurableObject {
     for (const ws of ctx.getWebSockets()) {
       const a = this.state(ws);
       if (!a || a.dead || ws.readyState !== 1) continue;
+      if (a.f === VEIL) Object.assign(a, { f: a.hf || '1F', hf: undefined, v: null }); // 숨바꼭질은 메모리에만 있어서, 깨어나면 끝난 것이다
       if (a.id) this.addOnline(ws, a);
       else this.pending.add(ws);
     }
@@ -1906,6 +1908,17 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.broadcast({ t: 'ride', id: a.id, ...place(a) }, { except: ws });
   }
 
+  // 다른 층의 이동은 받지 못했으므로, 새 층에 있는 사람들의 현재 위치와 자세를 알려 준다.
+  showFloor(ws, f) {
+    const entry = this.wsMeta.get(ws)?.entry;
+    if (!entry) return;
+    let queued = false;
+    for (const p of this.floorSet(f)) {
+      if (p.ws !== ws && p.ws.readyState === 1 && this.post(entry, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }), false)) queued = true;
+    }
+    if (queued) this.tickLater();
+  }
+
   // 끝난 접속. dead 표시를 남겨서 close 이벤트가 와도 다시 처리하지 않는다.
   retire(ws) {
     this.pending.delete(ws);
@@ -1959,7 +1972,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     if (p) {
       const { ws, a } = p;
       a.rank = profile.rank;
-      const demoted = !canEnter(a.rank, a.f);
+      const demoted = !canEnter(a.rank, a.f === VEIL ? a.hf : a.f);
       if (a.rank !== 'staff') this.lifts.leave(ws, a, !demoted); // 예비사원은 1층까지라 탈 수 없다
       if (demoted || !canEnter(a.rank, a.v)) this.setCam(a.id, null);
       if (demoted) {
@@ -2286,6 +2299,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       k: tokenHash.slice(0, 16), // 어느 기기인지
     };
     this.pending.delete(ws);
+    this.play.hide.again(a);
     this.save(ws, a);
     this.addOnline(ws, a);
 
@@ -2293,7 +2307,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     const ml = this.mails.unread(a.id);
     const peopleParts = [];
     for (let k = 0; k < others.length; k += 1) {
-      const o = others[k].a;
+      const o = this.play.hide.seen(others[k].a);
       let head = this.profileHeads.get(o.id);
       if (!head && this.profile(o.id)) head = this.profileHeads.get(o.id);
       if (head) peopleParts.push(personJson(head, o));
@@ -2315,13 +2329,13 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       + (this.logins.of(a.id) ? `,"rec":${JSON.stringify(this.records.versions(a.id))}` : '')
       + '}';
     this.sendText(ws, welcome);
-    this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
+    this.broadcast({ t: 'join', p: { ...profile, ...place(this.play.hide.seen(a)), i: a.i, u: a.u } }, { except: ws });
   }
 
   peopleProfiles(list) {
     const profiles = this.profilesOf(list.map((p) => p.a.id));
     return list.filter((p) => profiles.has(p.a.id))
-      .map(({ a }) => ({ ...profiles.get(a.id), ...place(a), i: a.i, u: a.u }));
+      .map(({ a }) => ({ ...profiles.get(a.id), ...place(this.play.hide.seen(a)), i: a.i, u: a.u }));
   }
 
   allNotes() {
@@ -2378,6 +2392,10 @@ const HANDLERS = {
     const x = coord(msg.x);
     const y = coord(msg.y);
     if (x === null || y === null) return;
+    if (a.f === VEIL) {
+      this.play.hide.step(a, { x, y, z: height(msg.z), h: msg.h });
+      return;
+    }
     const move = MOVE_SET.has(msg.a) ? msg.a : 0;
     a.x = x;
     a.y = y;
@@ -2421,6 +2439,10 @@ const HANDLERS = {
       this.send(ws, { t: 'error', code: 'floor', message: '들어갈 수 없는 층이에요.' });
       return;
     }
+    if (a.f === VEIL && this.play.hide.enter(ws, a, msg)) {
+      this.showFloor(ws, msg.f);
+      return;
+    }
     this.dropMove(a);
     this.boards.leave(ws, a, ws);
     if (a.lc != null && msg.c !== a.lc) this.lifts.leave(ws, a, false); // 엘리베이터로 옮긴 것이 아니면 내린 것이다
@@ -2441,18 +2463,12 @@ const HANDLERS = {
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });
     this.speakers.movedFloor(a);
     this.play.moved(ws, a);
-    // 다른 층의 이동은 받지 못했으므로, 새 층에 있는 사람들의 현재 위치와 자세를 알려 준다.
-    if (entry) {
-      let queued = false;
-      for (const p of this.floorSet(a.f)) {
-        if (p.ws !== ws && p.ws.readyState === 1 && this.post(entry, JSON.stringify({ t: 'floor', id: p.a.id, ...place(p.a) }), false)) queued = true;
-      }
-      if (queued) this.tickLater();
-    }
+    this.showFloor(ws, a.f);
   },
 
   // 다른 층을 CCTV 로 본다. 지금 있는 사람들과 화이트보드의 그림을 한 번 주고, 그다음은 그 층의 moves, pose, 그림이 바뀐 것이 함께 온다. 못 보는 층이거나 숨바꼭질의 술래면 끈다.
   cam(ws, a, msg) {
+    if (a.f === VEIL) return; // 숨바꼭질에서 숨은 동안에는 그 층을 이 길로 보고 있다
     const f = canEnter(a.rank, msg.f) && msg.f !== a.f && !this.play.hide.seeks(a.id) ? msg.f : null;
     this.setCam(a.id, f);
     this.save(ws, a);
@@ -2468,7 +2484,8 @@ const HANDLERS = {
   chat(ws, a, msg) {
     const m = clean(msg.m, LIMITS.chat);
     if (!m) return;
-    const r = isKey(RANGES, msg.r) ? msg.r : 'floor'; // 범위를 모르는 예전 화면은 같은 층
+    let r = isKey(RANGES, msg.r) ? msg.r : 'floor'; // 범위를 모르는 예전 화면은 같은 층
+    if (a.f === VEIL && r === 'all') r = 'floor'; // 숨바꼭질에서 숨거나 구경하는 사원의 말은 그쪽끼리만 들린다
     const out = { t: 'chat', id: a.id, m, r };
     if (r === 'all') {
       const last = `all:${a.id}`; // 다시 접속해도 이어서 센다. 화면이 재는 시간과 조금 어긋나도 막지 않게 1초 봐준다
@@ -2486,6 +2503,9 @@ const HANDLERS = {
     let queued = false;
     for (const p of this.floorSet(a.f)) {
       if (p.ws !== ws && p.ws.readyState === 1 && this.hears(a, p.a, close) && this.post(p, text, false)) queued = true;
+    }
+    for (const p of this.camSet(a.f)) { // 숨은 사원에게도 그 층의 말소리는 들린다
+      if (p.a.f === VEIL && p.ws.readyState === 1 && (!close || near(a, p.a, NEAR)) && this.post(p, text, false)) queued = true;
     }
     if (a.lc === 0 || a.lc === 1) {
       for (const p of this.byLift[a.lc]) {
