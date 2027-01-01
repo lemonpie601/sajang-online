@@ -59,7 +59,7 @@
   <i id="hCross" aria-hidden="true"><i data-ic="star"></i></i>
   <div class="hTop">
     <div class="hSign"><b id="hFloor">1F</b><p><strong id="hRoom">로비</strong><span id="hFloorName">공용시설</span></p><time id="hClock"></time></div>
-    <div class="hTools"><button type="button" id="hViewBtn"></button><button type="button" id="hPhoneBtn" aria-controls="phone" aria-expanded="false" aria-label="사내폰"><i data-ic="phone"></i><kbd aria-hidden="true">P</kbd></button><button type="button" id="hMenuBtn" aria-controls="hMenu" aria-label="메뉴" data-tip="메뉴 (M)"><i data-ic="menu"></i><kbd aria-hidden="true">M</kbd><span id="hOnline">접속</span></button></div>
+    <div class="hTools"><button type="button" id="hViewBtn"></button><button type="button" id="hTalkBtn" aria-controls="hChat" aria-expanded="false" aria-label="대화 열기"><i data-ic="talk"></i></button><button type="button" id="hPhoneBtn" aria-controls="phone" aria-expanded="false" aria-label="사내폰"><i data-ic="phone"></i><kbd aria-hidden="true">P</kbd></button><button type="button" id="hMenuBtn" aria-controls="hMenu" aria-label="메뉴" data-tip="메뉴 (M)"><i data-ic="menu"></i><kbd aria-hidden="true">M</kbd><span id="hOnline">접속</span></button></div>
   </div>
   <div id="banner" role="status" hidden></div>
   <div class="hMid">
@@ -92,7 +92,10 @@
   <div id="hStick" role="group" aria-label="이동 조이스틱"><i id="hNub"><i data-ic="star"></i></i></div>
   <div class="hThumbs"><button type="button" id="hDrop" hidden><i data-ic="drop"></i><span>내려놓기</span></button><button type="button" id="hUse" hidden></button><button type="button" id="hJump"><i data-ic="jump"></i><span>점프</span></button></div>
   <aside id="hMenu" aria-label="메뉴" hidden>
-    <header><canvas id="hMePic" width="112" height="136" aria-hidden="true"></canvas><p><b id="hMeName"></b><span id="hMeDept"></span><small id="hMeNo"></small></p><button type="button" id="hMenuClose" aria-label="메뉴 닫기"><i data-ic="close"></i></button></header>
+    <header><canvas id="hMePic" width="112" height="136" aria-hidden="true"></canvas><p><b id="hMeName"></b><span id="hMeDept"></span><small id="hMeNo"></small><small id="hMenuMeta"></small></p><button type="button" id="hMenuClose" aria-label="메뉴 닫기"><i data-ic="close"></i></button></header>
+    <p id="hMenuNet" hidden></p>
+    <div id="hMenuQuick" role="group" aria-label="빠른 조작"></div>
+    <details id="hMenuTodo" hidden><summary><i data-ic="task"></i><span>오늘의 업무</span><b id="hMenuTasksN"></b><i data-ic="open"></i></summary><ol id="hMenuTasks"></ol></details>
     <nav id="hMenuNav"></nav>
     <h2>접속 사원 <span id="hCount"></span></h2>
     <ul id="hPeople"></ul>

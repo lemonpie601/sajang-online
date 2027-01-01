@@ -21,8 +21,8 @@ export function picOf(who) { // 증명사진은 자르지 않고 그대로, 없�
   if (url) { i.className = 'photo'; i.onerror = () => { i.onerror = null; head(); }; i.src = url; } else head(); return i;
 }
 
-// host: { root, G, before, btn, tapOn, press(who, 글쇠로), change(열림) }
-export function createChatlog({ root, G, before, btn, tapOn, press, change }) {
+// host: { root, G, before, btn, tapOn, press(who, 글쇠로), change(열림), onUnread(수) }
+export function createChatlog({ root, G, before, btn, tapOn, press, change, onUnread }) {
   const rooms = new Map(); let open = false, cur = null, back = false;
   const title = h('h2', { id: 'hcTitle' }), shut = h('button', { type: 'button', id: 'hcClose', 'aria-label': '대화 기록 닫기' }, icon('close')), head = h('header', {}, title, shut), tabs = h('nav', { id: 'hcTabs', role: 'tablist', 'aria-label': '대화방', hidden: true }), body = h('div', { id: 'hcBody' }), sift = h('div', { id: 'hcSift', role: 'group', 'aria-label': '골라 보기' }), more = h('button', { type: 'button', id: 'hcNew', className: 'main', hidden: true }, icon('open'), h('span'));
   const pane = h('section', { id: 'hChat', 'aria-labelledby': 'hcTitle', hidden: true }, head, sift, tabs, body); body.append(more); before.before(pane); const badge = h('em', { hidden: true, 'aria-hidden': 'true' }); btn.append(badge);
@@ -38,6 +38,7 @@ export function createChatlog({ root, G, before, btn, tapOn, press, change }) {
   const bottom = (r) => { r.el.scrollTop = r.el.scrollHeight; }, seen = (r) => { r.end = true; r.unread = 0; bottom(r); marks(); };
   function marks() {
     const n = [...rooms.values()].reduce((a, r) => a + r.unread, 0), t = cur?.unread || 0; badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n; btn.setAttribute('aria-label', n ? `대화 기록 열기, 새 대화 ${n}개` : '대화 기록 열기');
+    onUnread?.(n);
     more.hidden = !(open && t); more.lastChild.textContent = `새 대화 ${t}개`; for (const r of rooms.values()) r.tab.classList.toggle('new', r !== cur && r.unread > 0);
   }
 
