@@ -87,9 +87,11 @@ function pick(ctx, clip) {
   const openTarget = (id) => { if (G.inbox.hand) { G.inbox.clips.set(id, G.inbox.hand); G.inbox.hand = null; } go('texts', { to: id }, { replace: true }); };
   const rows = (l) => l.map((x) => { const li = row(x.p, face(x.p), h('small', { textContent: x.f ? '접속 중' : '접속 안 함' }), x.f ? [h('span', { textContent: x.f })] : [], () => openTarget(x.p.id)); li.name = x.p.name.toLowerCase(); return li; });
   const gRows = grps.map((c) => {
-    const names = (c.g.members || []).map((m) => m.name).join(', ');
-    const li = groupRow(c.g, groupFace(c.g, G.me?.prof?.id), h('small', { textContent: names }), [], () => openTarget(c.id));
-    li.name = `${c.g.name} ${names}`.toLowerCase();
+    const mems = c.g.members || [];
+    const allNames = mems.map((m) => m.name).join(', ');
+    const shownNames = mems.length <= 4 ? allNames : `${mems.slice(0, 3).map((m) => m.name).join(', ')} 외 ${mems.length - 3}명`;
+    const li = groupRow(c.g, groupFace(c.g, G.me?.prof?.id), h('small', { textContent: shownNames }), [], () => openTarget(c.id));
+    li.name = `${c.g.name} ${allNames}`.toLowerCase();
     return li;
   });
   const part = (name, items) => items.length > 0 && h('section', {}, h('h3', { textContent: name }), h('ul', { className: 'dvList' }, ...items));
@@ -124,7 +126,7 @@ function createGroupView(ctx, clip) {
     chips.hidden = !n;
     chips.replaceChildren(...[...picked.values()].map((p) => h('button', { type: 'button', className: 'txChip', onclick: () => toggle(p) }, p.name, icon('close'))));
     createBtn.disabled = busy || n < 1;
-    createBtn.lastChild.textContent = busy ? '만드는 중이에요' : n ? `단톡방 만들기 (${n + 1}명)` : '초대할 사원을 골라 주세요';
+    createBtn.lastChild.textContent = busy ? '만드는 중이에요' : n ? `단톡방 만들기 (${n + 1}/${GROUPS.maxMembers}명)` : '초대할 사원을 골라 주세요';
     for (const [uid, b] of btns) {
       const sel = picked.has(uid);
       b.setAttribute('aria-pressed', String(sel));
@@ -297,7 +299,7 @@ function talk(ctx, id) {
       return row(p, face(p), h('small', { textContent: isMe ? '나' : online ? `접속 중 · ${online.f}` : '접속 안 함' }), [], () => { if (!isMe) { close(); showCard(p); } });
     }));
     const canMore = (g.members?.length || 0) < GROUPS.maxMembers;
-    open(`${g.name} (${g.members?.length || 0}명)`, [
+    open(`${g.name} (${g.members?.length || 0}/${GROUPS.maxMembers}명)`, [
       renForm,
       h('h3', { className: 'txSubH', textContent: '참여 중인 사원' }),
       memList,
@@ -312,7 +314,8 @@ function talk(ctx, id) {
     if (grp) {
       const g = c.g, mems = g?.members || [], k = JSON.stringify([g?.name, mems.map((m) => [m.id, m.name, m.look, m.sp]), c.full]);
       if (head?.k === k) return head.el;
-      head = { k, el: h('div', { className: 'txWho' }, groupFace(g, G.me?.prof?.id), h('b', { textContent: name() }), h('small', { textContent: `${mems.length}명 참여 중 · ${mems.map((m) => m.name).join(', ')}` })) };
+      const preview = mems.length <= 6 ? mems.map((m) => m.name).join(', ') : `${mems.slice(0, 5).map((m) => m.name).join(', ')} 외 ${mems.length - 5}명`;
+      head = { k, el: h('div', { className: 'txWho' }, groupFace(g, G.me?.prof?.id), h('b', { textContent: name() }), h('small', { textContent: `${mems.length}명 참여 중 · ${preview}` })) };
       return head.el;
     }
     const e = G.people.get(id), k = JSON.stringify([p?.name, p?.look, p?.sp, p?.dept, p?.gen, e?.f, c.full]); if (head?.k === k) return head.el; const known = p || c.full;
