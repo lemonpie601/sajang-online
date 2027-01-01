@@ -22,7 +22,7 @@ export function createPc(G) {
   let on = false, clock = 0, top = 0, front = null, slept = []; const wins = new Map(), counts = new Map(), small = matchMedia(SMALL), sfx = (n) => G.sfx?.(n);
   const time = h('time'), who = h('span'), tabs = h('div', { className: 'pcTabs', role: 'group', 'aria-label': '열린 창' }), icons = h('ul', { className: 'pcIcons' }), ghost = h('i', { className: 'pcGhost', hidden: true }), room = h('div', { className: 'pcWins' }), desk = h('div', { className: 'pcDesk' }, icons, ghost, room);
   const home = h('button', { type: 'button', className: 'pcHome', title: '바탕화면 보기', 'aria-label': '바탕화면 보기', onclick: () => { sfx('ui_click'); bare(); } }, icon('star'), h('b', { textContent: '사내 컴퓨터' }));
-  const screen = h('div', { className: 'pcScreen dark' }, h('header', { className: 'pcBar' }, home, tabs, who, time, h('button', { type: 'button', className: 'pcOff', onclick: () => { close(); slept = []; } }, icon('power'), h('span', { textContent: '끄기' }))), desk);
+  const screen = h('div', { className: 'pcScreen dark' }, h('header', { className: 'pcBar' }, home, tabs, who, time, h('button', { type: 'button', className: 'pcOff', 'aria-label': '컴퓨터 끄기', onclick: () => { close(); slept = []; } }, icon('power'), h('span', { textContent: '끄기' }))), desk);
   const size = () => ({ w: desk.clientWidth, h: desk.clientHeight });
 
   /* ── 창 ── */
