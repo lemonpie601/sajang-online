@@ -2,6 +2,7 @@
 // 혼자 하기 & 실시간 온라인 협동(Co-op), 보통/하드코어 난이도, 비밀 일기 3장, 예비 건전지, 거울 이상 현상, 3가지 멀티 엔딩 지원.
 import { Billboard } from '../actor.js';
 import { canEnter } from '../shared.js';
+import { getStalkerImage } from '../horror.js';
 
 const FLOOR_NAME = { '1F': '1층', '2F': '2층', '3F': '3층', RF: '옥상' };
 const FUSE_NAME = { r: '적색(R)', b: '청색(B)', y: '황색(Y)' };
@@ -122,75 +123,13 @@ function makeArt(kind) {
     }
     grain(g, 192, 192, 14);
   } else if (kind === 'stalker') {
-    // 실사 야간 플래시에 포착된 04:04 잔류자 (어두운 젖은 모직 정장 주름 + 창백하고 퀭한 얼굴 + 플래시 눈 반사광 + 실제 낡은 사원증)
-    const W = 320, H = 480, id = g.createImageData(W, H), d = id.data;
-    const vn = (x, y) => {
-      const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
-      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-      const a = h2(ix, iy), b = h2(ix + 1, iy), c2 = h2(ix, iy + 1), e = h2(ix + 1, iy + 1);
-      return a + (b - a) * ux + (c2 - a) * uy + (a - b - c2 + e) * ux * uy;
-    };
-    const fbm2 = (x, y) => vn(x, y) * 0.58 + vn(x * 2.2 + 5, y * 2.2 + 2) * 0.28 + vn(x * 4.5 + 1, y * 4.5 + 8) * 0.14;
-    for (let y = 0; y < H; y++) {
-      const ny = y / H;
-      for (let x = 0; x < W; x++) {
-        const nx = (x / W) * 2 - 1;
-        // 약간 오른쪽으로 꺾인 머리 + 좁은 목 + 정장 어깨·긴 코트
-        const hx = (nx - 0.06) * Math.cos(0.14) + (ny - 0.165) * Math.sin(0.14);
-        const hy = -(nx - 0.06) * Math.sin(0.14) + (ny - 0.165) * Math.cos(0.14);
-        const head = 1 - Math.hypot(hx / 0.21, hy / 0.102);
-        const neck = 1 - Math.max(Math.abs(nx - 0.03) / 0.095, Math.abs(ny - 0.27) / 0.045);
-        const sh = ny >= 0.27 && ny < 0.94 ? 1 - Math.abs(nx) / (0.44 + (ny - 0.27) * 0.14 + Math.sin(ny * 20) * 0.015) : -1;
-        // 길게 늘어진 양팔
-        const armL = ny >= 0.32 && ny < 0.78 ? 1 - Math.abs(nx + 0.45 + (ny - 0.32) * 0.22) / 0.095 : -1;
-        const armR = ny >= 0.32 && ny < 0.78 ? 1 - Math.abs(nx - 0.45 - (ny - 0.32) * 0.22) / 0.095 : -1;
-        const shape = Math.max(head, neck, sh, armL, armR);
-        const n = fbm2(x * 0.035, y * 0.035);
-        const mask = Math.max(0, Math.min(1, (shape + (n - 0.5) * 0.11) * 9.5)) * (ny > 0.82 ? Math.max(0, 1 - (ny - 0.82) / 0.14) : 1);
-        if (mask <= 0.01) continue;
-
-        // 젖은 검은 모직 코트 음영 (주름 + 어깨 림라이트)
-        const crease = Math.sin(nx * 18 + n * 4) * 0.025;
-        const rim = Math.max(0, 1 - shape * 3.8) * 0.14;
-        let r = 0.042 + n * 0.055 + crease + rim;
-        let gr = 0.044 + n * 0.056 + crease + rim;
-        let b = 0.050 + n * 0.062 + crease + rim * 1.15;
-
-        // 창백하고 퀭한 얼굴 영역 (안와 암부 + 플래시 반사 창백한 눈동자 + 벌어진 입 그림자)
-        if (head > 0.14) {
-          const skin = Math.min(1, (head - 0.14) * 2.4) * (0.28 + n * 0.16);
-          r = r * 0.45 + skin * 0.86;
-          gr = gr * 0.45 + skin * 0.82;
-          b = b * 0.45 + skin * 0.78;
-          const eL = Math.hypot((hx + 0.075) * 14, (hy + 0.008) * 26);
-          const eR = Math.hypot((hx - 0.075) * 14, (hy + 0.008) * 26);
-          const sock = Math.min(eL, eR);
-          if (sock < 0.75) { r *= 0.18; gr *= 0.16; b *= 0.18; }
-          const glint = Math.max(Math.exp(-eL * eL * 8.5), Math.exp(-eR * eR * 8.5));
-          if (glint > 0.02) { r += glint * 0.88; gr += glint * 0.85; b += glint * 0.82; }
-          const mouth = Math.hypot(hx * 11, (hy - 0.048) * 18);
-          if (mouth < 0.65) { r *= 0.12; gr *= 0.1; b *= 0.11; }
-        }
-
-        // 가슴 중앙의 흰 셔츠 깃 & 낡은 사원증 태그
-        if (ny > 0.29 && ny < 0.44 && Math.abs(nx) < (0.44 - ny) * 0.9) {
-          r += 0.18; gr += 0.18; b += 0.19;
-        }
-        if (ny > 0.46 && ny < 0.545 && Math.abs(nx) < 0.085) {
-          const topBar = ny < 0.48;
-          r = topBar ? 0.45 : 0.62;
-          gr = topBar ? 0.08 : 0.58;
-          b = topBar ? 0.1 : 0.52;
-        }
-
-        const i = (y * W + x) * 4;
-        d[i] = Math.max(0, Math.min(255, Math.round(r * 255)));
-        d[i + 1] = Math.max(0, Math.min(255, Math.round(gr * 255)));
-        d[i + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));
-        d[i + 3] = Math.max(0, Math.min(255, Math.round(mask * 248)));
-      }
-    }
-    g.putImageData(id, 0, 0);
+    const real = getStalkerImage();
+    if (real) return real;
+    // 이미지 로딩 전 0.1초용 최소 폴백 실루엣
+    g.fillStyle = 'rgba(10,10,14,0.88)';
+    g.beginPath(); g.ellipse(160, 96, 36, 46, 0.1, 0, Math.PI * 2); g.fill();
+    g.fillRect(96, 152, 128, 290);
+    return c;
   }
   artCache.set(kind, c);
   return c;
@@ -1165,6 +1104,8 @@ export function createEscape(c) {
     }
 
     const b = stalker.b;
+    const realImg = getStalkerImage();
+    if (realImg && b.img !== realImg) b.image(realImg, realImg.height / 1.94);
     const base = c.space().base(stalker.x, stalker.z);
     b.t += dt;
     b.u.uT.value = b.t;

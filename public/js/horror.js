@@ -216,297 +216,117 @@ function makeGraffiti(text) {
   return c;
 }
 
-function getPhantomArt() {
-  if (phantomArt) return phantomArt;
-  // 실사 야간투시/어둠 속 사람 실루엣 (만화식 빨간 점 대신 플래시 반사 창백한 안광)
-  const W = 224, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), id = g.createImageData(W, H), d = id.data;
-  for (let y = 0; y < H; y++) {
-    const ny = y / H;
-    for (let x = 0; x < W; x++) {
-      const nx = (x / W) * 2 - 1;
-      // 약간 기운 머리 + 좁아지는 목 + 코트 어깨와 밑단
-      const hx = nx - 0.04, hy = (ny - 0.16) / 0.095;
-      const head = 1 - Math.hypot(hx / 0.22, hy);
-      const neck = 1 - Math.max(Math.abs(nx - 0.02) / 0.11, Math.abs(ny - 0.26) / 0.04);
-      const coatW = ny < 0.27 ? 0 : 0.42 + (ny - 0.27) * 0.22 + Math.sin(ny * 14) * 0.02;
-      const body = ny >= 0.27 && ny < 0.94 ? 1 - Math.abs(nx) / coatW : -1;
-      const shape = Math.max(head, neck, body);
-      const n = fbm(x * 0.045, y * 0.045);
-      const mask = Math.max(0, Math.min(1, (shape + (n - 0.5) * 0.16) * 7.5)) * (ny > 0.78 ? Math.max(0, 1 - (ny - 0.78) / 0.18) : 1);
-      if (mask <= 0.01) continue;
-      // 젖은 검은 모직 코트 음영 + 미세한 외곽 림라이트
-      const rim = Math.max(0, 1 - shape * 3.2) * 0.16;
-      const fold = 0.04 + n * 0.07 + rim;
-      let r = fold * 0.92, gr = fold * 0.95, b = fold * 1.05;
-      // 플래시에 살짝 반사되는 창백한 눈동자 반사광
-      const eL = Math.hypot((nx + 0.055) * 18, (ny - 0.155) * 34);
-      const eR = Math.hypot((nx - 0.095) * 18, (ny - 0.16) * 34);
-      const eye = Math.max(Math.exp(-eL * eL * 1.8), Math.exp(-eR * eR * 1.8));
-      if (eye > 0.02) { r += eye * 0.72; gr += eye * 0.76; b += eye * 0.78; }
-      const i = (y * W + x) * 4;
-      d[i] = Math.min(255, Math.round(r * 255));
-      d[i + 1] = Math.min(255, Math.round(gr * 255));
-      d[i + 2] = Math.min(255, Math.round(b * 255));
-      d[i + 3] = Math.min(255, Math.round(mask * 238));
+/* ── 실사 공포 이미지 에셋 지연 로드 (공포 모드 켜질 때만 1회 로드) ── */
+const IMG_PATHS = {
+  stalker: 'assets/horror/ghost_stalker.png',
+  face: 'assets/horror/scare_face.jpg',
+  mirror: 'assets/horror/scare_mirror.jpg',
+  hands: 'assets/horror/scare_hands.jpg',
+};
+const loadedImgs = {};
+let stalkerCanvas = null;
+function loadAsset(key) {
+  if (loadedImgs[key]) return loadedImgs[key];
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    loadedImgs[key] = img;
+    if (key === 'stalker') {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 420;
+      c.height = img.naturalHeight || 630;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      stalkerCanvas = c;
     }
-  }
-  g.putImageData(id, 0, 0);
-  phantomArt = c;
-  return c;
-}
-
-/* ── 실사 4종 점프스케어 프리베이크 (3D 해부학 높이맵 + 플래시 직사광 + 피부/유리/적외선 질감) ── */
-const scareFrames = {};
-function bakeFaceScare() {
-  if (scareFrames.face) return scareFrames.face;
-  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), id = g.createImageData(W, H), d = id.data;
-  // 해부학적 얼굴 높이 함수 (광대, 콧대, 깊이 패인 안와, 턱, 찢어진 입)
-  const faceH = (x, y) => {
-    const oval = 1 - (x * x / 0.30 + y * y / 0.62);
-    if (oval <= 0) return 0;
-    let h0 = Math.pow(oval, 0.55) * 0.85;
-    // 이마 & 광대뼈 돌출
-    h0 += Math.exp(-((y + 0.34) ** 2) / 0.06 - (x * x) / 0.16) * 0.22;
-    h0 += Math.exp(-((y - 0.05) ** 2) / 0.032 - ((Math.abs(x) - 0.27) ** 2) / 0.025) * 0.24;
-    // 콧대 & 콧방울
-    h0 += Math.exp(-(x * x) / 0.008 - ((y - 0.02) ** 2) / 0.045) * 0.32;
-    // 깊이 패인 눈구멍 (안와 함몰)
-    const sL = Math.exp(-(((x + 0.18) ** 2) / 0.015 + ((y + 0.13) ** 2) / 0.01));
-    const sR = Math.exp(-(((x - 0.18) ** 2) / 0.015 + ((y + 0.13) ** 2) / 0.01));
-    h0 -= (sL + sR) * 0.58;
-    // 움푹 패인 볼 & 관자놀이
-    h0 -= Math.exp(-(((Math.abs(x) - 0.31) ** 2) / 0.018 + ((y - 0.26) ** 2) / 0.032)) * 0.28;
-    // 아래로 길게 벌어진 검은 입구멍
-    const mouth = Math.exp(-((x * x) / 0.032 + ((y - 0.38) ** 2) / 0.042));
-    h0 -= mouth * 0.95;
-    return h0;
   };
-  const eps = 0.006;
-  for (let py = 0; py < H; py++) {
-    const y = (py / H) * 2 - 1;
-    for (let px = 0; px < W; px++) {
-      const x = ((px / W) * 2 - 1) * (W / H);
-      const n = fbm(px * 0.045, py * 0.045);
-      const fine = vnoise(px * 0.26, py * 0.26);
-      const h0 = faceH(x, y);
-      let r = 0.012, gr = 0.013, b = 0.016;
-
-      if (h0 > 0.02) {
-        // 법선 벡터 기반 카메라 플래시 직사광 (정면 약간 위에서 강하게 내리꽂는 플래시)
-        const hx = (faceH(x + eps, y) - faceH(x - eps, y)) / (2 * eps);
-        const hy = (faceH(x, y + eps) - faceH(x, y - eps)) / (2 * eps);
-        const len = Math.hypot(hx, hy, 1);
-        const nx = -hx / len, ny = -hy / len, nz = 1 / len;
-        const flash = Math.max(0, nx * 0.08 + ny * -0.18 + nz * 0.98);
-        const rim = Math.pow(1 - nz, 2.2) * 0.14;
-        // 핏기 없고 얼룩진 창백한 사체 피부톤 + 미세 모공 노이즈
-        const skin = Math.pow(flash, 1.85) * (0.78 + n * 0.28) * (0.9 + fine * 0.16) + rim;
-        const bruise = Math.max(0, fbm(px * 0.028 + 11, py * 0.028 + 5) - 0.52) * 0.7;
-        r = skin * (0.76 - bruise * 0.35);
-        gr = skin * (0.74 - bruise * 0.42);
-        b = skin * (0.73 - bruise * 0.3);
-
-        // 눈구멍 암부 & 젖은 흰자/동공 플래시 반사광
-        const dL = Math.hypot((x + 0.18) * 1.15, (y + 0.13) * 1.85);
-        const dR = Math.hypot((x - 0.18) * 1.15, (y + 0.13) * 1.85);
-        const dEye = Math.min(dL, dR);
-        if (dEye < 0.145) {
-          const sock = Math.max(0, (dEye - 0.085) / 0.06);
-          r *= sock * 0.25; gr *= sock * 0.24; b *= sock * 0.26;
-          if (dEye < 0.088) {
-            // 창백하고 충혈된 흰자 + 짙은 동공 + 날카로운 흰색 플래시 캐치라이트
-            const sclera = Math.max(0, 1 - dEye / 0.088);
-            const pupil = dEye < 0.036 ? 0.05 : 1;
-            const vein = dEye > 0.04 ? Math.max(0, vnoise(px * 0.22, py * 0.22) - 0.55) * 0.5 : 0;
-            r = (0.48 + vein) * sclera * pupil;
-            gr = (0.45 - vein * 0.3) * sclera * pupil;
-            b = (0.44 - vein * 0.3) * sclera * pupil;
-            const spL = Math.hypot((x + 0.168) * 28, (y + 0.142) * 28);
-            const spR = Math.hypot((x - 0.192) * 28, (y + 0.142) * 28);
-            const spec = Math.max(Math.exp(-spL * spL), Math.exp(-spR * spR));
-            r += spec * 0.95; gr += spec * 0.96; b += spec * 0.98;
-          }
-        }
-
-        // 깊이 벌어진 검은 입 안쪽 + 흐릿한 윗니 그림자
-        const dMouth = Math.hypot(x / 0.18, (y - 0.38) / 0.21);
-        if (dMouth < 1.0) {
-          const mEdge = Math.pow(dMouth, 2.5);
-          r *= mEdge * 0.18; gr *= mEdge * 0.12; b *= mEdge * 0.13;
-          if (dMouth < 0.82 && y > 0.2 && y < 0.27) {
-            const tooth = (Math.sin(x * 115) * 0.5 + 0.5) * Math.max(0, 1 - Math.abs(x) / 0.14);
-            r += tooth * 0.28; gr += tooth * 0.26; b += tooth * 0.23;
-          }
-        }
-      }
-
-      // 젖어서 얼굴 양옆과 이마에 엉겨 붙은 검은 머리카락 가닥
-      const hairBand = Math.abs(x) > 0.36 || y < -0.52;
-      const strand = vnoise(x * 38 + Math.sin(y * 7) * 1.4, y * 4.5);
-      if ((hairBand && strand > 0.34) || (y < -0.25 && Math.abs(x) > 0.2 && strand > 0.62)) {
-        const hk = 0.08 + (1 - strand) * 0.14;
-        r *= hk; gr *= hk; b *= hk;
-      }
-
-      // 고감도 카메라 센서 입자 + 암부 비네트
-      const vig = Math.max(0, 1 - (x * x + y * y) * 0.52);
-      const grain = (hash2(px, py) - 0.5) * 0.07;
-      const i = (py * W + px) * 4;
-      d[i] = Math.max(0, Math.min(255, Math.round((r * vig + grain) * 255)));
-      d[i + 1] = Math.max(0, Math.min(255, Math.round((gr * vig + grain) * 255)));
-      d[i + 2] = Math.max(0, Math.min(255, Math.round((b * vig + grain) * 255)));
-      d[i + 3] = 255;
-    }
-  }
-  g.putImageData(id, 0, 0);
-  scareFrames.face = c;
-  return c;
+  img.src = IMG_PATHS[key];
+  loadedImgs[key] = img;
+  return img;
+}
+function preloadHorrorAssets() {
+  for (const k of Object.keys(IMG_PATHS)) loadAsset(k);
+}
+export function getStalkerImage() {
+  loadAsset('stalker');
+  return stalkerCanvas;
 }
 
-function bakeMirrorScare() {
-  if (scareFrames.mirror) return scareFrames.mirror;
-  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+function getPhantomArt() {
+  if (stalkerCanvas) return stalkerCanvas;
+  loadAsset('stalker');
+  if (phantomArt) return phantomArt;
+  // 로딩 직전 0.1초용 최소 폴백 실루엣
+  const c = document.createElement('canvas'); c.width = 128; c.height = 192;
   const g = c.getContext('2d');
-  // 어둡고 김 서린 욕실 거울 바탕 + 배후 실사 얼굴의 희미한 반사
-  g.fillStyle = '#090c10'; g.fillRect(0, 0, W, H);
-  g.save(); g.globalAlpha = 0.65; g.drawImage(bakeFaceScare(), 20, -10, W - 40, H + 20); g.restore();
-  // 김 서림 안개 레이어
-  const id = g.getImageData(0, 0, W, H), d = id.data;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const f = fbm(x * 0.025, y * 0.025), i = (y * W + x) * 4;
-    const mist = f * 38;
-    d[i] = Math.min(255, d[i] * 0.85 + mist * 0.88);
-    d[i + 1] = Math.min(255, d[i + 1] * 0.9 + mist * 0.95);
-    d[i + 2] = Math.min(255, d[i + 2] * 0.96 + mist * 1.05);
-  }
-  g.putImageData(id, 0, 0);
-  // 유리에 꾹 눌린 두 손바닥 자국
-  const hArt = getHandArt();
-  g.save(); g.globalAlpha = 0.72; g.filter = 'grayscale(0.6) brightness(1.4)';
-  g.drawImage(hArt, 18, 95, 130, 165);
-  g.translate(W, 0); g.scale(-1, 1);
-  g.drawImage(hArt, 18, 95, 130, 165);
-  g.restore();
-  // 실사 유리 파열 균열 (이중 반사선 + 꺾인 가지 균열)
-  const cx = W * 0.52, cy = H * 0.44;
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2 + hash2(i, 4) * 0.22;
-    let x = cx, y = cy;
-    for (let s = 0; s < 5; s++) {
-      const len = 26 + hash2(i, s) * 52, ang = a + (hash2(s, i) - 0.5) * 0.28;
-      const nx = x + Math.cos(ang) * len, ny = y + Math.sin(ang) * len;
-      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 2.6 - s * 0.35;
-      g.beginPath(); g.moveTo(x + 1.5, y + 1.5); g.lineTo(nx + 1.5, ny + 1.5); g.stroke();
-      g.strokeStyle = 'rgba(220,236,248,0.88)'; g.lineWidth = 1.6 - s * 0.22;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
-      x = nx; y = ny;
-    }
-  }
-  scareFrames.mirror = c;
-  return c;
-}
-
-function bakeHandsScare() {
-  if (scareFrames.hands) return scareFrames.hands;
-  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = '#030305'; g.fillRect(0, 0, W, H);
-  // 중앙 어둠 속 흐릿한 얼굴
-  g.save(); g.globalAlpha = 0.52; g.drawImage(bakeFaceScare(), 60, 28, W - 120, H - 56); g.restore();
-  // 사방에서 플래시 빛 속으로 뻗어 들어오는 창백하고 사실적인 손가락들
-  const total = 14;
-  for (let i = 0; i < total; i++) {
-    const a = (i / total) * Math.PI * 2 + (hash2(i, 9) - 0.5) * 0.2;
-    const dist = 74 + hash2(i, 3) * 34;
-    const hx = W / 2 + Math.cos(a) * dist, hy = H / 2 + Math.sin(a) * dist * 0.85;
-    g.save(); g.translate(hx, hy); g.rotate(a + Math.PI);
-    // 팔목 & 손등 입체 그라데이션
-    const ag = g.createLinearGradient(-180, 0, 48, 0);
-    ag.addColorStop(0, '#040406'); ag.addColorStop(0.55, '#2b2829'); ag.addColorStop(0.88, '#8d8580'); ag.addColorStop(1, '#544a48');
-    g.fillStyle = ag;
-    g.beginPath(); g.roundRect(-190, -18, 200, 36, 12); g.fill();
-    for (let f = -2; f <= 2; f++) {
-      const flen = 56 - Math.abs(f) * 8;
-      const fg = g.createLinearGradient(0, f * 7, flen, f * 12);
-      fg.addColorStop(0, '#6a625e'); fg.addColorStop(0.7, '#a89f99'); fg.addColorStop(1, '#3a2b2a');
-      g.strokeStyle = fg; g.lineWidth = 8.5 - Math.abs(f) * 0.6; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(0, f * 6.5); g.quadraticCurveTo(flen * 0.5, f * 10, flen, f * 13); g.stroke();
-      // 어두운 손톱 끝
-      g.fillStyle = '#1b1416'; g.beginPath(); g.arc(flen, f * 13, 3.2, 0, Math.PI * 2); g.fill();
-    }
-    g.restore();
-  }
-  scareFrames.hands = c;
-  return c;
-}
-
-function bakeStaticScare() {
-  if (scareFrames.static) return scareFrames.static;
-  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  // 실제 적외선(IR) CCTV 야간투시 배경 + 과노출된 잔류자 초근접
-  g.fillStyle = '#070a09'; g.fillRect(0, 0, W, H);
-  // 복도 소실점 원근선
-  g.strokeStyle = 'rgba(130,155,140,0.16)'; g.lineWidth = 1.5;
-  for (const [x1, y1, x2, y2] of [[0, 0, 165, 130], [W, 0, 255, 130], [0, H, 165, 250], [W, H, 255, 250]]) {
-    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-  }
-  g.save();
-  g.filter = 'grayscale(1) contrast(1.65) brightness(1.08)';
-  g.drawImage(bakeFaceScare(), 10, 0, W - 20, H);
-  g.restore();
-  // 적외선 CCTV 특유의 차가운 녹회색 톤 + OSD 텍스트
-  g.fillStyle = 'rgba(42,72,56,0.22)'; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(235,245,238,0.88)'; g.font = '700 18px monospace';
-  g.fillText('CH-04  CORRIDOR  IR-NIGHT', 18, 30);
-  g.fillText('2027-01-01  04:04:04', 18, H - 20);
-  g.fillStyle = 'rgba(235,62,68,0.9)'; g.font = '900 22px monospace';
-  g.fillText('SIGNAL HIJACK // SC-00-0404', 18, H - 46);
-  scareFrames.static = c;
+  g.fillStyle = 'rgba(10,10,14,0.85)'; g.beginPath(); g.ellipse(64, 38, 16, 20, 0, 0, Math.PI * 2); g.fill();
+  g.fillRect(36, 62, 56, 120);
+  phantomArt = c;
   return c;
 }
 
 function renderJumpscare(cv, type, u, now) {
   const W = cv.width, H = cv.height, g = cv.getContext('2d');
-  const src = type === 'mirror' ? bakeMirrorScare() : type === 'hands' ? bakeHandsScare() : type === 'static' ? bakeStaticScare() : bakeFaceScare();
-  const lunge = 0.92 + Math.pow(Math.min(1, u * 1.45), 0.5) * 0.56;
-  const shake = (1 - u * 0.35) * 24;
+  const key = type === 'mirror' ? 'mirror' : type === 'hands' ? 'hands' : 'face';
+  const img = loadAsset(key);
+  const ready = img && img.complete && img.naturalWidth > 0;
+  const lunge = 0.96 + Math.pow(Math.min(1, u * 1.4), 0.5) * 0.44;
+  const shake = (1 - u * 0.32) * 26;
   const jx = (Math.random() - 0.5) * shake;
   const jy = (Math.random() - 0.5) * shake;
-  const rot = (Math.random() - 0.5) * 0.065;
+  const rot = (Math.random() - 0.5) * 0.055;
 
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#020203';
   g.fillRect(0, 0, W, H);
 
-  // 모션 블러 잔상 + 주 실사 프레임 돌진
-  const drawLayer = (sc, ox, oy, alpha, comp = 'source-over') => {
-    g.save();
-    g.globalAlpha = alpha;
-    g.globalCompositeOperation = comp;
-    g.translate(W / 2 + ox, H / 2 + oy);
-    g.rotate(rot);
-    g.scale(sc, sc);
-    g.drawImage(src, -W / 2, -H / 2, W, H);
-    g.restore();
-  };
-  drawLayer(lunge * 1.07, jx * 1.4, jy * 1.4, 0.32);
-  drawLayer(lunge, jx, jy, 0.98);
-  // 미세 RGB 색수차 분리 (카메라 충격 광학 왜곡)
-  drawLayer(lunge * 1.015, jx - 7, jy, 0.2, 'screen');
+  if (ready) {
+    // 4:3/화면에 cover 비율로 꽉 차게 그린다
+    const ir = img.naturalWidth / img.naturalHeight, cr = W / H;
+    const dw = ir > cr ? H * ir : W, dh = ir > cr ? H : W / ir;
+    const drawLayer = (sc, ox, oy, alpha, comp = 'source-over', filt = '') => {
+      g.save();
+      g.globalAlpha = alpha;
+      g.globalCompositeOperation = comp;
+      if (filt) g.filter = filt;
+      g.translate(W / 2 + ox, H / 2 + oy);
+      g.rotate(rot);
+      g.scale(sc, sc);
+      g.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      g.restore();
+    };
+    const isIr = type === 'static';
+    const baseFilt = isIr ? 'grayscale(1) contrast(1.55) brightness(1.06)' : 'contrast(1.16) saturate(0.82)';
+    drawLayer(lunge * 1.07, jx * 1.4, jy * 1.4, 0.3, 'source-over', baseFilt);
+    drawLayer(lunge, jx, jy, 0.98, 'source-over', baseFilt);
+    // 카메라 충격 광학 색수차
+    drawLayer(lunge * 1.015, jx - 8, jy, 0.22, 'screen', 'contrast(1.2)');
 
-  // 카메라 플래시 과노출 스트로보 (초반 0.14초 강한 백색 플래시 → 암전 깜빡임)
-  if (u < 0.12) {
-    g.fillStyle = `rgba(255,248,242,${(1 - u / 0.12) * 0.62})`;
+    if (isIr) {
+      // 적외선(IR) CCTV 야간투시 오버레이 + OSD
+      g.fillStyle = 'rgba(28,62,42,0.28)';
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = i % 3 === 0 ? 'rgba(235,255,240,0.16)' : 'rgba(0,0,0,0.32)';
+        g.fillRect(0, (Math.random() * H) | 0, W, 2 + ((Math.random() * 6) | 0));
+      }
+      g.fillStyle = 'rgba(232,245,236,0.9)'; g.font = '700 22px monospace';
+      g.fillText('CH-04  CORRIDOR  IR-NIGHT', 26, 42);
+      g.fillText('2027-01-01  04:04:04', 26, H - 28);
+      g.fillStyle = 'rgba(240,56,64,0.92)'; g.font = '900 26px monospace';
+      g.fillText('SIGNAL HIJACK // SC-00-0404', 26, H - 62);
+    }
+  }
+
+  // 초반 0.11초 강한 바디캠 플래시 과노출
+  if (u < 0.11) {
+    g.fillStyle = `rgba(255,248,242,${(1 - u / 0.11) * 0.65})`;
     g.fillRect(0, 0, W, H);
-  } else if (Math.sin(now * 0.095) > 0.65) {
-    g.fillStyle = type === 'static' ? 'rgba(215,235,220,0.16)' : 'rgba(170,16,22,0.22)';
+  } else if (Math.sin(now * 0.095) > 0.68) {
+    g.fillStyle = type === 'static' ? 'rgba(210,235,218,0.16)' : 'rgba(165,14,20,0.2)';
     g.fillRect(0, 0, W, H);
   }
 
-  // 아날로그 테이프 찢김 슬라이스 (2~3줄만 자연스럽게)
+  // 아날로그 테이프 찢김 슬라이스
   for (let i = 0; i < 4; i++) {
     const sy = (Math.random() * H) | 0, sh = 4 + ((Math.random() * 14) | 0);
     const sx = (Math.random() - 0.5) * 44;
@@ -732,8 +552,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       nextPhantom = 16 + Math.random() * 16;
       beatT = 0.5;
       buildDecor();
-      // 첫 점프스케어 때 프레임 드랍이 없도록 유휴 시간에 실사 페이스 미리 베이크
-      setTimeout(() => { if (active) bakeFaceScare(); }, 350);
+      preloadHorrorAssets();
     } else {
       alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; hardcore = false;
       jumpState = null;
@@ -1045,6 +864,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
         phantom.b.dispose();
         phantom = null;
       } else {
+        if (stalkerCanvas && phantom.b.img !== stalkerCanvas) phantom.b.image(stalkerCanvas, stalkerCanvas.height / 1.88);
         const baseY = Math.max(0, space?.()?.base(phantom.x, phantom.z) || 0);
         phantom.b.u.uSway.value = Math.sin(phaseT * 4.5) * 0.045;
         phantom.b.u.tint.value.setRGB(0.88, 0.85, 0.88);
