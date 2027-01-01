@@ -5,7 +5,7 @@
 // 자리를 고른 뒤에는 그 자리가 많이 나빠질 때만 옮기고, 옮길 때도 미끄러지듯 가서 걷는 동안 떨지 않는다.
 // host: { camera, space() 벽, view() 시점, blocks() 비켜 갈 화면 단추들의 네모 [x0, y0, x1, y1] }
 import { Vector3 } from 'three';
-const lim = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v)), EDGE = 10, ROUND = 12, TAIL = 11, BASE = 19;
+const lim = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v)), EDGE = 10, ROUND = 11, TAIL = 13, BASE = 23;
 const UP = /^[Ulr]/, side = (at) => (UP.test(at) ? 'U' : at[0]); // l r 은 머리 위에서 옆으로 비낀 자리
 // 네모(x, y, w, h)가 비켜야 할 네모들과 얼마나 겹치나. 살짝만 닿아도 조금은 나쁘다
 const clash = (x, y, w, h, boxes) => { let c = 0; for (const b of boxes) { const a = Math.min(x + w, b[2]) - Math.max(x, b[0]), d = Math.min(y + h, b[3]) - Math.max(y, b[1]); if (a > 0 && d > 0) c += b[4] * (0.25 + Math.min(0.75, 2 * a * d / (w * h))); } return c; };
@@ -19,13 +19,13 @@ export function seat(t, boxes, W, H) {
 // 꼬리가 나올 변과 자리. was 는 지금 변: 경계에서 왔다 갔다 하지 않게 조금 더 지킨다. 돌려주는 것: { e 변(t r b l), p 그 변의 왼쪽이나 위에서 잰 자리, v 기울기 }
 export function tailOf(x, y, w, h, f, was) {
   const mx = f.x, my = f.y + f.r * 0.3, ox = Math.max(x - mx, mx - x - w), oy = Math.max(y - my, my - y - h), keep = was === 'l' || was === 'r' ? 26 : was ? -26 : 0, e = ox + keep > oy ? (mx < x + w / 2 ? 'l' : 'r') : my < y + h / 2 ? 't' : 'b', len = e === 'l' || e === 'r' ? h : w, to = e === 'l' || e === 'r' ? my - y : mx - x, m = ROUND + BASE / 2 + 1, p = len < m * 2 ? len / 2 : lim(to, m, len - m);
-  return { e, p, v: lim((to - p) * 0.3, -8, 8) };
+  return { e, p, v: lim((to - p) * 0.3, -9, 9) };
 }
 // 몸통과 꼬리를 잇는 길 하나. 꼬리 뿌리는 변에서 부드럽게 일어나고 끝은 둥글다
 export function shape(w, h, { e, p, v }) {
   const r = Math.min(ROUND, h / 2), f = (n) => n.toFixed(1), len = e === 't' || e === 'b' ? w : h, b = Math.min(BASE, len - r * 2) / 2, flip = e === 'b' || e === 'l', at = flip ? len - p : p, k = at + (flip ? -v : v), L = TAIL;
   const P = { t: (u, o) => [u, -o], r: (u, o) => [w + o, u], b: (u, o) => [w - u, h + o], l: (u, o) => [-o, h - u] }, go = (q, u, o) => P[q](u, o).map(f).join(' ');
-  const edge = (q, n) => (q === e ? `L${go(q, at - b, 0)}C${go(q, at - b * 0.4, 0)} ${go(q, k - 3.4, L * 0.5)} ${go(q, k - 2, L - 1.8)}Q${go(q, k, L + 1)} ${go(q, k + 2, L - 1.8)}C${go(q, k + 3.4, L * 0.5)} ${go(q, at + b * 0.4, 0)} ${go(q, at + b, 0)}` : '') + `L${go(q, n - r, 0)}`, turn = (q) => `A${f(r)} ${f(r)} 0 0 1 ${go(q, r, 0)}`;
+  const edge = (q, n) => (q === e ? `L${go(q, at - b, 0)}C${go(q, at - b * 0.4, 0)} ${go(q, k - 4.6, L * 0.5)} ${go(q, k - 2.3, L - 2)}Q${go(q, k, L + 1.4)} ${go(q, k + 2.3, L - 2)}C${go(q, k + 4.6, L * 0.5)} ${go(q, at + b * 0.4, 0)} ${go(q, at + b, 0)}` : '') + `L${go(q, n - r, 0)}`, turn = (q) => `A${f(r)} ${f(r)} 0 0 1 ${go(q, r, 0)}`;
   return `M${go('t', r, 0)}${edge('t', w)}${turn('r')}${edge('r', h)}${turn('b')}${edge('b', w)}${turn('l')}${edge('l', h)}${turn('t')}Z`;
 }
 
