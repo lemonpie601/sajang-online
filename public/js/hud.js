@@ -10,7 +10,7 @@ const $ = (s) => document.querySelector(s);
 const VIEWS = { 1: ['1인칭', 'view1', '3인칭'], 2: ['마주 보기', 'view2', '1인칭'], 3: ['3인칭', 'view3', '1인칭'] }; // 2는 고를 수 없고, 얼굴을 마주 보는 카메라가 필요할 때만 쓴다
 const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
 // 할 일의 이름을 보고 아이콘을 고른다. 위에서부터 먼저 맞는 것. 없으면 아이콘 없이 쓴다
-const ACT_ICONS = [[/말 걸기$/, 'talk'], [/건네기$/, 'give'], [/명함첩/, 'cards'], [/명함 보기$/, 'card'], [/출입증/, 'pass'], [/^앉기$/, 'sit'], [/^일어나기$/, 'person'], [/층 버튼|엘리베이터/, 'lift'], [/^문 /, 'door'], [/버리기$/, 'trash'], [/퇴근/, 'exit'], [/불 켜고/, 'bulb'], [/TV|영상 같이/, 'tv'], [/화이트보드|게시판/, 'board'], [/컴퓨터|노트북/, 'pc'], [/CCTV/, 'cctv'], [/화분|꽃/, 'leaf'], [/출력|인쇄/, 'print'], [/커피|물 따르기|음료/, 'cup'], [/간식|다과|컵라면|아이스크림/, 'eat'], [/기록 읽고|책|잡지|서류철/, 'book'], [/집기$|꺼내기$|고르기$|들기$|뽑기$|챙기기$|열기$|가기$/, 'take'], [/^더 보기$/, 'more'], [/^처음으로$/, 'undo']];
+const ACT_ICONS = [[/말 걸기$/, 'talk'], [/건네기$/, 'give'], [/명함첩/, 'cards'], [/명함 보기$/, 'card'], [/출입증|사원증 태그/, 'pass'], [/조사하기|쪽지 읽기|회의록 읽기|기록 읽기|매뉴얼 읽기|점검표 읽기/, 'memo'], [/배전반|금고|서류 가방/, 'lock'], [/발전기/, 'power'], [/^앉기$/, 'sit'], [/^일어나기$/, 'person'], [/층 버튼|엘리베이터/, 'lift'], [/^문 /, 'door'], [/버리기$/, 'trash'], [/퇴근/, 'exit'], [/불 켜고/, 'bulb'], [/TV|영상 같이/, 'tv'], [/화이트보드|게시판/, 'board'], [/컴퓨터|노트북/, 'pc'], [/CCTV/, 'cctv'], [/화분|꽃/, 'leaf'], [/출력|인쇄/, 'print'], [/커피|물 따르기|음료/, 'cup'], [/간식|다과|컵라면|아이스크림/, 'eat'], [/기록 읽고|책|잡지|서류철/, 'book'], [/집기$|꺼내기$|고르기$|들기$|뽑기$|챙기기$|열기$|가기$|줍기$/, 'take'], [/^더 보기$/, 'more'], [/^처음으로$/, 'undo']];
 const USE_ICONS = { drink: 'cup', food: 'eat' };
 // 온라인이 아닐 때 늘 보이는 알림. 접어도 이름은 남는다
 const NET = { solo: ['alone', '혼자 보기', '혼자 보기 모드예요. 온라인 서버에 이어져 있지 않아서 다른 사원이 보이지 않아요.'], down: ['undo', '다시 잇는 중', '서버와 연결이 끊겨 다시 잇고 있어요. 이어지면 다른 사원이 다시 보여요.'] };
@@ -142,7 +142,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
   function blocks(more = []) {
-    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
   }
   function measure(now) {

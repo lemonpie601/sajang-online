@@ -32,6 +32,8 @@ const P = {
   bluetooth: '<path d="M7 7.5l10 9-5 4V3.5l5 4-10 9"/>',
   full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   unfull: '<path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/>',
+  horror: '<path d="M12 3a7 7 0 00-7 7v8.5l2.3-1.8L9.6 19 12 17.2 14.4 19l2.3-2.3L19 18.5V10a7 7 0 00-7-7z"/><circle cx="9.5" cy="10.2" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.2" r="1.2" fill="currentColor" stroke="none"/>',
+  torch: '<path d="M7 4h10l-2 5v11H9V9L7 4zM9 9h6M12 13v2"/>',
 };
 const NS = 'http://www.w3.org/2000/svg';
 export function icon(name) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', `ic ic-${name}`); s.setAttribute('aria-hidden', 'true'); s.innerHTML = P[name] || P.star; return s; }

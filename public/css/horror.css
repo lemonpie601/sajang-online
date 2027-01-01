@@ -1,0 +1,95 @@
+/* 공포 테마 화면 연출 + 방탈출 사건 수첩·퍼즐 UI */
+#horrorFx{position:fixed;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+#horrorFx[hidden]{display:none}
+#horrorFx .hVig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(4,5,9,.52) 76%,rgba(0,0,0,.86) 100%);box-shadow:inset 0 0 90px rgba(0,0,0,.72)}
+#horrorFx .hVig::after{content:'';position:absolute;inset:0;opacity:.08;background:repeating-linear-gradient(0deg,rgba(255,255,255,.12) 0 1px,transparent 1px 3px)}
+#horrorFx .hPulse{position:absolute;inset:0;opacity:var(--p,0);background:radial-gradient(ellipse at center,transparent 48%,rgba(160,16,22,.46) 86%,rgba(120,8,14,.82) 100%);transition:opacity .12s linear}
+#horrorFx .hGlitch{position:absolute;inset:0;opacity:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.32) 0 2px,rgba(0,0,0,.55) 2px 5px);mix-blend-mode:screen}
+#horrorFx .hGlitch.on{animation:hGlitch .34s steps(4,end) forwards}
+#horrorFx .hGlitch.red{background:repeating-linear-gradient(0deg,rgba(220,28,36,.48) 0 3px,rgba(12,2,4,.75) 3px 6px)}
+@keyframes hGlitch{0%{opacity:.95;transform:translateX(-4px)}35%{opacity:.6;transform:translateX(5px)}70%{opacity:.85;transform:translateX(-2px)}100%{opacity:0;transform:none}}
+
+/* 스토리 자막 */
+#horrorFx .hSub{position:absolute;left:50%;bottom:calc(88px + var(--sb,0px));transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:13px 18px;border-radius:10px;background:rgba(8,8,12,.88);border:1px solid rgba(208,48,56,.45);box-shadow:0 12px 32px rgba(0,0,0,.65);color:#f0ece8;text-align:center;line-height:1.55;font-size:15px}
+#horrorFx .hSub.in{animation:hSubIn .28s ease-out}
+#horrorFx .hSub b{display:block;font:800 12.5px/1.3 var(--serif);letter-spacing:.08em;color:#e4575f;margin-bottom:3px}
+#horrorFx .hSub span{display:block;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+@keyframes hSubIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* 손전등 HUD 단추 */
+#hud #hTorchBtn{pointer-events:auto;min-height:40px;gap:8px;padding:0 11px 0 12px;background:rgba(16,14,18,.92);border:1px solid rgba(226,184,116,.55);box-shadow:var(--lift);color:#f7e2b8;font-size:13.5px;font-weight:700}
+#hud #hTorchBtn:hover{background:#251f24}
+#hud #hTorchBtn.off{border-color:var(--rim);color:#9fa3ae;background:rgba(12,12,15,.85)}
+#hud #hTorchBtn kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch #hTorchBtn kbd{display:none}
+#hud.touch #hTorchBtn{min-height:44px}
+html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,.28)}
+
+/* 방탈출 사건 수첩 & 퍼즐 창 */
+.plHorror{border-color:rgba(208,58,66,.55)!important;background:#0d0c10!important}
+.plHorror>header{border-bottom-color:rgba(208,58,66,.3)!important}
+.plHorror>header b{color:#f4dad8}
+.hrBadge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:750;background:rgba(196,34,46,.18);border:1px solid rgba(214,62,72,.45);color:#f2888e;width:fit-content}
+.hrCard{padding:11px 12px;border-radius:var(--r);background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);display:grid;gap:5px}
+.hrCard b{font-size:14.5px;color:#f4ece8}
+.hrCard p{font-size:13px;line-height:1.55;color:#c9c5c4;margin:0}
+.hrCard small{font-size:12px;color:#9f9ca4}
+.hrCard.goal{border-color:rgba(218,66,74,.45);background:rgba(180,24,36,.1)}
+.hrClues{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.hrClues li{padding:9px 11px;border-radius:var(--r);background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.08);display:grid;gap:3px}
+.hrClues li.on{border-color:rgba(220,174,104,.4);background:rgba(220,174,104,.06)}
+.hrClues li b{font-size:13.5px;color:#f3e6cf}
+.hrClues li p{font-size:12.5px;line-height:1.5;color:#cfc9c2;margin:0}
+.hrClues li.off b{color:#8a8d96}
+.hrClues li.off p{color:#767982}
+.hrInv{display:flex;flex-wrap:wrap;gap:6px}
+.hrInv span{padding:4px 9px;border-radius:6px;font-size:12.5px;font-weight:700;background:rgba(232,190,118,.14);border:1px solid rgba(232,190,118,.4);color:#f5deb0}
+.hrStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.hrStats div{padding:8px 6px;text-align:center;border-radius:var(--r);background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
+.hrStats span{display:block;font-size:11.5px;color:#9ea1ab}
+.hrStats b{display:block;font-size:15px;font-variant-numeric:tabular-nums;color:#f5ece8;margin-top:2px}
+
+/* 퍼즐 1·2: 디지털 키패드 */
+.hrScreen{padding:12px 14px;border-radius:var(--r);background:#07080a;border:1px solid rgba(214,62,72,.45);text-align:center;font:900 26px/1.2 var(--serif);letter-spacing:.35em;color:#f36a71;font-variant-numeric:tabular-nums;min-height:56px;display:grid;place-items:center}
+.hrScreen.ok{border-color:#53b87a;color:#7de6a5}
+.hrPad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#hud .hrPad button{min-height:48px;font-size:18px;font-weight:800;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.16);color:#f3f0ee}
+#hud .hrPad button:hover{background:rgba(214,62,72,.22);border-color:rgba(214,62,72,.6)}
+#hud .hrPad button.go{background:#b82832;border-color:#d8424c;color:#fff}
+
+/* 퍼즐 3: 3색 퓨즈 순서 */
+.hrFuseSeq{display:flex;justify-content:center;gap:10px;padding:10px;border-radius:var(--r);background:#08080c;border:1px solid rgba(255,255,255,.12)}
+.hrSlot{width:46px;height:46px;border-radius:50%;border:2px dashed rgba(255,255,255,.22);display:grid;place-items:center;font-size:13px;font-weight:800;color:#888}
+.hrSlot.r{background:#c93238;border-style:solid;border-color:#f0787d;color:#fff}
+.hrSlot.b{background:#2d66c2;border-style:solid;border-color:#78aaf5;color:#fff}
+.hrSlot.y{background:#c49223;border-style:solid;border-color:#f3cd6d;color:#111}
+.hrFuses{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#hud .hrFuses button{min-height:52px;font-weight:800;border-width:1px}
+#hud .hrFuses button.r{background:rgba(201,50,56,.22);border-color:#d84d54;color:#ffbec1}
+#hud .hrFuses button.b{background:rgba(45,102,194,.22);border-color:#5b8fe6;color:#c2dbff}
+#hud .hrFuses button.y{background:rgba(196,146,35,.22);border-color:#e2b64d;color:#fae5ac}
+
+/* 퍼즐 4: 비상 발전기 차단기 */
+.hrVolt{display:flex;align-items:baseline;justify-content:space-between;padding:11px 14px;border-radius:var(--r);background:#07080a;border:1px solid rgba(255,255,255,.14)}
+.hrVolt span{font-size:13px;color:#a9adb8}
+.hrVolt b{font:900 24px/1 var(--serif);font-variant-numeric:tabular-nums;color:#f3b851}
+.hrVolt.ok{border-color:#53b87a}
+.hrVolt.ok b{color:#7de6a5}
+.hrBreakers{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+#hud .hrBreakers button{min-height:58px;display:grid;place-items:center;gap:2px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.16);color:#d7d9e0}
+#hud .hrBreakers button.on{background:rgba(235,176,68,.2);border-color:#e6b655;color:#ffebba}
+#hud .hrBreakers button b{font-size:16px}
+#hud .hrBreakers button small{font-size:12px;opacity:.8}
+
+/* 엔딩 랭크 카드 */
+.hrRank{padding:16px 14px;border-radius:var(--R);background:linear-gradient(160deg,rgba(196,36,46,.16),rgba(16,16,22,.92));border:1px solid rgba(226,184,116,.45);text-align:center;display:grid;gap:6px}
+.hrRank em{font-style:normal;font:900 44px/1 var(--serif);color:#f5d07a;text-shadow:0 4px 16px rgba(245,208,122,.28)}
+.hrRank b{font:900 18px/1.3 var(--serif);color:#fff}
+.hrRank p{font-size:13px;line-height:1.55;color:#d6d2cf;margin:0}
+
+@media (max-width:559px){
+  #horrorFx .hSub{bottom:calc(126px + var(--sb,0px));font-size:14px;padding:10px 14px}
+}
+@media (prefers-reduced-motion:reduce){
+  #horrorFx .hGlitch.on{animation:none;opacity:.35}
+}

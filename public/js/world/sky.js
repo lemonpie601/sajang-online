@@ -5,6 +5,7 @@ const PAL = {
   day: { top: '#4f8fd6', mid: '#a9cdec', low: '#e9eef0', city: ['#c9cdd0', '#d3c6b4', '#b7c2cc', '#a7a9ab'], win: '#6f8596', lit: 0.04, stars: 0, road: '#e4e6e8' },
   dusk: { top: '#3b4a86', mid: '#d98a6a', low: '#f6cf9a', city: ['#6d6580', '#554f6b', '#7d6f80', '#48445c'], win: '#ffd38a', lit: 0.4, stars: 0.2, road: '#8d8090' },
   night: { top: '#0a1230', mid: '#22315f', low: '#565a80', city: ['#c4cbe4', '#a4acc8', '#dde2f0', '#8b93ae'], wall: '#4a4f63', win: '#ffdc9c', lit: 0.5, stars: 1, road: '#474d66' },
+  horror: { top: '#040407', mid: '#12080d', low: '#2a1014', city: ['#1e1b22', '#17151c', '#251c20', '#121116'], wall: '#14131a', win: '#a82929', lit: 0.06, stars: 0.35, road: '#131318' },
 };
 // 거리 한 칸(가로 52m, 세로 41.9m): 차도, 인도, 화단, 주차장. 칸마다 되풀이하고 사옥은 한 칸 한가운데에 선다
 const BX = 52, BZ = 41.9, RX = 4, RZ = 4.15; let street = null;
