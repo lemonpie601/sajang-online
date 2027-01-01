@@ -8,7 +8,7 @@ import * as daily from '../daily.js';
 import { GROUPS, LIMITS } from '../shared.js';
 import { MAX, SHOWN, isGroup } from './inbox.js';
 import { fmtDur, gist, isVideoX, prepareMedia, savePic } from './pics.js';
-const GAP = 3 * 60_000, NEAR = 24, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
+const GAP = 3 * 60_000, NEAR = 64, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
 const NOTE = '문자와 사진·동영상은 서버에 저장되고, 사진·동영상은 30일쯤 지나면 지워져요. 전화번호나 주소 같은 개인정보는 보내지 마세요.', GONE = '퇴사한 사원';
 const blank = (ic, title, text, ...kids) => h('div', { className: 'blank' }, icon(ic), h('strong', { textContent: title }), h('p', { textContent: text }), ...kids), note = (textContent) => h('p', { className: 'note', textContent });
 const touch = () => !!document.querySelector('#hud')?.classList.contains('touch'), full = (p) => ({ ...p, look: p.look || {}, sp: p.sp || {} }), face = (p) => h('span', { className: 'txFace' }, p ? picOf({ id: p.id, prof: full(p) }) : icon('person'));
@@ -53,7 +53,7 @@ function list(ctx) {
     return body;
   };
   function draw() {
-    if (gone) return; if (!box.ready) box.load(); const l = box.list(), at = el.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    if (gone) return; if (!box.ready) box.load(); const l = box.list(), at = el.contains(document.activeElement) ? document.activeElement.dataset.id : null, sc = el.parentElement, sy = sc?.scrollTop || 0;
     if (!l.length) {
       return el.replaceChildren(
         box.ready
@@ -74,6 +74,7 @@ function list(ctx) {
       })),
       note(NOTE),
     );
+    if (sc && sy > 0) sc.scrollTop = sy;
     if (at) [...el.querySelectorAll('[data-id]')].find((b) => b.dataset.id === at)?.focus({ preventScroll: true });
   }
   draw(); return { el, acts: [['people', '단톡방 만들기', makeGrp], ['edit', '새 문자', fresh]], on: { texts: draw }, close: () => { gone = true; } };
@@ -183,17 +184,31 @@ function talk(ctx, id) {
   const { G } = ctx, box = G.inbox, grp = isGroup(id);
   const name = () => (grp ? (box.get(id)?.g?.name || '단톡방') : (box.who(id)?.name || (box.get(id)?.full ? GONE : '문자')));
   const titleText = () => { const n = box.get(id)?.g?.members?.length; return grp && n ? `${name()} (${n})` : name(); };
-  let end = true, newest = 0, sig = '', head = null, made = 0, sentM = '', making = false, waitT = 0;
-  const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), '새 문자');
+  let end = true, newest = 0, sig = '', renderSig = '', head = null, made = 0, sentM = '', making = false, waitT = 0, firstAt = 0, locking = false, raf1 = 0, raf2 = 0;
+  const inner = h('div', { className: 'txInner' });
+  const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }, inner), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), '새 문자');
   const left = h('p', { className: 'txLeft', role: 'status', hidden: true }), text = h('textarea', { rows: 1, maxLength: MAX, placeholder: '문자 쓰기', 'aria-label': '문자 쓰기', autocomplete: 'off', value: box.drafts.get(id) || '' }), send = h('button', { type: 'submit', className: 'main', 'aria-label': '보내기' }, icon('send'));
   const file = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm', className: 'vh', tabIndex: -1, 'aria-hidden': 'true', onchange: () => { const f = file.files[0]; file.value = ''; if (f) attach(f); } });
   const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진이나 동영상 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
   const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진·동영상 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서')), menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
   const form = h('form', { className: 'dvWrite' }, plus, text, send, file), el = h('div', { className: 'txTalk' }, h('div', { className: 'txBody' }, log, more), voice, from, clip, left, form);
-  const bottom = () => { end = true; more.hidden = true; log.scrollTop = log.scrollHeight; };
-  log.addEventListener('scroll', () => { end = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR; if (end) more.hidden = true; }, { passive: true });
+  const cancelPin = () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); raf1 = raf2 = 0; locking = false; };
+  const pinScroll = (toEnd, targetY = 0) => {
+    cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); locking = true;
+    if (toEnd) { end = true; more.hidden = true; log.scrollTop = log.scrollHeight; }
+    else log.scrollTop = targetY;
+    raf1 = requestAnimationFrame(() => {
+      raf1 = 0;
+      if (toEnd) { if (end) log.scrollTop = log.scrollHeight; }
+      else log.scrollTop = targetY;
+      raf2 = requestAnimationFrame(() => { raf2 = 0; locking = false; });
+    });
+  };
+  const bottom = () => pinScroll(true);
+  for (const ev of ['wheel', 'touchstart', 'pointerdown']) log.addEventListener(ev, () => { if (locking) cancelPin(); }, { passive: true });
+  log.addEventListener('scroll', () => { if (locking) return; end = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR; if (end) more.hidden = true; }, { passive: true });
   log.addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End|Space)$/.test(e.code)) e.stopPropagation(); }); // 글쇠로 목록을 넘길 때 걷지 않게
-  const eye = globalThis.ResizeObserver && new ResizeObserver(() => { if (end) bottom(); }); eye?.observe(log); // 자판이 올라와 줄어도 맨 아래 말이 보이게
+  const eye = globalThis.ResizeObserver && new ResizeObserver(() => { if (end) bottom(); }); eye?.observe(log); eye?.observe(inner); // 자판이 올라와 줄거나 새 글·사진이 커져도 맨 아래 말이 보이게
 
   /* 붙인 사진·동영상: 보내기를 누르기 전까지 쓰기 줄 위에 놓여 있다 */
   let busy = 0;
@@ -308,7 +323,16 @@ function talk(ctx, id) {
     if (!grp && G.hidden.has(id)) return ctx.go('texts', { to: id }, { replace: true });
     const c = box.get(id) || { l: [], r: 0, rmap: {}, full: true, why: '' };
     const l = grp ? c.l.filter((x) => x.me || !x.by || !G.hidden.has(x.by)) : c.l;
-    const kids = [top(grp ? null : box.who(id), c)], sent = l.findLast((x) => x.me && !x.st);
+    const who = grp ? null : box.who(id);
+    const nextRenderSig = JSON.stringify([
+      c.full, c.why, box.live, c.r, grp ? c.rmap : 0, G.hidden.size,
+      grp ? [c.g?.name, (c.g?.members || []).map((m) => [m.id, m.name, m.look, m.sp])] : [who?.name, who?.look, who?.sp, G.people.get(id)?.f],
+      l.map((x) => { const p = x.x?.[0] ? box.pics.get(x.x[0]) : null; return [x.at, x.me, x.by, x.st, x.why, x.m, x.x?.[0] || '', p?.url ? 1 : p?.why || (p?.lost ? 2 : 0)]; }),
+    ]);
+    if (nextRenderSig === renderSig) return;
+    renderSig = nextRenderSig;
+
+    const kids = [top(who, c)], sent = l.findLast((x) => x.me && !x.st);
     let g = null, day = '';
     if (!l.length) kids.push(h('p', { className: 'txNote', role: 'status', textContent: c.why || (c.full ? (grp ? '단톡방이 열렸어요. 첫 인사를 건네 보세요!' : NOTE) : box.live ? '문자를 불러오는 중이에요' : '연결이 끊겨 있어요. 다시 이어지면 보여요.') }));
     else if (l.length >= (grp ? GROUPS.kept : SHOWN)) kids.push(h('p', { className: 'txNote', textContent: '최근에 나눈 문자만 보여요.' }));
@@ -352,8 +376,19 @@ function talk(ctx, id) {
       if (x.m || !x.x) g.el.append(h('p', { className: `txB ${x.st || ''}`.trim() }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m));
     } done();
 
-    const y = log.scrollTop, inc = l.findLast((x) => !x.me), came = !!inc && inc.at > newest && made > 0; if (inc) newest = Math.max(newest, inc.at); if (c.full) made++;
-    log.replaceChildren(...kids); if (end) bottom(); else { log.scrollTop = y; if (came) more.hidden = false; } if (came) voice.textContent = `${grp ? (box.memberOf(id, inc.by)?.name || '') : name()}: ${gist(inc)}`;
+    const atBottom = end || log.clientHeight === 0 || (log.scrollHeight - log.scrollTop - log.clientHeight < NEAR);
+    const y = log.scrollTop, prevH = log.scrollHeight, prevFirst = firstAt;
+    firstAt = l[0]?.at || 0;
+    const inc = l.findLast((x) => !x.me), came = !!inc && inc.at > newest && made > 0; if (inc) newest = Math.max(newest, inc.at); if (c.full) made++;
+    locking = true;
+    inner.replaceChildren(...kids);
+    if (atBottom) bottom();
+    else {
+      const nextY = (prevFirst && firstAt > prevFirst) ? Math.max(0, y + (log.scrollHeight - prevH)) : y;
+      pinScroll(false, nextY);
+      if (came) more.hidden = false;
+    }
+    if (came) voice.textContent = `${grp ? (box.memberOf(id, inc.by)?.name || '') : name()}: ${gist(inc)}`;
     const s = `${titleText()}|${grp ? (c.g?.members?.length || 0) : !!box.who(id)}|${l.length > 0}`; if (s !== sig) { sig = s; ctx.title(titleText()); ctx.acts(acts(l.length)); }
   }
 
@@ -370,5 +405,5 @@ function talk(ctx, id) {
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   const off = box.watch(id); draw(); drawClip();
-  return { back() { if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); bottom(); if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); eye?.disconnect(); look?.disconnect(); off(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
+  return { back() { if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); bottom(); if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); cancelPin(); eye?.disconnect(); look?.disconnect(); off(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
 }
