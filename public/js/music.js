@@ -75,15 +75,21 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) try { fn(); } catch {} renderMini(); };
 
+  const AUTO_KEY = 'sajang-bt-auto';
+  let autoHear = true;
+  try { if (localStorage.getItem(AUTO_KEY) === '0') autoHear = false; } catch {}
+  const mutedIds = new Set();
+
   // 상태
   let track = OFFICE_TRACKS[0];
   let playing = false;
-  let source = 'own'; // 'own' | 'join'
+  let source = 'own'; // 'own' | 'join' | 'auto'
   let joinedId = null;
   let btMode = 'off'; // 'off' | 'place' | 'carry'
   let btColor = 'b';
   let vol = 0.35;
   const ytGain = (g) => Math.round(Math.max(0, Math.min(1, g)) * 65);
+  const isRemote = () => source === 'join' || source === 'auto';
   let shuffle = false;
   let repeat = 'all'; // 'all' | 'one' | 'off'
   let curSec = 0, durSec = 0;
@@ -161,10 +167,11 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     lastYtErr = '';
     ytWant = { v: videoId, p: Math.max(0, startSec) };
     setYtHush(true);
+    const initG = currentGain();
     if (player && ytReady) {
       try {
+        player.setVolume?.(ytGain(initG));
         player.loadVideoById({ videoId, startSeconds: Math.max(0, Math.floor(startSec)) });
-        player.setVolume?.(ytGain(vol));
         return;
       } catch {}
     }
@@ -182,7 +189,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
         events: {
           onReady() {
             ytReady = true;
-            player.setVolume?.(ytGain(vol));
+            player.setVolume?.(ytGain(currentGain()));
             if (ytWant && ytWant.v !== w.v) {
               player.loadVideoById({ videoId: ytWant.v, startSeconds: Math.max(0, Math.floor(ytWant.p)) });
             } else if (playing) {
@@ -229,7 +236,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     audio.unlock?.();
     bgmOwned = true;
     audio.setMusic(ch);
-    audio.setVolume({ music: Math.max(0.02, (G.settings?.music ?? 0.6) * vol) });
+    audio.setVolume({ music: (G.settings?.music ?? 0.6) * currentGain() });
   }
 
   function queueList() {
@@ -259,7 +266,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   /* ── 내 음악 재생 제어 ── */
   function play(t = track, startSec = 0) {
     if (!t || !okTrack(t)) return;
-    if (source === 'join') { source = 'own'; joinedId = null; }
+    if (isRemote()) { source = 'own'; joinedId = null; }
     track = { k: t.k, v: t.v, t: t.t || (t.k === 'bgm' ? '사옥 음악' : '유튜브 음악'), a: t.a || '' };
     playing = true;
     curSec = startSec;
@@ -271,7 +278,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   }
 
   function togglePlay() {
-    if (source === 'join') return leaveSpeaker();
+    if (isRemote()) return leaveSpeaker();
     if (!track) return play(OFFICE_TRACKS[0], 0);
     if (playing) {
       playing = false;
@@ -391,7 +398,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
 
   function setBluetooth(mode) {
     if (!['off', 'place', 'carry'].includes(mode)) return;
-    if (source === 'join' && mode !== 'off') { source = 'own'; joinedId = null; }
+    if (isRemote() && mode !== 'off') { source = 'own'; joinedId = null; }
     btMode = mode;
     if (mode === 'off') {
       pushSpeaker(false);
@@ -406,10 +413,19 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     emit();
   }
 
-  /* ── 다른 사원의 블루투스 스피커 연결해서 같이 듣기 ── */
+  function setAutoHear(on) {
+    autoHear = !!on;
+    try { localStorage.setItem(AUTO_KEY, autoHear ? '1' : '0'); } catch {}
+    if (!autoHear && source === 'auto') releaseAuto();
+    if (autoHear) mutedIds.clear();
+    emit();
+  }
+
+  /* ── 다른 사원의 블루투스 스피커 연결해서 같이 듣기 / 자동 듣기 ── */
   function joinSpeaker(id) {
     const s = speakers.get(id);
     if (!s || id === me.id) return;
+    mutedIds.delete(id);
     if (btMode !== 'off') { btMode = 'off'; pushSpeaker(false); }
     source = 'join';
     joinedId = id;
@@ -419,23 +435,41 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     emit();
   }
 
-  function leaveSpeaker(quiet = false) {
-    if (source !== 'join') return;
+  function releaseAuto() {
+    if (source !== 'auto') return;
     source = 'own';
     joinedId = null;
     playing = false;
     stopYt();
     stopBgmOverride();
-    if (!quiet) { G.sfx?.('ui_click'); toast('블루투스 스피커 연결을 끊었어요.', 2000); }
+    emit();
+  }
+
+  function leaveSpeaker(quiet = false) {
+    if (!isRemote()) return;
+    const prevId = joinedId;
+    const prevName = speakers.get(prevId)?.name;
+    const wasAuto = source === 'auto';
+    if (!quiet && prevId) mutedIds.add(prevId);
+    source = 'own';
+    joinedId = null;
+    playing = false;
+    stopYt();
+    stopBgmOverride();
+    if (!quiet) {
+      G.sfx?.('ui_click');
+      toast(wasAuto && prevName ? `${prevName} 사원의 스피커를 음소거했어요.` : '블루투스 스피커 연결을 끊었어요.', 2200);
+    }
     emit();
   }
 
   function syncJoined(s, force = false) {
-    if (!s || source !== 'join' || joinedId !== s.id) return;
+    if (!s || !isRemote() || joinedId !== s.id) return;
     const sameTrack = track && track.k === s.k && track.v === s.v;
     track = { k: s.k, v: s.v, t: s.t, a: s.a };
     playing = !!s.on;
     if (!s.on) {
+      if (source === 'auto') return releaseAuto();
       if (s.k === 'yt') { try { player?.pauseVideo?.(); } catch {} setYtHush(false); }
       else stopBgmOverride();
       emit();
@@ -457,8 +491,48 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
         } catch {}
       }
     }
+    lastGain = -1;
     applyAudioGain();
     emit();
+  }
+
+  // 가까이 있는 재생 중인 블루투스 스피커를 자동으로 듣는다
+  function scanNearby() {
+    if (!me.prof || G.pc?.calm) { if (source === 'auto') releaseAuto(); return; }
+    if (source === 'join') return;
+    if (source === 'own' && (playing || btMode !== 'off')) return;
+    if (!autoHear) { if (source === 'auto') releaseAuto(); return; }
+
+    let best = null, bestDist = MAX_HEAR;
+    let curDist = Infinity;
+    for (const [id, s] of speakers) {
+      if (id === me.id || !s.on || s.f !== me.f || hidden.has(id) || mutedIds.has(id)) continue;
+      const p = speakerPos(s);
+      if (!p) continue;
+      const d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+      if (id === joinedId) curDist = d;
+      if (d < bestDist) { bestDist = d; best = s; }
+    }
+
+    if (source === 'auto') {
+      const cur = speakers.get(joinedId);
+      if (!cur || !cur.on || cur.f !== me.f || hidden.has(joinedId) || mutedIds.has(joinedId) || curDist > MAX_HEAR + 0.8) {
+        if (best) { joinedId = best.id; syncJoined(best, true); }
+        else releaseAuto();
+        return;
+      }
+      if (best && best.id !== joinedId && bestDist + 1.5 < curDist) {
+        joinedId = best.id;
+        syncJoined(best, true);
+      }
+      return;
+    }
+
+    if (best) {
+      source = 'auto';
+      joinedId = best.id;
+      syncJoined(best, true);
+    }
   }
 
   /* ── 스피커 3D 위치 및 거리 계산 ── */
@@ -489,13 +563,17 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     return u * u;
   }
 
+  function currentGain() {
+    let att = 1;
+    if (isRemote()) att = attenuationFor(speakers.get(joinedId));
+    else if (btMode === 'place') att = attenuationFor(speakers.get(me.id));
+    return Math.max(0, Math.min(1, vol * att));
+  }
+
   let lastGain = -1;
   function applyAudioGain() {
     if (!playing) return;
-    let att = 1;
-    if (source === 'join') att = attenuationFor(speakers.get(joinedId));
-    else if (btMode === 'place') att = attenuationFor(speakers.get(me.id));
-    const g = Math.max(0, Math.min(1, vol * att));
+    const g = currentGain();
     if (Math.abs(g - lastGain) < 0.015) return;
     lastGain = g;
     if (track?.k === 'yt' && player && ytReady) {
@@ -569,6 +647,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
 
     if (tickAcc >= 0.18) {
       tickAcc = 0;
+      scanNearby();
       lastGain = -1;
       applyAudioGain();
       if (playing && track?.k === 'yt' && player && ytReady) {
@@ -603,11 +682,12 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
         put(pos.x, pos.z, 1.5, { id: 'spk:cfg', y: pos.y + 0.25, label: '내 블루투스 스피커 조작', run: () => G.phone?.open('music', { tab: 'bt' }), w: -0.15 });
         put(pos.x, pos.z, 1.5, { id: 'spk:off', y: pos.y + 0.25, label: '블루투스 스피커 끄기', run: () => setBluetooth('off'), w: 0.2 });
       } else {
-        const joined = source === 'join' && joinedId === id;
+        const hearing = isRemote() && joinedId === id;
+        const muted = mutedIds.has(id);
         put(pos.x, pos.z, 1.8, {
           id: 'spk:' + id, y: pos.y + 0.25,
-          label: joined ? `${s.name} 스피커 연결 끊기` : `${s.name} 스피커 같이 듣기`,
-          run: () => (joined ? leaveSpeaker() : joinSpeaker(id)),
+          label: hearing ? `${s.name} 스피커 음소거` : muted ? `${s.name} 스피커 다시 듣기` : `${s.name} 스피커 같이 듣기`,
+          run: () => (hearing ? leaveSpeaker() : joinSpeaker(id)),
           w: -0.2,
         });
       }
@@ -617,7 +697,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   /* ── HUD 초소형 미니 플레이어 (음악 재생 중 폰을 닫아도 표시) ── */
   const miniTitle = h('span', { className: 'mpTitle' });
   const miniBtn = h('button', { type: 'button', className: 'mpAct', 'aria-label': '재생/일시정지', onclick: (e) => { e.stopPropagation(); togglePlay(); } });
-  const miniEl = h('div', { id: 'musicMini', hidden: true, onclick: () => G.phone?.open('music', { tab: source === 'join' ? 'bt' : 'now' }) },
+  const miniEl = h('div', { id: 'musicMini', hidden: true, onclick: () => G.phone?.open('music', { tab: isRemote() ? 'bt' : 'now' }) },
     h('i', { className: 'mpIc' }, icon('music')),
     miniTitle,
     miniBtn,
@@ -628,14 +708,14 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   }
   function renderMini() {
     mountMini();
-    const show = (playing || btMode !== 'off' || source === 'join') && Boolean(me.prof);
+    const show = (playing || btMode !== 'off' || isRemote()) && Boolean(me.prof);
     miniEl.hidden = !show;
     if (!show) return;
-    const prefix = source === 'join' ? 'BT · ' : btMode !== 'off' ? '스피커 · ' : '';
+    const prefix = source === 'auto' ? '주변 · ' : source === 'join' ? 'BT · ' : btMode !== 'off' ? '스피커 · ' : '';
     miniTitle.textContent = `${prefix}${track?.t || '음악'}`;
     miniEl.classList.toggle('playing', playing);
-    miniBtn.replaceChildren(icon(source === 'join' ? 'close' : playing ? 'minus' : 'film'));
-    miniBtn.setAttribute('aria-label', source === 'join' ? '스피커 연결 끊기' : playing ? '일시정지' : '재생');
+    miniBtn.replaceChildren(icon(isRemote() ? 'close' : playing ? 'minus' : 'film'));
+    miniBtn.setAttribute('aria-label', isRemote() ? '스피커 음소거' : playing ? '일시정지' : '재생');
   }
 
   /* ── 네트워크 동기화 ── */
@@ -650,19 +730,20 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     if (m.off) {
       speakers.delete(m.id);
       dropRig(m.id);
-      if (source === 'join' && joinedId === m.id) leaveSpeaker(true);
+      if (isRemote() && joinedId === m.id) leaveSpeaker(true);
       emit();
       return;
     }
     if (!m.s?.id) return;
     speakers.set(m.s.id, m.s);
-    if (source === 'join' && joinedId === m.s.id) syncJoined(m.s, false);
+    if (isRemote() && joinedId === m.s.id) syncJoined(m.s, false);
     emit();
   });
   net.on('leave', ({ id }) => {
     if (speakers.delete(id)) {
       dropRig(id);
-      if (source === 'join' && joinedId === id) leaveSpeaker(true);
+      mutedIds.delete(id);
+      if (isRemote() && joinedId === id) leaveSpeaker(true);
       emit();
     }
   });
@@ -674,13 +755,14 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
       const same = s.f === me.f;
       const p = same ? speakerPos(s) : null;
       const dist = p ? Math.hypot(p.x - me.pos.x, p.z - me.pos.z) : Infinity;
-      out.push({ ...s, dist, mine: id === me.id, joined: source === 'join' && joinedId === id });
+      out.push({ ...s, dist, mine: id === me.id, joined: isRemote() && joinedId === id, auto: source === 'auto' && joinedId === id, muted: mutedIds.has(id) });
     }
     return out.sort((a, b) => (a.mine ? -1 : b.mine ? 1 : a.dist - b.dist));
   }
 
   function reset() {
     source = 'own'; joinedId = null; playing = false; btMode = 'off'; curSec = 0; durSec = 0;
+    mutedIds.clear();
     stopYt(); stopBgmOverride();
     for (const id of [...rigs.keys()]) dropRig(id);
     speakers.clear();
@@ -691,14 +773,14 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   return {
     get state() {
       return {
-        track, playing, source, joinedId, btMode, btColor, vol, shuffle, repeat,
+        track, playing, source, joinedId, btMode, btColor, vol, shuffle, repeat, autoHear,
         curSec, durSec, lastYtErr, speakers: nearbySpeakers(),
       };
     },
     get activeBgm() { return bgmOwned && playing && track?.k === 'bgm' ? track.v : null; },
     get hushed() { return ytHushed; },
     list: loadList, addTrack, removeTrack, hasTrack,
-    play, togglePlay, stop, next, seek, setVolume, setColor,
+    play, togglePlay, stop, next, seek, setVolume, setColor, setAutoHear,
     setShuffle: (b) => { shuffle = !!b; emit(); },
     cycleRepeat: () => { repeat = repeat === 'all' ? 'one' : repeat === 'one' ? 'off' : 'all'; emit(); },
     setBluetooth, joinSpeaker, leaveSpeaker,

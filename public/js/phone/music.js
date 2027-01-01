@@ -50,7 +50,7 @@ export default function music(ctx, arg) {
   function renderNow() {
     progInput = progCur = progDur = null;
     const st = M.state, t = st.track || OFFICE_TRACKS[0];
-    const joined = st.source === 'join';
+    const joined = st.source === 'join' || st.source === 'auto';
     const joinedSpk = joined ? st.speakers.find((s) => s.id === st.joinedId) : null;
     const ledHex = BT_COLORS[joinedSpk?.c || st.btColor]?.[1] || BT_COLORS.b[1];
     const saved = M.hasTrack(t);
@@ -87,8 +87,8 @@ export default function music(ctx, arg) {
     const repLabel = st.repeat === 'one' ? '1곡 반복' : st.repeat === 'all' ? '전체 반복' : '반복 끔';
     const ctrls = joined
       ? h('div', { className: 'muJoinBar' },
-          h('p', { textContent: `${joinedSpk?.name || '사원'}의 블루투스 스피커에 연결됨` }),
-          h('button', { type: 'button', className: 'main', onclick: () => M.leaveSpeaker() }, icon('close'), '스피커 연결 끊기'),
+          h('p', { textContent: `${joinedSpk?.name || '사원'}의 블루투스 스피커 ${st.source === 'auto' ? '자동 듣는 중' : '연결됨'}` }),
+          h('button', { type: 'button', className: 'main', onclick: () => M.leaveSpeaker() }, icon('close'), st.source === 'auto' ? '이 스피커 음소거' : '스피커 연결 끊기'),
         )
       : h('div', { className: 'muCtrls' },
           h('button', { type: 'button', className: 'muSmall', 'aria-pressed': String(st.shuffle), title: '셔플', onclick: () => { sfx('ui_click'); M.setShuffle(!st.shuffle); } }, '셔플'),
@@ -392,7 +392,7 @@ export default function music(ctx, arg) {
           }),
         ),
       ),
-      h('p', { className: 'note', textContent: '스피커를 켜면 3D 사옥에 내 스피커와 음표가 보이고, 다른 사원이 연결해 거리감 있게 같이 들을 수 있어요.' }),
+      h('p', { className: 'note', textContent: '스피커를 켜면 3D 사옥에 스피커와 음표가 보이고, 주변 사원에게 가까이 갈수록 자동으로 들려요.' }),
     );
 
     const others = st.speakers.filter((s) => !s.mine);
@@ -401,16 +401,17 @@ export default function music(ctx, arg) {
           const hex = BT_COLORS[s.c]?.[1] || BT_COLORS.b[1];
           const same = s.f === G.floor;
           const distTxt = same && Number.isFinite(s.dist) ? `${s.dist.toFixed(1)}m` : `${s.f}`;
+          const stateTxt = s.auto ? '자동 듣는 중' : s.joined ? '연결됨' : s.muted ? '음소거됨' : '';
           return h('li', { className: s.joined ? 'on' : '' },
             h('i', { className: 'muSpkDot', style: `background:${hex}` }),
             h('div', { className: 'muSpkInfo' },
               h('b', { textContent: `${s.name}의 스피커` }),
-              h('small', { textContent: `${s.on ? '♪ ' : '⏸ '}${s.t} · ${distTxt}` }),
+              h('small', { textContent: `${s.on ? '♪ ' : '⏸ '}${s.t} · ${distTxt}${stateTxt ? ' · ' + stateTxt : ''}` }),
             ),
             h('button', {
               type: 'button', className: s.joined ? '' : 'main',
               onclick: () => (s.joined ? M.leaveSpeaker() : M.joinSpeaker(s.id)),
-            }, s.joined ? '연결 끊기' : '같이 듣기'),
+            }, s.joined ? '음소거' : s.muted ? '다시 듣기' : '같이 듣기'),
           );
         })
       : [h('li', { className: 'muEmpty', textContent: '주변에 켜진 다른 사원의 블루투스 스피커가 없어요.' })];
@@ -418,7 +419,13 @@ export default function music(ctx, arg) {
     body.replaceChildren(
       myCard,
       h('section', { className: 'fnCard' },
-        h('h3', { textContent: `주변 블루투스 스피커 (${others.length})` }),
+        h('div', { className: 'muBtHead' },
+          h('h3', { textContent: `주변 블루투스 스피커 (${others.length})` }),
+          h('button', {
+            type: 'button', className: 'muLink', 'aria-pressed': String(st.autoHear),
+            onclick: () => { sfx('ui_click'); M.setAutoHear(!st.autoHear); },
+          }, st.autoHear ? '자동 듣기 ON' : '자동 듣기 OFF'),
+        ),
         h('ul', { className: 'muSpkList' }, ...spkRows),
       ),
     );
@@ -443,7 +450,7 @@ export default function music(ctx, arg) {
     if (st.track?.k !== 'yt') return;
     if (st.durSec > 0) {
       progInput.max = Math.floor(st.durSec);
-      progInput.disabled = st.source === 'join';
+      progInput.disabled = st.source !== 'own';
       progDur.textContent = mmss(st.durSec);
     }
     if (document.activeElement !== progInput) progInput.value = Math.floor(st.curSec || 0);
