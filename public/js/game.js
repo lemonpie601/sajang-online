@@ -368,7 +368,9 @@ function send(now, force) {
   lastSend = now; sent = { x: p.x, z: p.z, y: p.y, h, a }; net.send({ t: 'move', x: enc(p.x), y: enc(p.z), z: Math.max(-400, Math.min(800, Math.round(p.y * 100))), h: deg(h), a: force && me.pose ? 0 : a });
 }
 const party = (G.party = createParty({ scene, camera, audio, net, me, people, hidden, marks, pose: (k) => setPose(k), lite: plain, night: () => night || !!newYear() })), group = createGroupShot({ G, camera, me, people, hidden });
-function music() { audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
+let radioCh = 'auto';
+G.radio = { get ch() { return radioCh; }, set(ch) { radioCh = ch || 'auto'; music(); } };
+function music() { if (radioCh !== 'auto') return audio.setMusic(radioCh === 'off' ? null : radioCh); audio.setMusic(audio.amb === 'cabin' ? 'elevator' : fl?.F.roof ? (night ? 'night' : 'roof') : night ? 'night' : me.f === '1F' || me.f === '4F' ? 'lobby' : null); }
 
 /* ---------- 화면 표시 ---------- */
 const hud = createHud(G, {

@@ -22,6 +22,10 @@ export const APPS = {
   tube: { name: '유튜브', icon: 'film', load: () => import('../pc/tube.js') },
   wall: { name: '배경 바꾸기', icon: 'wall', load: () => import('../pc/wall.js') },
   mines: { name: '반려 찾기', icon: 'reject', load: () => import('../pc/mines.js') },
+  fortune: { name: '운세·뽑기', icon: 'fortune', load: () => import('./fortune.js') },
+  arcade: { name: '오락실', icon: 'play', load: () => import('./arcade.js') },
+  radar: { name: '레이더', icon: 'radar', load: () => import('./radar.js') },
+  radio: { name: '라디오', icon: 'radio', load: () => import('./radio.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['texts', 'camera', 'album', 'board', 'mail', 'cctv'];
+export const PHONE = ['texts', 'camera', 'album', 'board', 'mail', 'cctv', 'fortune', 'arcade', 'radar', 'radio'];

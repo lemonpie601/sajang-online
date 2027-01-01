@@ -25,6 +25,9 @@ const P = {
   heartFill: '<path fill="currentColor" stroke="none" d="M12 21C6.7 17.2 3 13.8 3 9.2A5 5 0 0112 6.2a5 5 0 019 3c0 4.6-3.7 8-9 11.8z"/>',
   memo: '<path d="M4.500 4.500h15v10l-5 5h-10zM14.500 19.500v-5h5M8 9h8M8 12.500h4.500"/>', paint: '<path d="M12 3.500a8.500 8.500 0 000 17c1.600 0 2.200-1 1.800-2.200-.6-1.600.3-2.800 2-2.800h2.200c1.600 0 2.500-1.200 2.500-3.200 0-5-3.800-8.800-8.500-8.800z"/><path d="M7.800 12.800h.01M9.300 8.600h.01M13.500 7.500h.01M16.800 10.600h.01" stroke-width="2.400"/>', reject: '<path d="M14.500 3.500H6v17h12.500v-13zM14.500 3.500v4h4M9.800 11.500l5 5M14.800 11.500l-5 5"/>',
   brush: '<path d="M20.500 3.500C15.500 5.700 11.500 9 9.200 13l1.900 1.900c4-2.300 7.200-6.400 9.400-11.400zM9 13.500c-2.600-.4-4.200 1.200-4.300 3.600 0 1.300-.5 2.100-1.700 2.700 3.600 1.500 8.300.300 8-4.300"/>', bucket: '<path d="M10.500 4.500l8 8-7 7-7.500-7.500 7.500-7.500L8.500 2.500M4.200 12.500h14.300M20.500 15.500c-1 1.600-1.500 2.500-1.500 3.300a1.500 1.500 0 003 0c0-.8-.5-1.700-1.500-3.300z"/>', line: '<path d="M5 19L19 5"/>', rect: '<path d="M4 6h16v12H4z"/>', oval: '<ellipse cx="12" cy="12" rx="8.500" ry="6.500"/>',
+  fortune: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM5.5 16.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>',
+  radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l5.8-5.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+  radio: '<path d="M9 18V6.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M9 10.5l10-2"/>',
 };
 const NS = 'http://www.w3.org/2000/svg';
 export function icon(name) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', `ic ic-${name}`); s.setAttribute('aria-hidden', 'true'); s.innerHTML = P[name] || P.star; return s; }

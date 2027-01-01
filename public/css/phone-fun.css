@@ -1,0 +1,171 @@
+/* ── 사내폰 즐길거리 앱 (운세·뽑기, 오락실, 레이더, 라디오) ── */
+.fnTabs{display:flex;gap:4px;padding:3px;margin-bottom:14px;background:#17181d;border:1px solid var(--rim);border-radius:10px}
+.fnTabs button{flex:1;min-height:36px;padding:5px 8px;border:0;border-radius:7px;background:none;color:var(--soft);font-size:13px;font-weight:650}
+.fnTabs button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.fnTabs button[aria-selected=true]{background:var(--ink);color:var(--paper)}
+.fnBody{display:grid;gap:12px}
+.fnCard{padding:14px;background:#17181d;border:1px solid var(--rim);border-radius:12px;display:grid;gap:11px}
+.fnCard h3{font:800 13.5px/1.3 var(--sans);color:var(--silver);letter-spacing:.02em}
+.fnRow{display:flex;gap:8px;flex-wrap:wrap}
+.fnRow button{flex:1;min-width:0;min-height:40px;padding:7px 10px;font-size:13.5px}
+.fnFull{width:100%}
+.fnCenter{justify-items:center;text-align:center}
+
+/* 운세·뽑기 */
+.fnLuckTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fnDate{font-size:12.5px;color:var(--soft);font-weight:600}
+.fnGrade{padding:3px 12px;border-radius:999px;background:var(--ink);color:var(--paper);font:900 16px/1.3 var(--serif)}
+.fnGrade.warn{background:var(--red);color:#111}
+.fnMeter{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--silver)}
+.fnBar{height:7px;border-radius:999px;background:#252730;overflow:hidden}
+.fnBar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#9ea2ad,#f4f4f6);transition:width .35s var(--ease)}
+.fnSummary{font-size:14px;line-height:1.55;color:#eceef2;word-break:keep-all}
+.fnGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fnGrid>div{padding:8px 10px;background:#111216;border:1px solid rgba(255,255,255,.07);border-radius:8px}
+.fnGrid dt{font-size:11.5px;color:var(--soft);font-weight:600}
+.fnGrid dd{margin-top:2px;font-size:13px;font-weight:700;color:var(--ink)}
+.fnNpc{display:flex;align-items:center;gap:11px;padding-top:10px;border-top:1px solid var(--rim)}
+.fnNpcPic{width:46px;height:46px;border-radius:10px;object-fit:cover;object-position:top;background:#0e0f12;border:1px solid var(--rim);flex:none}
+.fnNpc strong{display:block;font-size:12.5px;color:var(--silver)}
+.fnNpc p{margin-top:3px;font-size:13.5px;line-height:1.45;color:var(--ink)}
+
+.fnWheelWrap{display:grid;justify-items:center;gap:10px;padding:12px;background:#17181d;border:1px solid var(--rim);border-radius:12px}
+.fnWheelCv{width:min(254px,100%);height:auto;aspect-ratio:1/1;display:block}
+.fnResult{font:800 15.5px/1.4 var(--serif);color:#fff;text-align:center;min-height:22px}
+.fnChips{display:flex;gap:6px;flex-wrap:wrap}
+.fnChips button{min-height:32px;padding:4px 11px;font-size:12.5px;border-radius:999px;background:#111216}
+.fnAdd{display:flex;gap:6px}
+.fnAdd input{flex:1;min-width:0;min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#111216;color:var(--ink);font-size:14px}
+.fnAdd button{width:40px;min-height:38px;padding:0;flex:none}
+.fnTags{display:flex;flex-wrap:wrap;gap:6px}
+.fnTags li{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;background:#111216;border:1px solid var(--rim);border-radius:999px;font-size:12.5px}
+.fnTags li button{width:22px;height:22px;min-height:0;padding:0;border:0;background:none;color:var(--soft)}
+.fnTags li button:hover{color:#fff;background:none}
+.fnTags li button .ic{width:13px;height:13px}
+
+.fnDiceStage{display:flex;align-items:center;justify-content:center;gap:14px;min-height:92px}
+.fnBig{font-size:48px;line-height:1}
+.fnDie{font-size:66px;line-height:1;color:#fff;transition:transform .08s}
+.fnDie.roll{transform:rotate(14deg) scale(1.08)}
+.fnCoin{display:grid;place-content:center;width:78px;height:78px;border-radius:50%;background:linear-gradient(145deg,#30323c,#14151a);border:2px solid var(--silver);font:900 24px/1 var(--serif);color:#fff;box-shadow:inset 0 2px 6px rgba(255,255,255,.18);transition:transform .08s}
+.fnCoin.flip{transform:scaleX(.25)}
+.fnStep{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fnStep button{width:40px;min-height:38px;padding:0}
+.fnStep b{font-size:15px}
+
+/* 오락실 */
+.arApp{display:grid;gap:12px}
+.arLead{margin-bottom:2px}
+.arList{display:grid;gap:9px}
+.arList li>button{width:100%;justify-content:flex-start;gap:12px;padding:12px;background:#17181d;border:1px solid var(--rim);border-radius:12px;text-align:left}
+.arList li>button:hover{border-color:var(--silver);background:#1f2128}
+.arIc{display:grid;place-content:center;width:44px;height:44px;border-radius:11px;background:#111216;border:1px solid var(--rim);flex:none}
+.arIc .ic{width:22px;height:22px;color:#fff}
+.arInfo{flex:1;min-width:0;display:grid;gap:2px}
+.arInfo b{font-size:15px;font-weight:800}
+.arInfo small{font-size:12.5px;color:var(--soft);line-height:1.35;white-space:normal}
+.arRec{flex:none;font:700 12px/1 var(--sans);color:var(--silver);padding:5px 8px;border-radius:999px;background:#111216;border:1px solid var(--rim)}
+.arHud{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#17181d;border:1px solid var(--rim);border-radius:10px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.arHud b{font-size:15px;color:#fff}
+.arCombo{font:800 12.5px/1 var(--sans);color:#ffd180}
+.arDoc{position:relative;min-height:186px;padding:18px 16px;background:linear-gradient(180deg,#1d1e24,#14151a);border:1px solid var(--silver);border-radius:12px;display:grid;align-content:center;gap:8px;text-align:center}
+.arDocTag{position:absolute;top:10px;left:12px;font:700 11px/1 var(--sans);letter-spacing:.12em;color:var(--soft);padding:3px 7px;border:1px solid var(--rim);border-radius:4px}
+.arDoc small{font-size:12.5px;color:var(--silver);font-weight:600}
+.arDoc strong{font:900 18px/1.35 var(--serif);color:#fff;word-break:keep-all}
+.arDoc p{font-size:13.5px;color:#cfd1d8;line-height:1.45;word-break:keep-all}
+.arDoc.shake{animation:arShake .26s linear}
+@keyframes arShake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}
+.arMark{position:absolute;inset:0;margin:auto;width:fit-content;height:fit-content;padding:6px 18px;border:3px solid #fff;border-radius:8px;font:900 22px/1 var(--serif);transform:rotate(-8deg);background:rgba(16,17,20,.88);pointer-events:none}
+.arMark.bad{border-color:var(--red);color:var(--red)}
+.arMark.ok{border-color:#fff;color:#fff}
+.arBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.arBtns button{min-height:48px;font-size:15px;font-weight:800}
+.arNo{border-color:color-mix(in srgb,var(--red) 60%,var(--line));color:var(--red)}
+.arOver{padding:14px;background:#17181d;border:1px solid var(--silver);border-radius:12px;display:grid;gap:10px;text-align:center}
+.arOver b{font:900 17px/1.3 var(--serif);color:#fff}
+.arOver p{font-size:13px;color:var(--soft)}
+.arCanvas{width:100%;max-width:320px;margin:0 auto;display:block;border-radius:12px;border:1px solid var(--rim);background:#0e0f13;cursor:pointer;touch-action:none}
+.arHint{text-align:center;font-size:12.5px}
+.ar2048{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px;background:#17181d;border:1px solid var(--rim);border-radius:12px;touch-action:none;user-select:none}
+.arCell{aspect-ratio:1/1;border-radius:8px;background:#101115;border:1px solid rgba(255,255,255,.05);display:grid;place-content:center;text-align:center;gap:1px}
+.arCell strong{font:800 15px/1.15 var(--sans);color:#fff}
+.arCell small{font-size:10.5px;color:rgba(255,255,255,.58);font-variant-numeric:tabular-nums}
+.arCell.v2{background:#23252d}.arCell.v4{background:#2c2f3a}.arCell.v8{background:#373b49}.arCell.v16{background:#44485a}
+.arCell.v32{background:#52566b}.arCell.v64{background:#62677f}.arCell.v128{background:#737892}.arCell.v256{background:#8b90aa}
+.arCell.v512{background:#a5aac2}.arCell.v1024{background:#c5c9dc}.arCell.v2048,.arCell.v4096{background:#f4f4f6}
+.arCell:is(.v512,.v1024,.v2048,.v4096) strong{color:#111114}
+.arCell:is(.v512,.v1024,.v2048,.v4096) small{color:rgba(17,17,20,.62)}
+.arPad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.arPad button{min-height:38px;padding:0;font-size:16px;font-weight:800;background:#17181d}
+
+/* 사내 레이더 */
+.rdCanvas{width:100%;height:auto;aspect-ratio:520/390;display:block;border-radius:12px;border:1px solid var(--rim);background:#0d0e12}
+.rdLegend{display:flex;justify-content:center;gap:14px;font-size:12px;color:var(--soft)}
+.rdLegend span{display:inline-flex;align-items:center;gap:5px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.dot.me{background:#fff}.dot.p{background:#7dd3fc}.dot.n{background:#e6e7eb;box-shadow:0 0 0 2px rgba(255,255,255,.25)}.dot.d{background:#f2c97d}
+.rdStat{font-size:12.5px;color:var(--silver);text-align:center;font-weight:600}
+.rdNear{display:grid;gap:6px}
+.rdNear li{display:flex;align-items:center;gap:8px;padding:8px 11px;background:#17181d;border:1px solid var(--rim);border-radius:9px;font-size:13px}
+.rdNear li b{font-weight:750}
+.rdNear li small{color:var(--soft);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rdDist{font:700 12.5px/1 var(--sans);color:var(--silver);font-variant-numeric:tabular-nums}
+.rdEmpty{justify-content:center;color:var(--soft)}
+.rdSub{margin-bottom:2px}
+.rdNpcList{display:grid;gap:7px}
+.rdNpcList li{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#17181d;border:1px solid var(--rim);border-radius:10px}
+.rdNpcList li.here{border-color:var(--silver);background:#1f2128}
+.rdNpcList li.off{opacity:.58}
+.rdPic{width:38px;height:38px;border-radius:8px;object-fit:cover;object-position:top;background:#0e0f12;flex:none}
+.rdNpcInfo{flex:1;min-width:0}
+.rdNpcInfo p{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rdNpcInfo b{font-size:14px}
+.rdNpcInfo small{display:block;font-size:12px;color:var(--soft)}
+.rdBadge{padding:1px 6px;border-radius:999px;background:#2a2c35;color:var(--silver);font-size:11px;font-weight:700;font-style:normal}
+.rdBadge.bday{background:#fff;color:#111}
+.rdFloor{flex:none;min-width:44px;padding:4px 8px;border-radius:8px;background:#111216;border:1px solid var(--rim);text-align:center;font:800 12.5px/1 var(--sans);color:var(--soft)}
+.rdFloor.on{background:#fff;color:#111;border-color:#fff}
+.rdFlList{display:grid;gap:8px}
+.rdFlList li{padding:10px 12px;background:#17181d;border:1px solid var(--rim);border-radius:10px;display:grid;gap:6px}
+.rdFlList li.here{border-color:var(--silver)}
+.rdFlTop{display:flex;align-items:baseline;gap:8px}
+.rdFlTop b{font:800 15px/1 var(--serif)}
+.rdFlTop span{font-size:12.5px;color:var(--soft);flex:1}
+.rdFlTop em{font:700 13px/1 var(--sans);font-style:normal;color:#fff}
+.rdWho{font-size:12.5px;color:#cfd1d8;line-height:1.45;word-break:keep-all}
+
+/* 사내 라디오 */
+.raNow{grid-template-columns:auto 1fr;align-items:center;gap:14px}
+.raNow small{display:block;font:700 10.5px/1 var(--caps);letter-spacing:.14em;color:var(--soft)}
+.raNow strong{display:block;margin-top:4px;font:900 16px/1.3 var(--serif);color:#fff}
+.raEq{display:flex;align-items:flex-end;gap:3px;height:28px;padding:4px 8px;border-radius:8px;background:#101115;border:1px solid var(--rim)}
+.raEq i{display:block;width:3.5px;height:5px;border-radius:2px;background:var(--silver)}
+.raEq.on i{animation:raBar .9s ease-in-out infinite alternate}
+.raEq.on i:nth-child(2){animation-delay:.18s}.raEq.on i:nth-child(3){animation-delay:.36s}
+.raEq.on i:nth-child(4){animation-delay:.12s}.raEq.on i:nth-child(5){animation-delay:.48s}
+@keyframes raBar{from{height:5px;opacity:.5}to{height:20px;opacity:1}}
+.raVolHead{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700}
+.raChList{display:grid;gap:7px}
+.raChList li>button{width:100%;justify-content:space-between;gap:10px;padding:10px 12px;background:#17181d;border:1px solid var(--rim);border-radius:10px;text-align:left}
+.raChList li>button span{display:grid;gap:2px}
+.raChList li>button b{font-size:14px;font-weight:750}
+.raChList li>button small{font-size:12px;color:var(--soft);font-weight:500}
+.raChList li>button[aria-pressed=true] small{color:rgba(17,17,20,.72)}
+
+.raPianoHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.raOct{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.raOct button{width:30px;min-height:30px;padding:0}
+.raOct button .ic{width:15px;height:15px}
+.raPiano{position:relative;height:118px;user-select:none;touch-action:none}
+.raWhites{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;height:100%}
+.raWhite{height:100%;min-height:0;padding:0 0 8px;align-items:flex-end;border-radius:0 0 7px 7px;background:#eceef2;color:#111114;border:1px solid #9a9da6;font-size:11.5px;font-weight:700}
+.raWhite:hover{background:#fff}
+.raWhite.hit,.raWhite:active{background:#c9ccd3;transform:translateY(2px)}
+.raBlacks{position:absolute;inset:0 0 42%;pointer-events:none}
+.raBlack{position:absolute;top:0;width:26px;height:100%;min-height:0;padding:0;pointer-events:auto;border-radius:0 0 6px 6px;background:#14151a;border:1px solid #52545d;box-shadow:0 3px 6px rgba(0,0,0,.45)}
+.raBlack:hover{background:#23252d}
+.raBlack.hit,.raBlack:active{background:#4a4d59;transform:translateY(2px)}
+.raPianoFoot{margin-top:2px}
+.raPads{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.raPads button{min-height:40px;padding:6px 8px;font-size:13px;background:#111216;border-color:var(--rim)}
+.raPads button:hover{border-color:var(--silver);background:#1f2128}
