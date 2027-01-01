@@ -46,13 +46,13 @@ function createStick() {
     right.crossVectors(fwd, WUP);
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0); else right.normalize();
     up.crossVectors(right, fwd).normalize();
-    // 캐릭터 오른손 바깥쪽 → 화면 왼쪽 아래 구석으로 빼서 중앙(얼굴·배경)을 가리지 않게 한다
+    // 캐릭터 오른손(키 1.58m 기준 y≈0.52, 중심에서 0.20m 옆)에 손잡이를 밀착시키고, 끝점은 왼쪽 아래 구석으로 뺀다
     hand.set(
-      pos.x - right.x * 0.34 - fwd.x * 0.04,
-      pos.y + (seated ? 0.62 : 0.74) + swayY * 0.35,
-      pos.z - right.z * 0.34 - fwd.z * 0.04,
+      pos.x - right.x * 0.20 - fwd.x * 0.06,
+      pos.y + (seated ? 0.58 : 0.52) + swayY * 0.25,
+      pos.z - right.z * 0.20 - fwd.z * 0.06,
     );
-    tip.copy(cam.position).addScaledVector(fwd, 0.24).addScaledVector(up, -0.22).addScaledVector(right, -0.16);
+    tip.copy(cam.position).addScaledVector(fwd, 0.24).addScaledVector(up, -0.22).addScaledVector(right, -0.15);
     const d = hand.distanceTo(tip);
     if (d < 0.3) { g.visible = false; return; }
     g.visible = true;

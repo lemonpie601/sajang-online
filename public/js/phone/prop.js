@@ -152,7 +152,8 @@ export function createPhoneProp(c) {
       if (isSelfie) {
         q.stick.visible = true;
         const swayX = moveAmt ? Math.cos(q.t * 3.75) * 0.025 * moveAmt : Math.sin(q.t * 1.4) * 0.008;
-        hand.set(e.pos.x + rx * 0.28 + fx * 0.08, baseY - 0.12 + bob * 0.35, e.pos.z + rz * 0.28 + fz * 0.08);
+        const handY = e.pos.y + (sit ? 0.62 : 0.54) + hop;
+        hand.set(e.pos.x + rx * 0.21 + fx * 0.08, handY + bob * 0.25, e.pos.z + rz * 0.21 + fz * 0.08);
         tip.set(e.pos.x + fx * 1.15 + rx * (0.20 + swayX), baseY + 0.44 + bob, e.pos.z + fz * 1.15 + rz * (0.20 + swayX));
         const d = hand.distanceTo(tip);
         q.stick.position.copy(hand);
