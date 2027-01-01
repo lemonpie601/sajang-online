@@ -1,4 +1,4 @@
-// 사내 음악 앱 & 블루투스 스피커 컨트롤러 (YouTube Data API 차트·음악 검색·재생목록 가져오기 연동)
+// 사내 음악 앱 & 블루투스 스피커 컨트롤러 (멀티 플레이리스트 · YouTube 차트/검색/재생목록 가져오기)
 import { h, toast } from '../ui.js';
 import { icon } from '../icons.js';
 import { BT_COLORS, OFFICE_TRACKS } from '../music.js';
@@ -23,6 +23,7 @@ export default function music(ctx, arg) {
 
   let tab = arg?.tab || 'now';
   let alive = true, seekTimer = 0, searching = false, loadingChart = false;
+  let creatingPly = false, renamingPly = false;
 
   const nav = h('div', { className: 'fnTabs muTabs', role: 'tablist' });
   const body = h('div', { className: 'fnBody' });
@@ -31,7 +32,7 @@ export default function music(ctx, arg) {
   const TABS = [
     ['now', '재생'],
     ['find', '차트·검색'],
-    ['list', '보관함'],
+    ['list', '플레이리스트'],
     ['bt', '스피커'],
   ];
 
@@ -40,7 +41,7 @@ export default function music(ctx, arg) {
     nav.replaceChildren(...TABS.map(([id, label]) =>
       h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(tab === id),
-        onclick: () => { if (tab === id) return; sfx('ui_click'); tab = id; renderTabs(); renderBody(); },
+        onclick: () => { if (tab === id) return; sfx('ui_click'); tab = id; creatingPly = renamingPly = false; renderTabs(); renderBody(); },
       }, id === 'bt' && spkN ? `${label} (${spkN})` : label),
     ));
   }
@@ -53,7 +54,7 @@ export default function music(ctx, arg) {
     const joined = st.source === 'join' || st.source === 'auto';
     const joinedSpk = joined ? st.speakers.find((s) => s.id === st.joinedId) : null;
     const ledHex = BT_COLORS[joinedSpk?.c || st.btColor]?.[1] || BT_COLORS.b[1];
-    const saved = M.hasTrack(t);
+    const saved = M.hasTrack(t, st.targetPlyId);
 
     const art = t.k === 'yt'
       ? h('div', { className: 'muArt yt' + (st.playing ? ' on' : ''), style: `--bt:${ledHex}` },
@@ -62,11 +63,11 @@ export default function music(ctx, arg) {
           h('i', { className: 'muHole' }, icon('star')));
 
     const saveBtn = h('button', {
-      type: 'button', className: 'muIconBtn', 'aria-label': saved ? '보관함에서 빼기' : '보관함에 담기',
+      type: 'button', className: 'muIconBtn', 'aria-label': saved ? '플레이리스트에서 빼기' : '플레이리스트에 담기',
       'aria-pressed': String(saved),
       onclick: () => {
-        if (saved) { M.removeTrack(t.k, t.v); sfx('ui_click'); toast('보관함에서 뺐어요.', 1600); }
-        else { M.addTrack(t); sfx('stamp'); toast('보관함에 담았어요.', 1600); }
+        if (saved) { M.removeTrack(t.k, t.v, st.targetPlyId); sfx('ui_click'); toast('플레이리스트에서 뺐어요.', 1600); }
+        else { M.addTrack(t, st.targetPlyId); sfx('stamp'); toast('플레이리스트에 담았어요.', 1600); }
       },
     }, icon(saved ? 'check' : 'plus'));
 
@@ -116,6 +117,36 @@ export default function music(ctx, arg) {
       ),
     );
 
+    // 재생 대기열 미리보기 (내 음악일 때)
+    let upNextEl = null;
+    if (!joined && st.queue?.length) {
+      const curIdx = st.queue.findIndex((x) => x.k === t.k && x.v === t.v);
+      const qCount = st.queue.length;
+      const startI = curIdx >= 0 ? Math.max(0, Math.min(curIdx, qCount - 6)) : 0;
+      const preview = st.queue.slice(startI, startI + 6);
+      upNextEl = h('section', { className: 'fnCard' },
+        h('div', { className: 'muBtHead' },
+          h('h3', { textContent: `재생 목록 · ${st.activePlyName} (${curIdx >= 0 ? `${curIdx + 1}/${qCount}` : qCount})` }),
+          h('button', { type: 'button', className: 'muLink', onclick: () => { sfx('ui_click'); tab = 'list'; renderTabs(); renderBody(); } }, '편집'),
+        ),
+        h('ul', { className: 'muList' },
+          ...preview.map((item, k) => {
+            const i = startI + k;
+            const on = item.k === t.k && item.v === t.v;
+            return h('li', { className: on ? 'on' : '' },
+              h('button', {
+                type: 'button', className: 'muRowMain',
+                onclick: () => { sfx('ui_click'); M.playPlaylist(st.activePlyId, i); },
+              },
+                h('em', { className: 'muRank' + (on ? ' top' : ''), textContent: on && st.playing ? '▶' : String(i + 1) }),
+                h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: item.a || (item.k === 'yt' ? 'YouTube' : '사옥 음악') })),
+              ),
+            );
+          }),
+        ),
+      );
+    }
+
     body.replaceChildren(
       h('section', { className: 'fnCard muNowCard' },
         art,
@@ -131,6 +162,7 @@ export default function music(ctx, arg) {
         h('div', { className: 'muVol' }, icon('sound'), volSlider, volTxt),
       ),
       btBar,
+      upNextEl,
     );
   }
 
@@ -156,6 +188,10 @@ export default function music(ctx, arg) {
   function renderFind() {
     if (!G.net?.solo && !chartCache && !loadingChart) loadChart();
 
+    const plys = M.playlists();
+    const targetId = M.state.targetPlyId;
+    const targetPly = plys.find((p) => p.id === targetId) || plys[0];
+
     const q = h('input', { type: 'search', maxLength: 200, value: lastSearch?.q || '', placeholder: '곡 제목 · 유튜브 영상/재생목록 링크', autocomplete: 'off', spellcheck: false });
     const btn = h('button', { type: 'submit', className: 'main', disabled: searching }, icon('seek'));
     const err = h('p', { className: 'muErr', hidden: true });
@@ -163,7 +199,7 @@ export default function music(ctx, arg) {
     const resList = h('ul', { className: 'muList' });
 
     const trackRow = (item, rank = 0) => {
-      const saved = M.hasTrack(item);
+      const saved = M.hasTrack(item, targetId);
       const isCur = M.state.track?.k === item.k && M.state.track?.v === item.v && M.state.playing && M.state.source === 'own';
       const sub = [item.a || (item.k === 'yt' ? 'YouTube' : '사옥 음악'), item.d ? mmss(item.d) : ''].filter(Boolean).join(' · ');
       return h('li', { className: isCur ? 'on' : '' },
@@ -178,23 +214,39 @@ export default function music(ctx, arg) {
           h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: sub })),
         ),
         h('button', {
-          type: 'button', className: 'muRowAdd', 'aria-label': saved ? '보관함에 있음' : '보관함에 담기',
+          type: 'button', className: 'muRowAdd', 'aria-label': saved ? '플레이리스트에서 빼기' : '플레이리스트에 담기',
           onclick: () => {
-            if (saved) { M.removeTrack(item.k, item.v); sfx('ui_click'); }
-            else { M.addTrack(item); sfx('stamp'); toast('보관함에 담았어요.', 1500); }
+            if (saved) { M.removeTrack(item.k, item.v, targetId); sfx('ui_click'); }
+            else {
+              const ok = M.addTrack(item, targetId);
+              sfx(ok ? 'stamp' : 'ui_click');
+              toast(ok ? `「${targetPly.name}」에 담았어요.` : '이 플레이리스트가 꽉 찼어요(최대 50곡).', 1600);
+            }
             renderFind();
           },
         }, icon(saved ? 'check' : 'plus')),
       );
     };
 
-    const importAll = (list, playFirst = false) => {
+    const importAll = (list, { playFirst = false, asNew = '' } = {}) => {
       if (!list?.length) return;
+      let dstId = targetId, dstName = targetPly.name;
+      if (asNew) {
+        const nid = M.createPlaylist(asNew, list);
+        if (nid) {
+          dstId = nid; dstName = asNew;
+          sfx('stamp');
+          toast(`새 플리 「${dstName}」(${list.length}곡)을 만들었어요!`, 2400);
+          if (playFirst) { M.playPlaylist(dstId, 0); tab = 'now'; renderTabs(); renderBody(); }
+          else { tab = 'list'; renderTabs(); renderBody(); }
+          return;
+        }
+      }
       let added = 0;
-      for (const item of [...list].reverse()) if (M.addTrack(item)) added++;
+      for (const item of list) if (M.addTrack(item, dstId)) added++;
       sfx('stamp');
-      toast(added ? `${added}곡을 보관함에 담았어요!` : '이미 보관함에 모두 담겨 있어요.', 2200);
-      if (playFirst) { M.play(list[0], 0); tab = 'now'; renderTabs(); renderBody(); }
+      toast(added ? `「${dstName}」에 ${added}곡을 담았어요!` : `이미 「${dstName}」에 모두 담겨 있어요.`, 2200);
+      if (playFirst) { M.playPlaylist(dstId, 0); tab = 'now'; renderTabs(); renderBody(); }
       else renderFind();
     };
 
@@ -204,7 +256,10 @@ export default function music(ctx, arg) {
       resHead.hidden = false;
       resHead.replaceChildren(
         h('h3', { textContent: `${lastSearch.title || '검색 결과'} (${list.length})` }),
-        h('button', { type: 'button', className: 'muLink', onclick: () => importAll(list, true) }, '전체 담고 재생'),
+        h('button', {
+          type: 'button', className: 'muLink',
+          onclick: () => importAll(list, { playFirst: true, asNew: lastSearch.asNew || '' }),
+        }, lastSearch.asNew ? '새 플리로 쭉 틀기' : '담고 쭉 틀기'),
       );
       resList.replaceChildren(...list.map((it) => trackRow(it)));
     };
@@ -215,7 +270,6 @@ export default function music(ctx, arg) {
       err.hidden = true;
       if (!raw) return;
 
-      // 1) 유튜브 재생목록 링크 (?list=...) 우선 감지 (단, 단일 영상+믹스보다 재생목록 주소일 때)
       const listId = tubeListId(raw);
       const vid = tubeId(raw);
       const isPlaylistUrl = Boolean(listId && (!vid || /\/playlist\b/i.test(raw)));
@@ -227,7 +281,7 @@ export default function music(ctx, arg) {
         try {
           const { list } = await G.net.api(`/api/tube/playlist?list=${encodeURIComponent(listId)}`);
           lastSearch = {
-            q: raw, title: '유튜브 재생목록',
+            q: raw, title: '유튜브 재생목록', asNew: `가져온 플리`,
             list: (Array.isArray(list) ? list : []).map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '', d: x.d || 0 })),
           };
           sfx('stamp');
@@ -241,7 +295,6 @@ export default function music(ctx, arg) {
         return;
       }
 
-      // 2) 유튜브 단일 영상 링크 -> oEmbed로 즉시 실제 제목/아티스트 조회 후 재생
       if (vid) {
         q.value = '';
         sfx('ui_click');
@@ -261,7 +314,6 @@ export default function music(ctx, arg) {
         return;
       }
 
-      // 3) 키워드 검색 (YouTube Data API v3, 음악 카테고리 우선)
       if (Array.from(raw).length < 2) { err.textContent = '두 글자 이상 적어 주세요.'; err.hidden = false; return; }
       if (G.net?.solo) { err.textContent = '혼자 보기에서는 유튜브 링크를 붙여 넣어 재생해 주세요.'; err.hidden = false; return; }
       searching = true; btn.disabled = true;
@@ -271,7 +323,7 @@ export default function music(ctx, arg) {
         const cat = musicOnly ? '&cat=music' : '';
         const { list } = await G.net.api(`/api/tube/find?q=${encodeURIComponent(raw)}${cat}`);
         lastSearch = {
-          q: raw, title: `“${raw}” 검색 결과`,
+          q: raw, title: `“${raw}” 검색 결과`, asNew: '',
           list: (Array.isArray(list) ? list : []).map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '', d: x.d || 0 })),
         };
         if (!lastSearch.list.length) { err.textContent = '찾은 노래가 없어요. 다른 검색어나 유튜브 링크를 넣어 보세요.'; err.hidden = false; }
@@ -285,19 +337,23 @@ export default function music(ctx, arg) {
     }
 
     const form = h('form', { className: 'fnAdd', onsubmit: (e) => { e.preventDefault(); doSearch(); } }, q, btn);
+    const plySel = h('select', {
+      className: 'muSelect', 'aria-label': '곡을 담을 플레이리스트',
+      onchange: () => { sfx('ui_click'); M.setTargetPlaylist(plySel.value); renderFind(); },
+    }, ...plys.map((p) => { const opt = new Option(`${p.name} (${p.tracks.length})`, p.id); opt.selected = p.id === targetId; return opt; }));
+
     const filterRow = h('div', { className: 'muFilterRow' },
       h('button', {
         type: 'button', className: 'muLink', 'aria-pressed': String(musicOnly),
         onclick: () => { sfx('ui_click'); musicOnly = !musicOnly; renderFind(); },
-      }, musicOnly ? '음악 카테고리만 ✓' : '전체 영상 검색'),
-      h('span', { className: 'muHintTxt', textContent: '재생목록 링크도 붙여넣기 가능' }),
+      }, musicOnly ? '음악만 ✓' : '전체 영상'),
+      h('label', { className: 'muPickPly' }, h('span', { textContent: '담을 플리' }), plySel),
     );
     const genreChips = h('div', { className: 'fnChips' },
       ...GENRES.map((gName) => h('button', { type: 'button', disabled: searching, onclick: () => { sfx('ui_click'); doSearch(gName); } }, gName)),
     );
     fillResults();
 
-    // 한국 유튜브 인기 음악 차트 섹션
     let chartSec = null;
     if (!G.net?.solo) {
       const list = chartCache?.list || [];
@@ -305,7 +361,7 @@ export default function music(ctx, arg) {
         h('div', { className: 'muBtHead' },
           h('h3', { textContent: '유튜브 인기 음악 차트 TOP 20' }),
           list.length
-            ? h('button', { type: 'button', className: 'muLink', onclick: () => importAll(list.slice(0, 10), false) }, 'TOP 10 담기')
+            ? h('button', { type: 'button', className: 'muLink', onclick: () => importAll(list.slice(0, 10), { playFirst: true }) }, 'TOP 10 쭉 틀기')
             : h('button', { type: 'button', className: 'muLink', disabled: loadingChart, onclick: () => loadChart(true) }, loadingChart ? '불러오는 중' : '새로고침'),
         ),
         h('ul', { className: 'muList' },
@@ -334,35 +390,116 @@ export default function music(ctx, arg) {
     );
   }
 
-  /* ── 3. 보관함 (내 플레이리스트) ── */
+  /* ── 3. 내 플레이리스트 (여러 플리 생성·순서 변경·쭉 틀기) ── */
   function renderList() {
-    const list = M.list();
-    const rows = list.length
-      ? list.map((item) => {
-          const isCur = M.state.track?.k === item.k && M.state.track?.v === item.v && M.state.playing && M.state.source === 'own';
+    const plys = M.playlists();
+    const st = M.state;
+    const cur = plys.find((p) => p.id === st.targetPlyId) || plys[0];
+
+    // 플리 탭 칩 목록 + 새 플리 만들기
+    const plyChips = h('div', { className: 'fnChips muPlyChips' },
+      ...plys.map((p) =>
+        h('button', {
+          type: 'button',
+          'aria-pressed': String(p.id === cur.id),
+          onclick: () => { sfx('ui_click'); creatingPly = renamingPly = false; M.setTargetPlaylist(p.id); },
+        }, `${p.name} (${p.tracks.length})`),
+      ),
+      plys.length < 12 && h('button', {
+        type: 'button', className: 'muNewPly',
+        onclick: () => { sfx('ui_click'); renamingPly = false; creatingPly = !creatingPly; renderList(); },
+      }, icon('plus'), '새 플리'),
+    );
+
+    let formBox = null;
+    if (creatingPly) {
+      const inp = h('input', { type: 'text', maxLength: 20, placeholder: '새 플레이리스트 이름 (예: 노동요)', autocomplete: 'off' });
+      formBox = h('form', {
+        className: 'fnAdd',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const name = inp.value.trim();
+          if (!name) return;
+          creatingPly = false;
+          M.createPlaylist(name);
+          sfx('stamp');
+          toast(`「${name}」 플레이리스트를 만들었어요!`, 1800);
+        },
+      }, inp, h('button', { type: 'submit', className: 'main', 'aria-label': '만들기' }, icon('check')));
+      setTimeout(() => inp.focus({ preventScroll: true }), 0);
+    } else if (renamingPly) {
+      const inp = h('input', { type: 'text', maxLength: 20, value: cur.name, placeholder: '플레이리스트 이름', autocomplete: 'off' });
+      formBox = h('form', {
+        className: 'fnAdd',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const name = inp.value.trim();
+          if (!name) return;
+          renamingPly = false;
+          M.renamePlaylist(cur.id, name);
+          sfx('ui_click');
+        },
+      }, inp, h('button', { type: 'submit', className: 'main', 'aria-label': '저장' }, icon('check')));
+      setTimeout(() => inp.focus({ preventScroll: true }), 0);
+    }
+
+    const totalSec = cur.tracks.reduce((a, b) => a + (b.d || 0), 0);
+    const tracks = cur.tracks;
+    const rows = tracks.length
+      ? tracks.map((item, idx) => {
+          const isCur = st.track?.k === item.k && st.track?.v === item.v && st.playing && st.source === 'own' && st.activePlyId === cur.id;
+          const sub = [item.a || (item.k === 'yt' ? 'YouTube' : '사옥 음악'), item.d ? mmss(item.d) : ''].filter(Boolean).join(' · ');
           return h('li', { className: isCur ? 'on' : '' },
             h('button', {
               type: 'button', className: 'muRowMain',
-              onclick: () => { sfx('ui_click'); M.play(item, 0); tab = 'now'; renderTabs(); renderBody(); },
+              onclick: () => { sfx('ui_click'); M.playPlaylist(cur.id, idx); tab = 'now'; renderTabs(); renderBody(); },
             },
+              h('em', { className: 'muRank' + (isCur ? ' top' : ''), textContent: isCur ? '▶' : String(idx + 1) }),
               item.k === 'yt'
                 ? h('img', { src: `https://i.ytimg.com/vi/${item.v}/default.jpg`, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
                 : h('i', { className: 'muThumb' }, icon('music')),
-              h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: item.a || (item.k === 'yt' ? 'YouTube' : '사옥 음악') })),
+              h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: sub })),
+            ),
+            h('div', { className: 'muOrder' },
+              h('button', { type: 'button', disabled: idx === 0, 'aria-label': '위로', onclick: () => { sfx('ui_click'); M.moveTrack(cur.id, idx, -1); } }, '↑'),
+              h('button', { type: 'button', disabled: idx === tracks.length - 1, 'aria-label': '아래로', onclick: () => { sfx('ui_click'); M.moveTrack(cur.id, idx, 1); } }, '↓'),
             ),
             h('button', {
               type: 'button', className: 'muRowAdd', 'aria-label': '삭제',
-              onclick: () => { sfx('ui_click'); M.removeTrack(item.k, item.v); },
+              onclick: () => { sfx('ui_click'); M.removeTrack(item.k, item.v, cur.id); },
             }, icon('close')),
           );
         })
-      : [h('li', { className: 'muEmpty', textContent: '담아 둔 곡이 없어요. 차트·검색 탭에서 +를 누르거나 유튜브 재생목록 링크를 붙여 넣어 보세요.' })];
+      : [h('li', { className: 'muEmpty', textContent: '이 플레이리스트가 비어 있어요. 차트·검색 탭에서 곡 옆 +를 눌러 담아 보세요.' })];
 
     body.replaceChildren(
       h('section', { className: 'fnCard' },
         h('div', { className: 'muBtHead' },
-          h('h3', { textContent: `내 플레이리스트 (${list.length}/50)` }),
-          list.length > 0 && h('button', { type: 'button', className: 'muLink', onclick: () => { sfx('ui_click'); M.play(list[0], 0); tab = 'now'; renderTabs(); renderBody(); } }, '처음부터 재생'),
+          h('h3', { textContent: `내 플레이리스트 (${plys.length}/12)` }),
+          h('div', { className: 'muMiniActs' },
+            h('button', { type: 'button', className: 'muLink', onclick: () => { sfx('ui_click'); creatingPly = false; renamingPly = !renamingPly; renderList(); } }, '이름'),
+            plys.length > 1 && h('button', {
+              type: 'button', className: 'muLink muDel',
+              onclick: () => { sfx('ui_click'); M.deletePlaylist(cur.id); toast(`「${cur.name}」을(를) 지웠어요.`, 1800); },
+            }, '삭제'),
+          ),
+        ),
+        plyChips,
+        formBox,
+      ),
+      h('section', { className: 'fnCard' },
+        h('div', { className: 'muBtHead' },
+          h('h3', { textContent: `${cur.name} · ${tracks.length}곡${totalSec ? ` (${mmss(totalSec)})` : ''}` }),
+        ),
+        tracks.length > 0 && h('div', { className: 'fnRow' },
+          h('button', {
+            type: 'button', className: 'main',
+            onclick: () => { sfx('ui_click'); M.playPlaylist(cur.id, 0); tab = 'now'; renderTabs(); renderBody(); },
+          }, icon('film'), '쭉 틀기'),
+          h('button', {
+            type: 'button',
+            onclick: () => { M.playPlaylist(cur.id, 0, { speakerMode: st.btMode === 'carry' ? 'carry' : 'place' }); tab = 'now'; renderTabs(); renderBody(); },
+          }, icon('bluetooth'), '스피커로 쭉 틀기'),
         ),
         h('ul', { className: 'muList' }, ...rows),
       ),

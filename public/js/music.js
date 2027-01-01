@@ -22,6 +22,7 @@ export const BT_COLORS = {
 };
 
 const MAX_LIST = 50;
+const MAX_PLYS = 12;
 const NEAR_FULL = 2.2;  // 이 안에서는 최대 음량(m)
 const MAX_HEAR = 16.0;  // 이 밖에서는 음량 0(m)
 const DRIFT = 3.0;      // 동기화 허용 오차(초)
@@ -88,12 +89,14 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   let btMode = 'off'; // 'off' | 'place' | 'carry'
   let btColor = 'b';
   let vol = 0.35;
-  const ytGain = (g) => Math.round(Math.max(0, Math.min(1, g)) * 65);
-  const isRemote = () => source === 'join' || source === 'auto';
   let shuffle = false;
   let repeat = 'all'; // 'all' | 'one' | 'off'
+  let activePlyId = 'default';
+  let targetPlyId = 'default';
   let curSec = 0, durSec = 0;
   let lastYtErr = '';
+  const ytGain = (g) => Math.round(Math.max(0, Math.min(1, g)) * 65);
+  const isRemote = () => source === 'join' || source === 'auto';
 
   // 모든 활성 블루투스 스피커 (내 것 포함): id -> state
   const speakers = new Map();
@@ -109,29 +112,140 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     return deckEl;
   }
 
-  function loadList() {
-    const raw = store.get().musicList;
-    return Array.isArray(raw) ? raw.filter(okTrack).slice(0, MAX_LIST) : [];
+  const cleanTrack = (t) => ({
+    k: t.k, v: t.v,
+    t: String(t.t || (t.k === 'bgm' ? '사옥 음악' : '유튜브 음악')).slice(0, 80),
+    a: String(t.a || '').slice(0, 50),
+    ...(t.d > 0 ? { d: Math.floor(t.d) } : {}),
+  });
+
+  function loadPlaylists() {
+    const data = store.get();
+    if (Array.isArray(data.musicPlys) && data.musicPlys.length) {
+      const plys = data.musicPlys
+        .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
+        .slice(0, MAX_PLYS)
+        .map((p) => ({
+          id: p.id,
+          name: p.name.trim().slice(0, 20) || '플레이리스트',
+          tracks: Array.isArray(p.tracks) ? p.tracks.filter(okTrack).slice(0, MAX_LIST).map(cleanTrack) : [],
+        }));
+      if (plys.length) return plys;
+    }
+    // 기존 단일 보관함(musicList) 자동 이전
+    const legacy = Array.isArray(data.musicList) ? data.musicList.filter(okTrack).slice(0, MAX_LIST).map(cleanTrack) : [];
+    return [{ id: 'default', name: '기본 보관함', tracks: legacy }];
   }
-  function saveList(l) {
-    store.set({ musicList: l.slice(0, MAX_LIST) });
+
+  function savePlaylists(plys) {
+    const safe = plys.slice(0, MAX_PLYS);
+    if (!safe.some((p) => p.id === activePlyId)) activePlyId = safe[0]?.id || 'default';
+    if (!safe.some((p) => p.id === targetPlyId)) targetPlyId = safe[0]?.id || 'default';
+    store.set({ musicPlys: safe, musicList: safe[0]?.tracks || [] });
     emit();
   }
-  function addTrack(t) {
-    if (!okTrack(t)) return false;
-    const l = loadList();
-    if (l.some((x) => x.k === t.k && x.v === t.v)) return false;
-    l.unshift({ k: t.k, v: t.v, t: String(t.t || '').slice(0, 80), a: String(t.a || '').slice(0, 50) });
-    saveList(l);
+
+  function getPlaylist(id = targetPlyId) {
+    const plys = loadPlaylists();
+    return plys.find((p) => p.id === id) || plys[0];
+  }
+
+  function createPlaylist(name, initialTracks = []) {
+    const plys = loadPlaylists();
+    if (plys.length >= MAX_PLYS) return null;
+    const cleanName = String(name || '').trim().slice(0, 20) || `플레이리스트 ${plys.length + 1}`;
+    const id = 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const tracks = [];
+    for (const t of initialTracks) {
+      if (!okTrack(t) || tracks.length >= MAX_LIST) continue;
+      if (!tracks.some((x) => x.k === t.k && x.v === t.v)) tracks.push(cleanTrack(t));
+    }
+    plys.push({ id, name: cleanName, tracks });
+    targetPlyId = id;
+    savePlaylists(plys);
+    return id;
+  }
+
+  function renamePlaylist(id, name) {
+    const cleanName = String(name || '').trim().slice(0, 20);
+    if (!cleanName) return false;
+    const plys = loadPlaylists();
+    const p = plys.find((x) => x.id === id);
+    if (!p) return false;
+    p.name = cleanName;
+    savePlaylists(plys);
     return true;
   }
-  function removeTrack(k, v) {
-    const l = loadList().filter((x) => !(x.k === k && x.v === v));
-    saveList(l);
+
+  function deletePlaylist(id) {
+    const plys = loadPlaylists();
+    if (plys.length <= 1) return false;
+    const nextPlys = plys.filter((x) => x.id !== id);
+    if (nextPlys.length === plys.length) return false;
+    savePlaylists(nextPlys);
+    return true;
   }
-  function hasTrack(t) {
+
+  function loadList(plyId = targetPlyId) {
+    return getPlaylist(plyId)?.tracks || [];
+  }
+
+  function addTrack(t, plyId = targetPlyId) {
+    if (!okTrack(t)) return false;
+    const plys = loadPlaylists();
+    const p = plys.find((x) => x.id === plyId) || plys[0];
+    if (p.tracks.some((x) => x.k === t.k && x.v === t.v)) return false;
+    if (p.tracks.length >= MAX_LIST) return false;
+    p.tracks.push(cleanTrack(t));
+    savePlaylists(plys);
+    return true;
+  }
+
+  function removeTrack(k, v, plyId = targetPlyId) {
+    const plys = loadPlaylists();
+    const p = plys.find((x) => x.id === plyId) || plys[0];
+    p.tracks = p.tracks.filter((x) => !(x.k === k && x.v === v));
+    savePlaylists(plys);
+  }
+
+  function moveTrack(plyId, index, delta) {
+    const plys = loadPlaylists();
+    const p = plys.find((x) => x.id === plyId) || plys[0];
+    const to = index + delta;
+    if (index < 0 || index >= p.tracks.length || to < 0 || to >= p.tracks.length) return false;
+    const [item] = p.tracks.splice(index, 1);
+    p.tracks.splice(to, 0, item);
+    savePlaylists(plys);
+    return true;
+  }
+
+  function hasTrack(t, plyId = targetPlyId) {
     if (!t) return false;
-    return loadList().some((x) => x.k === t.k && x.v === t.v);
+    return loadList(plyId).some((x) => x.k === t.k && x.v === t.v);
+  }
+
+  function setTargetPlaylist(id) {
+    const plys = loadPlaylists();
+    if (plys.some((p) => p.id === id)) { targetPlyId = id; emit(); }
+  }
+
+  function playPlaylist(plyId, startIndex = 0, { speakerMode = null } = {}) {
+    const p = getPlaylist(plyId);
+    if (!p || !p.tracks.length) return false;
+    activePlyId = p.id;
+    targetPlyId = p.id;
+    const idx = Math.max(0, Math.min(p.tracks.length - 1, startIndex));
+    if (speakerMode && ['place', 'carry'].includes(speakerMode)) {
+      btMode = speakerMode;
+      play(p.tracks[idx], 0);
+      pushSpeaker(false);
+      G.sfx?.('badge_ok');
+      toast(`「${p.name}」을(를) 블루투스 스피커로 쭉 재생해요!`, 2600);
+      emit();
+      return true;
+    }
+    play(p.tracks[idx], 0);
+    return true;
   }
 
   // 오디오 충돌 방지: 유튜브 음악 재생 시 사옥 기본 BGM을 일시 음소거
@@ -240,8 +354,10 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   }
 
   function queueList() {
-    const saved = loadList();
-    return saved.length ? saved : OFFICE_TRACKS;
+    const active = getPlaylist(activePlyId);
+    if (active?.tracks.length) return active.tracks;
+    const any = loadPlaylists().find((p) => p.tracks.length);
+    return any ? any.tracks : OFFICE_TRACKS;
   }
 
   function onTrackEnded() {
@@ -772,14 +888,22 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
 
   return {
     get state() {
+      const plys = loadPlaylists();
+      const activePly = plys.find((p) => p.id === activePlyId) || plys[0];
+      const targetPly = plys.find((p) => p.id === targetPlyId) || plys[0];
       return {
         track, playing, source, joinedId, btMode, btColor, vol, shuffle, repeat, autoHear,
+        activePlyId: activePly?.id || 'default',
+        activePlyName: activePly?.name || '기본 보관함',
+        targetPlyId: targetPly?.id || 'default',
+        queue: queueList(),
         curSec, durSec, lastYtErr, speakers: nearbySpeakers(),
       };
     },
     get activeBgm() { return bgmOwned && playing && track?.k === 'bgm' ? track.v : null; },
     get hushed() { return ytHushed; },
-    list: loadList, addTrack, removeTrack, hasTrack,
+    playlists: loadPlaylists, createPlaylist, renamePlaylist, deletePlaylist, setTargetPlaylist, playPlaylist,
+    list: loadList, addTrack, removeTrack, moveTrack, hasTrack,
     play, togglePlay, stop, next, seek, setVolume, setColor, setAutoHear,
     setShuffle: (b) => { shuffle = !!b; emit(); },
     cycleRepeat: () => { repeat = repeat === 'all' ? 'one' : repeat === 'one' ? 'off' : 'all'; emit(); },
