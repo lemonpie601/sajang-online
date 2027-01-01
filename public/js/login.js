@@ -4,6 +4,7 @@ import { LOGIN_RE, PASS, passProblem } from './shared.js';
 import { store } from './net.js';
 import { close, h, open, resume, toast } from './ui.js';
 import { copyText } from './inapp.js';
+import { begin } from './records.js';
 import { icon } from './icons.js';
 const para = (textContent, className = 'note') => h('p', { className, textContent }), foot = (...k) => h('div', { className: 'row foot' }, ...k), btn = (textContent, onclick, className = '') => h('button', { type: 'button', textContent, onclick, className });
 const warn = (textContent) => h('p', { className: 'warn' }, icon('lock'), h('span', { textContent })), steps = (...l) => h('ol', { className: 'steps' }, ...l.filter(Boolean).map((textContent) => h('li', { textContent })));
@@ -45,7 +46,7 @@ function lost(go, o) {
 export const accountLabel = () => (store.get().login ? '로그인 아이디와 비밀번호' : '아이디 만들기 (다른 기기에서 이어 하기)');
 export function account(G, done) {
   const id = store.get().login; if (!id) return make(G, done);
-  open('로그인 아이디와 비밀번호', [h('dl', { className: 'loginId' }, h('dt', { textContent: '내 아이디' }), h('dd', { textContent: id })), steps('새 기기의 첫 화면에서 로그인을 눌러요.', '아이디와 비밀번호를 치면 이 사원으로 들어가요.'), para('로그인해도 쓰던 기기는 그대로예요. 사옥에는 한 번에 한 기기로만 서 있을 수 있어요.'),
+  open('로그인 아이디와 비밀번호', [h('dl', { className: 'loginId' }, h('dt', { textContent: '내 아이디' }), h('dd', { textContent: id })), steps('새 기기의 첫 화면에서 로그인을 눌러요.', '아이디와 비밀번호를 치면 이 사원으로 들어가요.'), para('근무일지, 명함첩, 사진첩도 따라와요. 쓰던 기기는 로그아웃되지 않지만, 사옥에는 한 번에 한 기기로만 서 있을 수 있어요.'),
     h('ul', { className: 'links' }, row('lock', '비밀번호 바꾸기', () => change(G)), row('exit', '다른 기기 모두 로그아웃', () => others(G)), row('copy', '이어 하기 코드 복사', () => copyCode(G), 'copy'))]);
 }
 const copyCode = async (G) => toast(await copyText(G.net.token) ? '코드를 복사했어요. 이 코드로도 들어올 수 있으니 다른 사람에게 보내지 마세요.' : '복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.');
@@ -53,8 +54,8 @@ const keep = (G, r) => { if (r.token) G.net.token = r.token; store.set({ ...(r.t
 
 function make(G, done) {
   const who = idField(), pw = pwField('new-password', `${PASS.min}글자 이상`);
-  const f = form([field('아이디', who), field('비밀번호', pw, eye(pw)), warn(OTHER)], '만들기', { check: () => { const id = who.value.trim().toLowerCase(), a = idProblem(id), b = passProblem(pw.value, id); return a ? [a, who] : b ? [b, pw] : null; }, second: btn('코드로 옮기기', () => codeWay(G)), send: async () => { const r = await G.net.api('/api/login', { method: 'PUT', body: { id: who.value, pw: pw.value } }); keep(G, r); G.sfx?.('success'); account(G); toast(`${r.login} 아이디를 만들었어요.`); done?.(); } });
-  open('아이디 만들기', [para('만들어 두면 어느 기기에서든 아이디와 비밀번호로 이 사원이 돼요. 아이디는 나만 볼 수 있어요.', ''), f.el], { kind: 'login' }); who.focus();
+  const f = form([field('아이디', who), field('비밀번호', pw, eye(pw)), warn(OTHER)], '만들기', { check: () => { const id = who.value.trim().toLowerCase(), a = idProblem(id), b = passProblem(pw.value, id); return a ? [a, who] : b ? [b, pw] : null; }, second: btn('코드로 옮기기', () => codeWay(G)), send: async () => { const r = await G.net.api('/api/login', { method: 'PUT', body: { id: who.value, pw: pw.value } }); keep(G, r); begin(); G.sfx?.('success'); account(G); toast(`${r.login} 아이디를 만들었어요.`); done?.(); } });
+  open('아이디 만들기', [para('만들어 두면 어느 기기에서든 아이디와 비밀번호로 이 사원이 돼요. 근무일지, 명함첩, 사진첩도 서버에 올려 두고 따라와요. 모두 나만 볼 수 있어요.', ''), f.el], { kind: 'login' }); who.focus();
 }
 function change(G) {
   const who = idField(store.get().login), pw = pwField('new-password', `${PASS.min}글자 이상`); who.hidden = true; who.readOnly = true;

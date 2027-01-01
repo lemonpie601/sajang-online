@@ -3,11 +3,11 @@
 팬이 만드는 비공식 사이트. 사원이 자기 캐릭터(기본 캐릭터 꾸미기 또는 동작별 그림)로 3D 사옥을 돌아다니며
 접속한 다른 사원을 실시간으로 만난다. 명함을 교환하고, 출입증·근무일지·사옥 사진을 이미지로 뽑아 X(트위터)에 올린다.
 
-Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하나**(`Office`, 이름 `hq`). 빌드 단계와 서버 의존성 없음.
+Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥은 **하나**(`Office`, 이름 `hq`)이고, 사진첩만 사원마다 하나씩(`Box`, 이름은 사원 id) 따로 둔다. 빌드 단계와 서버 의존성 없음.
 양쪽이 함께 쓰는 상수는 `public/js/shared.js`에 있다(서버는 `../public/js/shared.js`로 import).
 
 ## 파일
-- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/login.js`(아이디와 비밀번호), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/tv.js`(벽 화면), `src/tube.js`(유튜브에 묻기), `src/posts.js`(사내게시판), `src/reads.js`(누가 무엇을 읽는지, 시험은 `node test/read.mjs`), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 7분쯤. 한 묶음만 보려면 `SMOKE_ONLY=tvs`. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
+- 서버: `src/worker.js`(경로 나누기), `src/office.js`(거의 전부), `src/login.js`(아이디와 비밀번호), `src/records.js`와 `src/box.js`(기기를 따라다니는 기록, 시험은 `node test/records.mjs`), `src/boards.js`(화이트보드), `src/lifts.js`(엘리베이터, 시험은 `node test/lift.mjs`), `src/tv.js`(벽 화면), `src/tube.js`(유튜브에 묻기), `src/posts.js`(사내게시판), `src/reads.js`(누가 무엇을 읽는지, 시험은 `node test/read.mjs`), `src/text.js`(글 다듬기), `wrangler.jsonc`, `test/smoke.mjs`(`npm test`, 7분쯤. 한 묶음만 보려면 `SMOKE_ONLY=tvs`. 8799 포트가 차 있으면 `SMOKE_PORT`), `test/load.mjs`(`npm run load`, 부하 재기, 6분쯤), `test/dev.mjs`(두 시험이 쓰는 로컬 서버)
 - 관리자 화면: `public/admin.html`
 - 화면: 나머지 `public/`
 - 시크릿: `ADMIN_KEY`(없으면 관리자 기능 전체 503), `STAFF_CODE`(없으면 코드 없이 정식 사원 가입), `YOUTUBE_KEY`(YouTube Data API 열쇠. 없으면 유튜브 검색만 안 나오고 링크를 붙이는 것은 된다). 로컬은 `.dev.vars`
@@ -30,13 +30,19 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 
 | 요청 | 내용 |
 |---|---|
-| `GET /api/config` | `{needCode, online, now, tube, login}`. `tube`는 유튜브 검색이 되는지, `login`은 이 서버에서 비밀번호를 갈 수 있는지(켜진 뒤 한 번 해 본 값) |
+| `GET /api/config` | `{needCode, online, now, tube, login, records}`. `tube`는 유튜브 검색이 되는지, `login`은 이 서버에서 비밀번호를 갈 수 있는지, `records`는 사진첩(`Box`)이 열리는지(둘 다 켜진 뒤 한 번 해 본 값) |
 | `POST /api/join` | multipart: name, handle, dept, gen, rank, motto, code, no(선택), look, things(JSON 문자열, 선택), lid와 lpw(로그인 아이디와 비밀번호, 선택) → `{token, profile, login}`. IP당 시간당 20회(틀린 코드 포함) |
 | `POST /api/login` | `{id, pw}` → `{token, profile, login}` 이 기기만의 새 토큰. 틀리면 401 `login`(없는 아이디도 같은 답), 여러 번 틀려 막혔으면 429 `login_wait`, 몰리면 503 `login_busy` |
 | `PUT /api/login` | `{id, pw}` 아이디 만들기 → `{login}`. 이미 있으면 `id`는 보지 않고 비밀번호만 바꾼다 → `{login, token}`. 이때 이 기기에 새 토큰을 주고 나머지는 모두 끊는다. 한 시간에 20번 |
 | `DELETE /api/login` | 이 기기 로그아웃. 입사할 때 받은 첫 토큰이면 아무 일도 없다 |
 | `POST /api/login/others` | 다른 기기 모두 로그아웃 → `{token}`. 아이디가 있는 사원만 |
-| `GET /api/me` | `{profile, login}`. `login`은 내 아이디이고 없으면 빈 글 |
+| `GET /api/me` | `{profile, login, rec}`. `login`은 내 아이디이고 없으면 빈 글. `rec`은 아이디가 있을 때만 `[근무일지와 명함첩의 판번호, 사진첩의 판번호]` |
+| `GET /api/records?v=` | `{v, ids, log, cards}`. 아는 판번호(`v`)와 같으면 `{v, same:true}` |
+| `PUT /api/records` | `{v, id, log?, cards?}` → `{v}`. `v`는 내가 마지막으로 본 판번호, `id`는 이번 저장의 이름표. 그사이 바뀌었으면 409 `records_old` |
+| `GET /api/album?v=` | `{v, list:[[찍은 시각, 층, 방, 가로, 세로]…], gone:[지운 사진…], max}` 또는 `{v, same:true, max}` |
+| `POST /api/album` | 사진 묶음(`pack.js`, 8장까지) → `{v, took:[올라간 것…]}`. 자리가 없거나 지운 사진이면 `took`에서 빠진다 |
+| `POST /api/album/drop` | `{at:[찍은 시각…]}` → `{v}`. 200장까지 |
+| `GET /api/album/photos?at=1,2` | 사진 묶음. 8장까지 |
 | `PUT /api/me` | join과 같은 필드, 전부 선택 → `{profile}`, 접속자에게 방송. 분당 30회 |
 | `DELETE /api/me` | 퇴사. 그림, 공유, 기록까지 모두 삭제 |
 | `PUT /api/sprite/:state` | 본문이 그림(png/webp/jpeg, `LIMITS.spriteBytes` 이하) → `{profile}`, 방송. 삭제와 합쳐 분당 40회. 동작, 서류, 물건 모두 같은 규칙 |
@@ -60,7 +66,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 그림 올리기와 지우기는 한 사람 하루 400회까지.
 - 그림이 가려진 사람이 새로 올린 그림도 관리자가 복구할 때까지 보이지 않는다.
 - 저장소가 900MB를 넘으면(무료 플랜은 객체 하나에 1GB) 그림과 공유를 받지 않는다(507 `storage`).
-- 오류 코드: login, login_id, login_pw, login_taken, login_wait, login_busy, tv(벽 화면. 까닭은 `message`에), pic_old, pic_off, bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
+- 오류 코드: records_id, records_old, album_all, login, login_id, login_pw, login_taken, login_wait, login_busy, tv(벽 화면. 까닭은 `message`에), pic_old, pic_off, bad_request, name, handle, handle_taken, dept, gen, rank, look, no, things, code, image, too_large, storage, rate, budget, auth, banned, not_found, admin_off, admin_key, origin, full, server
 
 ### 로그인 (`src/login.js`, `public/js/login.js`, 시험은 `node test/login.mjs`)
 - 아이디는 `LOGIN_RE`(영문 소문자, 숫자, 밑줄 4~20자), 비밀번호는 `passProblem`(8~64글자, 쉬운 것과 아이디가 든 것은 안 된다). 아이디는 명함의 X 아이디와 다르고, 프로필에 넣지 않아서 본인과 관리자에게만 보인다. 만들지 않아도 된다.
@@ -70,10 +76,19 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - 이메일이 없어서 비밀번호를 잊으면: 들어와 있는 기기나 이어 하기 코드로 들어와 새로 정한다(지금 비밀번호를 묻지 않는다). 둘 다 없으면 관리자가 `new-pass`로 만들어 준다.
 - 화면은 `store`의 `login`에 아이디를 적어 둔다. 로그아웃당한 기기는 사원증을 남겨 두고 비밀번호만 다시 묻는다.
 
+### 기기를 따라다니는 기록 (`src/records.js`, `src/box.js`, `public/js/records.js`, `public/js/merge.js`)
+- 근무일지(오늘 것), 명함첩, 사진첩. 아이디를 만든 사원의 것만 서버에 올리고 본인의 토큰으로만 꺼낸다. 관리자 API로도 내용은 볼 수 없다. 아이디가 없으면 예전처럼 그 브라우저에만 있다.
+- 일지와 명함첩은 `records(user_id, v, ids, at, log, cards)` 한 줄. 서버는 합치지 않고 판번호가 맞을 때만 받는다. 합치기는 화면이 한다: 마지막으로 맞은 모습(`store`의 `sync`), 이 기기, 서버 셋을 견준다. 횟수는 늘어난 만큼 더하고, 목록은 모으고, 명함은 한쪽에서 버린 것만 뺀다. 처음 맞추는 기기는 견줄 것이 없으므로 모두 더한다.
+- 답을 못 받은 저장이 들어갔는지는 서버가 기억하는 최근 이름표 20개(`ids`)로 안다. 그래서 끊겨도 두 번 더하지 않는다.
+- 사진은 사원마다 있는 `Box`에 둔다(`photos`, 지운 것의 번호 `gone`). 사옥의 `boxes(user_id, v, n, bytes, dead)`에는 장수와 크기만 적는다. 한 사람 120장(`ALBUM.max`), 한 장 250KB(넘으면 화면이 줄여 올린다), 모두 합쳐 3GB까지. 넘친 사진은 그 기기에만 남고 지워지지 않는다. 새로 찍어서 120장을 넘으면 오래된 것부터 지운다.
+- 목록은 늘 맞추고, 사진은 그 기기에서 사진첩을 열 때 받아 그 브라우저에도 둔다.
+- 올리는 때: 일지는 10분마다와 창을 가리거나 닫을 때, 명함은 받거나 버리고 4초 뒤, 사진은 찍거나 지우고 3초 뒤. 올리면 접속해 있는 창에 `rec`이 간다.
+- 사진이나 명함을 지우면 모든 기기에서 지워진다. 사원증 빼기는 마저 올린 다음 그 브라우저의 것만 지운다(못 올렸으면 알리고 다시 묻는다). 로그아웃당한 기기는 서버에 있는 것을 제 쪽에서 지운다. 퇴사하면 서버의 것도 모두 지운다(`Box`를 못 비웠으면 `dead`로 남겨 두고 다음 알람에 다시).
+
 ### 관리자 (헤더 `x-admin-key`, 틀린 시도는 IP당 분당 10회)
 - `GET /api/admin/list?filter=reported|all` → `{users:[{...프로필, sprites:[상태…], hidden, banned, reports:[{reason, at}], created}]}`. `sprites`와 `things`는 가려져도 전부.
 - `GET /api/admin/sprite/:id/:state` 가려져도 보인다. `GET /api/admin/notes` → `{list}`
-- `GET /api/admin/usage` → `{online, written, read, stored}` 오늘(UTC) 쓰고 읽은 행 수와 저장소 바이트
+- `GET /api/admin/usage` → `{online, written, read, stored, albums}` 오늘(UTC) 쓰고 읽은 행 수, 사옥 저장소의 바이트, 모든 사진첩의 바이트
 - `POST /api/admin/new-pass {id}` → `{login, pw}` 비밀번호를 새로 만들어 준다(아이디가 없으면 아이디도). 이 답에만 나온다. `list`의 사원에는 `login`이 붙는다
 - `POST /api/admin/action {id, action}` restore(신고 초기화, 가림·차단 해제) | hide | ban(접속 끊기, 같은 handle 재가입 금지) | delete
 - `GET /api/admin/boards` → `{boards:[{id, f, name, W, who:[[사원 id, 이름]…], l:[선…]}]}` 그림이 있는 화이트보드만. 선은 아래 `wb` 와 같다
@@ -145,7 +160,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 - `hello`에 `b:1`을 보낸 화면은 한 프레임에 메시지 하나(객체) 또는 여러 개(배열)를 받는다. 배열이면 순서대로 처리한다. 방송은 120ms 동안 모으고, 나에게만 오는 것은 모아 둔 방송과 함께 바로 온다. `b`가 없으면 늘 하나씩 바로 온다. 서버가 쓰는 CPU는 거의 보내는 횟수에 달려 있어서, `b` 없이 400명이 한 층에 모이면 서버가 멈춘다.
 - `{t:'lifts', n, l:[칸, 칸]}` 엘리베이터 두 대의 상태가 바뀔 때마다 전원에게. `n` 서버의 지금 시각, 칸은 `liftcore.js`의 `KEYS` 순서. `welcome`의 `lifts`도 같다(`{n, l}`)
 - `{t:'ride', id, f, x, y, z, h, a, lc}` 타거나 내렸다(내리면 `lc`가 없다). 탄 사람은 `floor`, 사람 정보에도 `lc`(호기)가 붙는다. `{t:'lift', k:'no', c, why}` 못 탔다(full 만원, away 떠났다, rank 예비사원), `{t:'lift', k:'go', id, c, f}` 같이 탄 사원이 f층을 눌렀다
-- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}, dm, post, tv:[화면…]}` `people`은 본인 제외. `tv`는 모든 벽 화면(아래). `dm`은 안 읽은 문자 수(0이면 없다). `bag`은 `g:1`일 때만. `post`는 게시판에서 보이는 가장 새 글의 번호(없으면 0). `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
+- `{t:'rec', v:[판번호, 판번호], by}` 내 기록이 서버에서 바뀌었다. `by`는 올린 창이 `x-from` 헤더로 보낸 이름표라, 제가 올린 것이면 흘려듣는다
+- `{t:'welcome', id, me, people:[사람…], drops:[d…], off:{층:[n…]}, bag:{l, n}, dm, post, tv:[화면…], rec}` `people`은 본인 제외. `rec`은 아이디가 있을 때만(`/api/me`와 같다). `tv`는 모든 벽 화면(아래). `dm`은 안 읽은 문자 수(0이면 없다). `bag`은 `g:1`일 때만. `post`는 게시판에서 보이는 가장 새 글의 번호(없으면 0). `drops`는 모든 층의 내려놓은 물건, `off`는 꺼진 스위치(없는 층은 모두 켜짐)
 - 사람 = `{...프로필, f, x, y, z, h, a, i, u}`. **여기와 `floor`의 `a`는 자세(`POSES` 키 또는 null), `moves`의 `a`는 움직임(0~3)이다.**
 - `{t:'join', p:사람}` `{t:'leave', id}` `{t:'floor', id, f, x, y, z, h, a}`
 - `{t:'moves', l:[[id, x, y, z, h, a], …]}` 층마다 120ms 동안 움직인 사람만, 사람마다 마지막 값. 본인 것도 들어 있으니 화면이 건너뛴다. (예전 `move` 방송은 없앴다)
@@ -324,7 +340,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 |---|---|
 | Durable Object 요청 10만 | HTTP, 접속, 알람은 1, 받은 메시지는 20개에 1. 보내는 것은 무료. **가장 먼저 닿는다** |
 | Worker 요청 10만 | `/api`, `/ws`, `/s` 요청. 메시지는 세지 않는다 |
-| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3, 게시판 글 쓰기 2, 벽 화면 바꾸기 쓰기 1(한 화면에 5초에 한 번까지), 벽 화면 사진 쓰기 3~5 |
+| 행 읽기 500만, 쓰기 10만 | 접속 읽기 3, 그림 묶음 읽기 18, 가입 쓰기 5, 그림 한 장 쓰기 3, 내려놓기 쓰기 2~3, 게시판 글 쓰기 2, 벽 화면 바꾸기 쓰기 1(한 화면에 5초에 한 번까지), 벽 화면 사진 쓰기 3~5, 일지와 명함첩 올리기 쓰기 1, 사진첩에 올리기 쓰기 2(한 장마다 1씩 더) |
 | 실행 시간 13,000GB초 | 객체 하나가 24시간 깨어 있어도 11,059 |
 
 - 잰 값: 한 사람이 초당 1.5개(걷는 사람 60%, 걷는 동안 초당 2.2개) → 한 사람 한 시간에 요청 275 → 하루 약 360인시. 220명이면 1시간은 되고 3시간(18만)은 안 된다. 1시간 30분쯤까지다.

@@ -55,6 +55,8 @@ export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 
 export const POSTS = { page: 20, keep: 200, mine: 30, gap: 20_000, day: 10 };
 export const eul = (w) => w + (((w.charCodeAt(w.length - 1) - 0xac00) % 28) ? '을' : '를');
 export const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
+// 사진첩. local 아이디가 없을 때 이 브라우저에 두는 장수, max 아이디가 있을 때 서버에 두는 장수. bytes 서버에 올리는 한 장의 크기, batch 한 번에 주고받는 장수, drop 한 번에 지우는 장수
+export const ALBUM = { local: 60, max: 120, bytes: 250_000, batch: 8, drop: 200 };
 // 로그인 아이디. 명함에 적는 X 아이디와 다르고 남에게 보이지 않는다
 export const LOGIN_RE = /^[a-z0-9_]{4,20}$/;
 export const PASS = { min: 8, max: 64 };

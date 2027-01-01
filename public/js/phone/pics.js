@@ -12,12 +12,16 @@ async function decode(blob) {
 // 파일을 그대로 보내지 않고 빈 판에 새로 그린다. 파일에 든 위치와 기기 정보가 이때 모두 빠진다. → { blob, w, h, url }
 export async function shrink(file) {
   if (file.type && !file.type.startsWith('image/')) throw new Error('사진 파일만 보낼 수 있어요.'); if (file.size > FILE_MAX) throw new Error('사진이 너무 커요. 40MB 이하로 골라 주세요.');
+  const s = await squeeze(file, LIMITS.picBytes); return { ...s, url: URL.createObjectURL(s.blob) };
+}
+// max 바이트 안에 들어올 때까지 화질과 크기를 낮춘다
+export async function squeeze(file, max, sides = SIDES) {
   const img = await decode(file), W = img.naturalWidth || img.width, H = img.naturalHeight || img.height; if (!W || !H) throw new Error(NO); let best = null;
-  for (const side of SIDES) {
+  for (const side of sides) {
     const k = Math.min(1, side / Math.max(W, H)), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
-    for (const q of QUALITY) { const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)); if (blob?.type === 'image/jpeg' && blob.size <= LIMITS.picBytes) { best = { blob, w: c.width, h: c.height }; break; } } if (best) break;
+    for (const q of QUALITY) { const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)); if (blob?.type === 'image/jpeg' && blob.size <= max) { best = { blob, w: c.width, h: c.height }; break; } } if (best) break;
   }
-  img.close?.(); if (!best) throw new Error(NO); return { ...best, url: URL.createObjectURL(best.blob) };
+  img.close?.(); if (!best) throw new Error(NO); return best;
 }
 
 // 받아 둔 사진. 이 접속 동안만 기억하고, 서버가 안 된다고 한 사진은 까닭을 기억한다

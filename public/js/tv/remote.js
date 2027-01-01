@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { now as clock } from '../time.js';
 import { newTab } from '../inapp.js';
 import * as album from '../phone/photos.js';
+import { load, ready } from '../records.js';
 import { shrink } from '../phone/pics.js';
 const REASONS = ['부적절한 사진이나 글', '욕설이나 괴롭힘', '남의 사진을 허락 없이 올림', '다른 사람 사칭'];
 const btn = (ic, text, onclick, className = '') => h('button', { type: 'button', className, onclick }, ic && icon(ic), text);
@@ -47,7 +48,7 @@ export function open(tv, G, id, bind) {
     const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { const f = file.files[0]; file.value = ''; if (f) check(f); } }), hung = h('ul', { className: 'tvHung' }), hungT = h('h4'), mineT = h('h4', { textContent: '사내폰 사진첩에서' }), grid = h('ul', { className: 'tvAlb' });
     const list = () => { const s = st(); hungT.textContent = s.l.length ? `이 화면에 걸린 사진 ${s.l.length}장` : '이 화면에는 아직 사진이 없어요'; hung.replaceChildren(...s.l.map((p) => { const c = h('canvas', { width: 160, height: 90 }); thumbs = thumbs.filter((x) => x.p !== p.id); thumbs.push({ c, p: p.id, photo: p, done: false }); return h('li', {}, h('button', { type: 'button', 'aria-label': `${p.name} 사원의 사진을 지금 보기`, title: '지금 보기', onclick: () => { if (tv.tune(id, 'photos', { p: p.id })) sfx('switch'); } }, c), h('p', {}, h('b', { textContent: p.name || '퇴근한 사원' }), h('small', { textContent: ago(p.at) })), mine(p.by) ? h('button', { type: 'button', className: 'quiet', onclick: () => { sfx('paper'); tv.remove(p.id); } }, '내리기') : !G.net.solo && h('button', { type: 'button', className: 'quiet', onclick: () => report(p.by, p.name, '이 사진', { tv: p.id }) }, '신고')); })); };
     show('photos', [top('내 사진 올리기'), h('div', { className: 'tvFrom' }, btn('image', '내 기기에서 고르기', () => { sfx(); file.click(); }, 'main'), file), h('p', { className: 'note', textContent: `이 화면에 걸면 사옥의 모든 사원이 봐요. 한 화면에 ${TV.mine}장까지, ${TV.days}일 뒤에 저절로 내려가요. 사진에 든 위치 정보는 지우고 올려요.` }), mineT, grid, hungT, hung], { on: list }); list();
-    album.list().then((l) => { if (page?.name !== 'photos') return; if (!l.length) { grid.replaceWith(h('p', { className: 'note', textContent: '사진첩이 비어 있어요. 사내폰의 카메라로 찍은 사진이 여기 나와요.' })); return; } grid.replaceChildren(...l.slice(0, 24).map((p) => { const u = URL.createObjectURL(p.blob); urls.push(u); return h('li', {}, h('button', { type: 'button', 'aria-label': `${p.floor || ''} ${p.room || ''} 사진 고르기`, onclick: () => { sfx(); check(p.blob); } }, h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }))); })); }).catch(() => {});
+    Promise.resolve(ready()).then(() => album.list()).then(async (l) => { l = l.slice(0, 24); await load(l); l = l.filter((p) => p.blob); if (page?.name !== 'photos') return; if (!l.length) { grid.replaceWith(h('p', { className: 'note', textContent: '사진첩이 비어 있어요. 사내폰의 카메라로 찍은 사진이 여기 나와요.' })); return; } grid.replaceChildren(...l.map((p) => { const u = URL.createObjectURL(p.blob); urls.push(u); return h('li', {}, h('button', { type: 'button', 'aria-label': `${p.floor || ''} ${p.room || ''} 사진 고르기`, onclick: () => { sfx(); check(p.blob); } }, h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }))); })); }).catch(() => {});
   }
   // 고른 사진이 화면에 어떻게 나오는지 보고 올린다
   async function check(blob) {

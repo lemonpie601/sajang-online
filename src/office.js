@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
+  ALBUM, DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
   LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, passProblem, readBag,
 } from '../public/js/shared.js';
+import { pack, unpack } from '../public/js/pack.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { isTv } from '../public/js/tv/core.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
@@ -15,6 +16,7 @@ import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
 import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
+import { Records } from './records.js';
 
 const MAX_PEOPLE = 500;
 const MAX_SOCKETS = 600; // 인증 전 접속 포함
@@ -35,11 +37,16 @@ const PROFILES_PER_MIN = 30;
 const HELLOS_PER_MIN = 20;
 const LOGINS_PER_HOUR = 20; // 한 사원이 로그인하거나 비밀번호를 바꾸는 횟수
 const SPRITES_PER_DAY = 400;
+const RECORDS_PER_MIN = 30; // 근무일지와 명함첩을 올리거나 받는 횟수
+const RECORDS_PER_DAY = 600;
+const ALBUM_PER_MIN = 60; // 사진첩의 묶음을 올리거나 받는 횟수
+const PHOTOS_PER_DAY = 300; // 한 사원이 하루에 사진첩에 올리는 사진
 const DROPS_PER_DAY = 200;
 const MESSAGES_PER_DAY = 150_000; // 한 사람이 무료 플랜의 하루 요청 수를 다 쓰지 못하게
 const DROPS_PER_MIN = 20; // 저장소에 쓰는 일이라 다시 접속해도 이어서 센다
 const REPORTS_PER_MIN = 10;
 const FORM_BYTES = 16 * 1024;
+const RECORD_BYTES = 3_200_000; // 한글은 한 글자에 3바이트라 records.js 의 글자 수보다 넉넉히
 const STORAGE_MAX = 900_000_000; // 이보다 차면 그림을 더 받지 않는다(무료 플랜은 객체 하나에 1GB)
 // 무료 플랜은 하루(UTC, 한국 시각 오전 9시에 바뀜) 10만 행까지 쓸 수 있고, 넘으면 서버가 아예 켜지지 않는다.
 const WRITES_FUN = 50_000; // 이만큼 쓰면 화이트보드, 게시판, 기록, 문자, 내려놓기, 벽 화면의 사진과 글을 막는다
@@ -101,6 +108,9 @@ const ERRORS = {
   image: [400, 'PNG, JPG, WEBP 그림만 올릴 수 있어요.'],
   too_large: [413, '파일이 너무 커요.'],
   storage: [507, '지금은 그림을 더 받을 수 없어요.'],
+  records_id: [403, '아이디를 만든 사원만 기록을 서버에 둘 수 있어요.'],
+  records_old: [409, '다른 기기에서 바뀐 기록이 있어요.'],
+  album_all: [507, '지금은 사진을 서버에 더 올릴 수 없어요.'],
   rate: [429, '잠시 후 다시 시도해 주세요.'],
   budget: [429, '오늘은 더 저장할 수 없어요. 오전 9시가 지나면 다시 돼요.'],
   auth: [401, '사원증을 다시 확인해 주세요.'],
@@ -229,8 +239,8 @@ async function readPic(form) {
   return { img, w, h };
 }
 
-async function readJson(request) {
-  const body = await readBody(request, 4096);
+async function readJson(request, max = 4096) {
+  const body = await readBody(request, max);
   try {
     const data = JSON.parse(new TextDecoder().decode(body));
     if (data && typeof data === 'object') return data;
@@ -272,6 +282,7 @@ function parseThings(text) {
 }
 
 const THING_NAME = '물건'; // 이름을 안 적은 물건
+const isShotAt = (v) => Number.isSafeInteger(v) && v > 1_600_000_000_000 && v < 4_000_000_000_000; // 사진을 찍은 시각(ms)
 const near = (a, b, max) => Math.hypot(a.x - b.x, a.y - b.y) <= max && Math.abs(a.z - b.z) <= max;
 
 const PROFILE_COLS = 'id, name, handle, dept, gen, rank, motto, no, look, things, sp, hidden, banned';
@@ -356,6 +367,7 @@ export class Office extends DurableObject {
     this.lifts = new Lifts(this);
     this.tvs = new Tvs(this);
     this.logins = new Logins(this, WRITES_MAX);
+    this.records = new Records(this);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -425,6 +437,7 @@ export class Office extends DurableObject {
     this.play.migrate();
     this.tvs.migrate();
     this.logins.migrate();
+    this.records.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -533,13 +546,17 @@ export class Office extends DurableObject {
 
     if (path === '/ws') return this.upgrade(request, url);
     if (path === '/api/config' && method === 'GET') {
-      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able() });
+      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나. records: 기록이 기기를 따라가나
+      const records = await this.records.able();
+      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able(), records });
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
       const me = await this.auth(request);
-      if (method === 'GET') return json({ profile: toProfile(me), login: this.logins.of(me.id) });
+      if (method === 'GET') {
+        const login = this.logins.of(me.id);
+        return json({ profile: toProfile(me), login, ...(login ? { rec: this.records.versions(me.id) } : {}) });
+      }
       if (method === 'PUT') return this.updateMe(request, me);
       if (method === 'DELETE') {
         this.deleteUser(me.id, '퇴사 처리되었어요.');
@@ -555,6 +572,7 @@ export class Office extends DurableObject {
       }
     }
     if (path === '/api/login/others' && method === 'POST') return this.signOutOthers(await this.auth(request));
+    if (path === '/api/records' || path === '/api/album' || path.startsWith('/api/album/')) return this.keepsakes(request, path, method, url);
     if ((m = path.match(/^\/api\/sprite\/([a-z0-9]{1,20})$/))) {
       if (method === 'PUT') return this.putSprite(request, m[1], await this.auth(request));
       if (method === 'DELETE') return this.deleteSprite(m[1], await this.auth(request));
@@ -759,6 +777,75 @@ export class Office extends DurableObject {
     if (!on) return;
     if (on.a.k !== me.by.slice(0, 16)) this.disconnect(me.id, '다른 기기에서 로그아웃했어요.');
     else this.save(on.ws, Object.assign(on.a, { k: hash.slice(0, 16) }));
+  }
+
+  // ---------- 로그인한 기기를 따라다니는 기록 (records.js) ----------
+
+  // 근무일지와 명함첩은 /api/records, 사진첩은 /api/album. 아이디가 있는 사원의 것만, 본인에게만
+  async keepsakes(request, path, method, url) {
+    const me = await this.auth(request);
+    if (!this.logins.of(me.id)) throw new Fail('records_id');
+    const post = (body) => {
+      this.stillIn(me); // 읽는 사이에 로그아웃됐을 수 있다
+      if (!this.canSave()) throw new Fail('budget');
+      return body;
+    };
+    if (path === '/api/records') {
+      if (this.tooMany(`rec:${me.id}`, RECORDS_PER_MIN)) throw new Fail('rate');
+      if (method === 'GET') return json(this.records.get(me.id, url.searchParams.get('v')));
+      if (method !== 'PUT') throw new Fail('not_found');
+      const body = post(await readJson(request, RECORD_BYTES));
+      if (this.tooMany(`recs:${me.id}`, RECORDS_PER_DAY, DAY)) throw new Fail('rate');
+      this.checkStorage();
+      const r = this.records.put(me.id, body);
+      if (typeof r === 'string') throw new Fail(r);
+      this.tellRecords(request, me);
+      return json(r);
+    }
+    if (this.tooMany(`album:${me.id}`, ALBUM_PER_MIN)) throw new Fail('rate');
+    if (path === '/api/album' && method === 'GET') return json({ ...await this.records.index(me.id, url.searchParams.get('v')), max: ALBUM.max });
+    if (path === '/api/album' && method === 'POST') {
+      const body = await readBody(request, ALBUM.batch * (ALBUM.bytes + 300));
+      const items = this.photoItems(unpack(body));
+      post();
+      if (items.filter(() => this.tooMany(`photo:${me.id}`, PHOTOS_PER_DAY, DAY)).length) throw new Fail('rate');
+      if (!this.records.room(body.byteLength)) throw new Fail('album_all');
+      const r = await this.records.add(me.id, items);
+      this.tellRecords(request, me);
+      return json(r);
+    }
+    if (path === '/api/album/drop' && method === 'POST') {
+      const { at } = post(await readJson(request));
+      if (!Array.isArray(at) || !at.length || at.length > ALBUM.drop || !at.every(isShotAt)) throw new Fail('bad_request');
+      const r = await this.records.drop(me.id, at);
+      this.tellRecords(request, me);
+      return json(r);
+    }
+    if (path === '/api/album/photos' && method === 'GET') {
+      const at = (url.searchParams.get('at') || '').split(',').map(Number);
+      if (at.length > ALBUM.batch || !at.every(isShotAt)) throw new Fail('bad_request');
+      return new Response(pack(await this.records.photos(me.id, at)), { headers: { ...BASE_HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } });
+    }
+    throw new Fail('not_found');
+  }
+
+  // 올린 묶음을 확인한다. 화면이 그려서 만든 JPEG 만 받는다
+  photoItems(list) {
+    if (!list?.length || list.length > ALBUM.batch) throw new Fail('bad_request');
+    return list.map(({ at, f, r, w, h, img }) => {
+      if (!isShotAt(at) || !side(w) || !side(h)) throw new Fail('bad_request');
+      if (sniff(img) !== 'image/jpeg') throw new Fail('image');
+      if (img.byteLength > ALBUM.bytes) throw new Fail('too_large');
+      return { at, f: clean(f, 8), r: clean(r, 30), w, h, img };
+    });
+  }
+
+  // 접속해 있는 창에 새 기록이 생겼다고 알린다. by 는 올린 창이 스스로 붙인 이름표로, 제가 올린 것이면 화면이 흘려듣는다.
+  // 이어 하기 코드로 들어온 기기끼리는 토큰이 같아서 토큰으로는 가릴 수 없다
+  tellRecords(request, me) {
+    const on = this.online.get(me.id);
+    const by = (request.headers.get('x-from') || '').slice(0, 20);
+    if (on) this.send(on.ws, { t: 'rec', v: this.records.versions(me.id), by });
   }
 
   async updateMe(request, me) {
@@ -1095,7 +1182,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       return imageResponse(s.img, s.mime, 'no-store');
     }
     if (path === '/api/admin/usage' && method === 'GET') {
-      return json({ online: this.online.size, written: WRITES_MAX - this.writesLeft(WRITES_MAX), read: this.spent.r, stored: this.sql.databaseSize });
+      return json({ online: this.online.size, written: WRITES_MAX - this.writesLeft(WRITES_MAX), read: this.spent.r, stored: this.sql.databaseSize, albums: this.records.stored() });
     }
     if (path === '/api/admin/notes' && method === 'GET') {
       return json({ list: [...this.noteList(), ...this.allWishes().map(({ by, ...n }) => ({ ...n, id: `wish:${by}`, wish: true }))].sort((a, b) => a.at - b.at) });
@@ -1226,6 +1313,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
     this.rows('DELETE FROM wishes WHERE user_id = ?', id);
     this.logins.purge(id);
+    this.records.purge(id);
     this.rows('DELETE FROM users WHERE id = ?', id);
     this.profiles.delete(id);
     this.pockets.delete(id);
@@ -1291,6 +1379,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     const now = Date.now();
     this.dropStale();
     this.rows('DELETE FROM tries WHERE at < ?', now - HOUR);
+    await this.records.sweep();
     let next = Infinity;
     for (const ws of this.ctx.getWebSockets()) {
       const a = this.state(ws);
@@ -1707,6 +1796,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       lifts: this.lifts.state(),
       tv,
       ...(dm ? { dm } : {}),
+      ...(this.logins.of(a.id) ? { rec: this.records.versions(a.id) } : {}),
     });
     this.broadcast({ t: 'join', p: { ...profile, ...place(a), i: a.i, u: a.u } }, { except: ws });
   }

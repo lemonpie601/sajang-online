@@ -25,10 +25,11 @@ export const SAMPLES = {
     }
     if (q.has('bad')) { G.inbox.send(id, '이 말은 못 갔어요'); G.net.emit('error', { code: 'dm', to: id, q: G.inbox.get(id).l.at(-1).q, message: '문자를 너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.' }); }
   },
-  // 사진첩. one 을 붙이면 한 장 보기, empty 를 붙이면 빈 사진첩. 예: do=phone:album&one
+  // 사진첩. one 을 붙이면 한 장 보기, empty 를 붙이면 빈 사진첩, login 을 붙이면 아이디가 있는 사원의 것(다른 기기에서 찍어 아직 못 받은 사진 두 장이 섞인다). 예: do=phone:album&one
   async album(c, G, q) {
     const P = await load(c, 'phone/photos'); await P.clear(); if (q.has('empty')) return; const places = [['RF', '옥상정원'], ['1F', '로비'], ['1F', '카페'], ['2F', '크리에이티브팀']];
     let at = Date.UTC(2026, 11, 31, 5, 10); for (const [i, v] of (await shots(c, G)).reverse().entries()) { const [floor, room] = places[i % 4]; SAMPLES.last = await P.add(v, { floor, room, at: (at += 47 * 6e4) }); }
+    if (q.has('login')) { const { store } = await load(c, 'net'); store.set({ login: 'moka_01', album: { v: 1, del: [], list: [1, 4].map((n) => [SAMPLES.last.at - n * 47 * 6e4 - 6e4, '1F', '로비', 900, 1200]) } }); }
   },
   albumAfter(c, G, q) { if (q.has('one')) G.phone.open('album', { id: SAMPLES.last.id }); },
   // 뷰파인더. self 앞카메라, poses 동작 줄 펴기, ratio=1:1 비율, zoom=2 확대, shot 한 장 찍은 뒤. 3D를 못 켜는 브라우저(bg)에서도 단추 배치는 보인다

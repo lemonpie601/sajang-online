@@ -1,4 +1,4 @@
-// wrangler dev 대역: 설치 없이 Node 만으로 Worker 와 Durable Object 하나를 돌린다(시험용). SQLite 는 node:sqlite.
+// wrangler dev 대역: 설치 없이 Node 만으로 Worker 와 Durable Object 를 돌린다(시험용). SQLite 는 node:sqlite.
 import { registerHooks } from 'node:module';
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -45,24 +45,31 @@ globalThis.WebSocketPair = class { constructor() { const server = new Peer(); th
 const NodeResponse = globalThis.Response;
 globalThis.Response = class extends NodeResponse { constructor(body, init = {}) { if (init.status === 101) { super(null, { status: 200 }); this.webSocket = init.webSocket; return; } super(body, init); } };
 
-/* Durable Object 하나 */
+/* Durable Object 의 저장소. 사옥(hq) 하나와 사원마다 하나씩인 사진첩(Box) */
 const { default: worker, ...classes } = await import(pathToFileURL(join(root, 'src/worker.js')).href);
-const dir = join(state, 'v3/do/sajangcompany-Office'); mkdirSync(dir, { recursive: true });
-const db = new DatabaseSync(join(dir, 'hq.sqlite')); db.exec('PRAGMA journal_mode = WAL');
-const cache = new Map(), toBind = (v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v === undefined ? null : typeof v === 'boolean' ? Number(v) : v), fromRow = (r) => { for (const k in r) if (r[k] instanceof Uint8Array) r[k] = r[k].buffer.slice(r[k].byteOffset, r[k].byteOffset + r[k].byteLength); return { ...r }; };
-const indexes = (table) => db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ?").get(table)?.n || 0;
-function exec(query, ...a) {
-  const ddl = /^\s*(CREATE|ALTER|DROP)/i.test(query); if (ddl) { cache.clear(); db.exec(query); return { toArray: () => [], rowsWritten: 0, rowsRead: 0 }; }
-  let s = cache.get(query); if (!s) cache.set(query, s = db.prepare(query)); const w = /^\s*(?:INSERT|REPLACE|UPDATE|DELETE)/i.test(query), before = w ? db.prepare('SELECT total_changes() AS n').get().n : 0, list = s.all(...a.map(toBind)).map(fromRow), changed = w ? db.prepare('SELECT total_changes() AS n').get().n - before : 0;
-  const table = /(?:INTO|UPDATE|FROM)\s+(\w+)/i.exec(query)?.[1]; return { toArray: () => list, rowsWritten: changed && changed * (/^\s*(INSERT|DELETE)/i.test(query) && !/INSERT OR REPLACE INTO meta/i.test(query) ? 1 + indexes(table) : 1), rowsRead: Math.max(1, list.length) };
+const toBind = (v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v === undefined ? null : typeof v === 'boolean' ? Number(v) : v), fromRow = (r) => { for (const k in r) if (r[k] instanceof Uint8Array) r[k] = r[k].buffer.slice(r[k].byteOffset, r[k].byteOffset + r[k].byteLength); return { ...r }; };
+const dbs = [];
+function sqlite(kind, name) {
+  const dir = join(state, `v3/do/sajangcompany-${kind}`); mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, `${name}.sqlite`)); db.exec('PRAGMA journal_mode = WAL'); dbs.push(db);
+  const cache = new Map(), indexes = (table) => db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ?").get(table)?.n || 0;
+  function exec(query, ...a) {
+    const ddl = /^\s*(CREATE|ALTER|DROP)/i.test(query); if (ddl) { cache.clear(); db.exec(query); return { toArray: () => [], rowsWritten: 0, rowsRead: 0 }; }
+    let s = cache.get(query); if (!s) cache.set(query, s = db.prepare(query)); const w = /^\s*(?:INSERT|REPLACE|UPDATE|DELETE)/i.test(query), before = w ? db.prepare('SELECT total_changes() AS n').get().n : 0, list = s.all(...a.map(toBind)).map(fromRow), changed = w ? db.prepare('SELECT total_changes() AS n').get().n - before : 0;
+    const table = /(?:INTO|UPDATE|FROM)\s+(\w+)/i.exec(query)?.[1]; return { toArray: () => list, rowsWritten: changed && changed * (/^\s*(INSERT|DELETE)/i.test(query) && !/INSERT OR REPLACE INTO meta/i.test(query) ? 1 + indexes(table) : 1), rowsRead: Math.max(1, list.length) };
+  }
+  const empty = async () => { cache.clear(); for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) db.exec(`DROP TABLE ${t.name}`); };
+  return { deleteAll: empty, sql: { exec, get databaseSize() { return db.prepare('SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()').get().n; } } };
 }
 const live = new Set(); let auto = null, alarm = null, alarmT = 0, office = null;
 const setAlarm = async (t) => { alarm = Number(t); clearTimeout(alarmT); alarmT = setTimeout(async () => { alarm = null; try { await office.alarm(); } catch (e) { console.error(e); } }, Math.max(0, alarm - Date.now())); alarmT.unref(); };
 const ctx = {
-  storage: { sql: { exec, get databaseSize() { return db.prepare('SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()').get().n; } }, getAlarm: async () => alarm, setAlarm, deleteAlarm: async () => { alarm = null; clearTimeout(alarmT); } },
+  storage: { ...sqlite('Office', 'hq'), getAlarm: async () => alarm, setAlarm, deleteAlarm: async () => { alarm = null; clearTimeout(alarmT); } },
   acceptWebSocket(ws) { live.add(ws); }, getWebSockets: () => [...live].filter((w) => w.readyState < 3), setWebSocketAutoResponse(p) { auto = p; }, waitUntil(p) { Promise.resolve(p).catch(console.error); }, blockConcurrencyWhile: (f) => f(),
 };
-const env = { ...vars, OFFICE: { idFromName: (n) => n, get: () => ({ fetch: (r) => office.fetch(r) }), getByName: () => ({ fetch: (r) => office.fetch(r) }) }, ASSETS: { fetch: assets } };
+// 진짜처럼 이름(사원)마다 하나. 부르면 늘 Promise 로 답하고, 주고받는 값은 복사된다
+const boxes = new Map(), boxOf = (name) => { let b = boxes.get(name); if (!b) boxes.set(name, b = new classes.Box({ storage: sqlite('Box', name) }, {})); return new Proxy({}, { get: (_, k) => async (...a) => structuredClone(await b[k](...structuredClone(a))) }); };
+const env = { ...vars, BOX: { idFromName: (n) => n, get: boxOf }, OFFICE: { idFromName: (n) => n, get: () => ({ fetch: (r) => office.fetch(r) }), getByName: () => ({ fetch: (r) => office.fetch(r) }) }, ASSETS: { fetch: assets } };
 office = new classes.Office(ctx, env);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
@@ -84,4 +91,4 @@ server.on('upgrade', async (req, sock) => {
   } catch (e) { console.error(e); sock.destroy(); }
 });
 server.listen(port, ip, () => console.log(`Ready on http://${ip}:${port}`));
-for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { try { db.close(); } catch { /* 이미 닫힘 */ } process.exit(0); });
+for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { for (const db of dbs) { try { db.close(); } catch { /* 이미 닫힘 */ } } process.exit(0); });
