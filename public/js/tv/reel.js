@@ -3,7 +3,7 @@
 import { now as clock } from '../time.js';
 import { HOST, NO, ready } from './watch.js';
 export const BLOCKED = '유튜브 재생기를 받지 못했어요. 광고나 추적을 막는 확장 프로그램이 있다면 잠깐 꺼 보세요.';
-const DRIFT = 2.5, GAP = 8000; // 이만큼(초) 어긋나면 맞춘다, 다시 맞추기까지(ms)
+const DRIFT = 3, GAP = 8000; // 이만큼(초) 어긋나면 맞춘다, 다시 맞추기까지(ms)
 
 // length(v, n): 영상의 길이를 알게 되었다. 상태(state): wait 기다림, play 나오는 중, hold 본 사람이 멈춤, rest 우리가 멈춤, end 끝남, fail 못 틂(why)
 export function createReel({ length }) {
@@ -29,8 +29,8 @@ export function createReel({ length }) {
   function moved(s) {
     if (s === 1) { plain(); go('play'); if (told !== y.v && !y.n) { const d = Math.ceil(call('getDuration') || 0); if (d > 0 && !live()) { told = y.v; length(y.v, Math.min(d, 43_200)); } } catchUp(); } else if (s === 0) go('end'); else if (s === 2) go(on ? 'hold' : 'rest');
   }
-  // 모두가 보는 자리로 옮긴다. 옮기고 나서 받느라 늦어진 만큼(lead)은 다음에 미리 앞으로 간다. 광고가 나오는 동안에는 옮겨지지 않으므로 몇 번 해 보고 안 되면 드물게만 다시 한다
-  function catchUp(force) { const t = performance.now(); if (!up || !y || live() || (!force && t - fixed < GAP * (tries > 3 ? 4 : 1))) return; const d = place(), now = call('getCurrentTime') || 0; if (Math.abs(now - d) < DRIFT) { tries = 0; return; } if (tries && d > now) lead = Math.min(6, lead + Math.min(4, d - now)); else if (now > d) lead = 0; fixed = t; tries++; call('seekTo', d + lead, true); }
+  // 모두가 보는 자리로 옮긴다. 받는 중(3)에 또 옮기면 처음부터 다시 받으므로 기다린다. 옮기고 나서 받느라 늦어진 만큼(lead)은 다음에 미리 앞으로 간다. 광고가 나오는 동안에는 옮겨지지 않으므로 몇 번 해 보고 안 되면 드물게만 다시 한다
+  function catchUp(force) { const t = performance.now(); if (!up || !y || live() || (!force && call('getPlayerState') === 3) || (!force && t - fixed < GAP * (tries > 3 ? 4 : 1))) return; const d = place(), now = call('getCurrentTime') || 0; if (Math.abs(now - d) < DRIFT) { tries = 0; return; } if (tries && d > now) lead = Math.min(2.5, lead + (d - now) / 2); else if (now > d) lead = 0; fixed = t; tries++; call('seekTo', d + lead, true); }
   // 브라우저가 소리 나는 영상을 막으면(아이폰 등) 소리 없이 먼저 튼다. 게임을 한 번 만지면 소리를 켜 보고, 그래도 막히면 그림만 이어 간다
   function hush() { hushed = true; call('mute'); call('playVideo'); born = performance.now(); heard(state, why); }
   function unlock() { if (!hushed || !up) return; hushed = false; sound(); call('playVideo'); setTimeout(() => { if (up && on && (state === 'hold' || (!mute && vol > 0 && call('isMuted') === true))) hush(); }, 900); heard(state, why); }

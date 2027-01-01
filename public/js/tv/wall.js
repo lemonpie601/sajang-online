@@ -10,7 +10,7 @@ import { createReel } from './reel.js';
 
 const KEY = 'sajang-tv-vol', FIRST = 0.35;                       // 음량을 적어 두는 자리, 처음 음량
 const FULL = 2.6, HEAR = 22;                                     // 이 안에서는 정한 음량 그대로, 이보다 멀면 끈다(m)
-const WIDTH = { lite: 640, low: 640, mid: 960, high: 1280 };     // 재생기의 폭(px). 이 크기를 보고 유튜브가 화질을 고른다
+const WIDTH = { high: 960 }, PLAIN = 640;                        // 재생기의 폭(px). 이 크기를 보고 유튜브가 화질을 고른다. 960이면 720p라서 인터넷이 느린 곳에서 자주 멈칫한다
 const OPEN = 260;                                                // 안내 그림에서 영상으로 바뀌는 시간(ms)
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
@@ -53,7 +53,7 @@ export function createWall(c) {
 
   /* ── 자리 ── 재생기의 px 를 TV 면의 m 로, 다시 카메라를 거쳐 화면의 px 로 옮기는 행렬 하나 */
   const P = new THREE.Matrix4(), M = new THREE.Matrix4(), S = new THREE.Matrix4(), q4 = new THREE.Vector4(), at = new THREE.Vector3(), nrm = new THREE.Vector3(), eye = new THREE.Vector3(), dots = [[0.5, 0.5], [0.03, 0.04], [0.97, 0.04], [0.97, 0.96], [0.03, 0.96], [0.5, 0.04], [0.5, 0.96], [0.03, 0.5], [0.97, 0.5]]; let W = 0, H = 0, wrote = '';
-  function size() { const w = c.coarse ? 640 : WIDTH[c.quality()] || 960; if (w === W) return; W = w; H = w * 9 / 16; show.style.width = `${W}px`; show.style.height = `${H}px`; }
+  function size() { const w = (!c.coarse && WIDTH[c.quality()]) || PLAIN; if (w === W) return; W = w; H = w * 9 / 16; show.style.width = `${W}px`; show.style.height = `${H}px`; }
   const put = (t) => { if (t !== wrote) show.style.transform = wrote = t; };
   // 화면에 조금이라도 들어오면 맞춰 놓고 참
   function place(v) {
