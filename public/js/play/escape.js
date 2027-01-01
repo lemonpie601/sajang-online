@@ -18,72 +18,97 @@ const artCache = new Map();
 function makeArt(kind) {
   if (artCache.has(kind)) return artCache.get(kind);
   const c = document.createElement('canvas');
-  c.width = kind === 'stalker' ? 256 : 160;
-  c.height = kind === 'stalker' ? 384 : 160;
+  c.width = kind === 'stalker' ? 320 : 192;
+  c.height = kind === 'stalker' ? 480 : 192;
   const g = c.getContext('2d');
+  if (kind !== 'stalker') g.scale(192 / 160, 192 / 160);
   if (kind === 'note') {
-    g.shadowColor = 'rgba(220,50,58,.75)'; g.shadowBlur = 18;
-    g.fillStyle = '#efe2c6'; g.translate(80, 82); g.rotate(-0.08);
+    g.shadowColor = 'rgba(220,50,58,.8)'; g.shadowBlur = 18;
+    const pg = g.createLinearGradient(36, 26, 124, 136);
+    pg.addColorStop(0, '#f3e7ce'); pg.addColorStop(1, '#d2bfa0');
+    g.fillStyle = pg; g.translate(80, 82); g.rotate(-0.08);
     g.fillRect(-42, -52, 84, 104);
     g.shadowBlur = 0; g.strokeStyle = '#6f2326'; g.lineWidth = 3; g.strokeRect(-42, -52, 84, 104);
-    g.fillStyle = '#b8242b'; g.fillRect(-14, -60, 28, 14);
-    g.strokeStyle = '#332824'; g.lineWidth = 4;
-    for (let y = -28; y <= 24; y += 15) { g.beginPath(); g.moveTo(-28, y); g.lineTo(26 - (y % 10), y); g.stroke(); }
-    g.fillStyle = 'rgba(176,22,30,.55)'; g.beginPath(); g.arc(22, 26, 13, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(184,36,43,0.92)'; g.fillRect(-16, -60, 32, 14);
+    g.strokeStyle = '#332824'; g.lineWidth = 3.5;
+    for (let y = -28; y <= 24; y += 14) { g.beginPath(); g.moveTo(-28, y); g.lineTo(26 - (y % 10), y); g.stroke(); }
+    g.fillStyle = 'rgba(168,18,26,.65)'; g.beginPath(); g.arc(20, 26, 14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(168,18,26,.45)'; g.beginPath(); g.arc(-22, -32, 7, 0, Math.PI * 2); g.fill();
   } else if (kind === 'secret') {
-    g.shadowColor = 'rgba(244,196,86,.85)'; g.shadowBlur = 20;
-    g.fillStyle = '#241a18'; g.translate(80, 82); g.rotate(0.06);
+    g.shadowColor = 'rgba(244,196,86,.9)'; g.shadowBlur = 22;
+    g.fillStyle = '#201514'; g.translate(80, 82); g.rotate(0.06);
     g.fillRect(-44, -54, 88, 108);
-    g.shadowBlur = 0; g.strokeStyle = '#e7bd60'; g.lineWidth = 3.5; g.strokeRect(-44, -54, 88, 108);
-    g.fillStyle = '#e7bd60'; g.font = '900 18px serif'; g.textAlign = 'center'; g.fillText('0기 일기', 0, -14);
-    g.fillStyle = '#d8454f'; g.font = '800 15px monospace'; g.fillText('SECRET', 0, 22);
+    g.shadowBlur = 0; g.strokeStyle = '#ecc264'; g.lineWidth = 3.5; g.strokeRect(-44, -54, 88, 108);
+    g.strokeStyle = 'rgba(236,194,100,0.4)'; g.lineWidth = 1.5; g.strokeRect(-37, -47, 74, 94);
+    g.fillStyle = '#f0cc75'; g.font = '900 18px serif'; g.textAlign = 'center'; g.fillText('0기 일기', 0, -12);
+    g.fillStyle = '#e64953'; g.font = '800 14px monospace'; g.fillText('SECRET', 0, 22);
   } else if (kind === 'battery') {
-    g.shadowColor = 'rgba(110,235,165,.78)'; g.shadowBlur = 18;
-    g.fillStyle = '#1b2622'; g.fillRect(52, 34, 56, 96);
-    g.fillStyle = '#6fe6a5'; g.fillRect(66, 22, 28, 12);
+    g.shadowColor = 'rgba(110,235,165,.85)'; g.shadowBlur = 20;
+    const bg = g.createLinearGradient(52, 34, 108, 130);
+    bg.addColorStop(0, '#22332c'); bg.addColorStop(1, '#121a17');
+    g.fillStyle = bg; g.fillRect(52, 34, 56, 96);
+    g.fillStyle = '#7bf0b2'; g.fillRect(66, 22, 28, 12);
     g.shadowBlur = 0; g.strokeStyle = '#7bf0b2'; g.lineWidth = 3.5; g.strokeRect(52, 34, 56, 96);
     g.fillStyle = '#7bf0b2'; g.font = '900 22px monospace'; g.textAlign = 'center'; g.fillText('+', 80, 74);
     g.font = '800 14px sans-serif'; g.fillText('BAT', 80, 108);
   } else if (kind === 'lock') {
-    g.shadowColor = 'rgba(235,64,72,.8)'; g.shadowBlur = 20;
-    g.fillStyle = '#1b1d24'; g.fillRect(26, 22, 108, 116);
-    g.shadowBlur = 0; g.strokeStyle = '#c83a42'; g.lineWidth = 4; g.strokeRect(26, 22, 108, 116);
-    g.fillStyle = '#090a0d'; g.fillRect(38, 34, 84, 24);
-    g.fillStyle = '#f25c64'; g.font = '900 16px monospace'; g.textAlign = 'center'; g.fillText('LOCK', 80, 52);
-    g.fillStyle = '#363945';
+    g.shadowColor = 'rgba(235,64,72,.85)'; g.shadowBlur = 22;
+    g.fillStyle = '#191b22'; g.fillRect(26, 22, 108, 116);
+    g.shadowBlur = 0; g.strokeStyle = '#d43d46'; g.lineWidth = 4; g.strokeRect(26, 22, 108, 116);
+    g.fillStyle = '#07080b'; g.fillRect(38, 34, 84, 24);
+    g.fillStyle = '#ff6068'; g.font = '900 16px monospace'; g.textAlign = 'center'; g.fillText('LOCK', 80, 52);
+    g.fillStyle = '#3b3f4d';
     for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) g.fillRect(42 + q * 28, 70 + r * 20, 20, 13);
   } else if (kind === 'power') {
-    g.shadowColor = 'rgba(240,180,55,.8)'; g.shadowBlur = 20;
-    g.fillStyle = '#202229'; g.fillRect(26, 18, 108, 124);
-    g.shadowBlur = 0; g.strokeStyle = '#e2ad3b'; g.lineWidth = 4; g.strokeRect(26, 18, 108, 124);
-    g.fillStyle = '#e8b33c';
+    g.shadowColor = 'rgba(240,180,55,.85)'; g.shadowBlur = 22;
+    g.fillStyle = '#1d1f26'; g.fillRect(26, 18, 108, 124);
+    g.shadowBlur = 0; g.strokeStyle = '#e8b33c'; g.lineWidth = 4; g.strokeRect(26, 18, 108, 124);
+    g.fillStyle = '#f2be44';
     g.beginPath(); g.moveTo(86, 36); g.lineTo(58, 84); g.lineTo(78, 84); g.lineTo(70, 124); g.lineTo(104, 74); g.lineTo(84, 74); g.closePath(); g.fill();
   } else if (kind === 'gate') {
-    g.shadowColor = 'rgba(235,70,76,.85)'; g.shadowBlur = 22;
-    g.fillStyle = '#14151b'; g.fillRect(24, 28, 112, 104);
-    g.shadowBlur = 0; g.strokeStyle = '#f0ca72'; g.lineWidth = 4; g.strokeRect(24, 28, 112, 104);
-    g.fillStyle = '#f0ca72'; g.font = '900 18px sans-serif'; g.textAlign = 'center'; g.fillText('EXIT', 80, 66);
-    g.fillStyle = '#eb5961'; g.font = '700 14px monospace'; g.fillText('00-0404', 80, 98);
+    g.shadowColor = 'rgba(235,70,76,.9)'; g.shadowBlur = 24;
+    g.fillStyle = '#121319'; g.fillRect(24, 28, 112, 104);
+    g.shadowBlur = 0; g.strokeStyle = '#f3cc72'; g.lineWidth = 4; g.strokeRect(24, 28, 112, 104);
+    g.fillStyle = '#f3cc72'; g.font = '900 18px sans-serif'; g.textAlign = 'center'; g.fillText('EXIT', 80, 66);
+    g.fillStyle = '#ff5c66'; g.font = '700 14px monospace'; g.fillText('00-0404', 80, 98);
   } else if (kind === 'stalker') {
-    const gr = g.createRadialGradient(128, 185, 22, 128, 195, 118);
-    gr.addColorStop(0, 'rgba(6,5,10,0.96)'); gr.addColorStop(0.65, 'rgba(12,6,10,0.72)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 384);
-    g.fillStyle = '#07070b';
-    g.beginPath(); g.ellipse(128, 76, 34, 42, 0.04, 0, Math.PI * 2); g.fill();
+    // 고해상도 04:04 잔류자 실루엣 (기괴하게 꺾인 고개, 찢긴 검은 코트, 붉은 안광, SC-00-0404 사원증)
+    const gr = g.createRadialGradient(160, 230, 28, 160, 240, 152);
+    gr.addColorStop(0, 'rgba(4,3,7,0.98)'); gr.addColorStop(0.62, 'rgba(16,4,9,0.78)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 320, 480);
+    // 뒤로 퍼지는 어두운 연기/머리카락 가닥
+    g.strokeStyle = 'rgba(8,5,10,0.85)'; g.lineWidth = 8;
+    for (let i = -5; i <= 5; i++) {
+      g.beginPath(); g.moveTo(160 + i * 10, 62); g.quadraticCurveTo(160 + i * 24, 150, 160 + i * 28, 280 + Math.abs(i) * 14); g.stroke();
+    }
+    // 비정상적으로 기운 머리
+    g.save(); g.translate(160, 96); g.rotate(0.16);
+    g.fillStyle = '#060509';
+    g.beginPath(); g.ellipse(0, 0, 40, 50, 0, 0, Math.PI * 2); g.fill();
+    g.shadowColor = '#ff2030'; g.shadowBlur = 22;
+    g.fillStyle = '#fff0f2';
+    g.beginPath(); g.ellipse(-15, -4, 7.5, 3.8, -0.14, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(15, -4, 7.5, 3.8, 0.14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ff2c38';
+    g.beginPath(); g.arc(-15, -4, 2.8, 0, Math.PI * 2); g.arc(15, -4, 2.8, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // 길고 마른 몸통 + 찢긴 정장 코트
+    g.shadowBlur = 0; g.fillStyle = '#07060b';
     g.beginPath();
-    g.moveTo(74, 134); g.quadraticCurveTo(128, 106, 182, 134);
-    g.lineTo(194, 348); g.lineTo(160, 372); g.lineTo(140, 350); g.lineTo(116, 372); g.lineTo(62, 348);
+    g.moveTo(86, 164); g.quadraticCurveTo(160, 130, 234, 164);
+    g.lineTo(250, 434); g.lineTo(212, 464); g.lineTo(186, 428); g.lineTo(160, 466); g.lineTo(132, 430); g.lineTo(102, 464); g.lineTo(70, 432);
     g.closePath(); g.fill();
-    g.fillStyle = 'rgba(210,32,44,0.25)';
-    for (let y = 52; y < 340; y += 20) g.fillRect(72 + ((y * 7) % 24), y, 88 - ((y * 5) % 34), 3);
-    g.shadowColor = '#ff3842'; g.shadowBlur = 18;
-    g.fillStyle = '#ffd7d9';
-    g.beginPath(); g.ellipse(114, 72, 6.2, 3.4, -0.1, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(142, 72, 6.2, 3.4, 0.1, 0, Math.PI * 2); g.fill();
-    g.shadowBlur = 0; g.strokeStyle = 'rgba(180,45,52,0.6)'; g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(112, 118); g.lineTo(128, 178); g.lineTo(144, 118); g.stroke();
-    g.fillStyle = 'rgba(218,200,175,0.65)'; g.fillRect(117, 178, 22, 30);
-    g.fillStyle = '#b8242b'; g.fillRect(117, 178, 22, 7);
+    // 길게 늘어진 양팔 & 손가락
+    g.strokeStyle = '#08070d'; g.lineWidth = 18; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(96, 178); g.lineTo(62, 344); g.moveTo(224, 178); g.lineTo(258, 344); g.stroke();
+    // 붉은 노이즈 절단선
+    g.fillStyle = 'rgba(220,26,38,0.28)';
+    for (let y = 66; y < 420; y += 26) g.fillRect(88 + ((y * 7) % 30), y, 118 - ((y * 5) % 42), 3.5);
+    // 낡고 피 묻은 0기 사원증 목걸이
+    g.strokeStyle = 'rgba(195,42,50,0.72)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(138, 148); g.lineTo(160, 224); g.lineTo(182, 148); g.stroke();
+    g.fillStyle = 'rgba(224,208,184,0.74)'; g.fillRect(145, 224, 30, 40);
+    g.fillStyle = '#c4222c'; g.fillRect(145, 224, 30, 9);
   }
   artCache.set(kind, c);
   return c;
@@ -171,6 +196,7 @@ function buildScenario(fullBuilding, rawSeed) {
       text: `봉쇄 해제 코드 뒤 두 자리: [ ${s.n2} ] — "관리실 배전반에 4자리를 입력하라. 절대 뒤를 돌아보지 마라."`,
       sub: ['단서 발견', `보안 코드 뒷자리는 ${s.n2}! 이제 관리실 배전반으로 가자.`],
       scare: '…왜 아직도 퇴근을 안 했어…?',
+      jump: 'hands',
     },
     {
       id: 'p1', ch: 1, kind: 'lock', pos: pos.p1,
@@ -211,6 +237,7 @@ function buildScenario(fullBuilding, rawSeed) {
       text: `사번 SC-00-0404. 사옥 완공 직전 야근하다 정전으로 기록이 누락되어, 시스템상 수년째 '근무 중'으로 남아 있다. 0기 사원증을 찾아 정문에서 퇴근 처리를 해야 봉쇄가 완전히 풀린다. (첫 번째 퓨즈: ${FUSE_NAME[s.fuses[0]]})`,
       sub: ['진실의 조각', '0기 사원은 아직 퇴근 처리를 받지 못해 사옥에 묶여 있다…'],
       scare: '…내 사원증… 제발… 퇴근 시켜 줘…',
+      jump: 'static',
     },
     {
       id: 'c3b', ch: 3, kind: 'note', pos: pos.c3b,
@@ -258,6 +285,8 @@ function buildScenario(fullBuilding, rawSeed) {
       title: '비밀 일기 #1 · 04:04의 거울',
       text: '"정전이 나고 1층 거울 앞에 섰을 때 알았다. 내 그림자는 이미 퇴근을 포기하고 건물에 스며들어 버렸다는 걸. 혹시 이 일기를 본 후배가 있다면… 내 진짜 사번을 기억해 줘."',
       sub: ['비밀 일기 (1/3)', '진실에 한 걸음 더 가까워졌다…'],
+      scare: '거울 속을 보지 말라고 했는데…',
+      jump: 'mirror',
     },
     {
       id: 'sec2', ch: 0, secret: true, kind: 'secret', pos: pos.sec2,
@@ -304,7 +333,7 @@ export function createEscape(c) {
   let inv = [], members = [], startAt = 0, encounters = 0, floor = null, pane = null, sparkT = 0, cleared = null;
   let coopLive = null; // 서버에 열려 있는 협동 판 요약 { live, n, ch, hard, members }
   let stalker = null;
-  let padVal = '', fuseVal = [], brkState = [false, false, false, false], padOk = false;
+  let padVal = '', fuseVal = [], brkState = [false, false, false, false], padOk = false, wrongN = 0;
 
   function clearProps() {
     for (const e of props.values()) e.b.dispose();
@@ -374,7 +403,7 @@ export function createEscape(c) {
     const img = makeArt('stalker');
     b.image(img, img.height / 1.94);
     b.show(true);
-    stalker = { b, x: best[0], z: best[1], cd: 0, hideT: 0, active: true, floor: me.f, hitCd: 0 };
+    stalker = { b, x: best[0], z: best[1], cd: 0, hideT: 0, active: true, floor: me.f, hitCd: 0, stepT: 0.4 };
     horror()?.flicker(1.2);
     c.audio.play('horror_bell', { gain: 0.55 });
     horror()?.subtitle('???', '…어둠 속에서 누군가의 발소리가 가까워진다… (F로 손전등을 끄고 숨으세요!)', 5200);
@@ -495,7 +524,7 @@ export function createEscape(c) {
     horror()?.setAlert(0);
 
     if (ending === 'bad') {
-      horror()?.jumpscare(520);
+      horror()?.jumpscare('face', { force: true, dur: 0.85 });
       horror()?.subtitle('SC-00-0404', '…나를 두고 혼자 도망쳤구나. 이제 네 사원증 번호를 봐…', 6500);
       c.hud.log('심야 사옥 탈출', `DARK ENDING · 남겨진 자의 자리 (${fmtTime(elapsed)} · 랭크 ${rank})`, true);
     } else if (ending === 'true') {
@@ -641,7 +670,7 @@ export function createEscape(c) {
       stand();
       updateStatus();
       if (node.scare) {
-        horror()?.scare(node.scare, { speaker: '04:04 잔류자', blackout: 0.45, red: true, ms: 5200 });
+        horror()?.scare(node.scare, { speaker: '04:04 잔류자', blackout: 0.5, red: true, ms: 5200, jump: node.jump || false });
       } else if (node.sub) {
         horror()?.subtitle(node.sub[0], node.sub[1], 5200);
       }
@@ -731,8 +760,10 @@ export function createEscape(c) {
               else advance(3, ['3층 기록실 열쇠'], '서류 가방이 열렸어요! 3층 기록실 열쇠를 얻었습니다.', 0.35);
             }, 380);
           } else {
+            wrongN++;
             c.audio.play('error', { gain: 0.9 });
-            horror()?.flash(true, 220);
+            if (wrongN >= 2) { wrongN = 0; horror()?.jumpscare('static', { dur: 0.58 }); }
+            else horror()?.flash(true, 220);
             c.toast('암호가 틀렸어요. 사건 수첩의 단서를 확인해 보세요.', 2800);
             padVal = '';
             render();
@@ -859,8 +890,15 @@ export function createEscape(c) {
             h('button', { type: 'button', className: net.solo ? 'main' : '', onclick: startSolo }, '혼자 방탈출 시작'),
           ),
           h('div', { className: 'hrCard' },
-            h('b', { textContent: '자유 공포 테마 (숨바꼭질·역할극용)' }),
-            h('p', { textContent: '스토리 없이 어둠·안개·바디캠 REC·3D 핏자국/낙서·복도 환영·손전등(F)·공포 BGM만 켜고 자유롭게 놀 수 있어요. (배터리 무한)' }),
+            h('b', { textContent: '점프스케어 & 자유 공포 테마' }),
+            h('p', { textContent: '4종 점프스케어(잔류자 돌진·깨지는 거울·어둠 속 손·전파 납치) 강도를 고르거나, 스토리 없이 공포 분위기만 켜고 숨바꼭질을 할 수 있어요.' }),
+            h('div', { className: 'hrMode three' },
+              ...[['full', '점프스케어 강함'], ['mild', '약하게'], ['off', '끄기']].map(([m, n]) => h('button', {
+                type: 'button',
+                className: (H?.scareMode || 'full') === m ? 'on' : '',
+                onclick: () => { H?.setScareMode(m); openDossier(); },
+              }, n)),
+            ),
             h('div', { className: 'plBtns' },
               h('button', {
                 type: 'button',
@@ -870,6 +908,15 @@ export function createEscape(c) {
                   openDossier();
                 },
               }, themeOn ? '공포 분위기 끄기' : '공포 분위기만 켜기'),
+              h('button', {
+                type: 'button',
+                onclick: () => {
+                  const types = ['face', 'mirror', 'hands', 'static'];
+                  const pick = types[(Math.random() * types.length) | 0];
+                  if (!H?.active) { c.G.setSetting('theme', 'horror'); }
+                  setTimeout(() => H?.jumpscare(pick, { force: true, dur: 0.72 }), 80);
+                },
+              }, '점프스케어 테스트'),
             ),
           ),
         ].filter(Boolean),
@@ -978,8 +1025,13 @@ export function createEscape(c) {
     const d = Math.hypot(me.pos.x - curFl.X(mp[0]), me.pos.z - curFl.Z(mp[1]));
     if (d < 2.2) {
       mirrorsDone.add(curFl.f);
-      horror()?.scare('거울 속 네 그림자가 반 박자 늦게 고개를 돌렸다…', { speaker: '거울 이상 현상', blackout: 0.4, red: true, ms: 4400 });
-      horror()?.hallucinate('거울을 보지 마');
+      c.audio.play('horror_whisper', { gain: 0.7 });
+      horror()?.subtitle('거울 이상 현상', '거울 속 네 그림자가 반 박자 늦게 고개를 돌렸다…', 3800);
+      setTimeout(() => {
+        if (!active) return;
+        horror()?.jumpscare('mirror', { dur: 0.72 });
+        horror()?.hallucinate('거울을 보지 마');
+      }, 480);
     }
   }
 
@@ -1016,6 +1068,10 @@ export function createEscape(c) {
       const [sx, sz] = c.space().snap(stalker.x + (dx / d) * step, stalker.z + (dz / d) * step);
       stalker.x = sx;
       stalker.z = sz;
+      if ((stalker.stepT -= dt) <= 0) {
+        stalker.stepT = Math.max(0.32, 0.72 - (1 - Math.min(1, d / 14)) * 0.34);
+        c.audio.play('horror_stomp', { x: stalker.x, z: stalker.z, gain: Math.min(1, 0.35 + (1 - d / 16) * 0.7) });
+      }
     } else {
       stalker.hideT += dt;
       if (stalker.hideT > (hard ? 4.2 : 3.1)) {
@@ -1041,7 +1097,7 @@ export function createEscape(c) {
     if (d < 1.18 && stalker.hitCd <= 0) {
       encounters++;
       if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-      H?.scare('…찾았다… 왜 도망쳐…?', { speaker: '04:04 잔류자', blackout: 0.95, red: true, ms: 4200, jump: true });
+      H?.scare('…찾았다… 왜 도망쳐…?', { speaker: '04:04 잔류자', blackout: 0.95, red: true, ms: 4200, jump: 'face' });
       const [px, pz] = c.space().snap(me.pos.x + (dx / d) * 2.8, me.pos.z + (dz / d) * 2.8);
       me.pos.x = px;
       me.pos.z = pz;
@@ -1085,14 +1141,16 @@ export function createEscape(c) {
       if (!active || !me.prof || !c.fl()) return;
       if (floor !== me.f) { stand(); updateStatus(); }
       const t = performance.now() / 1000;
-      let near = null, nd = 7;
+      let near = null, nd = 7, secNear = 99;
       for (const e of props.values()) {
         const bob = Math.sin(t * 2.4 + e.x) * 0.05;
         e.b.u.tint.value.setRGB(1, e.node.battery ? 1 : 0.92, e.node.secret ? 0.78 : 0.88);
         e.b.place(e.x, e.y + bob, e.z, c.camera.position.x, c.camera.position.z);
         const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
         if (d < nd) { nd = d; near = e; }
+        if (e.node.secret && d < secNear) secNear = d;
       }
+      horror()?.setEmf(secNear < 4.5 ? 4 : secNear < 9 ? 3 : 1);
       if ((sparkT -= dt) <= 0 && near) {
         sparkT = 3.2;
         c.marks.add(near.x, near.y + 0.42, near.z, near.node.puzzle ? '!' : near.node.battery ? '+' : '★', 0, 0.22, 0, 1.2, 0.16);

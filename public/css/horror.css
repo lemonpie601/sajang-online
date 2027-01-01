@@ -11,21 +11,26 @@
 #horrorFx .hGlitch.red{background:repeating-linear-gradient(0deg,rgba(220,28,36,.52) 0 3px,rgba(12,2,4,.78) 3px 6px)}
 @keyframes hGlitch{0%{opacity:.95;transform:translateX(-5px)}35%{opacity:.6;transform:translateX(6px)}70%{opacity:.85;transform:translateX(-3px)}100%{opacity:0;transform:none}}
 
-/* 바디캠 REC 상단 상태바 */
-#horrorFx .hCam{position:absolute;top:calc(10px + var(--st,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:4px 12px;border-radius:6px;background:rgba(7,7,11,.74);border:1px solid rgba(255,255,255,.14);font:700 11.5px/1.2 monospace;letter-spacing:.06em;color:#d6d9e2;white-space:nowrap;backdrop-filter:blur(4px)}
+/* 바디캠 4모서리 뷰파인더 프레임 + REC 상단 상태바 + ECG 심전도 + EMF */
+#horrorFx .hFrame{position:absolute;inset:14px;pointer-events:none;opacity:.34}
+#horrorFx .hFrame i{position:absolute;width:22px;height:22px;border:2px solid #dfe3ec}
+#horrorFx .hFrame i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
+#horrorFx .hFrame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+#horrorFx .hFrame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
+#horrorFx .hFrame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+#horrorFx .hCam{position:absolute;top:calc(10px + var(--st,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:4px 12px;border-radius:6px;background:rgba(7,7,11,.78);border:1px solid rgba(255,255,255,.15);font:700 11.5px/1.2 monospace;letter-spacing:.05em;color:#d6d9e2;white-space:nowrap;backdrop-filter:blur(5px)}
 #horrorFx .hcRec{display:inline-flex;align-items:center;gap:5px;color:#ff545c;font-weight:900}
 #horrorFx .hcRec i{width:7px;height:7px;border-radius:50%;background:#ff303a;box-shadow:0 0 8px #ff303a;animation:hBlink 1.1s steps(2,end) infinite}
 @keyframes hBlink{50%{opacity:.15}}
-#horrorFx .hcBpm.hot{color:#ff5c64}
+#horrorFx .hcEcg{display:block;width:72px;height:20px;border-radius:3px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.08)}
+#horrorFx .hcBpm.hot,#horrorFx .hcEmf.hot{color:#ff525c;text-shadow:0 0 8px rgba(255,50,60,.65);animation:hBlink .65s steps(2,end) infinite}
 #horrorFx .hcBat.low,#horrorFx .hcSan.low{color:#ff6a52;animation:hBlink .7s steps(2,end) infinite}
 
-/* 환각 텍스트 & 점프스케어 컷인 */
-#horrorFx .hHallu{position:absolute;transform:translate(-50%,-50%) rotate(-3deg);font:900 clamp(18px,3.2vw,30px)/1.2 var(--serif);color:rgba(218,32,42,.72);text-shadow:0 0 18px rgba(180,10,20,.8),2px 0 rgba(0,220,255,.35),-2px 0 rgba(255,0,40,.45);letter-spacing:.12em;white-space:nowrap}
+/* 환각 텍스트 & 풀스크린 60fps 점프스케어 캔버스 */
+#horrorFx .hHallu{position:absolute;transform:translate(-50%,-50%) rotate(-3deg);font:900 clamp(18px,3.2vw,30px)/1.2 var(--serif);color:rgba(218,32,42,.78);text-shadow:0 0 18px rgba(180,10,20,.85),2px 0 rgba(0,220,255,.4),-2px 0 rgba(255,0,40,.5);letter-spacing:.12em;white-space:nowrap}
 #horrorFx .hHallu.on{animation:hHallu 1.6s ease-out forwards}
-@keyframes hHallu{0%{opacity:0;transform:translate(-50%,-50%) scale(.88) rotate(-4deg)}18%{opacity:.88;transform:translate(-50%,-50%) scale(1.03) rotate(-2deg)}80%{opacity:.55}100%{opacity:0;transform:translate(-50%,-54%) scale(1.08) rotate(-1deg)}}
-#horrorFx .hJump{position:absolute;left:50%;top:50%;width:min(76vmin,480px);height:min(76vmin,480px);transform:translate(-50%,-50%);filter:contrast(1.35) saturate(1.25);opacity:0}
-#horrorFx .hJump.on{animation:hJump .42s steps(5,end) forwards}
-@keyframes hJump{0%{opacity:0;transform:translate(-50%,-50%) scale(.75)}15%{opacity:.96;transform:translate(-48%,-52%) scale(1.18) rotate(-3deg)}45%{opacity:.92;transform:translate(-52%,-48%) scale(1.26) rotate(3deg)}75%{opacity:.85;transform:translate(-49%,-51%) scale(1.22) rotate(-2deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.32)}}
+@keyframes hHallu{0%{opacity:0;transform:translate(-50%,-50%) scale(.88) rotate(-4deg)}18%{opacity:.9;transform:translate(-50%,-50%) scale(1.03) rotate(-2deg)}80%{opacity:.55}100%{opacity:0;transform:translate(-50%,-54%) scale(1.08) rotate(-1deg)}}
+#horrorFx .hJump{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;filter:contrast(1.25) saturate(1.2)}
 
 /* 스토리 자막 */
 #horrorFx .hSub{position:absolute;left:50%;bottom:calc(88px + var(--sb,0px));transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:13px 18px;border-radius:10px;background:rgba(8,8,12,.9);border:1px solid rgba(208,48,56,.48);box-shadow:0 12px 32px rgba(0,0,0,.68);color:#f0ece8;text-align:center;line-height:1.55;font-size:15px}
@@ -58,6 +63,7 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 .hrCard.goal{border-color:rgba(218,66,74,.48);background:rgba(180,24,36,.1)}
 .hrCard.coop{border-color:rgba(92,158,236,.42);background:rgba(48,96,172,.1)}
 .hrMode{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hrMode.three{grid-template-columns:repeat(3,1fr)}
 #hud .hrMode button{min-height:42px;font-size:13px;font-weight:700;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);color:#c2c5ce}
 #hud .hrMode button.on{background:rgba(202,38,48,.24);border-color:#de4e58;color:#fff}
 .hrClues{display:grid;gap:7px;margin:0;padding:0;list-style:none}
@@ -125,7 +131,9 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 .hrRank p{font-size:13px;line-height:1.55;color:#d6d2cf;margin:0}
 
 @media (max-width:559px){
+  #horrorFx .hFrame{inset:8px}
   #horrorFx .hCam{gap:6px;padding:3px 8px;font-size:10.5px}
+  #horrorFx .hcEcg{display:none}
   #horrorFx .hSub{bottom:calc(126px + var(--sb,0px));font-size:14px;padding:10px 14px}
 }
 @media (prefers-reduced-motion:reduce){
