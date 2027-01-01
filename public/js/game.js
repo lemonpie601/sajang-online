@@ -338,7 +338,7 @@ const DLG = document.querySelector('#dlg'), behind = () => DLG.open && DLG.class
 // 아주 낮음에서는 멀리 있는 작은 물건을 그리지 않는다. 벽과 바닥은 그대로라 방 모양은 변하지 않는다
 const SMALL = new Set(['leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal']); let far = null; const MID = new V3();
 function thin() { if (!MODE.lite || !fl) return; if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 9) far.list.push(o); }); } const p = camera.position; if (far.at && far.at.distanceToSquared(p) < 1) return; far.at = p.clone(); for (const o of far.list) { const b = o.geometry.boundingSphere; o.visible = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius < 16; } }
-function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; thin(); gfx.draw(); }
+function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; thin(); gfx.draw(); G.lens?.afterDraw?.(); }
 // 사내폰 카메라(phone/viewfinder.js)가 켜져 있는 동안 시점을 빌려 준다. n: 1 뒷카메라, 2 앞카메라. 카메라 자리는 l.cam(dt) 이 정하고, 저장해 둔 시점은 그대로다
 let lent = 0; function lend(l, n) { if (l && !G.lens) lent = view; const was = G.lens; G.lens = l; if (l) view = n; else if (was) { view = lent; if (view === 2 && space && me.prof) roomyYaw(); camera.clearViewOffset(); camera.fov = baseFov(); camera.updateProjectionMatrix(); snapCam(); } }
 // 화면의 네모(px)만 그림판에 꽉 차게 그려 옮긴다. 렌더 타깃을 새로 만들지 않고, 그림판은 그 품질에서 쓰던 점의 수까지만 잠깐 키운다

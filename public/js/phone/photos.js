@@ -3,6 +3,7 @@
 import { ALBUM } from '../shared.js';
 import { store } from '../net.js';
 export const max = (card = store.card) => (store.get(card).login ? ALBUM.max : ALBUM.local);
+export const MAX_VIDEOS = 20; // 동영상은 용량이 커서 이 브라우저에만 따로 보관한다
 export const hook = { changed() {} }; // 찍거나 지웠을 때
 const mem = new Map(); // IndexedDB를 못 쓰는 곳에서는 창을 닫을 때까지만 기억한다
 const open = () => new Promise((ok, no) => {
@@ -30,15 +31,22 @@ let last = 0, line = Promise.resolve();
 async function put(canvas, { floor, room, card = store.card, at = Date.now() }) {
   const blob = await new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('사진을 만들지 못했어요. 다시 찍어 주세요.'))), 'image/jpeg', 0.88)), p = { id: `${card}/${at}`, card, at, floor, room, w: canvas.width, h: canvas.height, blob }; let kept = true;
   try { await run('readwrite', (s) => { s.put(p, p.id); }); } catch { mem.set(p.id, p); kept = false; }
-  for (const o of (await list(card)).slice(max(card))) await remove(o.id); hook.changed();
+  for (const o of (await list(card)).filter((x) => x.kind !== 'video').slice(max(card))) await remove(o.id); hook.changed();
+  return { ...p, kept };
+}
+async function putVideo(blob, poster, { floor, room, w, h, dur, mime, card = store.card, at = Date.now() }) {
+  const p = { id: `${card}/${at}`, card, at, floor, room, w, h, kind: 'video', dur: Math.max(1, Math.round(dur || 1)), mime: mime || blob.type || 'video/webm', blob, poster }; let kept = true;
+  try { await run('readwrite', (s) => { s.put(p, p.id); }); } catch { mem.set(p.id, p); kept = false; }
+  for (const o of (await local(card)).filter((x) => x.kind === 'video').slice(MAX_VIDEOS)) await forget(o.id);
   return { ...p, kept };
 }
 // 이어서 찍어도 차례대로 넣는다. kept 가 false 면 창을 닫을 때 사라진다
 export function add(canvas, info = {}) { const at = info.at ?? (last = Math.max(last + 1, Date.now())), go = line.then(() => put(canvas, { card: store.card, ...info, at })); line = go.catch(() => {}); return go; }
+export function addVideo(blob, poster, info = {}) { const at = info.at ?? (last = Math.max(last + 1, Date.now())), go = line.then(() => putVideo(blob, poster, { card: store.card, ...info, at })); line = go.catch(() => {}); return go; }
 // 이 기기에서만 지운다
 export async function forget(id) { mem.delete(id); try { await run('readwrite', (s) => { s.delete(id); }); } catch { /* 없던 것과 같다 */ } }
 export async function clear(card = store.card) { for (const p of await local(card)) await forget(p.id); }
-// 사진첩에서 지운다. 서버와 다른 기기에서도 지우게 적어 둔다
-export async function remove(id) { const [card, at] = id.split('/'), s = store.get(card); if (s.login) { const a = { v: 0, list: [], del: [], ...s.album }; store.set({ album: { ...a, del: [...a.del, Number(at)] } }, card); } await forget(id); hook.changed(); }
+// 사진첩에서 지운다. 사진은 서버와 다른 기기에서도 지우게 적어 두고, 동영상은 이 기기에서만 지운다
+export async function remove(id, isVideo = false) { const [card, at] = id.split('/'), s = store.get(card); if (!isVideo && s.login) { const a = { v: 0, list: [], del: [], ...s.album }; store.set({ album: { ...a, del: [...a.del, Number(at)] } }, card); } await forget(id); if (!isVideo) hook.changed(); }
 // 서버에서 받은 사진을 이 기기에도 둔다. 받는 사이에 지운 사진이면 그만둔다
 export async function keep(p) { const a = store.get(p.card).album; if (!a || a.del.includes(p.at) || !a.list.some((x) => x[0] === p.at)) return; try { await run('readwrite', (s) => { s.put(p, p.id); }); } catch { mem.set(p.id, p); } }

@@ -1,12 +1,20 @@
 /* ── 뷰파인더 ── 찍는 동안 게임 화면 위의 다른 것은 감춘다. 조이스틱과 둘러보기 자리만 남는다 */
 .finding #tags,#hud.finding>:not(#vf,#hStick,#hLook){visibility:hidden}
-#hud.finding{--bar:140px}
+#hud.finding{--bar:182px}
 #hud.finding>#phPing{visibility:visible;z-index:6;top:calc(12px + var(--st))}
 #vf{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
 #hud.touch>#vf{z-index:1}
 /* 단추가 없는 자리. 네모는 이 안에서 가장 크게 놓인다(viewfinder.js 가 잰다) */
 .vfRoom{position:absolute;inset:calc(60px + var(--st)) calc(12px + var(--sr)) calc(var(--bar) + 26px + var(--sb)) calc(12px + var(--sl));visibility:hidden}
 .vfFrame{position:absolute;outline:1px solid var(--silver);box-shadow:0 0 0 200vmax rgba(6,6,8,.66)}
+.vfFrame.rec{outline:2px solid #e03131}
+.vfRec{position:absolute;top:calc(12px + var(--st));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(16,16,20,.84);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:.03em;z-index:2}
+.vfRec[hidden]{display:none}
+.vfDot{width:9px;height:9px;border-radius:50%;background:#e03131;animation:vfPulse 1s ease-in-out infinite}
+@keyframes vfPulse{50%{opacity:.28}}
+.vfMode{display:inline-flex;justify-self:center;gap:2px;padding:3px;border-radius:999px;background:var(--plate);border:1px solid var(--rim);pointer-events:auto}
+#hud #vf .vfMode button{min-height:34px;min-width:66px;padding:0 14px;border:0;border-radius:999px;background:none;font-size:13.5px;font-weight:700}
+#hud #vf .vfMode button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .vfFlash{position:absolute;inset:0;background:#fff;opacity:0}
 .vfFrame.go .vfFlash{animation:vfFlash .22s ease-out}
 @keyframes vfFlash{from{opacity:.92}}
@@ -25,14 +33,18 @@
 .vfZoom{display:flex;align-items:center;background:var(--plate);border:1px solid var(--rim);border-radius:var(--r)}
 #hud #vf .vfZoom button{min-width:44px;min-height:42px;padding:0;background:none;border:0}
 #hud #vf .vfZoom button:hover:not(:disabled){background:var(--in)}
-.vfZoom output{width:42px;text-align:center;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.vfZoom output{width:46px;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 #hud #vf .vfShut{position:relative;width:72px;height:72px;padding:0;border-radius:50%;background:rgba(6,6,8,.5);border:2px solid var(--silver)}
-.vfShut::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#fff;transition:transform .12s var(--ease)}
+.vfShut::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#fff;transition:transform .14s var(--ease),border-radius .14s var(--ease),background-color .14s var(--ease)}
+.vfShut.vid::before{background:#e03131}
+.vfShut.rec::before{background:#e03131;border-radius:8px;transform:scale(.48)}
 .vfShut:active::before{transform:scale(.9)}
+.vfShut.rec:active::before{transform:scale(.44)}
 .vfMain button:not(.vfShut){width:52px;height:52px;padding:0;border-radius:50%}
 .vfMain .ic{width:23px;height:23px}
-#vf .vfLast{border-radius:var(--r);overflow:hidden}
+#vf .vfLast{position:relative;border-radius:var(--r);overflow:hidden}
 .vfLast img{width:100%;height:100%;object-fit:cover;display:block}
+.vfPlay{position:absolute;right:4px;bottom:3px;font-size:11px;line-height:1;padding:2px 4px;border-radius:3px;background:rgba(0,0,0,.72);color:#fff}
 /* 표정과 동작: 네모 아래쪽에 얹히는 한 줄 */
 .vfPoses{position:absolute;left:0;right:0;bottom:calc(var(--bar) + 34px + var(--sb));display:flex;gap:6px;padding:0 calc(20px + var(--sr)) 0 calc(20px + var(--sl));overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;pointer-events:auto}
 .vfPoses::-webkit-scrollbar{display:none}
@@ -41,9 +53,11 @@
 .vfPoses button:last-child{margin-right:auto}
 .finding.touch #hStick{bottom:calc(var(--bar) + 92px + var(--sb));opacity:.72}
 /* 가로 화면: 단추를 오른쪽 두 줄로 세운다 */
-#vf.side .vfRoom{inset:calc(14px + var(--st)) calc(176px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl))}
+#vf.side .vfRoom{inset:calc(14px + var(--st)) calc(188px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl))}
 #vf.side .vfOff{left:auto;right:calc(28px + var(--sr))}
-#vf.side .vfBar{left:auto;top:0;grid-template-columns:auto auto;gap:18px;align-items:center;padding:40px calc(14px + var(--sr)) 0 0}
+#vf.side .vfBar{left:auto;top:0;grid-template-columns:auto auto;grid-template-rows:auto 1fr;gap:12px 18px;align-items:center;padding:56px calc(14px + var(--sr)) 14px 0}
+#vf.side .vfMode{grid-column:1 / -1;align-self:start}
+#vf.side .vfRec{left:calc(50% - 90px)}
 .side :is(.vfSet,.vfMain){display:flex;flex-direction:column;justify-content:center;gap:14px;width:auto;margin:0}
 .side .vfMain{flex-direction:column-reverse;width:72px}
 .side :is(.vfSet,.vfMain)>*{align-self:center!important}
@@ -64,13 +78,14 @@
 /* ── 사진첩 ── */
 .albGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:-14px -16px 14px}
 .alb.wide .albGrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.albGrid button{display:block;width:100%;min-height:0;aspect-ratio:1;padding:0;border:0;border-radius:0;background:#1c1d22;overflow:hidden}
+.albGrid button{position:relative;display:block;width:100%;min-height:0;aspect-ratio:1;padding:0;border:0;border-radius:0;background:#1c1d22;overflow:hidden}
 .albGrid button:focus-visible{outline-offset:-3px}
 .albGrid img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .14s}
 .albGrid button:hover img{opacity:.82}
+.albBadge{position:absolute;right:5px;bottom:5px;padding:2px 6px;border-radius:4px;background:rgba(10,10,14,.82);color:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
 .albOne{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
 .albStage{position:relative;flex:1 1 0;min-height:190px;display:grid;place-items:center;background:#08080a;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.albStage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.albStage img,.albStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .albStage button{position:absolute;top:50%;width:44px;height:52px;min-height:0;margin-top:-26px;padding:0;background:rgba(13,13,16,.72);border-color:var(--rim)}
 .albStage button:hover{background:#17181c;border-color:var(--silver)}
 .albStage button:disabled{display:none}

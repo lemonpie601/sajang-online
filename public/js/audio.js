@@ -1595,6 +1595,15 @@ export class GameAudio {
   }
   // 길이(초). 문 애니메이션을 소리에 맞출 때 쓴다.
   duration(name) { return R[name]?.d ?? 0; }
+  // 동영상 녹화용 마스터 오디오 스트림
+  stream() {
+    if (!this._ready || !this.ctx || !this._master || typeof this.ctx.createMediaStreamDestination !== 'function') return null;
+    if (!this._tap) {
+      this._tap = this.ctx.createMediaStreamDestination();
+      this._master.connect(this._tap);
+    }
+    return this._tap.stream;
+  }
 }
 
 /* ---- 음악 규칙: 코드 길 + 가까운 자리바꿈 + 즉흥 가락. 정해진 곡은 없다 ---- */

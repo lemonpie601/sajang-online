@@ -52,12 +52,12 @@ async function fit(p) {
 async function catchUp(card) {
   for (let at; (at = albumOf(card).del.slice(0, ALBUM.drop)).length;) { const r = await (await call(card, '/api/album/drop', { method: 'POST', body: { at } })).json(), a = albumOf(card); moved(card, r.v, { list: a.list.filter((p) => !at.includes(p[0])), del: a.del.filter((x) => !at.includes(x)) }); }
   if (!stale(card)) return; const r = await (await call(card, `/api/album?v=${albumOf(card).v}`)).json(); seen.set(card, r.v); if (r.same) return setAlbum(card, { v: r.v });
-  const gone = new Set(r.gone); for (const p of await photos.local(card)) if (gone.has(p.at)) await photos.forget(p.id); setAlbum(card, { v: r.v, list: r.list });
+  const gone = new Set(r.gone); for (const p of await photos.local(card)) if (p.kind !== 'video' && gone.has(p.at)) await photos.forget(p.id); setAlbum(card, { v: r.v, list: r.list });
 }
 // 이 기기에만 있는 사진을 올린다. 돌려주는 값은 그러고도 못 올린 사진의 수
 async function deal(card) {
   if (!follows(card)) return 0; await catchUp(card);
-  const have = new Set(albumOf(card).list.map((p) => p[0])), left = (await photos.local(card)).filter((p) => !have.has(p.at)), go = left.slice(0, Math.max(0, ALBUM.max - have.size)); let sent = 0;
+  const have = new Set(albumOf(card).list.map((p) => p[0])), left = (await photos.local(card)).filter((p) => p.kind !== 'video' && !have.has(p.at)), go = left.slice(0, Math.max(0, ALBUM.max - have.size)); let sent = 0;
   for (let i = 0; i < go.length; i += ALBUM.batch) {
     const items = (await Promise.all(go.slice(i, i + ALBUM.batch).map((p) => fit(p).catch(() => null)))).filter(Boolean); if (!items.length) continue; // 깨진 사진은 이 기기에 둔다
     try { const r = await (await call(card, '/api/album', { method: 'POST', body: pack(items) })).json(), took = items.filter((p) => r.took.includes(p.at)); sent += took.length; moved(card, r.v, { list: [...took.map((p) => [p.at, p.f, p.r, p.w, p.h]), ...albumOf(card).list].sort((x, y) => y[0] - x[0]) }); } catch (x) { throw Object.assign(x, { left: left.length - sent }); }
@@ -94,7 +94,7 @@ export async function finish(card) {
 // 다른 기기에서 로그아웃당한 기기: 서버에 이미 있는 것은 여기서 지운다. 다시 로그인하면 받아 온다
 export async function wipe(card = store.card) {
   const s = store.get(card), y = s.sync, a = s.album; if (y && !y.open && same(s.log, y.log) && same(marks(s.cards), y.cards || [])) store.set({ log: undefined, cards: undefined, sync: undefined }, card);
-  if (a) { const up = new Set(a.list.map((p) => p[0])); for (const p of await photos.local(card)) if (up.has(p.at)) await photos.forget(p.id); store.set({ album: a.del.length ? { v: -1, list: [], del: a.del } : undefined }, card); }
+  if (a) { const up = new Set(a.list.map((p) => p[0])); for (const p of await photos.local(card)) if (p.kind !== 'video' && up.has(p.at)) await photos.forget(p.id); store.set({ album: a.del.length ? { v: -1, list: [], del: a.del } : undefined }, card); }
 }
 export function setupRecords(net, onChange) {
   changed = onChange; photos.hook.changed = () => { if (follows()) soonAlbum(); }; net.on('rec', ({ v: [v, a], by }) => { if (by === ME) return; if (v !== store.get().sync?.v) logs(store.card, { pull: true }).catch(quiet); seen.set(store.card, a); if (stale(store.card)) soonAlbum(500); }); net.on('kick', () => flush());
