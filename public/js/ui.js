@@ -91,7 +91,7 @@ export function personCard(e, G) {
   use(G); const p = e.prof, hidden = G.hidden.has(p.id), mine = itemOf(G.me.i), theirs = itemOf(e.i), near = !e.gone && (!e.f || e.f === G.floor), go = (f) => () => { close(); f(); }, act = (ic, text, f, className = '') => ib(ic, text, { className, disabled: !near, onclick: go(f) });
   open('명함', [desk(bizcard(p, hidden ? null : e.avatar || e.actor?.avatar)),
     hidden && note('가려 둔 사원이에요. 그림과 말이 내 화면에 나오지 않아요.'),
-    !hidden && !near && note(e.gone ? '지금은 퇴근했어요. 다시 만나면 건넬 수 있어요.' : `지금 ${e.f}에 있어요. 같은 층에서 만나면 건넬 수 있어요.`),
+    !hidden && !near && note(e.gone ? '지금은 퇴근했어요. 다시 만나면 건넬 수 있어요.' : e.f === 'HIDE' ? '지금 숨바꼭질을 하고 있어요. 어디 숨었는지는 비밀이에요.' : `지금 ${e.f}에 있어요. 같은 층에서 만나면 건넬 수 있어요.`),
     !hidden && h('div', { className: 'row pair' }, mine && act('give', `${mine.n} 건네기`, () => G.offer(p.id, 'item')), mine?.k === 'drink' && theirs?.k === 'drink' && act('cheers', '건배하기', () => G.cheer(p.id, 'toast')), act('five', '하이파이브', () => G.cheer(p.id, 'five'))),
     !hidden && near && !G.net.solo && h('div', { className: 'row pair' }, act('scissors', '가위바위보', () => G.play.ask('rps', p.id)), act('omok', '오목 두기', () => G.play.ask('omok', p.id))),
     !hidden && links(!G.net.solo && ['talk', '문자 보내기', go(() => G.phone.open('texts', { to: p.id }))], paperUrl(p, 'card') && ['pass', '사원증 보기', () => idCard(p, () => personCard(e, G))], p.handle && ['x', '트위터 보기', () => blankTab(xUrl(p.handle)), 'out']),

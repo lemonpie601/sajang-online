@@ -1,5 +1,5 @@
 // 게임 화면 위에 떠 있는 표시와 버튼. 3D는 모른다. 누른 것은 handlers로 넘긴다.
-import { ALL_FLOORS, BAG, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf } from './shared.js';
+import { ALL_FLOORS, BAG, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf, placeOf } from './shared.js';
 import { h, toast, personCard, figure, itemIcon, isOpen, useWord, badge } from './ui.js';
 import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
@@ -74,7 +74,7 @@ export function createHud(G, handlers = {}) {
   function renderPeople() {
     if ($('#hMenu').hidden) return; const me = G.me?.prof?.id, floor = G.floor, rank = (f) => (f === floor ? -1 : ALL_FLOORS.indexOf(f) + 1 || 99);
     const row = (p) => ({ ...(p.prof || p), id: p.id ?? p.prof?.id, f: p.f }), l = people.map(row).sort((a, b) => rank(a.f) - rank(b.f) || (b.id === me) - (a.id === me) || String(a.name).localeCompare(String(b.name)));
-    const head = (f) => h('li', { className: 'fl' }, h('b', { textContent: f || '' }), f === floor && h('span', { textContent: '지금 이 층' }), h('small', { textContent: `${l.filter((p) => p.f === f).length}명` }));
+    const head = (f) => h('li', { className: 'fl' }, h('b', { textContent: placeOf(f) || '' }), f === floor && h('span', { textContent: '지금 이 층' }), h('small', { textContent: `${l.filter((p) => p.f === f).length}명` }));
     list.replaceChildren(...l.flatMap((p, i) => [...(!p.f || (i && l[i - 1].f === p.f) ? [] : [head(p.f)]), h('li', {}, h('button', { type: 'button', onclick: () => { menu.set(false); if (p.id === me) return on('onMenu', 'pass'); const e = G.people.get(p.id); e ? personCard(e, G) : toast('방금 자리를 떠났어요.'); } }, h('span', { textContent: p.name + (p.id === me ? ' (나)' : '') }), h('small', { textContent: DEPTS[p.dept] || '' })))]),
       ...(l.some((p) => p.id !== me) ? [] : [h('li', { className: 'none' }, icon(G.net?.solo ? 'alone' : 'people'), h('span', { textContent: G.net?.solo ? '혼자 보기 모드라서 다른 사원이 보이지 않아요. 간부들에게는 말을 걸 수 있어요.' : '지금은 혼자예요. 간부들에게 말을 걸어 보세요.' }))]));
   }

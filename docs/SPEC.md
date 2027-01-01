@@ -203,10 +203,15 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥
 | `{t:'pl'}` → `{t:'pl', hide, omok, hunt}` | 들어온 직후 한 번. 진행 중인 판과 오늘의 보물 |
 | `{t:'rps', to}` `{t:'rpsa', from, ok}` `{t:'rpsp', h, n}` → `{t:'rps', k:'ask'\|'no'\|'go'\|'end'\|'off'}` | 가위바위보. `h` 0 가위, 1 바위, 2 보. `end`는 같은 층 모두에게 |
 | `{t:'lad', k:'open'\|'in'\|'go'\|'off'}` → `{t:'lad', k:'open'\|'who'\|'run'\|'off'\|'no'}` | 사다리타기. 연 자리에서 9m 안 |
-| `{t:'hide', k:'open'\|'in'\|'go'\|'off'}` `{t:'hidec', id}` → `{t:'hide', k:'on'\|'me'\|'got'\|'at'\|'end'\|'no'}` | 숨바꼭질. `on`은 안 낀 사원, `me`는 낀 사원. 시험에서만 `HIDE_FAST`로 시간을 줄인다 |
+| `{t:'hide', k:'open', f}` `{t:'hide', k:'in'\|'go'\|'off'\|'taunt'}` → `{t:'hide', k:'on'\|'me'\|'you'\|'got'\|'miss'\|'at'\|'end'\|'no'}` | 물건 숨바꼭질. f층에서 한 판(1F, 2F, 3F, RF). 모으기 40초, 숨기 40초, 찾기 180초. `on`은 안 낀 사원, `me`는 낀 사원(`it`은 [술래, 목숨], `out`은 구경하는 사원), `you`는 숨은 사원에게만 제 물건 번호 `n`, 종류 `o`, 고를 수 있는 것 `deal`. 시험에서만 `HIDE_FAST`로 시간을 줄인다 |
+| `{t:'hidef', i}` `{t:'hidef', k:'deal'}` `{t:'hidef', k:'copy', o}` `{t:'hidel', on, x, y, z, h}` | 나눠 받은 넷 가운데 하나로 변하기, 옆의 물건 따라 하기(찾는 동안에는 새로 받기와 더해서 한 번), 자리 고정하고 풀기. 걸을 수 없는 자리와 문 앞은 `no` |
+| `{t:'hidec', n}` `{t:'hidec', o:1}` | 술래가 번호 있는 물건 찌르기, 원래 있던 물건 찌르기. 거리와 목숨은 서버가 정한다. 마지막 30초에는 목숨이 줄지 않는다 |
+| `{t:'hidep', f, all, l, x, m, who, jab, rus, tau}` | 놓인 물건. `l` [번호, 종류, x, y, z, 방향], `x` 사라진 번호, `m` 움직인 것, `jab` 찌른 술래, `rus` 부스럭거린 자리, `tau` 도발한 자리와 소리. `who` [번호, 사원]은 숨은 쪽에만 |
 | `{t:'omk', to}` `{t:'omka', from, ok}` `{t:'omkp', k:'put'\|'quit'\|'more'\|'bye'\|'see'\|'unsee'}` → `{t:'omk', …}` | 오목. 판 전체는 처음과 다시 들어왔을 때만, 그 뒤로는 둔 수만 |
 | `{t:'stp', k:'top'\|'go'\|'end'\|'off'}` → `{t:'stp', …}` | 도장 찍기. 서버가 씨앗을 주고 찍은 순서로 다시 채점한다(`stampdeck.js`). 표 `stamps`는 오늘의 최고 점수만 |
 | `{t:'hunt', n, d}` → `{t:'hunt', …}` | 보물찾기. 자리는 날짜로 정해진다(`spots.js`). 표 `hunt`는 사원마다 한 행 |
+
+물건 숨바꼭질에서 들키지 않게: 변한 사원과 구경하는 사원은 서버에서 `HIDE`라는 없는 층에 있다. 그래서 자리, 자세, 말이 술래와 안 낀 사원에게 가지 않고, 접속 인사와 `floor`에는 `f:'HIDE'`에 0,0으로만 적힌다. 물건은 번호로만 알리고, 숨는 동안에는 그 소식도 숨은 쪽에만 간다. 찾기가 시작될 때 번호를 모두 새로 바꾸고 순서를 섞는다. 서버가 도면에 없던 물건을 몇 개 더 놓아 두므로(`src/play/stands.js`) 번호 있는 물건이라고 모두 사원은 아니다. 변할 수 있는 물건은 `public/js/play/forms.js`, 설 수 있는 자리는 `public/js/play/ground.js`.
 
 방송 범위
 - moves: 본인 포함 같은 층, 그 층을 CCTV로 보는 사람

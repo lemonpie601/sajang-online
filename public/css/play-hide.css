@@ -1,4 +1,4 @@
-/* 숨바꼭질: 줄 치우기 단추, 작은 창, 술래가 세는 동안의 검은 화면 */
+/* 숨바꼭질: 줄 치우기 단추, 작은 창, 화면 아래의 단추(고정, 돌리기, 찌르기), 물건 고르기, 조준점과 볼펜 */
 #hud .plLine .hideX{width:36px;padding:0;margin-left:-4px;background:none;border:0;color:var(--soft)}
 #hud .plLine .hideX:hover{color:var(--ink)}
 .plLine .hideX .ic{width:16px;height:16px}
@@ -12,25 +12,44 @@
 .hideGot b{flex:none;font-variant-numeric:tabular-nums}
 .hideGot .me span{font-weight:750;color:#f2b632}
 #hud .plHide .plBtns button:disabled{background:none;color:var(--soft);border-color:var(--rim);opacity:1}
-/* 폰과 자판까지 모두 덮는다 */
-#hud>.hideBlind{position:fixed;inset:0;width:auto;max-height:none;border:0;border-radius:0;box-shadow:none;background:#000;z-index:20;animation:none;touch-action:none;cursor:default}
-#hud .hideBlind>header{display:none}
-#hud .hideBlind .plBody{flex:1;place-content:center;justify-items:center;gap:clamp(8px,3vmin,20px);padding:calc(16px + var(--st)) calc(20px + var(--sr)) calc(16px + var(--sb)) calc(20px + var(--sl));text-align:center}
-.hideBlind .hideN{font:900 clamp(96px,38vmin,220px)/1 var(--serif);font-variant-numeric:tabular-nums}
-.hideBlind .plNote{max-width:32em;font-size:14.5px}
-#hud .hideBlind .plBtns button{min-width:120px}
-#hud.touch>.hideBlind{z-index:20}
-/* 물건 변신 조작 바 및 선택 그리드 */
-#hideBar{position:fixed;left:50%;bottom:calc(74px + var(--sb));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:6px 8px;border:1px solid var(--rim);border-radius:var(--r);background:var(--plate);box-shadow:var(--lift);pointer-events:auto}
-#hud.touch #hideBar{bottom:calc(168px + var(--sb));padding:5px 7px;gap:5px}
-#hideBar .hbTag{padding:0 6px;font:700 13px/1 var(--sans);color:#f2b632;white-space:nowrap}
-#hideBar button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid var(--rim);border-radius:var(--r);background:var(--wash);color:var(--ink);font:650 13px/1 var(--sans);white-space:nowrap}
-#hideBar button:hover:not(:disabled){background:var(--in)}
-#hideBar button:disabled{opacity:.45}
-#hideBar button .ic{width:15px;height:15px}
-#hideBar button kbd{margin:0;min-width:18px;padding:0 4px;font-size:11px;line-height:16px}
-#hud.touch #hideBar button kbd{display:none}
-.hideProps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:44vh;overflow-y:auto;padding:2px 0}
-.hideProps button{min-height:38px;padding:6px 8px;border:1px solid var(--rim);border-radius:var(--r);background:var(--wash);color:var(--ink);font:650 13px/1.25 var(--sans);text-align:center}
-.hideProps button:hover{background:var(--in)}
-.hideProps button.on{border-color:#f2b632;background:rgba(242,182,50,.18);color:#f2b632}
+.hideFloors{display:flex;gap:7px}
+#hud .hideFloors button{flex:1;min-height:44px;padding:2px 4px;font-size:14.5px;background:none;border:1px solid var(--line);color:var(--ink)}
+#hud .hideFloors button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#hideBar{position:absolute;left:50%;bottom:calc(var(--gap) + var(--sb) + 4px);transform:translateX(-50%);display:grid;justify-items:center;gap:9px;max-width:calc(100% - var(--gap)*2);pointer-events:none;z-index:3}
+#hideBar[hidden]{display:none}
+#hideBar>*{pointer-events:auto}
+.hideBtns{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#hud .hideBtns button{min-height:48px;padding:2px 16px;gap:8px;font-size:15px;font-weight:700;background:var(--plate);border:1px solid var(--silver);box-shadow:var(--lift);color:var(--ink);white-space:nowrap}
+#hud .hideBtns button:hover{background:#26272d}
+#hud .hideBtns .main{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#hud .hideBtns .main:hover{background:var(--silver)}
+#hud .hideBtns button:disabled{opacity:.5}
+#hideBar kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch #hideBar kbd{display:none}
+.hidePick{display:flex;gap:7px;padding:8px;background:var(--plate);border:1px solid var(--rim);border-radius:var(--R);box-shadow:var(--lift)}
+.hidePick[hidden]{display:none}
+#hud .hidePick button{position:relative;display:grid;justify-items:center;gap:2px;width:96px;min-height:104px;padding:5px 4px 7px;background:#26272d;border:1px solid var(--rim);color:var(--ink);font-size:13px;font-weight:650;line-height:1.25}
+#hud .hidePick button:hover{border-color:var(--silver)}
+#hud .hidePick button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hidePick canvas{width:72px;height:72px}
+.hidePick kbd{position:absolute;left:5px;top:5px}
+.hideLives{display:flex;gap:6px;margin:0;padding:8px 13px;background:var(--plate);border:1px solid var(--rim);border-radius:99px;box-shadow:var(--lift)}
+.hideLives[hidden]{display:none}
+.hideLives i{width:16px;height:22px;border:2px solid #7b7d86;border-radius:4px 4px 7px 7px;box-sizing:border-box}
+.hideLives .on{background:var(--ink);border-color:var(--ink)}
+.hideLives.free .on{background:#f2b632;border-color:#f2b632}
+#hideBar.hurt .hideLives{animation:hideHurt .4s}
+@keyframes hideHurt{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+#hideAim,#hidePen{display:none;position:absolute;pointer-events:none}
+.seeking>#hideAim{display:block;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.75);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.45);transition:transform .12s}
+.seeking>#hideAim::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.seeking>#hideAim.on{border-color:#f2b632;transform:scale(1.25)}
+.seeking>#hidePen{display:block;left:calc(50% + min(15vw,150px));bottom:-34px;width:clamp(74px,11vw,120px);transform:rotate(-24deg);transform-origin:50% 100%;z-index:0}
+#hidePen svg{display:block;width:100%}
+#hidePen.go{animation:hideJab .32s ease-out}
+@keyframes hideJab{35%{transform:translate(-38%,-46%) rotate(-32deg) scale(.9)}}
+#hud.touch #hideBar{bottom:calc(var(--gap) + var(--sb) + 62px)}
+#hud.touch .hideBtns button{min-height:56px;padding:2px 15px}
+#hud.touch .hidePick button{width:76px;min-height:88px;font-size:12px;padding:4px 2px 6px}
+#hud.touch .hidePick canvas{width:56px;height:56px}
+@media (prefers-reduced-motion:reduce){#hidePen.go,#hideBar.hurt .hideLives{animation-duration:.01s}}

@@ -5,7 +5,7 @@ import { kst } from '../time.js';
 import { picOf } from '../chatlog.js';
 import { Avatar } from '../avatar.js';
 import * as daily from '../daily.js';
-import { GROUPS, LIMITS } from '../shared.js';
+import { GROUPS, LIMITS, placeOf } from '../shared.js';
 import { MAX, SHOWN, isGroup } from './inbox.js';
 import { fmtDur, gist, isVideoX, prepareMedia, savePic } from './pics.js';
 const GAP = 3 * 60_000, NEAR = 8, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
@@ -157,7 +157,7 @@ function createGroupView(ctx, clip) {
     const check = h('span', { className: 'txChk' }, icon('check'));
     const b = h('button', { type: 'button', className: 'txSelRow', 'aria-pressed': 'false', onclick: () => toggle(x.p) },
       face(x.p),
-      h('span', { className: 't' }, h('b', {}, x.p.name, h('i', { textContent: badge(x.p) })), h('small', { textContent: x.f ? `접속 중 · ${x.f}` : '명함첩' })),
+      h('span', { className: 't' }, h('b', {}, x.p.name, h('i', { textContent: badge(x.p) })), h('small', { textContent: x.f ? `접속 중 · ${placeOf(x.f)}` : '명함첩' })),
       check);
     btns.set(x.p.id, b);
     const li = h('li', {}, b);
@@ -275,7 +275,7 @@ function talk(ctx, id) {
         b.setAttribute('aria-pressed', String(chosen.has(x.p.id)));
         goBtn.disabled = !chosen.size;
         goBtn.textContent = chosen.size ? `${chosen.size}명 초대하기` : '초대할 사원을 골라 주세요';
-      } }, face(x.p), h('span', { className: 't' }, h('b', {}, x.p.name, h('i', { textContent: badge(x.p) })), h('small', { textContent: x.f ? `접속 중 · ${x.f}` : '명함첩' })), h('span', { className: 'txChk' }, icon('check')));
+      } }, face(x.p), h('span', { className: 't' }, h('b', {}, x.p.name, h('i', { textContent: badge(x.p) })), h('small', { textContent: x.f ? `접속 중 · ${placeOf(x.f)}` : '명함첩' })), h('span', { className: 'txChk' }, icon('check')));
       return h('li', {}, b);
     });
     open('사원 초대하기', [h('ul', { className: 'dvList txMemList' }, ...rows), h('div', { className: 'row foot' }, goBtn, h('button', { type: 'button', textContent: '닫기', onclick: close }))]);
@@ -295,7 +295,7 @@ function talk(ctx, id) {
     } }, nameIn, h('button', { type: 'submit', textContent: '이름 변경' }));
     const memList = h('ul', { className: 'dvList txMemList' }, ...(g.members || []).map((p) => {
       const online = G.people.get(p.id), isMe = p.id === G.me?.prof?.id;
-      return row(p, face(p), h('small', { textContent: isMe ? '나' : online ? `접속 중 · ${online.f}` : '접속 안 함' }), [], () => { if (!isMe) { close(); showCard(p); } });
+      return row(p, face(p), h('small', { textContent: isMe ? '나' : online ? `접속 중 · ${placeOf(online.f)}` : '접속 안 함' }), [], () => { if (!isMe) { close(); showCard(p); } });
     }));
     const canMore = (g.members?.length || 0) < GROUPS.maxMembers;
     open(`${g.name} (${g.members?.length || 0}/${GROUPS.maxMembers}명)`, [
@@ -321,7 +321,7 @@ function talk(ctx, id) {
       const e = G.people.get(id), known = p || c.full;
       k = JSON.stringify([p?.name, p?.look, p?.sp, p?.dept, p?.gen, e?.f, c.full]);
       if (head?.k === k) return;
-      nextEl = h('div', { className: 'txWho' }, known && face(p), known && h('b', { textContent: name() }), p && h('small', { textContent: badge(p) }), p && h('small', { textContent: e ? `지금 ${e.f}에 있어요` : '지금은 접속하지 않았어요' }));
+      nextEl = h('div', { className: 'txWho' }, known && face(p), known && h('b', { textContent: name() }), p && h('small', { textContent: badge(p) }), p && h('small', { textContent: e ? e.f === 'HIDE' ? '지금 숨바꼭질을 하고 있어요' : `지금 ${e.f}에 있어요` : '지금은 접속하지 않았어요' }));
     }
     head = { k, el: nextEl };
     headSlot.replaceChildren(nextEl);
