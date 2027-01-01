@@ -7,7 +7,7 @@ import { H, INK, PAPER, SILVER, SOFT, W, fill, rr, rrs, star, txt, wide } from '
 import { Avatar } from '../avatar.js';
 import { figure, toast } from '../ui.js';
 import { kst, now as clock } from '../time.js';
-const SIZE = { lite: 768, low: 768, mid: 960, high: 1280 }, CAP = { lite: 8, low: 10, mid: 15, high: 15 }; // 품질마다 그림판의 폭과 초당 장수
+const SIZE = { lite: 512, low: 512, mid: 640, high: 960 }, CAP = { lite: 4, low: 6, mid: 8, high: 12 }; // 품질마다 그림판의 폭과 초당 장수
 const KEYS = Object.keys(CHANNELS), IDS = Object.keys(TVS), FADE = 320, TAG = 3400, AFTER = 60_000; // 채널이 바뀔 때 밝아지는 시간, 채널 이름표가 떠 있는 시간, 영상이 끝난 뒤 다른 화면으로 넘어가기까지(ms)
 const blank = (s) => ({ s, on: 1, c: TVS[s].c, at: 0, by: null, name: '', p: null, m: '', mb: null, mn: '', l: [], y: null });
 
@@ -64,9 +64,10 @@ export function createTv(c) {
   function label(g, sh) { const n = String(KEYS.indexOf(sh.c)).padStart(2, '0'), a = CHANNELS[sh.c][0], b = sh.name && !hidden.has(sh.by) ? `${sh.name} 사원` : '', w = Math.max(wide(g, a, 30, 900, 'serif'), b ? wide(g, b, 20, 600) : 0) + 122, x = W - 30 - w; rr(g, '#050506', x, 26, w, 84, 4); rrs(g, SILVER, x + 4, 30, w - 8, 76, 3, 1.5); txt(g, n, x + 22, 69, 46, PAPER, { w: 800 }); txt(g, a, x + 96, b ? 56 : 69, 30, PAPER, { w: 900, face: 'serif' }); if (b) txt(g, b, x + 96, 88, 20, SOFT, { w: 600 }); }
 
   /* ── 벽에 붙이기 ── 층을 볼 때(CCTV 로 볼 때도) 부른다 */
+  let lastPaint = 0;
   function attach(fl) {
     for (const q of fl.tvs || []) { if (!TVS[q.id] || [...views].some((v) => v.off === q.off)) continue;
-      const cv = document.createElement('canvas'), wpx = c.soft ? 640 : SIZE[c.quality()] || 960; cv.width = wpx; cv.height = Math.round(wpx * H / W); const g = (cv.g2 = cv.getContext('2d', { alpha: false })); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = c.soft ? 1 : 4; if (c.soft) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
+      const hi = !c.soft && c.quality() === 'high', cv = document.createElement('canvas'), wpx = c.soft ? 512 : SIZE[c.quality()] || 640; cv.width = wpx; cv.height = Math.round(wpx * H / W); const g = (cv.g2 = cv.getContext('2d', { alpha: false })); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = hi ? 4 : 1; if (!hi) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mesh.material.color.setScalar(0.9); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
       const v = { id: q.id, fl, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = () => { v.seen = performance.now(); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
   }
@@ -74,13 +75,15 @@ export function createTv(c) {
   function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 1; views.delete(v); }
   // 한 화면(프레임)에 하나만, 가장 늦은 것부터 그린다. 멀리 있으면 드문드문, 보이지 않으면 그리지 않는다
   function update() {
-    const now = performance.now(), t = clock(), cap = c.soft ? 4 : CAP[c.quality()] || 10; let best = null;
+    const now = performance.now(), q = c.quality(), gap = c.soft ? 140 : q === 'high' ? 40 : 85;
+    if (now - lastPaint < gap) return;
+    const t = clock(), cap = c.soft ? 4 : CAP[q] || 8; let best = null, bestFar = 0;
     for (const v of views) {
-      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
-      if (now >= v.due && (!best || v.due < best.due)) best = v;
+      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; const far = v.mesh.position.distanceTo(camera.position); if (far > 22 && v.turn > 0) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
+      if (now >= v.due && (!best || v.due < best.due)) { best = v; bestFar = far; }
     }
-    if (!best) return; const d = set?.[best.ch], age = now - best.turn, far = best.mesh.position.distanceTo(camera.position), slow = far > 14 ? 3 : far > 8 ? 1.6 : 1, tag = t - all.get(best.id).at < TAG + 400; paint(best.cv, best.id, { tag: true, dim: 1 - age / FADE }); best.tex.needsUpdate = true;
-    best.due = now + (age < FADE + 80 ? 50 : !d ? 160 : Math.min(tag ? 400 : 1e9, (d.fps ? 1000 / Math.min(d.fps, cap) : d.every || 1000) * slow));
+    if (!best) return; lastPaint = now; const d = set?.[best.ch], age = now - best.turn, slow = bestFar > 11 ? 4 : bestFar > 6 ? 2 : 1, tag = t - all.get(best.id).at < TAG + 400; paint(best.cv, best.id, { tag: true, dim: 1 - age / FADE }); best.tex.needsUpdate = true;
+    best.due = now + (age < FADE + 80 ? 70 : !d ? 200 : Math.min(tag ? 450 : 1e9, (d.fps ? 1000 / Math.min(d.fps, cap) : d.every || 1000) * slow));
   }
 
   /* ── 서버에서 온 소식 ── */
