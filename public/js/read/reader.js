@@ -182,7 +182,7 @@ export function createReader(host) {
   function carry() { if (from === 'bag' || !host.take(id)) return; from = 'bag'; label(); }
   async function leave() {
     if (leaving || !id) return; leaving = true; const my = token; if (turning) { turning = null; show(); } sweep(); drag = null; want = null;
-    if (at > 0 && faces.length) { const end = lastAt(), back = !single && at === end, sh = single ? sheet(faces[0], face('blank left'), true) : back ? null : sheet(faces[0], faces[2 * at - 1], b.k !== 'mag'); if (sh) { sh.set(1); if (!single) { fill(L, null); boardL.hidden = true; edgeL.style.width = 0; book.style.setProperty('--dx', '-25%'); } host.sfx('book', 0.8); await run(sh, 0, 300); } } else host.sfx('book', 0.6);
+    if (at > 0 && faces.length) { const end = lastAt(), back = !single && at === end, sh = single ? sheet(faces[0], face('blank left'), true) : back ? null : sheet(faces[0], faces[2 * at - 1], b.k !== 'mag'); if (sh) { sh.set(1); if (!single) { fill(L, null); boardL.hidden = edgeL.hidden = true; edgeL.style.width = 0; book.style.setProperty('--dx', '-25%'); } host.sfx('book', 0.8); await run(sh, 0, 300); } } else host.sfx('book', 0.6);
     if (my !== token) return; root.classList.add('out'); await wait(170); if (my === token) done?.(from);
   }
   // 창이 다른 까닭으로 닫혔을 때도 부른다
@@ -192,7 +192,7 @@ export function createReader(host) {
   async function open(which, o = {}) {
     reset(); const my = token; id = which; b = BOOKS[id]; from = o.from || 'shelf'; done = o.done; at = 0; last = 0; title.replaceChildren(h('b', { textContent: READS[id] }), h('span', { textContent: b.by })); label(); root.className = `rd dark k-${b.k}${b.note ? ' hand' : ''}${b.k === 'note' && !b.print ? ' hand' : ''} in`; root.classList.toggle('soft3', host.lite() === 'soft'); live.textContent = ''; addEventListener('resize', onSize); document.fonts?.addEventListener?.('loadingdone', onFont);
     if (id === 'r_visit') host.visit?.load();
-    await readyCover(id); if (my !== token) return; fit(); faces = [cover('front'), face('end')]; if (single) { faces = [cover('front')]; } fill(R, faces[0]); boardL.hidden = boardR.hidden = true; edgeL.style.width = edgeR.style.width = 0; book.style.setProperty('--dx', single ? '0%' : '-25%'); where.textContent = '표지'; prev.disabled = next.disabled = true; ruler.max = 1; ruler.value = 0; ruler.style.setProperty('--v', '0%');
+    await readyCover(id); if (my !== token) return; fit(); faces = [cover('front'), face('end')]; if (single) { faces = [cover('front')]; } fill(R, faces[0]); boardL.hidden = boardR.hidden = edgeL.hidden = edgeR.hidden = true; edgeL.style.width = edgeR.style.width = 0; book.style.setProperty('--dx', single ? '0%' : '-25%'); where.textContent = '표지'; prev.disabled = next.disabled = true; ruler.max = 1; ruler.value = 0; ruler.style.setProperty('--v', '0%');
     root.focus({ preventScroll: true }); let src; const t0 = performance.now(); try { src = await textOf(id); } catch { src = '# 글을 가져오지 못했어요\n\n연결을 확인하고 책을 덮었다가 다시 펼쳐 주세요.'; } if (my !== token) return; blocks = parse(src); await fontsFor(src); await wait(Math.max(0, 620 - (performance.now() - t0))); await frames(); if (my !== token || leaving) return; fixes = 0;
     root.classList.remove('in'); const t = Math.max(1, lay(markOf(id))); at = 0; show(); ready = true; await go(t, 620);
   }

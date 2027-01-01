@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { rng } from '../world/textures.js';
 import { KIT } from '../world/props_a.js';
+import { hands } from './hand.js';
+import { spin } from './h/kit.js';
 const { cb, bx, txt, fill, oval, rr, rod, pipe, disc, leaf, loft } = KIT;
-const PI = Math.PI, H = PI / 2, TAU = PI * 2, { sin, cos, min, max, abs, floor, exp } = Math, INK = '#17181b', PAPER = '#f4f3ef';
+const PI = Math.PI, H = PI / 2, HALF = H, TAU = PI * 2, { sin, cos, min, max, abs, floor, exp } = Math, INK = '#17181b', PAPER = '#f4f3ef';
 const lim = (v, a = 0, b = 1) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = lim(t); return t * t * (3 - 2 * t); }, span = (t, a, b) => ease((t - a) / (b - a)), h1 = (n) => { const v = sin(n * 12.9898 + 4.1) * 43758.5453; return v - floor(v); }, pad = (n) => String(n).padStart(2, '0');
 // 움직이는 부품. 속에서 또 부르면 부모와 함께 움직이는 작은 부품이 된다(그때는 run 을 부모가 대신한다)
 const mv = (b, x, y, z, ry, make, run = null, o = {}) => { let g; b.at(x, y, z, ry, () => { g = b.moving((q) => { q.S = o.S || 256; q.fine = b.fine || 1; make(q); }, run, o); }); return g; };
@@ -168,34 +170,53 @@ function mirrored(b, i, A) {
     const op = m === 4 ? (h < 1.2 ? 1.25 : h < 5 ? 0.12 : 1.25) : 1.25; P.bl.forEach((f, k) => { f.rotation.x += (op - f.rotation.x) * min(1, s.dt * 9 + 0.02); void k; }); P.gon.position.y = -0.55 + sin(t * 0.11) * 0.3; P.gon.rotation.z = sin(t * 0.9) * 0.012; const gl = max(0, sin(t * 1.9)); P.glint.scale.setScalar(0.25 + gl * gl * gl * 1.1); P.glint.rotation.z = t * 0.2;
   });
 }
-const SAYS = {
-  knob: ['초점이 맞다가 지나갔다.', '반 바퀴 돌리니 렌즈 뚜껑이 덩달아 흔들린다.', '손잡이에 누가 벌써 맞춰 둔 자국이 있다. 그 자리가 제일 잘 보인다.', '더 돌려도 되는데 더 보이지는 않는다.'],
-  dance: ['춤이 뚝 멈췄다. 이쪽을 본 것 같다.\n불이 꺼졌다가, 커튼 틈부터 다시 켜졌다.', '들킨 김에 크게 추기로 한 모양이다.', '한 곡이 끝났는지 허리를 깊이 숙여 인사한다.'],
-  cat: ['초점을 당겼다. 귀가 이쪽으로 돌아왔다.', '한 번 봤다. 볼 것이 없었는지 다시 잔다.', '꼬리로 물탱크를 두 번 쳤다.\n그만 보라는 뜻으로 읽힌다.'],
-  train: ['차단기가 내려온다. 기다리는 사람은 없다.', '기차가 가운데에서 잠깐 섰다.\n불을 한 번 껐다 켜고 다시 간다.', '한 칸짜리가 지나갔다. 탄 사람이 있는지는 안 보인다.'],
-  moon: ['당겨 보니 의자다. 바퀴 달린 사무용 의자.\n바퀴 자국은 없다.', '의자가 천천히 이쪽으로 돌아앉았다.', '초점을 다시 풀었다. 이제 티끌로도 안 보인다.\n있는 줄은 안다.'],
-  four: ['4층 불이 꺼졌다. 잠시 뒤 한 칸만 도로 켜졌다.', '불이 왼쪽부터 차례로 켜졌다가 차례로 꺼진다.\n스위치를 누르며 뛰는 사람이 있다.', '세 번 깜빡였다. 뜻은 정해 둔 바가 없다.', '블라인드가 벌어졌다. 저쪽에도 망원경이 있는 모양이다.'],
-};
-function scope(b, c) {
-  const A = AIR[phase(c.k.h)], G = 'metal:#b8935a', D = 'metal:#54565c';
-  // 접안부의 고무 테, 초점 손잡이, 매달린 렌즈 뚜껑, 안내판
-  b.tf(0, 1.2, 0, { rx: -0.08 }, () => { b.lathe('rubber:#1d1e21', [[0.03, 0], [0.043, 0.004], [0.05, 0.03], [0.044, 0.034], [0.036, 0.012]], 0, 0, 0.385, { rx: H, seg: 20 }); b.cyl('glassDark:#24344a', 0.034, 0.034, 0.002, 0, -0.001, 0.402, { rx: H, seg: 18 }); b.ring(G, 0.062, 0.006, 0, 0, 0.3, { seg: 24, segT: 6 }); b.ring(G, 0.0655, 0.004, 0, 0, 0.18, { seg: 24, segT: 6 }); b.cyl(D, 0.026, 0.026, 0.05, 0.055, -0.025, 0.12, { rz: H, seg: 12 }); for (const s of [-1, 1]) b.cyl(G, 0.008, 0.008, 0.02, s * 0.03, 0.05, 0.13, { seg: 8 }); for (const z of [0, 0.09]) cb(b, D, 0.02, 0.046, 0.016, 0, 0.056, z, { r: 0.003 }); b.cyl('gloss:#17181b', 0.013, 0.017, 0.2, 0, 0.011, 0.035, { rx: H, seg: 12 }); b.cyl(G, 0.0185, 0.0185, 0.012, 0, 0.105, -0.063, { rx: H, seg: 12 });
-    mv(b, 0.112, 0, 0.12, 0, (q) => { q.cyl(G, 0.036, 0.036, 0.022, 0, -0.011, 0, { rz: H, seg: 26 }); for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; q.box('metal:#96733f', 0.021, 0.004, 0.005, 0, cos(a) * 0.0365 - 0.002, sin(a) * 0.0365, { rx: a }); } q.cyl('gloss:#e9e9ec', 0.004, 0.004, 0.004, 0.012, 0.022, 0, { rz: H, seg: 8 }); q.cyl(D, 0.012, 0.012, 0.006, 0.013, -0.003, 0, { rz: H, seg: 10 }); }, (g, s) => { const h = min(s.hit, 1.3); g.rotation.x = (s.n || 0) * 2.2 - (s.hit === Infinity ? 0 : 2.2 * (1 - ease(h / 1.1))) - sin(h * 14) * exp(-h * 3) * 0.2 * (s.hit < 1.3 ? 1 : 0); }, { toy: 'knob' }); });
-  mv(b, -0.05, 1.168, -0.25, 0, (q) => { q.tube(G, [[0, 0, 0], [0.004, -0.06, 0.004], [-0.004, -0.13, 0], [0, -0.17, 0]], 0.0022, { seg: 4, n: 12 }); q.cyl('gloss:#17181b', 0.075, 0.075, 0.012, 0, -0.246, 0, { rx: H, seg: 22 }); q.ring('gloss:#2f3136', 0.07, 0.005, 0, -0.24, 0.006, { seg: 22, segT: 5 }); sign(q, ['뚜껑'], 0.05, 0.026, 0, -0.24, 0.0125, { bg: '#17181b', fg: '#d9d9d6' }); }, (g, s) => { const h = s.hit; g.rotation.x = sin(s.t * 1.3) * 0.03 + (h < 5 ? sin(h * 6) * exp(-h * 0.8) * 0.5 : 0); g.rotation.z = sin(s.t * 0.9) * 0.02; }, { toy: 'knob' });
-  b.tf(0, 0.93, 0.1, { rx: -0.62 }, () => { cb(b, D, 0.27, 0.15, 0.012, 0, -0.075, -0.008, { r: 0.004 }); b.decal(0.255, 0.136, (g, W, Q) => { fill(g, '#e9e6db', 0, 0, W, Q); g.strokeStyle = '#17181b'; g.lineWidth = Q * 0.014; g.strokeRect(Q * 0.05, Q * 0.05, W - Q * 0.1, Q * 0.9); txt(g, '여기서 보이는 것', W * 0.5, Q * 0.17, Q * 0.125, INK, { w: 900 }); const L = ['맞은편 창', '물탱크', '철길', '달', '우리 4층']; L.forEach((v, k) => { const x = W * (0.13 + k * 0.185), y = Q * 0.47; g.strokeStyle = g.fillStyle = INK; g.lineWidth = Q * 0.022; g.beginPath(); if (k === 0) { g.strokeRect(x - Q * 0.1, y - Q * 0.12, Q * 0.2, Q * 0.24); g.moveTo(x, y - Q * 0.12); g.lineTo(x, y + Q * 0.12); g.moveTo(x - Q * 0.1, y); g.lineTo(x + Q * 0.1, y); } if (k === 1) { g.strokeRect(x - Q * 0.09, y - Q * 0.08, Q * 0.18, Q * 0.16); g.moveTo(x - Q * 0.06, y + Q * 0.08); g.lineTo(x - Q * 0.06, y + Q * 0.14); g.moveTo(x + Q * 0.06, y + Q * 0.08); g.lineTo(x + Q * 0.06, y + Q * 0.14); } if (k === 2) { for (const s of [-1, 1]) { g.moveTo(x + s * Q * 0.09, y + Q * 0.13); g.lineTo(x + s * Q * 0.03, y - Q * 0.12); } for (let j = 0; j < 4; j++) { const w = Q * (0.1 - j * 0.02); g.moveTo(x - w, y + Q * (0.1 - j * 0.065)); g.lineTo(x + w, y + Q * (0.1 - j * 0.065)); } } if (k === 3) g.arc(x, y, Q * 0.11, 0.6, TAU - 0.9); if (k === 4) { g.strokeRect(x - Q * 0.09, y - Q * 0.13, Q * 0.18, Q * 0.26); g.fillRect(x - Q * 0.06, y - Q * 0.04, Q * 0.12, Q * 0.06); } g.stroke(); txt(g, v, x, Q * 0.71, Q * 0.085, INK, { w: 800 }); }); txt(g, '무료. 초점은 천천히.', W * 0.5, Q * 0.87, Q * 0.075, '#6b6d74', { w: 700 }); }, 0, 0, 0.0052, { ppm: 1500 }); });
-  flats(b, 1, A); napper(b, 2, A); railway(b, 3, A); moonView(b, 4, A); mirrored(b, 5, A);
+// 망원경 속의 다섯 곳. at 가운데, d 거리, el 내려다보는 각, fov 처음 넓이, w 둘러볼 수 있는 폭과 높이, hit 찾을 것의 자리, r 그 둘레, near 찾은 뒤 다가가는 넓이, f 초점이 맞는 자리
+export const SIGHT = [null,
+  { at: [0, 0.03], d: 5.4, el: 0, fov: 20, w: [1, 0.78], hit: [0, 0], r: 0.3, near: [17, 19, 17], f: 0.62, t: '맞은편 창에서 누가 춤을 춘다.', sfx: 'switch' },
+  { at: [0, 0.02], z: 0.3, d: 4, el: 8, fov: 15, w: [0.8, 0.34], hit: [-0.03, 0.05], r: 0.2, near: [11, 9, 13], f: 0.36, t: '물탱크 위에서 고양이가 잔다.' },
+  { at: [0.1, 0.02], d: 4, el: 9, fov: 15, w: [1.1, 0.32], hit: [0.24, -0.06], r: 0.26, near: [16, 16, 16], f: 0.78, t: '건널목에 기차가 온다.' },
+  { at: [0, 0], d: 5.4, el: 0, fov: 14, w: [1.05, 1.1], hit: [0.135, 1.02], z2: 0.09, r: 0.17, near: [3.2, 2.5, 3.2], f: 0.9, t: '달에 사무용 의자가 있다.', sfx: 'sparkle' },
+  { at: [0.04, 0.07], d: 4.6, el: 0, fov: 17, w: [0.84, 0.48], hit: [0.12, 0.03], r: 0.24, near: [15, 17, 13], f: 0.5, t: '유리벽에 비친 우리 사옥이다.', sfx: 'switch' }];
+export const scopeView = { i: 0, x: 0, y: 0, vx: 0, vy: 0, f: 0, hold: 0, seen: 0, fov: 20 };
+const scope = hands({
+  sheet: 512, key: (c) => phase(c.k.h), zoom: [0.55, 1.3],
+  views: [{ t: '옥상 망원경', at: [0, 1.06, 0], d: 1.3, az: 34, el: 16, fov: 46, free: 80, solo: 1, noreset: 1, show: (c) => enterScope(c, 0), do: { label: '들여다보기', sfx: ['pick_up', { gain: 0.5 }], run: (c) => c.state.hand.view(1 + floor(Math.random() * 5)) } }, ...SIGHT.slice(1).map((q, k) => ({ t: '옥상 망원경', mask: 1, cut: 1, solo: 1, noreset: 1, az: 0, el: q.el, d: q.d, fov: q.fov, at: [...q.at, q.z || 0], h: (c) => (matchMedia('(pointer:coarse)').matches ? '' : '끌어서 둘러보기, 휠로 초점'), show: (c) => enterScope(c, k + 1), do: { label: '눈 떼기', sfx: ['put_down', { gain: 0.5 }], run: (q2) => q2.state.hand.view(0) } }))],
+  make(b, c, H) {
+    const A = AIR[phase(c.k.h)], G = 'metal:#b8935a', D = 'metal:#54565c', V = scopeView; let knob = null, cap = null;
+    b.cyl(D, 0.03, 0.045, 0.06, 0, 1.03, 0, { seg: 16 }); b.tf(0, 0.93, 0.1, { rx: -0.62 }, () => { cb(b, D, 0.27, 0.15, 0.012, 0, -0.075, -0.008, { r: 0.004 }); b.decal(0.255, 0.136, (g, W, Q) => { fill(g, '#e9e6db', 0, 0, W, Q); g.strokeStyle = '#17181b'; g.lineWidth = Q * 0.014; g.strokeRect(Q * 0.05, Q * 0.05, W - Q * 0.1, Q * 0.9); txt(g, '여기서 보이는 것', W * 0.5, Q * 0.17, Q * 0.125, INK, { w: 900 }); const L = ['맞은편 창', '물탱크', '철길', '달', '우리 4층']; L.forEach((v, k) => { const x = W * (0.13 + k * 0.185), y = Q * 0.47; g.strokeStyle = g.fillStyle = INK; g.lineWidth = Q * 0.022; g.beginPath(); if (k === 0) { g.strokeRect(x - Q * 0.1, y - Q * 0.12, Q * 0.2, Q * 0.24); g.moveTo(x, y - Q * 0.12); g.lineTo(x, y + Q * 0.12); g.moveTo(x - Q * 0.1, y); g.lineTo(x + Q * 0.1, y); } if (k === 1) { g.strokeRect(x - Q * 0.09, y - Q * 0.08, Q * 0.18, Q * 0.16); g.moveTo(x - Q * 0.06, y + Q * 0.08); g.lineTo(x - Q * 0.06, y + Q * 0.14); g.moveTo(x + Q * 0.06, y + Q * 0.08); g.lineTo(x + Q * 0.06, y + Q * 0.14); } if (k === 2) { for (const s of [-1, 1]) { g.moveTo(x + s * Q * 0.09, y + Q * 0.13); g.lineTo(x + s * Q * 0.03, y - Q * 0.12); } for (let j = 0; j < 4; j++) { const w = Q * (0.1 - j * 0.02); g.moveTo(x - w, y + Q * (0.1 - j * 0.065)); g.lineTo(x + w, y + Q * (0.1 - j * 0.065)); } } if (k === 3) g.arc(x, y, Q * 0.11, 0.6, TAU - 0.9); if (k === 4) { g.strokeRect(x - Q * 0.09, y - Q * 0.13, Q * 0.18, Q * 0.26); g.fillRect(x - Q * 0.06, y - Q * 0.04, Q * 0.12, Q * 0.06); } g.stroke(); txt(g, v, x, Q * 0.71, Q * 0.085, INK, { w: 800 }); }); txt(g, '무료. 초점은 천천히.', W * 0.5, Q * 0.87, Q * 0.075, '#6b6d74', { w: 700 }); }, 0, 0, 0.0052, { ppm: 1500 }); }); b.box(D, 0.05, 0.03, 0.07, 0, 0.9, 0.055);
+    // 돌아가는 몸통. 원점은 기둥 꼭대기의 축, +Z 가 눈을 대는 쪽
+    const head = H.own('head', { at: [0, 1.2, 0], rx: -0.08, keep: false, make: (q) => {
+      for (const s of [-1, 1]) cb(q, D, 0.014, 0.15, 0.07, s * 0.083, -0.11, 0, { r: 0.004 }); cb(q, D, 0.18, 0.018, 0.07, 0, -0.118, 0, { r: 0.004 }); for (const s of [-1, 1]) q.cyl(G, 0.018, 0.018, 0.012, s * 0.095, -0.006, 0, { rz: HALF, seg: 14 });
+      spin(q, 'gloss:#33594c', 'scT', [[0, 6], [70, 6], [75, 6], [75, 44], [60.5, 604], [0, 604]], 30, 0, 0, -0.31, { rx: HALF }); spin(q, G, 'scR', [[71, 0], [80, 0], [80, 42], [76, 42], [76, 8], [71, 8]], 30, 0, 0, -0.315, { rx: HALF }); q.cyl('glassDark:#24344a', 0.07, 0.07, 0.002, 0, -0.001, -0.3, { rx: HALF, seg: 24 }); for (const [z, r] of [[0.3, 0.062], [0.16, 0.0655]]) spin(q, G, 'scB' + z, [[r * 1000 - 4, 0], [r * 1000 + 4, 0], [r * 1000 + 4, 9], [r * 1000 - 4, 9]], 30, 0, 0, z, { rx: HALF });
+      spin(q, 'gloss:#17181b', 'scE', [[0, 0], [35, 0], [35, 96], [43, 100], [49, 128], [44, 131], [37, 106], [0, 106]], 26, 0, 0, 0.29, { rx: HALF }); q.cyl('glassDark:#24344a', 0.034, 0.034, 0.002, 0, 0.0, 0.4, { rx: HALF, seg: 18 }); for (const z of [0, 0.09]) cb(q, D, 0.02, 0.046, 0.016, 0, 0.056, z, { r: 0.003 }); q.cyl('gloss:#17181b', 0.013, 0.017, 0.2, 0, 0.011, 0.035, { rx: HALF, seg: 12 }); q.cyl(G, 0.0185, 0.0185, 0.012, 0, 0.105, -0.063, { rx: HALF, seg: 12 }); q.cyl(D, 0.026, 0.026, 0.05, 0.055, -0.025, 0.12, { rz: HALF, seg: 12 });
+      knob = mv(q, 0.095, 0, 0.12, 0, (f) => { f.cyl(G, 0.036, 0.036, 0.022, 0, -0.011, 0, { rz: HALF, seg: 26 }); for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; f.box('metal:#96733f', 0.021, 0.004, 0.005, 0, cos(a) * 0.0365 - 0.002, sin(a) * 0.0365, { rx: a }); } f.cyl('gloss:#e9e9ec', 0.004, 0.004, 0.004, 0.012, 0.022, 0, { rz: HALF, seg: 8 }); });
+      cap = mv(q, -0.05, -0.05, -0.25, 0, (f) => { f.tube(G, [[0, 0, 0], [0.004, -0.06, 0.004], [-0.004, -0.13, 0], [0, -0.17, 0]], 0.0022, { seg: 4, n: 12 }); f.cyl('gloss:#17181b', 0.075, 0.075, 0.012, 0, -0.246, 0, { rx: HALF, seg: 22 }); f.ring('gloss:#2f3136', 0.07, 0.005, 0, -0.24, 0.006, { seg: 22, segT: 5 }); });
+    }, drag(p, dx, dy) { p.vy = (p.vy || 0) + dx * 0.012; p.vx = (p.vx || 0) + dy * 0.009; }, tap: () => { H.play('pick_up', { gain: 0.5 }); H.view(1 + floor(Math.random() * 5)); }, run(p, dt) {
+      const n0 = floor((p.yaw || 0) / 0.09); p.vy = (p.vy || 0) * exp(-3.4 * dt); p.vx = (p.vx || 0) * exp(-5 * dt); p.yaw = (p.yaw || 0) + p.vy * dt; p.tip = (p.tip ?? -0.08) + p.vx * dt; if (abs(p.yaw) > 1.25) { p.yaw = Math.sign(p.yaw) * 1.25; if (abs(p.vy) > 0.5) H.play('tap_metal', { gain: 0.5, rate: 0.6 }); p.vy *= -0.25; } if (p.tip > 0.3 || p.tip < -0.42) { p.tip = max(-0.42, min(0.3, p.tip)); p.vx *= -0.2; } if (floor(p.yaw / 0.09) !== n0) H.play('dial_click', { gain: 0.22, rate: 0.7 });
+      p.q.setFromEuler(E3.set(p.tip, p.yaw, 0)); H.put(p); knob.rotation.x = V.f * 9; p.sw = (p.sw || 0) + (-(p.sa || 0) * 38 - (p.sw || 0) * 1.1 + p.vy * 5) * dt; p.sa = (p.sa || 0) + p.sw * dt; cap.rotation.set(-p.tip, 0, p.sa * 0.9);
+    } }); void head;
+    flats(b, 1, A); napper(b, 2, A); railway(b, 3, A); moonView(b, 4, A); mirrored(b, 5, A); H.every((dt) => lookIn(H, c, dt));
+  },
+  pan(H, dx, dy, t) { const V = scopeView, q = SIGHT[V.i]; if (!V.i) return false; if (t === 'move') { const k = 2 * q.d * Math.tan(V.fov * PI / 360) / innerHeight; V.vx = -dx * k * 60; V.vy = dy * k * 60; V.x -= dx * k; V.y += dy * k; V.hold = 0; } return true; },
+  wheel(d, H) { if (!scopeView.i) return false; focus(H, scopeView.f + d * 0.035); return true; },
+  key(k, H) { const V = scopeView; if (!/^Arrow/.test(k)) return false; if (!V.i) { const p = H.get('head'); if (k === 'ArrowLeft') p.vy = (p.vy || 0) + 1.2; if (k === 'ArrowRight') p.vy = (p.vy || 0) - 1.2; if (k === 'ArrowUp') p.vx = (p.vx || 0) + 0.7; if (k === 'ArrowDown') p.vx = (p.vx || 0) - 0.7; return true; } const q = SIGHT[V.i], w = q.d * V.fov * 0.0035; if (k === 'ArrowLeft') V.vx -= w * 6; if (k === 'ArrowRight') V.vx += w * 6; if (k === 'ArrowUp') V.vy += w * 5; if (k === 'ArrowDown') V.vy -= w * 5; return true; },
+  leave() { scopeView.i = 0; },
+}), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
+function focus(H, v) { const V = scopeView, n = floor(V.f * 40); V.f = lim(v); if (floor(V.f * 40) !== n) H.play('dial_click', { gain: 0.35 }); H.dial({ v: V.f, label: '초점 손잡이', on: (x) => focus(H, x) }); }
+// 항목 i 를 보기 시작할 때. 0 은 바깥, 1~5 는 망원경 속
+function enterScope(c, i) {
+  const H = c.state.hand, V = scopeView, from = V.i; if (!H) return; V.i = i; if (!i) { H.blur(0); H.dial(null); H.text(''); return; } const q = SIGHT[i], n = Object.keys(H.data.found || {}).length, side = from && from !== i ? ((i - from + 5) % 5 === 1 ? -1 : 1) : Math.random() < 0.5 ? -1 : 1;
+  V.x = side * q.w[0] * (0.55 + Math.random() * 0.35); V.y = (Math.random() - 0.5) * q.w[1]; V.vx = V.vy = 0; V.hold = 0; V.seen = 0; V.fov = q.fov; let f = Math.random(); if (abs(f - q.f) < 0.28) f = q.f > 0.5 ? q.f - 0.28 - Math.random() * 0.2 : q.f + 0.28 + Math.random() * 0.2; V.f = f; focus(H, f); H.text(`찾은 것 ${n}/5`);
 }
-const scopeItems = (c) => {
-  const V = (o) => ({ mask: 1, cut: 1, az: 0, el: 0, free: 5, ...o, show: () => { it[o.i].fov = o.fov; it[o.i].at = [...o.at]; } }), look = (i, says, sfx, f2) => ({ k: 'look' + i, label: '초점 손잡이 돌리기', sfx: ['dial_click', { gain: 0.7 }], run: (q, n) => { const k = (n - 1) % says.length; if (f2) f2(k); if (sfx) setTimeout(() => q.play(sfx[0], { gain: sfx[1] }), 350); return says[k]; } });
-  const it = [
-    { t: '옥상 망원경', s: '난간 너머로 고정해 둔 초록색 망원경.\n안내판에 적힌 것은 정말로 다 보인다.', at: [0.02, 1.06, 0.06], d: 1.02, az: 32, el: 16, fov: 46, do: { k: 'knob', label: '초점 손잡이 돌려 보기', sfx: ['dial_click'], say: SAYS.knob } },
-    V({ i: 1, t: '맞은편 창 아홉 개', s: '어항, 상자, 풍선, 화분을 태운 청소기.\n가운데 창은 커튼 뒤에서 춤 연습을 한다.', at: [0, 0.03 + DEEP, 0], d: 5.4, fov: 40, do: look(1, SAYS.dance, ['switch', 0.5], (k) => { it[1].fov = [22, 24, 40][k]; }) }),
-    V({ i: 2, t: '물탱크 위의 고양이', s: '집은 우리 옥상에 있는데 잠은 저기서 잔다.\n배가 천천히 오르내린다.', at: [0, 0.0 + DEEP, 0.3], d: 4, el: 8, fov: 21, do: look(2, SAYS.cat, null, (k) => { it[2].fov = [12, 10, 16][k]; it[2].at = [[-0.02, 0.05, 0.3], [-0.1, 0.06, 0.3], [0.03, 0.03, 0.3]][k].map((v, j) => v + (j === 1 ? DEEP : 0)); }) }),
-    V({ i: 3, t: '멀리 있는 건널목', s: '기차는 50초에 한 번쯤 지나간다.\n소리는 여기까지 오지 않는다.', at: [0.1, 0.02 + DEEP, 0], d: 4, el: 9, fov: 24, do: look(3, SAYS.train) }),
-    V({ i: 4, t: '달', s: '낮에도 이 망원경으로는 보인다.\n꼭대기 언저리에 티끌이 하나 앉아 있다.', at: [0, 0 + DEEP, 0], d: 5.4, fov: 31, do: look(4, SAYS.moon, ['sparkle', 0.25], (k) => { it[4].fov = [3, 2.3, 31][k]; it[4].at = k === 2 ? [0, DEEP, 0] : [0.135, 1.02 + DEEP, 0.09]; }) }),
-    V({ i: 5, t: '유리벽에 비친 우리 사옥', s: '간판 글씨가 뒤집혀 있다.\n4층 창에는 이 시간에도 불이 켜졌다 꺼졌다 한다.', at: [0.04, 0.07 + DEEP, 0], d: 4.6, fov: 30, do: look(5, SAYS.four, ['switch', 0.45], (k) => { it[5].fov = [22, 26, 18, 13][k]; it[5].at = [[0.1, 0.03, 0], [0, 0.03, 0], [0.36, 0, 0], [0.24, 0, 0]][k].map((v, j) => v + (j === 1 ? DEEP : 0)); }) }),
-  ]; void c; return it;
-};
+function lookIn(H, c, dt) {
+  const V = scopeView; if (!V.i || !H.on) return; const q = SIGHT[V.i], it = scope.views[V.i]; V.vx *= exp(-4.5 * dt); V.vy *= exp(-4.5 * dt); if (H.held?.kind !== 'pan') { V.x += V.vx * dt; V.y += V.vy * dt; } V.y = max(-q.w[1], min(q.w[1], V.y));
+  // 끝까지 돌리면 옆 풍경으로 넘어간다
+  if (abs(V.x) > q.w[0] * 1.12) { const n = ((V.i - 1 + (V.x > 0 ? 1 : 4)) % 5) + 1; H.play('dial_click', { gain: 0.5, rate: 0.6 }); return H.view(n); }
+  const off = abs(V.f - q.f), px = Math.max(0, off - 0.018) * 46, cx = q.at[0] + V.x, cy = q.at[1] + V.y, on = Math.hypot(cx - q.hit[0], cy - q.hit[1]) < q.r && off < 0.045, t = H.t; H.blur(min(16, px));
+  if (on) { V.hold += dt; if (V.hold > 0.45 && !V.seen) { V.seen = 1; V.again = 0; (H.data.found ||= {})[V.i] = 1; H.save(); H.hit('look' + V.i); const n = Object.keys(H.data.found).length; H.play('success', { gain: 0.4 }); if (q.sfx) setTimeout(() => H.play(q.sfx, { gain: 0.4 }), 350); H.say(q.t, 5200); H.text(n === 5 ? '다섯 곳을 모두 찾았다.' : `찾은 것 ${n}/5`); } else if (V.seen && (V.again += dt) > 9) { V.again = 0; H.hit('look' + V.i); } } else { V.hold = 0; if (Math.hypot(cx - q.hit[0], cy - q.hit[1]) > q.r * 1.6 || off > 0.12) V.seen = 0; }
+  const w = V.seen ? q.near[(c.state.hand.seenN = (c.state.hand.seenN || 0)) % 3] : q.fov; V.fov += (w - V.fov) * (1 - exp(-2.6 * dt)); if (V.seen && H.held?.kind !== 'pan') { V.x += (q.hit[0] - cx) * (1 - exp(-3 * dt)); V.y += (q.hit[1] - cy) * (1 - exp(-3 * dt)); }
+  it.fov = V.fov; it.at = [q.at[0] + V.x + sin(t * 1.7) * 0.0016 * V.fov * 0.1, q.at[1] + V.y + DEEP + sin(t * 2.3) * 0.0016 * V.fov * 0.1, V.seen ? q.z2 ?? q.z ?? 0 : q.z || 0];
+}
 
 /* ── 2. 달팽이 경주 ── 오전 9시에 떠나 오후 6시에 들어온다. 자리는 시각과 날짜로만 정하므로 누가 봐도 같다 */
 const RUN = [['칼퇴', '#e7e2d6', '#8a8375'], ['월요일', '#44464e', '#1f2024'], ['막차', '#c8693a', '#7f3d1f'], ['번개', '#a9b0a0', '#646b5d']], X0 = -0.6, X1 = 0.34, LZ = (i) => -0.135 + i * 0.09;
@@ -510,7 +531,7 @@ const birdItems = (c) => {
 
 /* ── 내놓기 ── */
 export default {
-  scope: { key: (c) => phase(c.k.h), make: scope, items: scopeItems, page: 1024 },
+  scope,
   snails: { make: snails, items: snailItems },
   weather: { make: weather, items: weatherItems, page: 1024 },
   birds: { make: birds, items: birdItems, page: 1024 },
