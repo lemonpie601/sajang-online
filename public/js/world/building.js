@@ -8,6 +8,7 @@ import { PROPS } from './props.js';
 import { LIFE, DESKS } from './life.js';
 import { HANGS, DESK_PAL } from './props_life.js';
 import { bases } from '../look/plan.js';
+import { RAW, isGoods, toneOf, woodOnly } from './tone.js';
 
 export const WIDTH = 34; // 건물 가로(m)
 export const FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", "WenQuanYi Zen Hei", sans-serif';
@@ -57,12 +58,13 @@ function doorLeaf(kind, w, h) {
 export function buildFloor(f, o) { const g = buildSteps(f, o); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 // 한 번에 다 지으면 화면이 멈추므로 조금씩 나눠 짓는다
 export function* buildSteps(f, { logo = null } = {}) {
-  const { F, x: X, z: Z, S, d } = planOf(f), b = new Batch(), sk = new Batch(), H = F.h, doors = [], ramps = [], fronts = []; const RX = (r) => [X(r[0]), Z(r[1]), X(r[2]), Z(r[3])];
+  const { F, x: X, z: Z, S, d } = planOf(f), b = new Batch(), sk = new Batch(), H = F.h, palAt = (px, py) => roomPx(F, px, py)?.pal || (F.roof ? 'deck' : 'hall'), doors = [], ramps = [], fronts = []; const RX = (r) => [X(r[0]), Z(r[1]), X(r[2]), Z(r[3])];
   const roomAt = (x, z) => roomPx(F, x / S + (F.b[0] + F.b[2]) / 2, z / S + (F.b[1] + F.b[3]) / 2);
   const shaftW = RX(F.shaft.r), inShaft = (x, z) => x > shaftW[0] && x < shaftW[2] && z > shaftW[1] && z < shaftW[3], out = (x, z) => x < X(F.b[0]) || x > X(F.b[2]) || z < Z(F.b[1]) || z > Z(F.b[3]);
   const styleAt = (x, z) => { if (inShaft(x, z)) return null; if (out(x, z)) return 'out'; const r = roomAt(x, z); if (!r) return 'out'; if (r.open) return 'out'; if (r.stair) return null; return WALLS[r.w] || WALLS.corridor; };
   const edgesX = [...new Set(F.rooms.flatMap((r) => [X(r.r[0]), X(r.r[2])]))], edgesZ = [...new Set(F.rooms.flatMap((r) => [Z(r.r[1]), Z(r.r[3])]))];
 
+  b.tone = sk.tone = woodOnly;
   // 벽 한 쪽 면 (방이 바뀌는 곳에서 끊는다)
   const HALLS = [WALLS.corridor, WALLS.lobby, WALLS.execHall];
   const face = (ax, c, a, e, y0, y1, side, t, corner, shaft) => {
@@ -163,8 +165,8 @@ export function* buildSteps(f, { logo = null } = {}) {
 
   /* 가구 */
   const solids = solidWalls(F, X, Z), boards = [], placed = []; /* placed: 어디에 무엇을 놓았나(look/plan.js) */ // 그릴 수 있는 화이트보드: {id, m:판 한가운데의 자리, w:폭}
-  for (const [name, px, py, deg = 0, o = {}] of [...F.props, ...DESKS[f], ...(LIFE[f] || []), ...bases(f)]) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180, /toolBoard|keyCabinet/.test(name) ? 0.036 : 0) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.id) q.blank = (bb) => { boards.push({ id: o.id, m: bb.top.clone(), w: o.w }); bb.act(0, 0.7, { label: '화이트보드 그리기', type: 'draw', board: o.id, r: 1.1 }); }; placed.push({ name, x: hx, y, z: hz, a: deg * Math.PI / 180, o: q }); b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
-  for (const [, px, py, , o] of DESKS[f]) dressChairs(b, X(px), Z(py), o);
+  for (const [name, px, py, deg = 0, o = {}] of [...F.props, ...DESKS[f], ...(LIFE[f] || []), ...bases(f)]) { const fn = PROPS[name]; if (!fn) throw new Error('없는 물건: ' + name); yield; b.tone = RAW.has(name) ? woodOnly : toneOf(palAt(px, py)); b.goods = isGoods(name); let y = o.y && /tree|antenna|waterTank|ventCap|acUnit|stringLights/.test(name) ? o.y : 0; if (o.up) { y = o.up; } if (o.ceil) y = H - (o.ceil === 1 ? 0.0 : o.ceil); const q = { ...(PALS[roomPx(F, px, py)?.pal]?.[name]), ...o }; if (y) delete q.y; const [hx, hz] = HUNG.has(name) ? toWall(solids, X(px), Z(py), deg * Math.PI / 180, /toolBoard|keyCabinet/.test(name) ? 0.036 : 0) : [X(px), Z(py)]; if (name === 'whiteboardStand' && o.id) q.blank = (bb) => { boards.push({ id: o.id, m: bb.top.clone(), w: o.w }); bb.act(0, 0.7, { label: '화이트보드 그리기', type: 'draw', board: o.id, r: 1.1 }); }; placed.push({ name, x: hx, y, z: hz, a: deg * Math.PI / 180, o: q }); b.at(hx, y, hz, deg * Math.PI / 180, () => { fn(b, q); if (name === 'stall') stallDoor(b, q, doors); }); }
+  for (const [, px, py, , o] of DESKS[f]) { b.tone = toneOf(palAt(px, py)); dressChairs(b, X(px), Z(py), o); } b.tone = woodOnly; b.goods = false;
 
   /* 건물 바깥 */
   if (F.out) outside(b, X, Z, F, d, sk); if (F.roof) roofTops(b, F, RX);

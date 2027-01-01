@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { material, parseMat, isGlass, isGlow, drawKind, patchLight, MODE } from './materials.js';
 import { makeCanvas, CPU } from './textures.js';
 import { mirrorMesh } from './mirror.js';
+import { gradePixels } from './tone.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
 // 가벼운 모드에서는 둥근 것의 면 수를 줄인다
@@ -31,14 +32,15 @@ const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.
 const STEP = 8; function seatOf(p, w, h) { const n = Math.ceil(w / STEP), N = p.sky.length, S = N * STEP; let best = null; for (let i = 0; i + n <= N; i++) { let y = 0; for (let j = i; j < i + n; j++) if (p.sky[j] > y) y = p.sky[j]; if (y + h <= S && (!best || y < best.y)) best = { x: i * STEP, y }; } return best; }
 
 export class Batch {
-  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; this.S = 2048; this.fine = 0; } // S 그림판 한 변(px), fine 가까이서 볼 때 그림을 몇 배로 곱게 그리나(0 이면 화질대로)
+  constructor() { this.parts = new Map(); this.stack = [new M()]; this.colliders = []; this.seats = []; this.acts = []; this.lights = []; this.dynamic = []; this.pages = []; this.sounds = []; this.movers = []; this.solid = true; this.S = 2048; this.fine = 0; this.tone = null; this.goods = false; } // tone 방의 색 한 벌(tone.js), goods 알록달록해도 되는 상품, S 그림판 한 변(px), fine 가까이서 볼 때 그림을 몇 배로 곱게 그리나(0 이면 화질대로)
   get top() { return this.stack[this.stack.length - 1]; }
   // 위치를 옮겨 놓고 fn 안에서 그린다
   at(x, y, z, ry, fn) { this.stack.push(this.top.clone().multiply(mat4(x, y, z, { ry }))); try { fn(this); } finally { this.stack.pop(); } return this; }
   tf(x, y, z, o, fn) { this.stack.push(this.top.clone().multiply(mat4(x, y, z, o))); try { fn(this); } finally { this.stack.pop(); } return this; }
 
   // 아무 도형. m은 지역 변환
-  geo(name, g, m, tint) { const [k0, col] = parseMat(name); let kind = k0, k = 1; if (MODE.lite) { if (!g.boundingSphere) g.computeBoundingSphere(); [kind, k] = drawKind(k0, g.boundingSphere.radius); } material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: tint || col, k }); return this; }
+  geo(name, g, m, tint) { const [k0, col] = parseMat(name); let kind = k0, k = 1; if (MODE.lite) { if (!g.boundingSphere) g.computeBoundingSphere(); [kind, k] = drawKind(k0, g.boundingSphere.radius); } material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: this.hue(k0, tint || col), k }); return this; }
+  hue(kind, c) { return this.tone && c ? this.tone(kind, c, this.goods) : c; }
   // 상자: 밑면 가운데가 (x,y,z). o = {r 모서리 둥글기, seg, rx, ry, rz}
   box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 원기둥: 밑면 가운데가 (x,y,z). 눕히려면 o.rz/rx = PI/2 (가운데 기준 회전)
@@ -59,14 +61,14 @@ export class Batch {
     const ppm = (o.ppm || Math.min(420, 640 / Math.max(w, h))) * (this.fine || (MODE.fine ? 1 : MODE.lite ? 0.6 : 0.8)), S = this.S, top = this.fine ? S - 16 : 1000, pw = Math.max(8, Math.min(top, Math.round(w * ppm))), ph = Math.max(8, Math.min(top, Math.round(h * ppm))), glow = o.glow ? 1 : 0, pad = 4;
     let sh = null, pg = this.pages.find((p) => p.glow === glow && (sh = seatOf(p, pw + pad, ph + pad))); if (!pg) { const c = makeCanvas(S); pg = { c, g: c.getContext('2d', CPU), glow, sky: new Uint16Array(S / STEP), y: 0, geos: [] }; this.pages.push(pg); sh = seatOf(pg, pw + pad, ph + pad); }
     pg.sky.fill(sh.y + ph + pad, sh.x / STEP, sh.x / STEP + Math.ceil((pw + pad) / STEP)); pg.y = Math.max(pg.y, sh.y + ph + pad);
-    const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore();
-    const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: o.tint }); return this;
+    const g = pg.g; g.save(); g.translate(sh.x + pad / 2, sh.y + pad / 2); g.beginPath(); g.rect(0, 0, pw, ph); g.clip(); draw(g, pw, ph); g.restore(); if (this.tone && !this.tone.raw && !glow) { const x = sh.x + pad / 2, y = sh.y + pad / 2, d = g.getImageData(x, y, pw, ph); gradePixels(d.data, this.tone, this.goods); g.putImageData(d, x, y); }
+    const q = new THREE.PlaneGeometry(w, h).toNonIndexed(), uv = q.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (sh.x + pad / 2 + uv.getX(i) * pw) / S, 1 - (sh.y + pad / 2 + (1 - uv.getY(i)) * ph) / S); pg.geos.push({ g: q, m: this.top.clone().multiply(mat4(x, y, z, o)), c: this.hue('paper', o.tint) }); return this;
   }
 
   // 거울: 가운데가 (x,y,z), 앞이 +Z. 합치지 않고 한 장씩 둔다 (world/mirror.js)
   mirror(w, h, x = 0, y = 0, z = 0, kind) { const g = new THREE.Group(); g.add(mirrorMesh(w, h, kind)); g.applyMatrix4(this.top.clone().multiply(mat4(x, y, z))); this.dynamic.push(g); return this; }
   // 움직이는 부품: make(q) 가 만든 덩어리를 지금 자리에 놓는다. 가까이 있는 동안 moving.js 가 run(g, s) 를 부른다. 돌려주는 값은 그 덩어리
-  moving(make, run, o = {}) { const q = new Batch(); make(q); const g = q.build(), h = new THREE.Group(); g.traverse((m) => { m.castShadow = false; }); h.add(g); h.applyMatrix4(this.top); h.name = 'moving'; this.dynamic.push(h); const p = new V().setFromMatrixPosition(this.top); this.movers.push({ x: p.x, y: p.y, z: p.z, g, run, r: o.r || 14, ...o }); return g; }
+  moving(make, run, o = {}) { const q = new Batch(); q.tone = this.tone; q.goods = this.goods; make(q); const g = q.build(), h = new THREE.Group(); g.traverse((m) => { m.castShadow = false; }); h.add(g); h.applyMatrix4(this.top); h.name = 'moving'; this.dynamic.push(h); const p = new V().setFromMatrixPosition(this.top); this.movers.push({ x: p.x, y: p.y, z: p.z, g, run, r: o.r || 14, ...o }); return g; }
 
   /* 놀이에 쓰는 정보 (위치는 자동으로 세계 좌표가 된다) */
   // 부딪히는 영역. h: 높이(이보다 높이 뛰면 넘는다, 1.6 이상이면 시야도 막는다)
