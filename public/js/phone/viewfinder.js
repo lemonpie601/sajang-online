@@ -229,7 +229,8 @@ export function createViewfinder(G) {
     c.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - rect.x - rect.w / 2, innerHeight / 2 - rect.y - rect.h / 2, innerWidth, innerHeight);
     for (const b of [...npcs.list.map((n) => n.b), ...[...G.people.values()].map((e) => e.actor).filter(Boolean)]) {
       const q = b.root.position;
-      b.u.uFade.value = damp(b.u.uFade.value, self && Math.hypot(q.x - c.position.x, q.z - c.position.z) < Math.max(0.5, arm - 0.28) ? 0 : 1, 9, dt);
+      // 렌즈 코앞(0.42m 안)에 겹친 사람만 투명하게 처리해, 옆에 선 친구나 NPC가 셀카봉 각도 때문에 사라지지 않게 한다
+      b.u.uFade.value = damp(b.u.uFade.value, self && Math.hypot(q.x - c.position.x, q.z - c.position.z) < 0.42 ? 0 : 1, 9, dt);
     }
     me.actor.show(self); me.actor.u.uFade.value = 1;
     const now = (me.pose === 'sit' && me.seat ? '' : me.pose) || '';
