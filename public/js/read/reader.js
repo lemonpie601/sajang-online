@@ -57,6 +57,8 @@ export function createReader(host) {
     book.append(leaf); const B = hard ? 0 : b.k === 'mag' ? 58 : 44;
     return { leaf, p: 0, set(p) { this.p = p; const k = Math.sin(Math.PI * p), bend = B * k; const step = N > 1 ? -bend / (N - 1) : 0, first = -180 * p + bend * 0.52, sh = (deg, v) => `rgba(10,8,6,${clamp((1 + v * Math.cos(deg * Math.PI / 180)) * 0.42, 0, 0.5).toFixed(3)})`; strips.forEach(({ s, sa, sz }, i) => { s.style.transform = `rotateY(${(i ? step : first).toFixed(3)}deg)`; const a = first + step * (i - 0.5), z = a + step; sa.style.background = N > 1 ? `linear-gradient(90deg,${sh(a, -1)},${sh(z, -1)})` : sh(first, -1); sz.style.background = N > 1 ? `linear-gradient(90deg,${sh(z, 1)},${sh(a, 1)})` : sh(first, 1); }); cast.style.opacity = (k * 0.8).toFixed(3); cast.style.setProperty('--c', p < 0.5 || single ? '1' : '-1'); }, end() { leaf.remove(); cast.style.opacity = 0; } };
   }
+  // 남은 낱장을 모두 치운다. 덮을 때 만든 표지 한 장이 남아서, 다시 펼치면 오른쪽을 내내 덮던 일이 있었다
+  const sweep = (but = null) => { for (const e of book.querySelectorAll('.rdLeaf')) if (e !== but?.leaf) e.remove(); if (!but) cast.style.opacity = 0; };
   // 넘기는 사이에 또 넘기라고 하면 서두른다
   const run = (sh, to, ms) => new Promise((ok) => { const a = sh.p; let q = 0, t0 = performance.now(); const tick = () => { const now = performance.now(); q = Math.min(1, q + (now - t0) / (hasty(sh) ? Math.min(ms, 190) : ms)); t0 = now; sh.set(a + (to - a) * ease(q)); if (q < 1) requestAnimationFrame(tick); else ok(); }; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { sh.set(to); return ok(); } requestAnimationFrame(tick); });
   const hasty = (sh) => (want !== null && want !== sh.t) || !!(drag && !drag.sh && drag.pull);
@@ -72,7 +74,7 @@ export function createReader(host) {
   // want 는 가려는 자리. 넘기는 도중에 누른 것도 모두 세어 두고 한 장씩 따라간다. 멀면 한 장으로 건너뛴다
   function go(t, ms) { if (leaving || !id || !faces.length) return Promise.resolve(); want = clamp(t, 0, lastAt()); return turning ? Promise.resolve() : flip(ms); }
   async function flip(ms = 540) { if (turning || leaving || want === null || want === at) { want = null; return; } const gap = Math.abs(want - at), t = gap > 4 ? want : at + Math.sign(want - at), my = token, sh = (turning = lift(t)); noise(t); await run(sh, sh.fwd ? 1 : 0, gap > 1 && gap < 5 ? 220 : ms); land(sh, my, true); }
-  function land(sh, my, ok) { sh.end(); if (turning === sh) turning = null; if (my !== token) return; if (ok) { at = sh.t; host.turned(at); const f = faces[pageAt(at)]; live.textContent = f?.no ? `${f.no}쪽` : ''; } if (want === at || leaving) want = null; show(); if (want !== null) flip(); else if (drag?.pull) pull(drag); else verify(); }
+  function land(sh, my, ok) { sh.end(); if (turning === sh) turning = null; if (my !== token) return; sweep(turning); if (ok) { at = sh.t; host.turned(at); const f = faces[pageAt(at)]; live.textContent = f?.no ? `${f.no}쪽` : ''; } if (want === at || leaving) want = null; show(); if (want !== null) flip(); else if (drag?.pull) pull(drag); else verify(); }
   function turn(d) { if (!ready) return; go((want ?? (turning && !drag?.sh ? turning.t : at)) + d); }
 
   /* ── 손으로 넘기기 ── */
@@ -100,7 +102,7 @@ export function createReader(host) {
     if (e.target.tagName === 'TEXTAREA') { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); root.focus({ preventScroll: true }); } return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code;
     if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); return leave(); } if (e.target === ruler && /^(Arrow|Home|End|Page)/.test(k)) return void e.stopPropagation(); const d = { ArrowRight: 1, KeyD: 1, PageDown: 1, Space: 1, ArrowDown: 1, KeyE: 1, ArrowLeft: -1, KeyA: -1, PageUp: -1, ArrowUp: -1 }[k];
     if (k === 'Space' && e.target.tagName === 'BUTTON') return; if (k === 'KeyE' && e.repeat) return; if (d) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || !turning) turn(d); } else if (k === 'Home' || k === 'End') { e.preventDefault(); if (ready) go(k === 'Home' ? 0 : lastAt()); } else if (k === 'KeyF' && !e.repeat) { e.preventDefault(); e.stopPropagation(); if (!take.hidden) carry(); } });
-  let sized = 0, fixes = 0; const spills = () => [L, R].some((s) => { const t = s.firstChild?.querySelector?.('.tx'); return t && t.scrollHeight > t.clientHeight + 4; }); const relay = () => { const f = faces[pageAt(at)] || faces[pageAt(at) - 1], mid = at > 0 && at < lastAt(), edge = at === 0 ? 0 : 1, a = f?.from ?? faces[pageAt(at) - 1]?.from ?? 0; token++; turning?.end(); turning = null; want = null; if (drag?.sh) drag = null; fit(); const t = lay(a); at = mid ? t : edge ? lastAt() : 0; show(); };
+  let sized = 0, fixes = 0; const spills = () => [L, R].some((s) => { const t = s.firstChild?.querySelector?.('.tx'); return t && t.scrollHeight > t.clientHeight + 4; }); const relay = () => { const f = faces[pageAt(at)] || faces[pageAt(at) - 1], mid = at > 0 && at < lastAt(), edge = at === 0 ? 0 : 1, a = f?.from ?? faces[pageAt(at) - 1]?.from ?? 0; token++; sweep(); turning = null; want = null; if (drag?.sh) drag = null; fit(); const t = lay(a); at = mid ? t : edge ? lastAt() : 0; show(); };
   // 글꼴이 늦게 바뀌어 글이 넘치면 다시 나눈다
   const verify = async () => { const my = token; await frames(); if (my !== token || !id || !last || leaving || turning || drag || fixes > 3 || document.activeElement?.tagName === 'TEXTAREA' || !spills()) return; fixes++; relay(); verify(); };
   const onSize = () => { clearTimeout(sized); sized = setTimeout(() => { if (!id || !last || leaving || document.activeElement?.tagName === 'TEXTAREA') return; const w = stage.clientWidth; if (Math.abs(w - onSize.w) < 2 && Math.abs(stage.clientHeight - onSize.h) < 60) return; relay(); }, 160); };
@@ -110,12 +112,12 @@ export function createReader(host) {
   const label = () => { const mine = from === 'bag'; take.hidden = mine; take.replaceChildren(icon('bag'), h('span', { className: 'w', textContent: '주머니에 넣기' }), h('span', { className: 'n', ariaHidden: true, textContent: '넣기' }), h('kbd', { textContent: 'F' })); put.replaceChildren(h('span', { textContent: mine ? '덮기' : '제자리에 꽂기' }), h('kbd', { textContent: 'Esc' })); };
   function carry() { if (from === 'bag' || !host.take(id)) return; from = 'bag'; label(); }
   async function leave() {
-    if (leaving || !id) return; leaving = true; const my = token; if (turning) { turning.end(); turning = null; show(); } drag = null; want = null;
+    if (leaving || !id) return; leaving = true; const my = token; if (turning) { turning = null; show(); } sweep(); drag = null; want = null;
     if (at > 0 && faces.length) { const end = lastAt(), back = !single && at === end, sh = single ? sheet(faces[0], face('blank left'), true) : back ? null : sheet(faces[0], faces[2 * at - 1], b.k !== 'mag'); if (sh) { sh.set(1); if (!single) { fill(L, null); boardL.hidden = true; edgeL.style.width = 0; book.style.setProperty('--dx', '-25%'); } host.sfx('book', 0.8); await run(sh, 0, 300); } } else host.sfx('book', 0.6);
     if (my !== token) return; root.classList.add('out'); await wait(170); if (my === token) done?.(from);
   }
   // 창이 다른 까닭으로 닫혔을 때도 부른다
-  function reset() { token++; turning?.end(); turning = null; drag = null; want = null; ready = false; id = null; faces = []; leaving = false; removeEventListener('resize', onSize); document.fonts?.removeEventListener?.('loadingdone', onFont); clearTimeout(sized); fill(L, null); fill(R, null); }
+  function reset() { token++; sweep(); turning = null; drag = null; want = null; ready = false; id = null; faces = []; leaving = false; removeEventListener('resize', onSize); document.fonts?.removeEventListener?.('loadingdone', onFont); clearTimeout(sized); fill(L, null); fill(R, null); }
 
   // 책 한 권을 연다. o: {from: 'shelf'|'bag', done(from)}
   async function open(which, o = {}) {
