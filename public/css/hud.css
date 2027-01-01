@@ -466,11 +466,10 @@ body.grab,body.grab #view{cursor:grabbing}
 .tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:220px;text-align:center;will-change:transform;transform-origin:50% 100%}
 .tag .stamp{font:900 20px/1 var(--serif);color:#111;background:#fff;border:2px solid #111;border-radius:4px;outline:1px solid #fff;padding:5px 9px 7px;transform:rotate(-7deg);animation:thud .16s ease-in}
 @keyframes thud{from{transform:rotate(-7deg) scale(1.9);opacity:0}}
-.bub{position:absolute;left:0;top:0;width:max-content;max-width:232px;background:#fff;color:#111;border:1px solid #111;border-radius:10px;padding:7px 13px 8px;text-align:center;font-size:14.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;will-change:transform;transform-origin:0 0}
-.bub>span{position:relative}
-/* 꼬리: 검은 세모 위에 흰 세모. 밑변이 풍선 테두리를 덮어서 이어져 보인다 */
-.bub>i{position:absolute;left:-1px;top:-8px;width:20px;height:14px;transform-origin:0 50%;background:#111;clip-path:polygon(0 0,100% 50%,0 100%)}
-.bub>i::after{content:"";position:absolute;inset:0;background:#fff;clip-path:polygon(-2px 1.2px,calc(100% - 3.2px) 50%,-2px calc(100% - 1.2px))}
+.bub{position:absolute;left:0;top:0;width:max-content;max-width:234px;color:#111;padding:8px 14px 9px;text-align:center;font-size:14.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;will-change:transform;transform-origin:0 0}
+/* 몸통과 꼬리는 길 하나(tags.js 의 shape) */
+.bub svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;z-index:-1}
+.bub path{fill:#fff;stroke:#111;stroke-linejoin:round}
 .tag .nm{background:rgba(12,12,15,.88);color:#fff;border:1px solid rgba(201,204,211,.45);border-radius:5px;padding:3px 10px 4px;font-size:13.5px;font-weight:700;line-height:1.35}
 .tag .nm:empty{display:none}
 /* 간부는 사람이 아니라는 표시: 흰 바탕 이름표에 검은 NPC 딱지 */
