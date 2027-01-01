@@ -60,6 +60,8 @@ const SHARES_KEPT = 30;
 const SHARES_ALL = 2200; // 220명이 열 장씩
 const NOTES_KEPT = 100;
 const NOTE_GAP = 30_000;
+const VISITS_KEPT = 100;
+const VISIT_GAP = 30_000;
 const WISHES_KEPT = 300; // 새해 다짐
 const REACH = 300; // 물건을 내려놓고 집을 수 있는 거리(cm)
 const CHEER_REACH = 400;
@@ -74,6 +76,7 @@ const RATES = {
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
   wishes: [3, 10_000], wish: [3, 5000],
   notes: [3, 10_000], // 저장된 것을 통째로 읽으므로 더 엄하게
+  visits: [6, 10_000], visit: [4, 10_000], unvisit: [6, 10_000],
   cam: [6, 5000],
   ...BOARD_RATES,
   ...LIFT_RATES,
@@ -436,6 +439,7 @@ export class Office extends DurableObject {
     this.oldestDropAt = Infinity;
     this.notes = null;
     this.wishes = null;
+    this.visits = null;
     this.boards = new Boards(this);
     this.posts = new Posts(this);
     this.texts = new Texts(this, clean);
@@ -532,6 +536,7 @@ export class Office extends DurableObject {
         img BLOB NOT NULL, at INTEGER NOT NULL)`,
       'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, m TEXT NOT NULL, at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS wishes (user_id TEXT PRIMARY KEY, m TEXT NOT NULL, at INTEGER NOT NULL)', // 새해 다짐. 한 사람에 하나
+      'CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, m TEXT NOT NULL, at INTEGER NOT NULL)', // 1층 방문록
       'CREATE TABLE IF NOT EXISTS tries (h TEXT NOT NULL, at INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
       // 내려놓은 물건. i 는 든 물건 값(JSON), owner 는 올린 물건 그림의 주인. 번호를 다시 쓰지 않아야 늦은 pick 이 다른 물건을 집지 않는다.
@@ -1458,7 +1463,13 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       return json({ online: this.online.size, written: WRITES_MAX - this.writesLeft(WRITES_MAX), read: this.spent.r, stored: this.sql.databaseSize, albums: this.records.stored() });
     }
     if (path === '/api/admin/notes' && method === 'GET') {
-      return json({ list: [...this.noteList(), ...this.allWishes().map(({ by, ...n }) => ({ ...n, id: `wish:${by}`, wish: true }))].sort((a, b) => a.at - b.at) });
+      return json({
+        list: [
+          ...this.noteList(),
+          ...this.allWishes().map(({ by, ...n }) => ({ ...n, id: `wish:${by}`, wish: true })),
+          ...this.allVisits().map(({ by, ...n }) => ({ ...n, id: `visit:${n.id}`, visit: true })),
+        ].sort((a, b) => a.at - b.at),
+      });
     }
     if (path === '/api/admin/action' && method === 'POST') {
       const body = await readJson(request);
@@ -1526,6 +1537,14 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
         this.dropWish(body.id.slice(5));
         return json({ ok: true });
       }
+      if (typeof body.id === 'string' && body.id.startsWith('visit:')) {
+        const vid = Number(body.id.slice(6));
+        if (!Number.isInteger(vid) || vid <= 0) throw new Fail('bad_request');
+        this.rows('DELETE FROM visits WHERE id = ?', vid);
+        this.visits = null;
+        this.broadcast({ t: 'unvisit', id: vid });
+        return json({ ok: true });
+      }
       if (!Number.isInteger(body.id)) throw new Fail('bad_request');
       this.rows('DELETE FROM notes WHERE id = ?', body.id);
       this.notes = null;
@@ -1569,6 +1588,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       throw new Fail('bad_request');
     }
     this.invalidateUser(id);
+    this.visits = null;
     this.publishProfile(toProfile(this.userById(id)));
   }
 
@@ -1587,6 +1607,8 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.rows('DELETE FROM sprites WHERE user_id = ?', id);
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
     this.rows('DELETE FROM wishes WHERE user_id = ?', id);
+    this.rows('DELETE FROM visits WHERE user_id = ?', id);
+    this.visits = null;
     this.logins.purge(id);
     this.records.purge(id);
     this.x.purge(id);
@@ -1601,6 +1623,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.dropPackCache(id);
     this.notes = null;
     this.wishes = null;
+    this.visits = null;
   }
 
   // ---------- WebSocket ----------
@@ -2294,6 +2317,17 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
   noteList() {
     return this.allNotes().map(({ by_id, ...n }) => n);
   }
+
+  allVisits() {
+    this.visits ??= this.rows(
+      `SELECT v.id, v.user_id AS "by", u.name, u.dept, u.gen, u.rank, v.m, v.at
+       FROM visits v JOIN users u ON u.id = v.user_id
+       WHERE u.hidden = 0 AND u.banned = 0
+       ORDER BY v.id DESC LIMIT ?`,
+      VISITS_KEPT,
+    );
+    return this.visits;
+  }
 }
 
 const HANDLERS = {
@@ -2628,5 +2662,47 @@ const HANDLERS = {
     notes.push({ ...n, by_id: a.id });
     if (notes.length > NOTES_KEPT) notes.shift();
     this.broadcast({ t: 'note', n });
+  },
+
+  visits(ws) {
+    this.send(ws, { t: 'visits', list: this.allVisits() });
+  },
+
+  visit(ws, a, msg) {
+    if (!this.boards.allowed(a)) {
+      this.send(ws, { t: 'error', code: 'visit', message: '지금은 방문록을 적을 수 없어요.' });
+      return;
+    }
+    const m = clean(msg.m, LIMITS.visit);
+    const user = this.profile(a.id);
+    if (!m || !user) {
+      this.send(ws, { t: 'error', code: 'visit', message: '방문 목적을 적어 주세요.' });
+      return;
+    }
+    const now = Date.now();
+    const list = this.allVisits();
+    if (list.some((n) => n.by === a.id && n.at > now - VISIT_GAP)) {
+      this.send(ws, { t: 'error', code: 'visit', message: '방문록은 30초에 한 번 적을 수 있어요.' });
+      return;
+    }
+    if (!this.canSave(ws, a)) {
+      this.send(ws, { t: 'error', code: 'visit', message: '오늘은 방문록을 더 저장할 수 없어요.' });
+      return;
+    }
+    const { id } = this.row('INSERT INTO visits (user_id, m, at) VALUES (?, ?, ?) RETURNING id', a.id, m, now);
+    this.rows('DELETE FROM visits WHERE id <= ?', id - VISITS_KEPT);
+    const n = { id, by: a.id, name: user.name, dept: user.dept, gen: user.gen, rank: user.rank, m, at: now };
+    list.unshift(n);
+    if (list.length > VISITS_KEPT) list.pop();
+    this.broadcast({ t: 'visit', n });
+  },
+
+  unvisit(ws, a, msg) {
+    if (!Number.isInteger(msg.id) || msg.id <= 0) return;
+    const hit = this.row('SELECT id FROM visits WHERE id = ? AND user_id = ?', msg.id, a.id);
+    if (!hit) return;
+    this.rows('DELETE FROM visits WHERE id = ?', msg.id);
+    if (this.visits) this.visits = this.visits.filter((v) => v.id !== msg.id);
+    this.broadcast({ t: 'unvisit', id: msg.id });
   },
 };

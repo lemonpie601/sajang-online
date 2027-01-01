@@ -50,7 +50,7 @@ export const RANGES = { near: '주변', floor: '같은 층', all: '전체' };
 export const NEAR = 600;
 export const ALL_GAP = 8000;
 export const EMOTES = { ok: '승인', no: '반려', hi: '안녕', off: '퇴근', over: '야근', what: '?', love: '♥', clap: '짝짝' };
-export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 100, wish: 40, text: 200, groupName: 24, postTitle: 30, post: 500, comment: 200, spriteBytes: 300 * 1024, shareBytes: 180 * 1024, picBytes: 160 * 1024, videoBytes: 8 * 1024 * 1024 };
+export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 100, wish: 40, visit: 40, text: 200, groupName: 24, postTitle: 30, post: 500, comment: 200, spriteBytes: 300 * 1024, shareBytes: 180 * 1024, picBytes: 160 * 1024, videoBytes: 8 * 1024 * 1024 };
 export const GROUPS = { maxMembers: 12, kept: 80, perUser: 20 };
 // 사내게시판. page 한 번에 받는 글, keep 모두 합쳐 남기는 글, mine 한 사람 글, gap 다시 쓰기까지(ms), day 하루에 쓰는 글, comments 글당 댓글 수, cGap 댓글 간격(ms), cDay 하루 댓글 수
 export const POSTS = { page: 20, keep: 200, mine: 30, gap: 20_000, day: 10, comments: 80, cGap: 5000, cDay: 60 };
