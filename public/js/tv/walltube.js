@@ -42,8 +42,8 @@ export function createWallTube(c) {
 
   let tvVol = 0.35;
   try {
-    const saved = Number(localStorage.getItem(VOL_KEY));
-    if (Number.isFinite(saved) && saved >= 0 && saved <= 1) tvVol = saved;
+    const raw = localStorage.getItem(VOL_KEY), saved = Number(raw);
+    if (raw && Number.isFinite(saved) && saved >= 0 && saved <= 1) tvVol = saved; // 처음 온 사원은 저장된 것이 없다(null). 0으로 읽지 않게
   } catch {}
 
   const volListeners = new Set();
@@ -104,7 +104,7 @@ export function createWallTube(c) {
   let mode = 'off'; // 'off' | 'wall' | 'hear'
   let muted = false;
   const dismissed = new Map(); // tvId -> `${v}@${at}` (영상 바뀌면 자동 해제)
-  let toldLen = false, needsTap = false, ducked = false;
+  let toldLen = false, needsTap = false, hushed = false, ducked = false; // hushed: 브라우저가 소리를 막아서 그림만 나오는 중
   let lastVol = -1, lastDriftAt = 0, lastOcclAt = 0, occlClear = false, lastWalled = false;
   const occlCam = new THREE.Vector3(1e9, 1e9, 1e9);
   const lastQuad = new Float64Array(8);
@@ -116,7 +116,7 @@ export function createWallTube(c) {
   const CORNERS = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const PTS = Array.from({ length: 5 }, () => new THREE.Vector3());
   const SX = new Float64Array(4), SY = new Float64Array(4);
-  const frontList = [];
+  const frontList = [], rowPool = [], ROWS = 16, MV = new THREE.Matrix4(); // ROWS: actor.js 의 판이 세로로 나뉜 수와 같다
 
   const keyOf = (y) => `${y.v}@${y.at}`;
   const placeSec = (y) => Math.max(0, (clock() - y.at) / 1000);
@@ -143,6 +143,7 @@ export function createWallTube(c) {
 
   function toggleMute() {
     muted = !muted;
+    if (!muted && !tvVol) setVolume(0.35); // 0%인 채로 소리 켜기를 누르면 아무 소리도 안 나던 것
     G.sfx?.('ui_click');
     lastVol = -1;
     updateMuteIcon();
@@ -151,8 +152,19 @@ export function createWallTube(c) {
     }
   }
 
+  // 브라우저가 소리 나는 영상을 막으면(아이폰 등) 소리 없이 그림부터 튼다. 단추를 누르거나 게임을 만지면 소리를 켠다
+  function hush() {
+    if (!activeY || !player || !ytReady) return;
+    needsTap = hushed = true;
+    unblockBtn.hidden = false;
+    try { player.mute?.(); player.playVideo?.(); } catch {}
+  }
+  let tried = 0;
+  const touched = () => { if (hushed && tried < 2) { tried++; unlockPlay(); } };
+  for (const t of ['pointerup', 'keydown']) addEventListener(t, touched, { capture: true, passive: true });
+
   function unlockPlay() {
-    needsTap = false;
+    needsTap = hushed = false;
     unblockBtn.hidden = true;
     muted = false;
     updateMuteIcon();
@@ -162,6 +174,7 @@ export function createWallTube(c) {
         if (activeY) player.seekTo?.(placeSec(activeY), true);
         player.playVideo?.();
       } catch {}
+      setTimeout(() => { try { if (activeY && player.getPlayerState?.() === 2) hush(); } catch {} }, 900); // 그래도 막혀서 멈췄으면 그림만이라도 이어 간다
     }
     lastVol = -1;
   }
@@ -205,7 +218,7 @@ export function createWallTube(c) {
     activeId = activeVid = activeY = null;
     activeAt = 0;
     toldLen = false;
-    needsTap = false;
+    needsTap = hushed = false;
     unblockBtn.hidden = true;
     lastVol = -1;
     setMode('off');
@@ -224,7 +237,8 @@ export function createWallTube(c) {
     mount();
     const same = activeId === id && activeVid === y.v && activeAt === y.at;
     activeId = id; activeVid = y.v; activeAt = y.at; activeY = y;
-    hudTitle.textContent = `${TVS[id]?.name || 'TV'} · ${y.k || '유튜브'}`;
+    const name = `${TVS[id]?.name || 'TV'} · ${y.k || '유튜브'}`;
+    if (hudTitle.textContent !== name) hudTitle.textContent = name;
     if (same) return;
     toldLen = false;
     needsTap = false;
@@ -238,7 +252,7 @@ export function createWallTube(c) {
       try {
         player.loadVideoById({ videoId: y.v, startSeconds: p });
         hideCaptions(player);
-        if (!muted) player.unMute?.();
+        if (!muted && !hushed) player.unMute?.();
         setTimeout(() => checkBlocked(y), 2400);
         return;
       } catch {}
@@ -274,8 +288,8 @@ export function createWallTube(c) {
             if (!activeY) return;
             if (e.data === 1) {
               hideCaptions(player);
-              needsTap = false;
-              unblockBtn.hidden = true;
+              needsTap = hushed;
+              unblockBtn.hidden = !hushed;
               lastVol = -1;
               if (!toldLen && !activeY.n) {
                 try {
@@ -285,9 +299,11 @@ export function createWallTube(c) {
                 } catch {}
               }
             } else if (e.data === 0) {
+              if (activeId) dismissed.set(activeId, keyOf(activeY)); // 서버 시각보다 조금 먼저 끝나면 끝부분을 다시 틀던 것
               stop();
             }
           },
+          onAutoplayBlocked: hush,
           onError(e) {
             const msg = NO[e.data];
             if (msg) toast(`벽 TV: ${msg}`, 3200);
@@ -298,6 +314,8 @@ export function createWallTube(c) {
       });
     }).catch(() => {
       ytLoading = false;
+      // 광고를 막는 확장 프로그램 등으로 재생기를 못 받았다. 그냥 두면 프레임마다 다시 받으려 하므로, 다시 켜기를 누르거나 새 영상이 나올 때만 또 해 본다
+      if (activeId) { toast('벽 TV: 유튜브 재생기를 받지 못했어요. 광고를 막는 확장 프로그램이 있다면 잠깐 꺼 보세요.', 4200); dismissed.set(activeId, keyOf(activeY)); }
       stop();
     });
   }
@@ -326,20 +344,46 @@ export function createWallTube(c) {
     if (lastWalled) return (occlClear = false);
 
     const hw = view.w * 0.42, hh = view.h * 0.40;
-    PTS[0].copy(C).addScaledVector(N, 0.12);
     PTS[1].copy(C).addScaledVector(R, -hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[2].copy(C).addScaledVector(R, hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[3].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
     PTS[4].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
+    for (let i = 1; i < 5; i++) if (S.walled(cx, cz, PTS[i].x, PTS[i].z, PTS[i].y)) return (occlClear = false);
 
-    if (S.ray(cx, cy, cz, PTS[0].x, PTS[0].y, PTS[0].z, 0.02, 1.55) < 0.985) return (occlClear = false);
-    let blocked = 0;
-    for (let i = 1; i < 5; i++) {
-      const p = PTS[i];
-      if (S.walled(cx, cz, p.x, p.z, p.y)) return (occlClear = false);
-      if (S.ray(cx, cy, cz, p.x, p.y, p.z, 0.02, 1.55) < 0.985) blocked++;
+    // 샌드백, 기둥처럼 높은 물건은 적어 두었다가 그 모양만큼만 영상을 오려 낸다(coverOf)
+    tall.length = 0;
+    const x0 = Math.min(cx, PTS[1].x, PTS[2].x), x1 = Math.max(cx, PTS[1].x, PTS[2].x), z0 = Math.min(cz, PTS[1].z, PTS[2].z), z1 = Math.max(cz, PTS[1].z, PTS[2].z);
+    for (const o of S.near(x0, z0, x1, z1)) if (!o.wall && o.top >= 1.55 && o.y0 < C.y + view.h / 2) tall.push(o);
+    return (occlClear = true);
+  }
+
+  /* ── 높은 물건에 가린 자리 ── 물건의 네모 기둥을 카메라에서 TV 면으로 비춘 그림자를 재생기의 px 로 구한다 */
+  const tall = [], BOX = Array.from({ length: 8 }, () => new THREE.Vector3());
+  const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const hull = (l) => { // 점들을 감싸는 볼록한 테두리
+    l.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = (q) => { const o = []; for (const p of q) { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (p[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (p[0] - o.at(-2)[0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
+    return [...half(l), ...half([...l].reverse())];
+  };
+  const inside = (l) => { // 화면(0~W, 0~H) 밖은 잘라 낸다
+    for (const [k, lim, sign] of [[0, 0, 1], [0, W, -1], [1, 0, 1], [1, H, -1]]) { const o = []; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length], da = (a[k] - lim) * sign, db = (b[k] - lim) * sign; if (da >= 0) o.push(a); if (da * db < 0) { const t = da / (da - db); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } l = o; if (l.length < 3) return []; }
+    return l;
+  };
+  const areaOf = (l) => { let a = 0; for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+  let clipNow = '';
+  const setClip = (t) => { if (t !== clipNow) box.style.clipPath = clipNow = t; };
+  // 가린 비율(0~1)을 돌려주고, 가린 만큼 재생기를 오려 낸다
+  function coverOf(view) {
+    if (!tall.length) { setClip(''); return 0; }
+    const eye = D.dot(N), lim = eye - 0.06; let polys = [];
+    for (const o of tall) {
+      let far = false; for (let i = 0; i < 8; i++) { const u = i & 1 ? o.hw : -o.hw, v = i & 2 ? o.hd : -o.hd, q = BOX[i].set(o.x + u * o.cs + v * o.sn, i & 4 ? o.top : Math.max(0, o.y0), o.z - u * o.sn + v * o.cs).sub(C), f = q.dot(N); if (f > 0.05) far = true; if (f < 0) q.addScaledVector(N, -f); }
+      if (!far) continue; const pts = [], add = (q, f) => { const t = eye / (eye - f), x = D.dot(R) + (q.dot(R) - D.dot(R)) * t, y = D.dot(U) + (q.dot(U) - D.dot(U)) * t; pts.push([(x / view.w + 0.5) * W, (0.5 - y / view.h) * H]); };
+      for (const [a, b] of EDGES) { const p = BOX[a], q = BOX[b], fa = p.dot(N), fb = q.dot(N); if (fa <= lim) add(p, fa); if (fb <= lim) add(q, fb); if ((fa - lim) * (fb - lim) < 0) add(V.lerpVectors(p, q, (lim - fa) / (fb - fa)), lim); }
+      if (pts.length < 3) continue; const l = inside(hull(pts)); if (l.length > 2) polys.push(l);
     }
-    return (occlClear = blocked < 2);
+    for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { const lo = (l, k) => Math.min(...l.map((p) => p[k])), hi = (l, k) => Math.max(...l.map((p) => p[k])), a = polys[i], b = polys[j]; if (lo(a, 0) < hi(b, 0) && hi(a, 0) > lo(b, 0) && lo(a, 1) < hi(b, 1) && hi(a, 1) > lo(b, 1)) { polys[i] = hull([...a, ...b]); polys.splice(j, 1); j = i; } } // 겹친 것은 하나로
+    let sum = 0; for (const l of polys) sum += areaOf(l);
+    setClip(polys.length ? `path(evenodd,"M0 0H${W}V${H}H0Z${polys.map((l) => `M${l.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}Z`).join('')}")` : ''); return sum / (W * H);
   }
 
   // TV 앞에 선 NPC·다른 사원·내 3인칭 캐릭터를 TV 사각형 영역 안에서만 영상 위에 합성한다
@@ -358,43 +402,24 @@ export function createWallTube(c) {
     if (actorFront <= -0.04) return;
 
     b.root.updateMatrixWorld();
-    const mw = b.mesh.matrixWorld;
-    const hop = b.u?.uHop?.value || 0, sq = b.u?.uSquash?.value || 0;
-    const lx = 0.5 * (1 - sq * 0.6), yT = 1 + sq + hop, yB = hop;
-
-    // 로컬 평면 (-lx..+lx, yB..yT) → 카메라 공간
-    P0.set(-lx, yT, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
-    P1.set(lx, yT, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
-    P2.set(-lx, yB, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
-    P3.set(lx, yB, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
-
-    const zMax = Math.max(P0.z, P1.z, P2.z, P3.z);
-    if (P0.z >= -0.08 || P1.z >= -0.08 || zMax <= tvFarZ) return;
-
-    // 아래쪽 발이 카메라 뒤로 넘어간 근접 상태면 z = -0.08 평면에서 위쪽(머리/상체)만 잘라 투영
-    let crop = 1;
-    if (P2.z >= -0.08 || P3.z >= -0.08) {
-      const tL = P2.z >= -0.08 ? (-0.08 - P0.z) / (P2.z - P0.z) : 1;
-      const tR = P3.z >= -0.08 ? (-0.08 - P1.z) / (P3.z - P1.z) : 1;
-      crop = Math.max(0.05, Math.min(1, tL, tR));
-      P2.lerpVectors(P0, P2, crop);
-      P3.lerpVectors(P1, P3, crop);
+    // 3D 에서는 숨쉬기, 걷기, 기울기로 그림이 휜다(actor.js 의 VERT). 같은 셈으로 가로띠를 나눠 그려야 TV 테두리에서 몸이 어긋나지 않는다
+    const u = (k) => b.u?.[k]?.value || 0, t = u('uT'), still = 1 - u('uWalk'), br = Math.sin(t * 2.1) * 0.5 + 0.5, sq = u('uSquash'), droop = u('uDroop'), sit = u('uSit');
+    const ky = 1 + 0.012 * br * still + sq, kx = 0.5 * (1 - 0.008 * br * still - sq * 0.6), bow = u('uSway') + Math.sin(t * 1.3) * 0.006 + droop * Math.sin(t * 1.1) * 0.012, lean = u('uLean'), jit = Math.sin(t * 46) * u('uShake') * 0.012, hop = u('uHop');
+    MV.multiplyMatrices(camera.matrixWorldInverse, b.mesh.matrixWorld);
+    const rows = (rowPool[frontList.length] ||= new Float64Array((ROWS + 1) * 4)); let n = 0, z0 = 0, z1 = 0, bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+    for (let i = 0; i <= ROWS; i++) {
+      const y = 1 - i / ROWS, up = y * y, k = Math.max(0, Math.min(1, (0.37 - y) / 0.18)), ox = up * bow + y * lean + jit, oy = y * ky - droop * up * 0.06 + hop, oz = sit * k * k * (3 - 2 * k) * 0.4;
+      P0.set(ox - kx, oy, oz).applyMatrix4(MV); P1.set(ox + kx, oy, oz).applyMatrix4(MV); if (P0.z >= -0.08 || P1.z >= -0.08) break; // 카메라 뒤로 넘어간 아래쪽은 그리지 않는다
+      z1 = (P0.z + P1.z) / 2; if (!i) z0 = z1; P0.applyMatrix4(camera.projectionMatrix); P1.applyMatrix4(camera.projectionMatrix);
+      const xl = (P0.x * 0.5 + 0.5) * vw, yl = (-P0.y * 0.5 + 0.5) * vh, xr = (P1.x * 0.5 + 0.5) * vw, yr = (-P1.y * 0.5 + 0.5) * vh; rows[i * 4] = xl; rows[i * 4 + 1] = yl; rows[i * 4 + 2] = xr; rows[i * 4 + 3] = yr; n = i;
+      bx0 = Math.min(bx0, xl, xr); bx1 = Math.max(bx1, xl, xr); by0 = Math.min(by0, yl, yr); by1 = Math.max(by1, yl, yr);
     }
-
-    const viewZ = (P0.z + P1.z + P2.z + P3.z) * 0.25;
-    if (viewZ <= tvFarZ) return;
-
-    const proj = (p) => {
-      V.copy(p).applyMatrix4(camera.projectionMatrix);
-      return [(V.x * 0.5 + 0.5) * vw, (-V.y * 0.5 + 0.5) * vh];
-    };
-    const [x0, y0] = proj(P0), [x1, y1] = proj(P1), [x2, y2] = proj(P2), [x3, y3] = proj(P3);
-    const bx0 = Math.min(x0, x1, x2, x3), bx1 = Math.max(x0, x1, x2, x3);
-    const by0 = Math.min(y0, y1, y2, y3), by1 = Math.max(y0, y1, y2, y3);
+    const viewZ = (z0 + z1) / 2;
+    if (n < 1 || viewZ <= tvFarZ) return;
     if (bx1 < minX - 2 || bx0 > maxX + 2 || by1 < minY - 2 || by0 > maxY + 2) return;
 
     const tint = b.u?.tint?.value;
-    frontList.push({ img, iw, ih, crop, fade, tint, viewZ, x0, y0, x1, y1, x2, y2 });
+    frontList.push({ img, iw, ih, fade, tint, viewZ, rows, n });
   }
 
   function renderFrontActors(minX, minY, maxX, maxY, tvFarZ, vw, vh) {
@@ -455,7 +480,7 @@ export function createWallTube(c) {
     if (frontList.length > 1) frontList.sort((a, b) => a.viewZ - b.viewZ);
     for (let i = 0; i < frontList.length; i++) {
       const it = frontList[i];
-      const sh = Math.max(1, it.ih * it.crop);
+      const sh = it.ih;
       let src = it.img;
       // 어두운 방이나 밤일 때만 WebGL 조명에 맞춰 살짝 어둡게 보정
       const lum = it.tint ? Math.pow(Math.max(0.05, Math.min(1, (it.tint.r + it.tint.g + it.tint.b) / 3)), 0.45) : 1;
@@ -472,16 +497,16 @@ export function createWallTube(c) {
         tintCtx.fillRect(0, 0, tw, th);
         src = tintCv;
       }
-      const sw = src === tintCv ? src.width : it.iw;
-      const dh = src === tintCv ? src.height : sh;
-      const a = (it.x1 - it.x0) / sw, b0 = (it.y1 - it.y0) / sw;
-      const c0 = (it.x2 - it.x0) / dh, d = (it.y2 - it.y0) / dh;
-      frontCtx.save();
-      frontCtx.globalAlpha = it.fade;
-      frontCtx.transform(a, b0, c0, d, it.x0 - bx, it.y0 - by);
-      if (src === tintCv) frontCtx.drawImage(src, 0, 0);
-      else frontCtx.drawImage(src, 0, 0, it.iw, sh, 0, 0, it.iw, sh);
-      frontCtx.restore();
+      const sw = src === tintCv ? src.width : it.iw, dh = (src === tintCv ? src.height : sh) / ROWS, r = it.rows;
+      for (let k = 0; k < it.n; k++) {
+        const o = k * 4, top = Math.min(r[o + 1], r[o + 3]), low = Math.max(r[o + 5], r[o + 7]); if (low < by - 1 || top > by2 + 1) continue;
+        const more = k < it.n - 1 ? 1 : 0; // 띠 사이에 금이 보이지 않게 한 줄 겹친다
+        frontCtx.save();
+        frontCtx.globalAlpha = it.fade;
+        frontCtx.transform((r[o + 2] - r[o]) / sw, (r[o + 3] - r[o + 1]) / sw, (r[o + 4] - r[o]) / dh, (r[o + 5] - r[o + 1]) / dh, r[o] - bx, r[o + 1] - by);
+        frontCtx.drawImage(src, 0, k * dh, sw, dh + more, 0, 0, sw, dh + more);
+        frontCtx.restore();
+      }
     }
     frontCtx.restore();
   }
@@ -538,6 +563,7 @@ export function createWallTube(c) {
     if (Math.max(topW, botW) < 32 || Math.max(leftH, rightH) < 18) return false;
 
     if (S && !checkWallOcclusion(view, S)) return false;
+    if (coverOf(view) > 0.9) return false;
 
     let diff = 0;
     for (let i = 0; i < 4; i++) {
@@ -558,7 +584,7 @@ export function createWallTube(c) {
   function update() {
     if (document.hidden) return;
     const curFl = fl();
-    if (!curFl || !G.me?.prof || G.pc?.calm || dlgEl?.classList.contains('tw')) {
+    if (!curFl || !G.me?.prof || G.pc?.calm || (dlgEl?.open && dlgEl.classList.contains('tw'))) {
       if (activeId) stop();
       return;
     }
@@ -571,7 +597,7 @@ export function createWallTube(c) {
       if (!y) continue;
       t ||= clock();
       if (over(y, t) || dismissed.get(v.id) === keyOf(y)) continue;
-      const d = v.off.position.distanceTo(camera.position);
+      const d = v.off.position.distanceTo(camera.position) - (v.id === activeId ? 0.6 : 0); // 두 TV의 가운데에서 이리저리 바뀌지 않게
       if (d < bestDist) { bestDist = d; bestView = v; bestY = y; }
     }
 
@@ -592,12 +618,14 @@ export function createWallTube(c) {
     }
 
     // 거리 기반 공간 음량 + 전용 TV 볼륨 슬라이더(tvVol) 반영
+    bestDist = bestView.off.position.distanceTo(camera.position);
     const u = Math.max(0, Math.min(1, 1 - (bestDist - NEAR_FULL) / (MAX_HEAR - NEAR_FULL)));
     let att = u * u;
     if (!onWall && lastWalled) att *= 0.35;
 
     const musicBusy = Boolean(G.music?.state?.playing);
-    const vol = muted || musicBusy ? 0 : Math.min(68, Math.round(att * tvVol * 75));
+    const whole = Math.min(1, Math.max(0, (G.settings?.master ?? 0.4) / 0.4)); // 설정의 전체 소리를 줄이거나 끄면 TV도 따른다. 처음 값(40%)에서는 그대로
+    const vol = muted || hushed || musicBusy ? 0 : Math.min(68, Math.round(att * tvVol * 75 * whole));
 
     if (player && ytReady && Math.abs(vol - lastVol) >= 1) {
       lastVol = vol;
@@ -635,5 +663,6 @@ export function createWallTube(c) {
     get mode() { return mode; },
     get muted() { return muted; },
     covers(id) { return activeId === id && mode === 'wall'; },
+    isOff(id) { const y = liveTube(id); return !!y && dismissed.get(id) === keyOf(y); },
   };
 }

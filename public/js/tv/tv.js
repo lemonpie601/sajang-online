@@ -138,7 +138,7 @@ export function createTv(c) {
     find(put, seated) {
       const p = me.pos, t = clock(); for (const v of views) { if (v.fl !== c.fl() || !all.get(v.id).on) continue; const q = v.mesh.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 9 || d < 0.1) continue; const sh = shown(v.id), y = sh.c === 'tube' && sh.y && !over(sh.y, t), sit = seated && d < TV.reach / 100 - 0.2; if (!y && !sit) continue; const k = 1 - 0.35 / d; if (c.space().ray(p.x, p.y + 1.35, p.z, p.x + dx * k, p.y + 1.35, p.z + dz * k, 0, 1.9) < 1 || c.space().walled(p.x, p.z, q.x, q.z)) continue;
         const at = [p.x + dx / d * 0.3, p.z + dz / d * 0.3];
-        if (y) {
+        if (y && (wall.activeId === v.id || wall.isOff(v.id))) {
           const live = wall.activeId === v.id;
           put(...at, 1, { id: 'tube', turn: -1, y: p.y + 1.35, label: !live ? '벽 TV 영상 다시 켜기' : wall.muted ? 'TV 소리 켜기' : 'TV 소리 음소거', w: seated ? -0.6 : 0.4, run: () => (live ? wall.toggleMute() : wall.allow(v.id)) });
         }
