@@ -128,7 +128,7 @@ export function createTv(c) {
       if (net.solo) { const v = tubeId(url); if (!v) throw new Error('유튜브 영상 주소를 확인해 주세요.'); alone(s, { c: 'tube', y: { v, k: '유튜브 영상', a: '', at: clock(), n: 0, by: me.id, name: me.prof.name } }); return true; }
       await net.api('/api/tube', { method: 'POST', body: { s, url } }); return true;
     },
-    allowWall: (s) => wall.allow(s), toggleMute: () => wall.toggleMute(), get wallMuted() { return wall.muted; }, get wallId() { return wall.activeId; },
+    allowWall: (s) => wall.allow(s), toggleMute: () => wall.toggleMute(), setVolume: (v) => wall.setVolume(v), onVolume: (fn) => wall.onVolume(fn), get wallVolume() { return wall.volume; }, get wallMuted() { return wall.muted; }, get wallId() { return wall.activeId; },
     async report(by, reason, what) { await net.api('/api/report', { method: 'POST', body: { id: by, reason, ...what } }); G.hide(by, true); poke(); screen?.changed(); },
     // 리모컨 창과 유튜브 창
     async open(s) { try { const m = await import('./remote.js'); load().catch(() => {}); if (me.prof && near(s)) m.open(tv, G, s, (x) => { screen = x; }); } catch (e) { console.error(e); toast('리모컨을 열지 못했어요. 잠시 뒤에 다시 해 주세요.'); } },

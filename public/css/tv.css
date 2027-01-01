@@ -183,3 +183,25 @@ dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb)
   #tvWall[data-mode=pip] .twLiveBox{top:calc(62px + var(--st));right:calc(10px + var(--sr));width:200px}
   #tvWall[data-mode=pip] .twLiveFrame{width:200px;height:113px}
 }
+.twLiveFoot{display:none;align-items:center;gap:6px;height:28px;padding:0 8px;background:rgba(16,17,20,.96);border-top:1px solid rgba(201,204,211,.2);color:#cfd1d8}
+.twLiveFoot .ic{width:14px;height:14px;flex:none}
+.twVolRange{flex:1;min-width:0;height:22px!important}
+#tvWall[data-mode=pip] .twLiveFoot{display:flex}
+
+/* 벽 TV 볼륨 조절 바 (HUD 왼쪽 & TV 리모컨 내부) */
+#tvVolHud{display:grid;gap:4px;width:min(240px,68vw);padding:7px 9px;background:rgba(16,17,20,.9);border:1px solid var(--silver);border-radius:11px;box-shadow:var(--lift);pointer-events:auto;color:var(--ink);font-size:12px}
+.tvHudTop{display:flex;align-items:center;gap:6px;min-width:0}
+.tvHudTop .ic{width:15px;height:15px;color:#38bdf8;flex:none}
+.tvHudName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.tvHudRow{display:flex;align-items:center;gap:6px}
+.tvHudRange{flex:1;min-width:0;height:24px!important}
+.tvHudPct{flex:none;width:36px;text-align:right;font-size:11.5px;color:var(--silver);font-variant-numeric:tabular-nums}
+.tvHudBtn{flex:none;width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:#fff}
+.tvHudBtn:hover{background:rgba(255,255,255,.18)}
+.tvHudBtn .ic{width:14px;height:14px}
+
+.tvVolBox{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--hair);border-radius:8px;background:#111216}
+.tvVolBox input[type=range]{flex:1;min-width:0;height:28px}
+.tvVolBox b{flex:none;min-width:38px;text-align:right;font-size:12.5px;color:var(--silver);font-variant-numeric:tabular-nums}
+.tvVolMute{flex:none;width:32px;height:32px;min-height:0;padding:0;border-radius:6px;background:none;border-color:transparent}
+.tvVolMute .ic{width:17px;height:17px}

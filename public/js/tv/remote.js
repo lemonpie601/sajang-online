@@ -20,7 +20,20 @@ export function open(tv, G, id, bind) {
   /* ── 지금 나오는 화면 ── */
   const cv = h('canvas', { width: 640, height: 360, role: 'img' }), off = h('p', { className: 'tvOff', textContent: '화면이 꺼져 있어요' }), now = h('b'), by = h('small'), own = h('div', { className: 'tvOwn' });
   const pow = btn('power', '', () => { sfx('switch'); tv.power(id); }, 'tvPow'), acts = h('div', { className: 'tvActs' }, ...(staff ? [btn('image', '내 사진 올리기', () => { sfx(); photos(); }, 'main'), btn('pen', '전광판 쓰기', () => { sfx(); led(); }), btn('film', '유튜브 틀기', () => { sfx(); tube(); })].filter(Boolean) : [h('p', { className: 'note', textContent: '사진과 글은 정식 사원만 올릴 수 있어요. 채널은 누구나 바꿀 수 있어요.' })]));
-  const left = h('div', { className: 'tvLeft' }, h('div', { className: 'tvSet' }, cv, off), h('div', { className: 'tvNow' }, h('p', {}, now, by), pow), own, acts), right = h('div', { className: 'tvRight' });
+  const volPct = h('b', { textContent: tv.wallMuted ? '음소거' : `${Math.round(tv.wallVolume * 100)}%` });
+  const volInput = h('input', {
+    type: 'range', min: 0, max: 100, value: Math.round(tv.wallVolume * 100), 'aria-label': 'TV 음량',
+    oninput: () => tv.setVolume(Number(volInput.value) / 100),
+  });
+  const volMute = h('button', { type: 'button', className: 'tvVolMute', 'aria-label': 'TV 음소거', onclick: () => tv.toggleMute() }, icon(tv.wallMuted ? 'eyeoff' : 'sound'));
+  const unsubVol = tv.onVolume((v, m) => {
+    volInput.value = String(Math.round(v * 100));
+    volPct.textContent = m ? '음소거' : `${Math.round(v * 100)}%`;
+    volMute.replaceChildren(icon(m ? 'eyeoff' : 'sound'));
+    volMute.setAttribute('aria-pressed', String(m));
+  });
+  const volRow = h('div', { className: 'tvVolBox' }, volMute, volInput, volPct);
+  const left = h('div', { className: 'tvLeft' }, h('div', { className: 'tvSet' }, cv, off), h('div', { className: 'tvNow' }, h('p', {}, now, by), pow), volRow, own, acts), right = h('div', { className: 'tvRight' });
   function status() {
     const s = st(), c = tv.what(id), auto = s.c === 'auto'; left.classList.toggle('off', !s.on); off.hidden = !!s.on; now.textContent = CHANNELS[auto ? c : s.c][0]; by.textContent = !s.on ? '' : auto ? '알아서 돌리는 중이에요' : s.name ? `${s.name} 사원이 틀었어요` : ''; pow.lastChild.textContent = s.on ? '끄기' : '켜기'; cv.setAttribute('aria-label', `지금 나오는 화면: ${now.textContent}`);
     const say = c === 'led' && s.m ? { k: 'led', by: s.mb, name: s.mn, t: '전광판 글' } : c === 'tube' && s.y ? { k: 'tube', by: s.y.by, name: s.y.name, t: '영상' } : null, l = [];
@@ -90,5 +103,5 @@ export function open(tv, G, id, bind) {
     if (n % 10 === 0) status();
   }
   bind({ id, changed() { if (!alive) return; status(); page?.on?.(); if (page?.name === 'home' && !!st().y !== !!right.querySelector('[data-c=tube]') && (tab === 'all' || tab === 'staff')) page.refill(); } });
-  openWindow(`${TVS[id].name} TV`, h('div', { className: 'tvBox' }, left, right), { kind: 'tv dark', close: () => { alive = false; clearInterval(loop); for (const u of urls) URL.revokeObjectURL(u); bind(null); } }); home(); status(); draw(); loop = setInterval(tick, 100); tv.load().then(() => { if (alive) { draw(); tick(); } }, () => alive && toast('채널 그림을 받지 못했어요. 잠시 뒤에 다시 열어 주세요.'));
+  openWindow(`${TVS[id].name} TV`, h('div', { className: 'tvBox' }, left, right), { kind: 'tv dark', close: () => { alive = false; unsubVol(); clearInterval(loop); for (const u of urls) URL.revokeObjectURL(u); bind(null); } }); home(); status(); draw(); loop = setInterval(tick, 100); tv.load().then(() => { if (alive) { draw(); tick(); } }, () => alive && toast('채널 그림을 받지 못했어요. 잠시 뒤에 다시 열어 주세요.'));
 }
