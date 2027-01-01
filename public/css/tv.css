@@ -77,7 +77,38 @@ dialog.tv{width:min(1060px,96vw);height:min(690px,calc(100dvh - 32px - var(--kb)
 .tvFound small{font-size:13.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tv .tvRight .foot{margin:22px -24px 0}
 
-/* ── 유튜브 같이 보기 ── 재생기 위에는 아무것도 두지 않는다. 알림도 이때는 대화 쪽에 뜬다 */
+/* ── 벽 TV의 유튜브 ── wall.js 가 재생기를 TV 화면 자리에 맞춰 기울인다. 이름표보다 위, 단추보다 아래. 작은 화면일 때는 단추보다도 위 */
+#tube{position:fixed;left:0;top:0;width:0;height:0;z-index:3}
+#tube.mini{z-index:6}
+#tube[hidden]{display:none}
+.tbShow{position:absolute;left:0;top:0;transform-origin:0 0;background:#000;pointer-events:none;overflow:hidden;backface-visibility:visible}
+.tbShow.tap{pointer-events:auto}
+.mini .tbShow{pointer-events:auto;box-shadow:0 0 0 1px #3a3b43,0 12px 30px -8px rgba(0,0,0,.7)}
+.reel,.reel>*{display:block;width:100%;height:100%;border:0}
+.tbBar{position:absolute;left:0;top:0;display:none;align-items:center;gap:2px;height:44px;padding-left:12px;background:rgba(13,13,16,.94);color:#f4f4f6;box-shadow:0 0 0 1px #3a3b43}
+.mini .tbBar{display:flex}
+.tbBar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:650}
+.tbBar button{flex:none;width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:none;color:inherit}
+.tbBar button:hover{background:rgba(244,244,246,.12)}
+.tbOff{opacity:0!important;transition:opacity .16s}
+.tbMini #phPing{top:calc(360px + var(--st))}
+.tbLow #toast{top:auto!important;bottom:calc(84px + var(--sb) + var(--kb))}
+#tbVol{position:absolute;left:50%;bottom:calc(var(--gap) + var(--sb));transform:translateX(-50%);display:flex;align-items:center;height:44px;border:1px solid var(--rim);border-radius:6px;background:var(--plate);color:#f4f4f6;pointer-events:auto;animation:show .16s var(--ease,ease-out)}
+#tbVol[hidden]{display:none}
+#tbVol button{display:flex;align-items:center;gap:7px;min-height:42px;padding:0 11px;border:0;border-radius:5px;background:none;color:inherit}
+#tbVol button:hover{background:rgba(244,244,246,.12)}
+#tbVol .ic{width:19px;height:19px}
+#tbVol .bars{display:flex;align-items:flex-end;gap:3px;height:16px}
+#tbVol .bars i{width:4px;border-radius:1px;background:#5a5c66}
+#tbVol .bars i:nth-child(1){height:5px}#tbVol .bars i:nth-child(2){height:8px}#tbVol .bars i:nth-child(3){height:10px}#tbVol .bars i:nth-child(4){height:13px}#tbVol .bars i:nth-child(5){height:16px}
+#tbVol .bars i.on{background:#f4f4f6}
+#tbVol .say{padding:0 14px 0 4px;font-size:14px;font-weight:650;white-space:nowrap}
+#tbVol .say:empty{display:none}
+#tbVol kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch #tbVol{bottom:calc(74px + var(--sb))}
+.touch #tbVol kbd{display:none}
+
+/* ── 유튜브 크게 보기 ── 재생기 위에는 아무것도 두지 않는다. 알림도 이때는 대화 쪽에 뜬다 */
 dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb) - var(--vt)));max-height:none;--edge:#3a3b43}
 .tw #dlgBody{padding:0;overflow:hidden}
 .tw #dlgBody::after{display:none}

@@ -1,21 +1,31 @@
-// TV 리모컨과 같이 보기 창의 모습들. phone.html 의 do=tv, tv:photos, tv:check, tv:led, tv:tube, tv:find, tv:watch, tv:report, tv:off, tv:trainee, tv:solo 에서 쓴다. tab=fun 묶음, v= 영상 번호, on=fish 나오는 채널
+// TV 리모컨과 같이 보기 창의 모습들. phone.html 의 do=tv, tv:photos, tv:check, tv:led, tv:tube, tv:find, tv:watch, tv:report, tv:off, tv:trainee, tv:solo 에서 쓴다. tv:wall 은 벽 TV에서 진짜 영상이 나오는 모습: d=2.6 거리, side=0 옆으로, turn=0 고개, v=1 1인칭, f=2F&tv=strategy 다른 TV. tab=fun 묶음, vid= 영상 번호, on=fish 나오는 채널
 const q = new URLSearchParams(location.search);
 // 그림 예시: 가로, 세로, 정사각형
 function shot(w, h, a, b, t) {
   const v = document.createElement('canvas'); v.width = w; v.height = h; const g = v.getContext('2d'), l = g.createLinearGradient(0, 0, w, h); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(w * 0.7, h * 0.28, Math.min(w, h) * 0.12, 0, 7); g.fill(); g.fillStyle = 'rgba(20,24,34,.6)'; g.beginPath(); g.moveTo(0, h); g.lineTo(w * 0.35, h * 0.5); g.lineTo(w * 0.6, h * 0.8); g.lineTo(w * 0.8, h * 0.6); g.lineTo(w, h); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${Math.min(w, h) * 0.09}px sans-serif`; g.textAlign = 'center'; g.fillText(t, w / 2, h * 0.92); return v;
 }
+// 벽 TV 앞에 선다. 시험할 때 다른 자리로 옮겨 볼 수 있게 c.stand 로도 둔다
+function stand(c, G, s, { d = 2.6, side = 0, turn = 0, up = 0.02 } = {}) {
+  const v = [...G.tv.views].find((x) => x.id === s && x.fl === G.state.fl), p = v.mesh.position, n = new p.constructor(0, 0, 1).applyQuaternion(v.mesh.quaternion), me = G.me, x = p.x + n.x * d + n.z * side, z = p.z + n.z * d - n.x * side, [a, b] = G.state.space.snap(x, z); me.pos.set(a, 0, b); me.vel.set(0, 0, 0); me.heading = Math.atan2(p.x - a, p.z - b) + turn; G.turn(me.heading + Math.PI, up); return [a, b];
+}
 export async function openTv(c, G, mode, step) {
+  if (mode === 'wall') return openWall(c, G, step);
   const doc = c.document, act = G.state.fl.acts.find((a) => a.type === 'tv'), s = act.tv, now = Date.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), press = (sel, t) => [...doc.querySelectorAll(sel)].find((b) => b.textContent.includes(t))?.click();
   const view = [...G.tv.views].find((v) => v.id === s), p = view.mesh.position; G.me.pos.set(p.x + 1, 0, p.z); step(10); if (mode === 'trainee') G.me.prof.rank = 'trainee';
   if (mode !== 'solo') { G.net.solo = false; G.net.live = true; G.net.send = () => {}; G.net.api = async (u) => (u.startsWith('/api/tube/find') ? { list: [['M7lc1UVf-VE', '유튜브 재생기 예시 영상', 'YouTube Developers'], ['aqz-KE-bpKQ', '이름이 아주아주 길어서 두 줄로 넘어가는 영상의 제목은 이렇게 보여요 끝까지', '긴 이름의 채널'], ['jNQXAC9IVRw', '동물원에서', '첫 영상']].map(([v, k, a]) => ({ v, k, a })) } : {}); const f = c.fetch.bind(c); c.fetch = (u, o) => (u === '/api/config' ? Promise.resolve(new Response(JSON.stringify({ tube: mode === 'find' }))) : f(u, o)); }
   const on = q.get('on') || (mode === 'watch' ? 'tube' : mode === 'led' ? 'led' : 'photos'), l = mode === 'solo' ? [] : [{ id: 'a'.repeat(16), by: 'x0', name: '초코', dept: 'strategy', w: 1200, h: 800, at: now - 4e5, img: shot(1200, 800, '#7f9cc0', '#e8c7a0', '옥상에서') }, { id: 'b'.repeat(16), by: G.me.id, name: '버튼', dept: 'creative', w: 900, h: 1200, at: now - 9e6, img: shot(900, 1200, '#3a4a5c', '#a06a5a', '내 책상') }, { id: 'c'.repeat(16), by: 'x1', name: '이름이아주긴사원입니다', dept: 'facility', w: 1000, h: 1000, at: now - 9e7, img: shot(1000, 1000, '#2f6b52', '#d8d3b8', '화분') }];
-  G.net.emit('tv', { s, on: mode === 'off' ? 0 : 1, c: on, at: now - 3000, by: 'x0', name: '초코', p: null, m: '다섯 시에 옥상에서 만나요', mb: mode === 'led' ? G.me.id : 'x0', mn: mode === 'led' ? '버튼' : '초코', l, y: { v: q.get('v') || 'M7lc1UVf-VE', k: '유튜브 재생기 예시 영상', a: 'YouTube Developers', by: 'x0', at: now - 20_000, n: 0, name: '초코' } });
+  G.net.emit('tv', { s, on: mode === 'off' ? 0 : 1, c: on, at: now - 3000, by: 'x0', name: '초코', p: null, m: '다섯 시에 옥상에서 만나요', mb: mode === 'led' ? G.me.id : 'x0', mn: mode === 'led' ? '버튼' : '초코', l, y: { v: q.get('vid') || 'aqz-KE-bpKQ', k: '유튜브 재생기 예시 영상', a: 'YouTube Developers', by: 'x0', at: now - 20_000, n: 0, name: '초코' } });
   if (mode === 'watch') { await G.tv.watch(s); for (const [id, m] of [['x0', '이 장면 좋아요'], ['x1', '소리 줄이는 건 어디서 해요?'], ['x0', '재생기 아래에 있어요. 폰이면 옆의 단추로 줄여도 돼요']]) { await wait(200); G.net.emit('chat', { id, m, r: 'floor' }); } return; }
   await G.tv.open(s); await wait(300); if (q.get('tab')) press('.tvTabs button', { work: '업무', staff: '사원', fun: '재미', calm: '쉬는' }[q.get('tab')] || q.get('tab'));
   if (mode === 'photos' || mode === 'check') press('.tvActs button', '사진'); if (mode === 'led') press('.tvActs button', '전광판'); if (mode === 'tube' || mode === 'find') press('.tvActs button', '유튜브'); if (mode === 'report') press('.tvOwn button, .tvHung button', '신고');
   if (mode === 'check') { await wait(200); const v = shot(900, 1200, '#3a4a5c', '#a06a5a', '내 책상'), b = await new Promise((ok) => v.toBlob(ok, 'image/jpeg', 0.8)), d = new c.DataTransfer(); d.items.add(new c.File([b], 'a.jpg', { type: 'image/jpeg' })); const i = doc.querySelector('.tvFrom input[type=file]'); i.files = d.files; i.dispatchEvent(new c.Event('change')); }
   if (mode === 'find') { await wait(400); const i = doc.querySelector('.tvForm.find input'); i.value = '예시'; doc.querySelector('.tvForm.find').dispatchEvent(new c.Event('submit', { cancelable: true, bubbles: true })); doc.activeElement.blur(); }
+}
+async function openWall(c, G, step) {
+  const f = q.get('f') || '1F', s = q.get('tv') || 'lounge', now = Date.now(), num = (k, d) => (q.has(k) ? +q.get(k) : d); G.net.solo = false; G.net.live = true; G.net.send = () => {}; G.prepare(f); while (!G.ready(f)) step(1); if (G.me.f !== f) G.go(f); step(5);
+  G.setView(num('v', 1)); c.stand = (o) => stand(c, G, s, o); c.stand({ d: num('d', 2.6), side: num('side', 0), turn: num('turn', 0) });
+  c.tube = (o = {}) => G.net.emit('tv', { s, on: 1, c: 'tube', at: now, by: 'x0', name: '초코', p: null, m: '', mb: null, mn: '', l: [], y: { v: q.get('vid') || 'aqz-KE-bpKQ', k: '유튜브 재생기 예시 영상', a: '예시 채널', by: 'x0', at: now - num('at', 20) * 1000, n: 0, name: '초코' }, ...o }); c.tube();
 }
 // 채널을 모두 늘어놓기: do=tv:sheet
 export async function sheet(c, G) { const { CHANNELS } = await c.eval('(u) => import(u)')(new URL('js/tv/core.js', c.location.href).href); await G.tv.load(); const o = document.createElement('div'); o.style.cssText = 'display:grid;grid-template-columns:repeat(4,320px);gap:6px'; const l = Object.keys(CHANNELS).filter((k) => k !== 'auto').map((k) => { const v = document.createElement('canvas'); v.width = 640; v.height = 360; v.style.width = '320px'; o.append(v); return [k, v]; }); document.body.prepend(o); setInterval(() => { for (const [k, v] of l) G.tv.paint(v, 'lounge', { ch: k }); }, 250); }
