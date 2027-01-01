@@ -245,6 +245,7 @@ export default function music(ctx, arg) {
       if (vid) {
         q.value = '';
         sfx('ui_click');
+        searching = true; btn.disabled = true;
         let title = '유튜브 음악', artist = '';
         if (!G.net?.solo) {
           try {
@@ -253,6 +254,7 @@ export default function music(ctx, arg) {
             if (info?.a) artist = info.a;
           } catch { /* 실패해도 바로 재생한다 */ }
         }
+        searching = false;
         if (!alive) return;
         M.play({ k: 'yt', v: vid, t: title, a: artist }, 0);
         tab = 'now'; renderTabs(); renderBody();
