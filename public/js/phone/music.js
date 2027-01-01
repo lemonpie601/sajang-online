@@ -1,8 +1,8 @@
-// 사내 음악 앱 & 블루투스 스피커 컨트롤러
+// 사내 음악 앱 & 블루투스 스피커 컨트롤러 (YouTube Data API 차트·음악 검색·재생목록 가져오기 연동)
 import { h, toast } from '../ui.js';
 import { icon } from '../icons.js';
 import { BT_COLORS, OFFICE_TRACKS } from '../music.js';
-import { tubeId } from '../tv/core.js';
+import { tubeId, tubeListId } from '../tv/core.js';
 
 const mmss = (s) => {
   s = Math.max(0, Math.floor(s || 0));
@@ -10,7 +10,11 @@ const mmss = (s) => {
   return `${m}:${String(r).padStart(2, '0')}`;
 };
 
-let lastSearch = null;
+const GENRES = ['Lo-Fi 작업용', '카페 재즈', 'K-POP', '시티팝', '인디 감성', '피아노 BGM'];
+
+let lastSearch = null;   // { q, title, list }
+let chartCache = null;   // { at, list }
+let musicOnly = true;
 
 export default function music(ctx, arg) {
   const { G, sfx } = ctx;
@@ -18,7 +22,7 @@ export default function music(ctx, arg) {
   if (!M) return { el: h('p', { className: 'note', textContent: '음악 장치를 준비하는 중이에요.' }), title: '음악' };
 
   let tab = arg?.tab || 'now';
-  let alive = true, seekTimer = 0, searching = false;
+  let alive = true, seekTimer = 0, searching = false, loadingChart = false;
 
   const nav = h('div', { className: 'fnTabs muTabs', role: 'tablist' });
   const body = h('div', { className: 'fnBody' });
@@ -26,7 +30,7 @@ export default function music(ctx, arg) {
 
   const TABS = [
     ['now', '재생'],
-    ['find', '검색'],
+    ['find', '차트·검색'],
     ['list', '보관함'],
     ['bt', '스피커'],
   ];
@@ -66,7 +70,6 @@ export default function music(ctx, arg) {
       },
     }, icon(saved ? 'check' : 'plus'));
 
-    // 진행 바
     let progEl;
     if (t.k === 'yt') {
       progCur = h('span', { textContent: mmss(st.curSec) });
@@ -101,7 +104,6 @@ export default function music(ctx, arg) {
       oninput: () => { volTxt.textContent = `${volSlider.value}%`; M.setVolume(Number(volSlider.value) / 100); },
     });
 
-    // 빠른 블루투스 스피커 바
     const btBar = h('section', { className: 'fnCard muBtQuick' },
       h('div', { className: 'muBtHead' },
         h('span', {}, icon('bluetooth'), h('b', { textContent: '블루투스 스피커 출력' })),
@@ -132,25 +134,48 @@ export default function music(ctx, arg) {
     );
   }
 
-  /* ── 2. 검색·탐색 ── */
+  /* ── 2. 유튜브 인기 차트 · 검색 · 재생목록 가져오기 ── */
+  async function loadChart(force = false) {
+    if (G.net?.solo || loadingChart) return;
+    if (!force && chartCache && Date.now() - chartCache.at < 30 * 60_000) return;
+    loadingChart = true;
+    try {
+      const { list } = await G.net.api('/api/tube/chart');
+      if (Array.isArray(list) && list.length) {
+        chartCache = {
+          at: Date.now(),
+          list: list.map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '', d: x.d || 0 })),
+        };
+      }
+    } catch { /* 차트 키가 없거나 오프라인이면 조용히 숨긴다 */ } finally {
+      loadingChart = false;
+      if (alive && tab === 'find') renderFind();
+    }
+  }
+
   function renderFind() {
-    const q = h('input', { type: 'search', maxLength: 160, value: lastSearch?.q || '', placeholder: '곡 제목 검색 또는 유튜브 링크 붙여넣기', autocomplete: 'off', spellcheck: false });
+    if (!G.net?.solo && !chartCache && !loadingChart) loadChart();
+
+    const q = h('input', { type: 'search', maxLength: 200, value: lastSearch?.q || '', placeholder: '곡 제목 · 유튜브 영상/재생목록 링크', autocomplete: 'off', spellcheck: false });
     const btn = h('button', { type: 'submit', className: 'main', disabled: searching }, icon('seek'));
     const err = h('p', { className: 'muErr', hidden: true });
+    const resHead = h('div', { className: 'muBtHead', hidden: true });
     const resList = h('ul', { className: 'muList' });
 
-    const trackRow = (item) => {
+    const trackRow = (item, rank = 0) => {
       const saved = M.hasTrack(item);
       const isCur = M.state.track?.k === item.k && M.state.track?.v === item.v && M.state.playing && M.state.source === 'own';
+      const sub = [item.a || (item.k === 'yt' ? 'YouTube' : '사옥 음악'), item.d ? mmss(item.d) : ''].filter(Boolean).join(' · ');
       return h('li', { className: isCur ? 'on' : '' },
         h('button', {
           type: 'button', className: 'muRowMain',
           onclick: () => { sfx('ui_click'); M.play(item, 0); tab = 'now'; renderTabs(); renderBody(); },
         },
+          rank ? h('em', { className: 'muRank' + (rank <= 3 ? ' top' : ''), textContent: String(rank) }) : null,
           item.k === 'yt'
             ? h('img', { src: `https://i.ytimg.com/vi/${item.v}/default.jpg`, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
             : h('i', { className: 'muThumb' }, icon('music')),
-          h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: item.a || 'YouTube' })),
+          h('span', {}, h('b', { textContent: item.t }), h('small', { textContent: sub })),
         ),
         h('button', {
           type: 'button', className: 'muRowAdd', 'aria-label': saved ? '보관함에 있음' : '보관함에 담기',
@@ -163,33 +188,89 @@ export default function music(ctx, arg) {
       );
     };
 
-    const fillResults = () => {
-      const list = lastSearch?.list || [];
-      if (!list.length) { resList.replaceChildren(); return; }
-      resList.replaceChildren(...list.map(trackRow));
+    const importAll = (list, playFirst = false) => {
+      if (!list?.length) return;
+      let added = 0;
+      for (const item of [...list].reverse()) if (M.addTrack(item)) added++;
+      sfx('stamp');
+      toast(added ? `${added}곡을 보관함에 담았어요!` : '이미 보관함에 모두 담겨 있어요.', 2200);
+      if (playFirst) { M.play(list[0], 0); tab = 'now'; renderTabs(); renderBody(); }
+      else renderFind();
     };
 
-    async function doSearch() {
-      const raw = q.value.trim();
+    const fillResults = () => {
+      const list = lastSearch?.list || [];
+      if (!list.length) { resHead.hidden = true; resList.replaceChildren(); return; }
+      resHead.hidden = false;
+      resHead.replaceChildren(
+        h('h3', { textContent: `${lastSearch.title || '검색 결과'} (${list.length})` }),
+        h('button', { type: 'button', className: 'muLink', onclick: () => importAll(list, true) }, '전체 담고 재생'),
+      );
+      resList.replaceChildren(...list.map((it) => trackRow(it)));
+    };
+
+    async function doSearch(presetText) {
+      const raw = (presetText ?? q.value).trim();
+      if (presetText) q.value = presetText;
       err.hidden = true;
       if (!raw) return;
+
+      // 1) 유튜브 재생목록 링크 (?list=...) 우선 감지 (단, 단일 영상+믹스보다 재생목록 주소일 때)
+      const listId = tubeListId(raw);
       const vid = tubeId(raw);
+      const isPlaylistUrl = Boolean(listId && (!vid || /\/playlist\b/i.test(raw)));
+      if (isPlaylistUrl) {
+        if (G.net?.solo) { err.textContent = '재생목록 불러오기는 온라인 사옥에서만 사용할 수 있어요.'; err.hidden = false; return; }
+        searching = true; btn.disabled = true;
+        resHead.hidden = true;
+        resList.replaceChildren(h('li', { className: 'muEmpty', textContent: '유튜브 재생목록을 불러오는 중이에요…' }));
+        try {
+          const { list } = await G.net.api(`/api/tube/playlist?list=${encodeURIComponent(listId)}`);
+          lastSearch = {
+            q: raw, title: '유튜브 재생목록',
+            list: (Array.isArray(list) ? list : []).map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '', d: x.d || 0 })),
+          };
+          sfx('stamp');
+        } catch (x) {
+          err.textContent = x.message || '재생목록을 불러오지 못했어요.';
+          err.hidden = false;
+        } finally {
+          searching = false;
+          if (alive && tab === 'find') { btn.disabled = false; fillResults(); }
+        }
+        return;
+      }
+
+      // 2) 유튜브 단일 영상 링크 -> oEmbed로 즉시 실제 제목/아티스트 조회 후 재생
       if (vid) {
         q.value = '';
         sfx('ui_click');
-        M.play({ k: 'yt', v: vid, t: '유튜브 음악', a: '' }, 0);
+        let title = '유튜브 음악', artist = '';
+        if (!G.net?.solo) {
+          try {
+            const info = await G.net.api(`/api/tube/look?v=${encodeURIComponent(vid)}`);
+            if (info?.k) title = info.k;
+            if (info?.a) artist = info.a;
+          } catch { /* 실패해도 바로 재생한다 */ }
+        }
+        if (!alive) return;
+        M.play({ k: 'yt', v: vid, t: title, a: artist }, 0);
         tab = 'now'; renderTabs(); renderBody();
         return;
       }
+
+      // 3) 키워드 검색 (YouTube Data API v3, 음악 카테고리 우선)
       if (Array.from(raw).length < 2) { err.textContent = '두 글자 이상 적어 주세요.'; err.hidden = false; return; }
       if (G.net?.solo) { err.textContent = '혼자 보기에서는 유튜브 링크를 붙여 넣어 재생해 주세요.'; err.hidden = false; return; }
       searching = true; btn.disabled = true;
-      resList.replaceChildren(h('li', { className: 'muEmpty', textContent: '노래를 찾는 중이에요…' }));
+      resHead.hidden = true;
+      resList.replaceChildren(h('li', { className: 'muEmpty', textContent: '유튜브에서 노래를 찾는 중이에요…' }));
       try {
-        const { list } = await G.net.api(`/api/tube/find?q=${encodeURIComponent(raw)}`);
+        const cat = musicOnly ? '&cat=music' : '';
+        const { list } = await G.net.api(`/api/tube/find?q=${encodeURIComponent(raw)}${cat}`);
         lastSearch = {
-          q: raw,
-          list: (Array.isArray(list) ? list : []).map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '' })),
+          q: raw, title: `“${raw}” 검색 결과`,
+          list: (Array.isArray(list) ? list : []).map((x) => ({ k: 'yt', v: x.v, t: x.k || '유튜브 음악', a: x.a || '', d: x.d || 0 })),
         };
         if (!lastSearch.list.length) { err.textContent = '찾은 노래가 없어요. 다른 검색어나 유튜브 링크를 넣어 보세요.'; err.hidden = false; }
       } catch (x) {
@@ -202,18 +283,51 @@ export default function music(ctx, arg) {
     }
 
     const form = h('form', { className: 'fnAdd', onsubmit: (e) => { e.preventDefault(); doSearch(); } }, q, btn);
+    const filterRow = h('div', { className: 'muFilterRow' },
+      h('button', {
+        type: 'button', className: 'muLink', 'aria-pressed': String(musicOnly),
+        onclick: () => { sfx('ui_click'); musicOnly = !musicOnly; renderFind(); },
+      }, musicOnly ? '음악 카테고리만 ✓' : '전체 영상 검색'),
+      h('span', { className: 'muHintTxt', textContent: '재생목록 링크도 붙여넣기 가능' }),
+    );
+    const genreChips = h('div', { className: 'fnChips' },
+      ...GENRES.map((gName) => h('button', { type: 'button', disabled: searching, onclick: () => { sfx('ui_click'); doSearch(gName); } }, gName)),
+    );
     fillResults();
+
+    // 한국 유튜브 인기 음악 차트 섹션
+    let chartSec = null;
+    if (!G.net?.solo) {
+      const list = chartCache?.list || [];
+      chartSec = h('section', { className: 'fnCard' },
+        h('div', { className: 'muBtHead' },
+          h('h3', { textContent: '유튜브 인기 음악 차트 TOP 20' }),
+          list.length
+            ? h('button', { type: 'button', className: 'muLink', onclick: () => importAll(list.slice(0, 10), false) }, 'TOP 10 담기')
+            : h('button', { type: 'button', className: 'muLink', disabled: loadingChart, onclick: () => loadChart(true) }, loadingChart ? '불러오는 중' : '새로고침'),
+        ),
+        h('ul', { className: 'muList' },
+          ...(list.length
+            ? list.map((it, i) => trackRow(it, i + 1))
+            : [h('li', { className: 'muEmpty', textContent: loadingChart ? '인기 음악 차트를 불러오는 중이에요…' : '지금은 차트를 불러올 수 없어요. 검색이나 링크를 이용해 주세요.' })]),
+        ),
+      );
+    }
 
     body.replaceChildren(
       h('section', { className: 'fnCard' },
-        h('h3', { textContent: '유튜브 음악 검색 · 링크 재생' }),
+        h('h3', { textContent: '유튜브 음악 검색 · 링크 / 재생목록' }),
         form,
+        filterRow,
+        genreChips,
         err,
+        resHead,
         resList,
       ),
+      chartSec,
       h('section', { className: 'fnCard' },
         h('h3', { textContent: '사옥 오리지널 트랙 (오프라인 지원)' }),
-        h('ul', { className: 'muList' }, ...OFFICE_TRACKS.map(trackRow)),
+        h('ul', { className: 'muList' }, ...OFFICE_TRACKS.map((it) => trackRow(it))),
       ),
     );
   }
@@ -240,7 +354,7 @@ export default function music(ctx, arg) {
             }, icon('close')),
           );
         })
-      : [h('li', { className: 'muEmpty', textContent: '담아 둔 곡이 없어요. 검색 탭에서 노래 옆 +를 눌러 플레이리스트를 만들어 보세요.' })];
+      : [h('li', { className: 'muEmpty', textContent: '담아 둔 곡이 없어요. 차트·검색 탭에서 +를 누르거나 유튜브 재생목록 링크를 붙여 넣어 보세요.' })];
 
     body.replaceChildren(
       h('section', { className: 'fnCard' },

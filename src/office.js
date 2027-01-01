@@ -1301,7 +1301,16 @@ export class Office extends DurableObject {
       if (!isTv(s)) throw new Fail('bad_request');
       out = await this.tvs.play(this.stillHere(me.id), s, link);
     } else if (path === '/api/tube/find' && method === 'GET' && this.env.YOUTUBE_KEY) {
-      out = await this.tvs.tube.find(me, url.searchParams.get('q'));
+      out = await this.tvs.tube.find(me, url.searchParams.get('q'), { cat: url.searchParams.get('cat') || '' });
+    } else if (path === '/api/tube/chart' && method === 'GET' && this.env.YOUTUBE_KEY) {
+      out = await this.tvs.tube.chart();
+    } else if (path === '/api/tube/playlist' && method === 'GET' && this.env.YOUTUBE_KEY) {
+      out = await this.tvs.tube.playlist(me, url.searchParams.get('list'));
+    } else if (path === '/api/tube/look' && method === 'GET') {
+      const v = url.searchParams.get('v') || '';
+      if (!/^[\w-]{11}$/.test(v)) throw new Fail('bad_request');
+      if (this.tooMany(`tubelook:${me.id}`, 30, MINUTE)) throw new Fail('rate');
+      out = await this.tvs.tube.look(v);
     } else {
       throw new Fail('not_found');
     }

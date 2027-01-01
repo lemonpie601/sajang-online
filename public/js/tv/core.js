@@ -60,6 +60,14 @@ export function tubeId(text) {
   if (host === 'youtu.be') v = path[0]; else if (host === 'youtube.com' || host === 'youtube-nocookie.com') v = path[0] === 'watch' ? u.searchParams.get('v') : /^(shorts|live|embed|v)$/.test(path[0]) ? path[1] : null;
   return /^[\w-]{11}$/.test(v || '') ? v : null;
 }
+// 유튜브 재생목록 주소에서 list 번호를 꺼낸다
+export function tubeListId(text) {
+  const s = String(text ?? '').trim(); let u; try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  if (host !== 'youtube.com' && host !== 'youtube-nocookie.com' && host !== 'youtu.be') return null;
+  const id = u.searchParams.get('list') || '';
+  return /^[A-Za-z0-9_-]{10,64}$/.test(id) ? id : null;
+}
 export const fresh = (p, now) => now - p.at < TV.days * 86_400_000;
 
 // 알아서 돌리기의 차례. 화면마다 시작하는 자리가 달라 옆 화면과 겹치지 않는다. 사진과 전광판은 올린 것이 있을 때만 끼운다

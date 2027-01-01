@@ -248,3 +248,7 @@
 .muSpkInfo b{font-size:13.5px}
 .muSpkInfo small{font-size:12px;color:var(--soft)}
 .muSpkList li button{flex:none;min-height:34px;padding:5px 10px;font-size:12px}
+.muFilterRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.muHintTxt{font-size:11.5px;color:var(--soft)}
+.muRank{flex:none;width:20px;text-align:center;font:800 13px/1 var(--sans);font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums}
+.muRank.top{color:#38bdf8}
