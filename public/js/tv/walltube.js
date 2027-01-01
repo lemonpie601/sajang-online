@@ -358,8 +358,8 @@ export function createWallTube(c) {
   }
 
   /* ── 높은 물건에 가린 자리 ── 물건의 네모 기둥을 카메라에서 TV 면으로 비춘 그림자를 재생기의 px 로 구한다 */
-  const tall = [], BOX = Array.from({ length: 8 }, () => new THREE.Vector3());
-  const EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const tall = [], BOX = Array.from({ length: 16 }, () => new THREE.Vector3()); // 바닥 둘레 n개, 그 위로 꼭대기 둘레 n개
+  const SQUARE = [[-1, -1], [1, -1], [1, 1], [-1, 1]], ROUND = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * 0.78, Math.sin(i * Math.PI / 4) * 0.78]); // 샌드백, 스탠드처럼 가는 것은 둥글고, 부딪히는 네모보다 조금 가늘고 높다
   const hull = (l) => { // 점들을 감싸는 볼록한 테두리
     l.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const half = (q) => { const o = []; for (const p of q) { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (p[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (p[0] - o.at(-2)[0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
     return [...half(l), ...half([...l].reverse())];
@@ -376,9 +376,10 @@ export function createWallTube(c) {
     if (!tall.length) { setClip(''); return 0; }
     const eye = D.dot(N), lim = eye - 0.06; let polys = [];
     for (const o of tall) {
-      let far = false; for (let i = 0; i < 8; i++) { const u = i & 1 ? o.hw : -o.hw, v = i & 2 ? o.hd : -o.hd, q = BOX[i].set(o.x + u * o.cs + v * o.sn, i & 4 ? o.top : Math.max(0, o.y0), o.z - u * o.sn + v * o.cs).sub(C), f = q.dot(N); if (f > 0.05) far = true; if (f < 0) q.addScaledVector(N, -f); }
+      const thin = o.hw < 0.3 && Math.abs(o.hw - o.hd) < 0.03, ring = thin ? ROUND : SQUARE, n = ring.length; let far = false;
+      for (let i = 0; i < n * 2; i++) { const u = ring[i % n][0] * o.hw, v = ring[i % n][1] * o.hd, q = BOX[i].set(o.x + u * o.cs + v * o.sn, i < n ? Math.max(0, o.y0) : o.top + (thin ? 0.13 : 0), o.z - u * o.sn + v * o.cs).sub(C), f = q.dot(N); if (f > 0.05) far = true; if (f < 0) q.addScaledVector(N, -f); }
       if (!far) continue; const pts = [], add = (q, f) => { const t = eye / (eye - f), x = D.dot(R) + (q.dot(R) - D.dot(R)) * t, y = D.dot(U) + (q.dot(U) - D.dot(U)) * t; pts.push([(x / view.w + 0.5) * W, (0.5 - y / view.h) * H]); };
-      for (const [a, b] of EDGES) { const p = BOX[a], q = BOX[b], fa = p.dot(N), fb = q.dot(N); if (fa <= lim) add(p, fa); if (fb <= lim) add(q, fb); if ((fa - lim) * (fb - lim) < 0) add(V.lerpVectors(p, q, (lim - fa) / (fb - fa)), lim); }
+      for (let i = 0; i < n * 3; i++) { const a = i % n, k = (a + 1) % n, p = BOX[i < n ? a : a + n], q = BOX[i < n ? k : i < n * 2 ? k + n : a], fa = p.dot(N), fb = q.dot(N); if (fa <= lim) add(p, fa); if (fb <= lim) add(q, fb); if ((fa - lim) * (fb - lim) < 0) add(V.lerpVectors(p, q, (lim - fa) / (fb - fa)), lim); }
       if (pts.length < 3) continue; const l = inside(hull(pts)); if (l.length > 2) polys.push(l);
     }
     for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) { const lo = (l, k) => Math.min(...l.map((p) => p[k])), hi = (l, k) => Math.max(...l.map((p) => p[k])), a = polys[i], b = polys[j]; if (lo(a, 0) < hi(b, 0) && hi(a, 0) > lo(b, 0) && lo(a, 1) < hi(b, 1) && hi(a, 1) > lo(b, 1)) { polys[i] = hull([...a, ...b]); polys.splice(j, 1); j = i; } } // 겹친 것은 하나로
@@ -500,7 +501,7 @@ export function createWallTube(c) {
       const sw = src === tintCv ? src.width : it.iw, dh = (src === tintCv ? src.height : sh) / ROWS, r = it.rows;
       for (let k = 0; k < it.n; k++) {
         const o = k * 4, top = Math.min(r[o + 1], r[o + 3]), low = Math.max(r[o + 5], r[o + 7]); if (low < by - 1 || top > by2 + 1) continue;
-        const more = k < it.n - 1 ? 1 : 0; // 띠 사이에 금이 보이지 않게 한 줄 겹친다
+        const more = k < it.n - 1 ? Math.min(dh, 1.6 * dh / Math.max(0.5, Math.abs(r[o + 5] - r[o + 1]))) : 0; // 띠 사이에 금이 보이지 않게 화면의 1.6px 만큼 겹친다
         frontCtx.save();
         frontCtx.globalAlpha = it.fade;
         frontCtx.transform((r[o + 2] - r[o]) / sw, (r[o + 3] - r[o + 1]) / sw, (r[o + 4] - r[o]) / dh, (r[o + 5] - r[o + 1]) / dh, r[o] - bx, r[o + 1] - by);
