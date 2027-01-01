@@ -61,7 +61,8 @@ const db = () => {
 await boot();
 let A;
 let phone;
-await check('비밀번호로 쓸 수 없는 것', () => {
+await check('비밀번호로 쓸 수 없는 것', async () => {
+  assert.equal((await api('/api/config')).login, true);
   for (const pw of ['1234567', '12345678', '87654321', 'aaaaaaaa', 'password1!', 'qwer1234', '1q2w3e4r', 'sajang1234', 'moka_9999', 'x'.repeat(65), '', null, 12345678]) assert.ok(passProblem(pw, 'moka_9999'), String(pw));
   for (const pw of ['우리집고양이는둘', 'Tr4vel-moon', 'correct horse', 'k7mfp2xw9q']) assert.equal(passProblem(pw, 'moka'), '', pw);
 });

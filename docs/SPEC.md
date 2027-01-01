@@ -30,7 +30,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 
 | 요청 | 내용 |
 |---|---|
-| `GET /api/config` | `{needCode, online, now, tube}`. `tube`는 유튜브 검색이 되는지 |
+| `GET /api/config` | `{needCode, online, now, tube, login}`. `tube`는 유튜브 검색이 되는지, `login`은 이 서버에서 비밀번호를 갈 수 있는지(켜진 뒤 한 번 해 본 값) |
 | `POST /api/join` | multipart: name, handle, dept, gen, rank, motto, code, no(선택), look, things(JSON 문자열, 선택), lid와 lpw(로그인 아이디와 비밀번호, 선택) → `{token, profile, login}`. IP당 시간당 20회(틀린 코드 포함) |
 | `POST /api/login` | `{id, pw}` → `{token, profile, login}` 이 기기만의 새 토큰. 틀리면 401 `login`(없는 아이디도 같은 답), 여러 번 틀려 막혔으면 429 `login_wait`, 몰리면 503 `login_busy` |
 | `PUT /api/login` | `{id, pw}` 아이디 만들기 → `{login}`. 이미 있으면 `id`는 보지 않고 비밀번호만 바꾼다 → `{login, token}`. 이때 이 기기에 새 토큰을 주고 나머지는 모두 끊는다. 한 시간에 20번 |

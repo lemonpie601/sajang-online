@@ -48,6 +48,19 @@ export class Logins {
       || this.o.row(`SELECT ${cols} FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ?)`, tokenHash);
   }
 
+  // 이 서버에서 비밀번호를 갈 수 있나. 켜진 뒤 한 번만 해 본다. 배포한 곳에서 아이디를 만들어 보지 않고도 확인하려고 둔다
+  able() {
+    if (this.works === undefined) {
+      try {
+        this.works = grind('점검', new Uint8Array(16), COST).length === SIZE;
+      } catch (err) {
+        console.error(err);
+        this.works = false;
+      }
+    }
+    return this.works;
+  }
+
   // 이 사원의 아이디. 없으면 빈 글
   of(user) {
     return this.o.row('SELECT id_key FROM logins WHERE user_id = ?', user)?.id_key || '';

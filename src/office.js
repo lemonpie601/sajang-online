@@ -533,8 +533,8 @@ export class Office extends DurableObject {
 
     if (path === '/ws') return this.upgrade(request, url);
     if (path === '/api/config' && method === 'GET') {
-      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나)
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY) });
+      // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나
+      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able() });
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
