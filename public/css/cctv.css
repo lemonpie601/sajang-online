@@ -21,11 +21,11 @@
 .cvCams button{min-height:50px;padding:6px 10px;border-color:var(--hair);background:var(--wash);font-size:15px}
 .cvCams button[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}
 /* 컴퓨터: 왼쪽에 카메라 목록, 오른쪽에 큰 화면 */
-.cv.wide{height:100%;grid-template-columns:minmax(170px,210px) minmax(0,1fr);gap:0;background:#0a0a0c}
+.cv.wide{container-type:size;height:100%;grid-template-columns:minmax(170px,210px) minmax(0,1fr);gap:0;background:#0a0a0c}
 .cv.wide .cvCams{display:block;background:var(--paper);overflow:auto;overscroll-behavior:contain;padding:4px 0 14px;border-right:1px solid var(--line)}
 .cv.wide h3{padding:14px 16px 6px;font-size:13.5px;font-weight:650;color:var(--soft)}
 .cv.wide .cvCams button{display:flex;justify-content:flex-start;width:100%;min-height:44px;padding:0 16px;border:0;border-radius:0;background:none;font-weight:600}
 .cv.wide .cvCams button:hover{background:var(--wash)}
 .cv.wide .cvCams button[aria-pressed=true]{background:var(--ink)}
-.cv.wide .cvPic{align-self:center;justify-self:center;width:min(100%,calc((100vh - 210px)*16/9));max-height:100%;border:0;border-radius:0}
+.cv.wide .cvPic{align-self:center;justify-self:center;width:min(100%,calc(100cqh*16/9));max-height:100%;border:0;border-radius:0}
 .cv.wide figcaption{padding:14px 18px;font-size:16px}

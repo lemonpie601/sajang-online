@@ -8,7 +8,7 @@ import { NOTICES } from '../notices.js';
 import { COMMENT_LINES, LINES, size, tidyBody, tidyTitle } from '../posts.js';
 import { channels, notices } from './notice.js';
 
-const WIDE = '(min-width:900px),(min-width:760px) and (max-height:520px)'; // 두 단이 들어가는 너비(눕힌 폰은 메뉴가 위로 가서 조금 좁아도 된다)
+const WIDE = 700; // 두 단이 들어가는 창의 너비
 const PINNED = 3; // 목록 위에 붙여 두는 공지 수. 나머지는 회사 공지에서 본다
 const REASONS = ['욕설이나 괴롭힘', '부적절한 글', '다른 사람 사칭', '광고나 도배'];
 const touch = () => !!document.querySelector('#hud')?.classList.contains('touch');
@@ -274,7 +274,7 @@ function writing({ G, sfx }, done, quit) {
 }
 
 export default function board(ctx, arg) {
-  const { G, wide, go, back } = ctx, P = G.posts, mq = matchMedia(WIDE); P.open();
+  const { G, wide, go, back } = ctx, P = G.posts, mq = ctx.mq(WIDE); P.open();
   if (!wide || !mq.matches) {
     // 창을 넓히면 두 단으로 다시 그린다
     const grow = () => go('board', arg, { replace: true }); if (wide) mq.addEventListener('change', grow); const end = (s) => () => { mq.removeEventListener('change', grow); s.close?.(); };
