@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { MODE, LF } from './world/materials.js';
 import { Billboard } from './actor.js';
+import { applyBuildingAge, buildFloorDecay } from './horror_decay.js';
 import { h, isOpen, toast } from './ui.js';
 import { icon } from './icons.js';
 
@@ -508,6 +509,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       }
     }
     if (!usedPrint) { pGeo.dispose(); pMat.dispose(); }
+    // 3D 거미줄 + 벽 균열/곰팡이/물때 + 바닥 먼지/흩어진 낡은 서류 + 건물 재질 노후화 적용
+    buildFloorDecay(decorGroup, curFl, S);
+    applyBuildingAge(true, curFl);
   }
 
   function spawnPhantom() {
@@ -557,6 +561,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; hardcore = false;
       jumpState = null;
       clearDecor();
+      applyBuildingAge(false, fl());
       sub.hidden = true; hallu.hidden = true; jumpCv.hidden = true;
       clearTimeout(subTimer); clearTimeout(glitchTimer); clearTimeout(halluTimer);
       glitch.classList.remove('on', 'red');
@@ -778,10 +783,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       const dist = 3.2 + Math.random() * 5;
       const sx = me.pos.x + Math.cos(ang) * dist, sz = me.pos.z + Math.sin(ang) * dist;
       const roll = Math.random();
-      if (roll < 0.24) audio.play('horror_knock', { x: sx, z: sz, gain: 0.78 });
-      else if (roll < 0.44) audio.play('horror_whisper', { x: sx, z: sz, gain: 0.6 });
-      else if (roll < 0.62) audio.play('horror_creak', { x: sx, z: sz, gain: 0.68 });
-      else if (roll < 0.80) audio.play('horror_breath', { x: sx, z: sz, gain: 0.6 });
+      if (roll < 0.2) audio.play('horror_knock', { x: sx, z: sz, gain: 0.78 });
+      else if (roll < 0.38) audio.play('horror_whisper', { x: sx, z: sz, gain: 0.6 });
+      else if (roll < 0.54) audio.play('horror_creak', { x: sx, z: sz, gain: 0.68 });
+      else if (roll < 0.70) audio.play('horror_drip', { x: sx, z: sz, gain: 0.72 });
+      else if (roll < 0.85) audio.play('horror_breath', { x: sx, z: sz, gain: 0.6 });
       else { audio.play('horror_slam', { x: sx, z: sz, gain: 0.75 }); trauma = Math.min(1, trauma + 0.35); }
       if (lowSan || Math.random() < 0.38) showHallucination();
     }
