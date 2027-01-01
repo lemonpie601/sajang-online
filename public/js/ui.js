@@ -26,13 +26,14 @@ const mk = (w, ht) => { const c = document.createElement('canvas'); c.width = Ma
 /* ── 창 하나를 돌려 쓴다 ── */
 const dlg = $('#dlg'); let onClose = null, turn = 0, sfx = () => {};
 export const use = (G) => { if (G?.sfx) sfx = (n) => G.sfx(n); };
-const fin = () => { const f = onClose; onClose = null; f?.(); };
+const stopMedia = () => { for (const m of $('#dlgBody').querySelectorAll('video,audio')) { try { m.pause(); m.removeAttribute('src'); m.load(); } catch {} } };
+const fin = () => { stopMedia(); const f = onClose; onClose = null; f?.(); };
 export function open(title, kids, { wide = false, close: done, sound = 'ui_open', kind = '' } = {}) {
   fin(); onClose = done || null; turn++;
   $('#dlgTitle').textContent = title; $('#dlgBody').replaceChildren(...[].concat(kids).filter(Boolean)); dlg.className = `${wide ? 'wide' : ''} ${kind}`.trim();
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = $('#dlgBody').scrollTop = 0; if (sound) sfx(sound);
 }
-export function close() { if (!dlg.open) return; dlg.close(); fin(); sfx('ui_close'); }
+export function close() { if (!dlg.open) return; stopMedia(); dlg.close(); fin(); sfx('ui_close'); }
 export const isOpen = () => dlg.open;
 // 그림을 그리는 동안 창부터 연다. 그 사이에 닫았거나 다른 창을 열었으면 undefined
 async function wait(title, text, make, opt) {

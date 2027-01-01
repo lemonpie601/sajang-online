@@ -244,7 +244,7 @@ function talk(ctx, id) {
     const kind = isVid ? '동영상' : '사진';
     const save = h('button', { type: 'button', className: 'main', onclick: async () => { save.disabled = true; try { await savePic(e.blob, isVid); } catch (y) { toast(y.message); } save.disabled = false; } }, icon('save'), `${kind} 저장`);
     const body = isVid ? h('video', { src: e.url, controls: true, playsInline: true, autoplay: true }) : h('img', { src: e.url, alt: x.m || '사진' });
-    open(x.me ? `보낸 ${kind}` : `${sender?.name || name()} 사원의 ${kind}`, [h('div', { className: 'desk txBig' }, body), x.m && h('p', { className: 'txSay', textContent: x.m }), !isVid && touch() && h('p', { className: 'note', textContent: '사진을 길게 눌러도 저장할 수 있어요.' }), h('div', { className: 'row foot' }, save, !x.me && sender && h('button', { type: 'button', onclick: () => report(sender, G, { pic: x.x[0] }) }, icon('flag'), `${kind} 신고`))], { wide: true });
+    open(x.me ? `보낸 ${kind}` : `${sender?.name || name()} 사원의 ${kind}`, [h('div', { className: 'desk txBig' }, body), x.m && h('p', { className: 'txSay', textContent: x.m }), !isVid && touch() && h('p', { className: 'note', textContent: '사진을 길게 눌러도 저장할 수 있어요.' }), h('div', { className: 'row foot' }, save, !x.me && sender && h('button', { type: 'button', onclick: () => report(sender, G, { pic: x.x[0] }) }, icon('flag'), `${kind} 신고`))], { wide: true, close: () => { if (isVid) { try { body.pause(); body.removeAttribute('src'); body.load(); } catch {} } } });
   }
 
   /* 사원 명함 / 단톡방 관리 */

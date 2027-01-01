@@ -120,6 +120,6 @@ async function one({ G, go, sfx }, arg, list, i) {
     el: h('div', { className: 'albOne' }, stage, h('p', { className: 'albWhen' }, h('b', { textContent: when(p.at) }), h('span', { textContent: where(p) })), usual, ask),
     focus() { const b = arg.f === 'Prev' ? prev : arg.f === 'Next' ? next : null; if (b) (b.disabled ? (b === prev ? next : prev) : b).focus(); },
     back() { if (!ask.hidden) { sure(false); return true; } if (arg.cam) { go('album', undefined, { replace: true }); return true; } },
-    close() { URL.revokeObjectURL(url); if (posterUrl) URL.revokeObjectURL(posterUrl); },
+    close() { if (isVid && mediaEl) { try { mediaEl.pause(); mediaEl.removeAttribute('src'); mediaEl.load(); } catch {} } URL.revokeObjectURL(url); if (posterUrl) URL.revokeObjectURL(posterUrl); },
   };
 }
