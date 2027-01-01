@@ -78,9 +78,28 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
     const face = (b) => { const p = b.root.position, r = b.root.rotation.y; b.root.rotation.y = Math.atan2(o.x - p.x, o.z - p.z); back.push(() => { b.root.rotation.y = r; }); };
     for (const e of npcs.list) if (e.ok) { const u = e.b.u.uFade, k = u.value; u.value = 1; back.push(() => { u.value = k; }); face(e.b); } for (const b of things()) face(b);
   }
+  const dimOf = (lm, on) => {
+    const k = Math.max(lm[0], lm[1], lm[2]);
+    // 공포 모드처럼 아주 어두울 때(k < 0.08)는 거울 유리를 어두운 스모키 톤으로 가라앉히고,
+    // 손전등이 닿거나 평상시 밝기에서는 자연스럽게 반사가 보이게 한다
+    if (k < 0.08) return on ? 0.12 + k * 2.5 : 0.045 + k * 1.6;
+    return Math.min(1, Math.pow(k, 0.55) * (on ? 1.05 : 0.92));
+  };
+  let dimAt = 0;
+  function syncDims(t) {
+    if (t - dimAt < 90) return;
+    dimAt = t;
+    for (const m of list) {
+      if (!m.parent || !shown(m)) continue;
+      place(m);
+      const u = m.material.uniforms;
+      const lm = lightAt(C.x + N.x * 0.35, C.z + N.z * 0.35);
+      u.uDim.value = dimOf(lm, u.uOn.value > 0);
+    }
+  }
   function draw(m) {
     const { w, h } = m.userData.mirror, u = m.material.uniforms; place(m); if (!part(m, u.uR.value)) return;
-    const lm = lightAt(C.x + N.x * 0.4, C.z + N.z * 0.4); u.uDim.value = Math.min(1, lm[1] + 0.1);
+    const lm = lightAt(C.x + N.x * 0.4, C.z + N.z * 0.4); u.uDim.value = dimOf(lm, true);
     const R = u.uR.value, c = camera.position, d = Math.max(0.12, E.subVectors(c, C).dot(N));
     eye.position.copy(c).addScaledVector(N, -2 * d); eye.quaternion.setFromRotationMatrix(basis.makeBasis(P.copy(X).negate(), Y, Q.copy(N).negate())); eye.updateMatrixWorld(); // 거울 뒤에서 방을 내다보는 눈
     E.subVectors(C, eye.position); const ex = -E.dot(X), ey = E.dot(Y), l = ex - w / 2 + R.x * w, b = ey - h / 2 + R.y * h; eye.projectionMatrix.makePerspective(l, l + R.z * w, b + R.w * h, b, d, opt.far || 26); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); cone.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
@@ -93,13 +112,15 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
   return {
     stats,
     // 지금 층의 거울과 엘리베이터 거울. 엘리베이터 거울은 문 안쪽이라 벽에 가리는지 따지지 않는다
-    floor(fl, more = cars) { cars = more; for (const m of cars) m.userData.mirror.free = true; list = [...cars]; fl.group.traverse((o) => { if (o.name === 'mirror') list.push(o); }); picked = null; pickAt = 0; if (now && !list.includes(now)) { now.material.uniforms.uOn.value = 0; now = null; } },
+    floor(fl, more = cars) { cars = more; for (const m of cars) m.userData.mirror.free = true; list = [...cars]; fl.group.traverse((o) => { if (o.name === 'mirror') list.push(o); }); picked = null; pickAt = 0; dimAt = 0; if (now && !list.includes(now)) { now.material.uniforms.uOn.value = 0; now = null; } },
     // max 그림판 한 변, k 화면에 견준 또렷함, gap 다음 장까지 쉬는 시간(ms), ms 계단 줄이기, far 반사 거리, off 끄기
     set(o) { const n = { ...opt, ...o }; if (n.off || n.max !== opt.max || n.ms !== opt.ms) drop(); opt = n; },
     // 한 프레임을 시작할 때마다. 앞 프레임의 카메라로 그리고, 사람들의 방향은 뒤이어 도는 갱신이 다시 맞춘다
     tick(dt) {
+      const t = performance.now();
+      syncDims(t);
       if (opt.off) return false;
-      pace += (Math.min(0.2, dt) - pace) * 0.05; const t = performance.now();
+      pace += (Math.min(0.2, dt) - pace) * 0.05;
       const camMoved = camera.position.distanceToSquared(pickCamPos) > 0.02 || Math.abs(camera.quaternion.dot(pickCamQ)) < 0.999;
       if (t - pickAt > PICK_MS || camMoved || (picked && !shown(picked))) {
         picked = pick(); pickAt = t; pickCamPos.copy(camera.position); pickCamQ.copy(camera.quaternion);

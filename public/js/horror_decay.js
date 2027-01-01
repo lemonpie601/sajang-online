@@ -218,7 +218,7 @@ export function buildFloorDecay(group, curFl, S) {
 }
 
 /* ── 4. 기존 건물 표면 재질 → 실사 노후 텍스처 스왑 + 조명/데칼 정전 감쇠 및 원상복구 ── */
-const SKIP_MAT = /^(glass|mirror|leaf|stem)/;
+const SKIP_MAT = /^(glass|leaf|stem)/;
 const GLOW_MAT = /^(glow|bulb)/;
 const savedMats = new Map(); // Material -> { color, roughness, env, map, kind }
 
