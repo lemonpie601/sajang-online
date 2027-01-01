@@ -13,7 +13,7 @@ import { pointers } from './pc/pointer.js';
 
 // 창의 처음 크기와 가장 작은 크기. rest: 내리면 멈춘다(CCTV 는 한 번에 한 곳만 그린다)  top: 늘 다른 창 위에 있다(유튜브 재생기는 가리면 안 된다)  full: 바깥에서 바로 열면 꽉 채운다(벽에 걸린 게시판)
 const WIN = {
-  board: { w: 900, h: 560, full: true }, cctv: { w: 920, h: 520, min: [480, 300], rest: true }, album: { w: 720, h: 540 }, memo: { w: 680, h: 500 }, paint: { w: 920, h: 620, min: [420, 380] },
+  board: { w: 900, h: 560, full: true }, tube: { w: 940, h: 580, min: [360, 340], top: true }, cctv: { w: 920, h: 520, min: [480, 300], rest: true }, album: { w: 720, h: 540 }, memo: { w: 680, h: 500 }, paint: { w: 920, h: 620, min: [420, 380] },
   mines: { w: 580, h: 600, min: [340, 400] }, log: { w: 520, h: 600 }, notice: { w: 580, h: 480 }, wall: { w: 620, h: 500 },
 };
 const ICONS = Object.keys(WIN), CELL = [100, 104], MIN = [320, 260], SMALL = '(max-width:759px),(max-height:520px)', lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,6 +43,7 @@ export function createPc(G) {
   // 처음 보일 때에야 앱을 부른다. 내려 둔 채 되살린 창은 눌러야 켜진다
   function wake(w) { if (w.live) return; w.live = true; if (w.shell.empty) w.shell.go(w.id, w.arg); else w.shell.resume(); }
   function raise(w, focus) {
+    if (small.matches) for (const o of wins.values()) if (o !== w && o.s.top && !o.min) lower(o); // 폰에서는 창이 서로를 다 덮는다. 덮인 영상은 멈춘다
     if (w.min || front !== w) { w.min = false; w.el.hidden = false; w.z = ++top; w.el.style.zIndex = (w.s.top ? 1e6 : 0) + w.z; front = w; mark(); } wake(w); if (focus) w.el.focus({ preventScroll: true });
   }
   const next = () => { front = [...wins.values()].filter((w) => !w.min).sort((a, b) => b.z - a.z)[0] || null; mark(); if (front) front.el.focus({ preventScroll: true }); };

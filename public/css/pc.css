@@ -134,3 +134,45 @@ dialog.pc>header{display:none}
 }
 /* 눕힌 폰 */
 @media (max-height:520px){.pcBar{height:42px}.pcTabs button,.pcTabs button[aria-current=true],.pcTabs button.low{height:36px}.pcWin .dvHead{min-height:42px}.pcWin .dvHead button{min-height:40px}.pcIcons{grid-template-columns:repeat(auto-fill,88px);justify-content:center;padding:12px;gap:8px 6px}.pcIcons .tile{width:52px;height:52px}}
+
+/* ── 유튜브 창 ── 창이 넓으면 왼쪽에 재생기, 오른쪽에 목록. 재생기 위에는 아무것도 얹지 않는다 */
+.yt{container-type:size;display:flex;flex-direction:column;min-width:0;background:#0c0c0f}
+.ytFind{flex:none;display:flex;gap:8px;padding:10px 12px}
+.ytFind input{flex:1;min-width:0;min-height:44px;padding:8px 13px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font-size:16px}
+.ytFind button{min-width:92px;min-height:44px}
+.yt>.err{flex:none;margin:0 12px 10px}
+.ytBody{flex:1;min-height:0;display:flex;flex-direction:column}
+.ytMain{flex:none;display:flex;flex-direction:column;min-width:0}
+.ytStage{width:min(100%,calc((100cqh - 200px)*16/9));min-width:200px;margin-inline:auto;aspect-ratio:16/9;background:#000}
+.ytStage iframe,.ytStage>div{display:block;width:100%;height:100%;border:0}
+.ytInfo{display:flex;align-items:center;gap:6px;padding:9px 12px}
+.ytInfo p{flex:1;min-width:0}
+.ytInfo :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ytInfo small{color:var(--soft);font-size:13.5px}
+.ytInfo button{flex:none;min-height:42px;padding-inline:12px;font-size:14px}
+.ytInfo button[aria-pressed=true]{background:#f4f4f6;color:#111114}
+.ytSide{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 14px;border-top:1px solid var(--in)}
+.ytTabs{position:sticky;top:0;z-index:1;display:flex;gap:2px;margin-inline:-12px;padding:4px 8px;background:#0c0c0f}
+.ytTabs button{min-height:42px;padding-inline:12px;border:0;background:none;font-size:14px;color:var(--soft)}
+.ytTabs button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -2px var(--ink);border-radius:0}
+.ytList{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding-top:8px}
+.ytList li>button{width:100%;height:100%;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;padding:0 0 9px;border-color:transparent;background:none;text-align:left;overflow:hidden}
+.ytList li>button:hover{background:var(--in);border-color:var(--rim)}
+.ytList li.on>button{border-color:#f4f4f6}
+.ytList img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#26272d;border-radius:5px}
+.ytList li span{padding:0 7px;min-width:0}
+.ytList b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px;line-height:1.4}
+.ytList small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--soft)}
+.ytList .note{grid-column:1/-1;padding:26px 6px}
+.ytSide>.note{margin-top:16px}
+@container (min-width:720px){
+  .yt.playing .ytBody{flex-direction:row}
+  .ytMain{flex:1}
+  .ytMain .ytStage{width:min(100%,calc((100cqh - 130px)*16/9))}
+  .yt.playing .ytSide{flex:0 0 272px;border-top:0;border-left:1px solid var(--in)}
+  .yt.playing .ytList{grid-template-columns:1fr;gap:4px}
+  .yt.playing .ytList li>button{flex-direction:row;padding:6px;gap:6px}
+  .yt.playing .ytList img{flex:none;width:108px}
+  .yt.playing .ytTabs button{padding-inline:8px;font-size:13.5px}
+}
+@container (max-width:520px){.ytInfo button span{display:none}.ytInfo button{width:44px;padding:0}.ytList{grid-template-columns:1fr}.ytList li>button{flex-direction:row;padding:6px;gap:6px}.ytList img{flex:none;width:124px}}
