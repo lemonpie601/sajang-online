@@ -266,9 +266,9 @@ const stepOf = () => (inCab() ? 'step_marble' : me.gy > 0.25 && !fl.ramps.some((
 function lightAt(x, z) { const [r, g, b] = fl.lightmap.at(x, z), o = !!fl.F.roof && !room?.id?.match(/evhall|storage/), out = o || (fl.f === '1F' && z > fl.d / 2), base = out ? (night ? [0.36, 0.4, 0.56] : ph === 'dusk' ? [0.86, 0.72, 0.68] : [1, 1, 1]) : night ? [0.5, 0.48, 0.47] : [0.66, 0.65, 0.64], k = night ? 0.62 : 0.5; return [Math.min(1.04, base[0] + r * k), Math.min(1.03, base[1] + g * k), Math.min(1.02, base[2] + b * k)]; }
 
 /* ---------- 카메라 ---------- */
-const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3; const snapCam = () => { camSnap = true; };
+const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3, sway = 0; const snapCam = () => { camSnap = true; };
 function updateCam(dt) {
-  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0, bob = settings.shake && me.move && me.move < 3 ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
+  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0, bob = settings.shake ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) * (sway = damp(sway, me.move && me.move < 3 ? 1 : 0, 9, dt)) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
   const car = view === 3 ? inCab() : null, fov = baseFov() + (car ? 11 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = camSnap ? fov : Math.abs(camera.fov - fov) < 0.4 ? fov : damp(camera.fov, fov, 7, dt); camera.updateProjectionMatrix(); }
   // 엘리베이터 안은 좁아서, 보는 쪽 반대편 천장 구석에서 다 같이 내려다본다
   if (car) {
