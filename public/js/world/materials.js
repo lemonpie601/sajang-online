@@ -31,7 +31,7 @@ const KINDS = {
   // 비치는 것
   glass: { glass: 0.1 }, glassDark: { glass: 0.5 }, frost: { glass: 0.72 },
   // 잎
-  leafBig: { leaf: 1 }, leafBush: { leaf: 1 }, leafTree: { leaf: 1 }, leafGrass: { leaf: 1 }, leafFlower: { leaf: 1 },
+  stem: { thin: 1, r: 0.55 }, leafBig: { leaf: 1 }, leafBush: { leaf: 1 }, leafTree: { leaf: 1 }, leafGrass: { leaf: 1 }, leafFlower: { leaf: 1 },
 };
 // rgb = 전등 빛의 제곱근, a = 주변광 배율(불 끈 방은 낮다).
 // 층마다 미리 계산한 '조명 지도'. 위에서 본 평면에 전등 빛을 벽에 막히게 칠해 두고, 모든 재질이 제 자리의 빛을 읽는다.
@@ -84,7 +84,7 @@ export function material(kind) {
   else if (s.glass) { m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: s.glass, roughness: kind === 'frost' ? 0.6 : 0.04, metalness: 0, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); }
   else {
     const t = s.tex ? tex(s.tex) : {};
-    m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.r, metalness: s.m || 0, envMapIntensity: s.env ?? 0.85, ...t }); if (t.normalMap && s.n) m.normalScale.setScalar(s.n); patchLight(m);
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.r, metalness: s.m || 0, envMapIntensity: s.env ?? 0.85, ...t }); if (t.normalMap && s.n) m.normalScale.setScalar(s.n); patchLight(m, Boolean(s.thin));
   }
   m.name = kind; matCache.set(kind, m); return m;
 }
