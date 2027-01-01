@@ -8,8 +8,9 @@ import { Ladder } from './ladder.js';
 import { Omok } from './omok.js';
 import { Rps } from './rps.js';
 import { Stamp } from './stamp.js';
+import { Escape } from './escape.js';
 
-const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt };
+const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt, esc: Escape };
 
 export class Play {
   constructor(office) {
