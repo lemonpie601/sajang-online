@@ -8,7 +8,7 @@ import * as daily from '../daily.js';
 import { GROUPS, LIMITS } from '../shared.js';
 import { MAX, SHOWN, isGroup } from './inbox.js';
 import { fmtDur, gist, isVideoX, prepareMedia, savePic } from './pics.js';
-const GAP = 3 * 60_000, NEAR = 64, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
+const GAP = 3 * 60_000, NEAR = 8, WARN = 180; // 한 묶음으로 보는 사이, 맨 아래로 치는 거리, 남은 글자 수를 보여 주기 시작하는 길이
 const NOTE = '문자와 사진·동영상은 서버에 저장되고, 사진·동영상은 30일쯤 지나면 지워져요. 전화번호나 주소 같은 개인정보는 보내지 마세요.', GONE = '퇴사한 사원';
 const blank = (ic, title, text, ...kids) => h('div', { className: 'blank' }, icon(ic), h('strong', { textContent: title }), h('p', { textContent: text }), ...kids), note = (textContent) => h('p', { className: 'note', textContent });
 const touch = () => !!document.querySelector('#hud')?.classList.contains('touch'), full = (p) => ({ ...p, look: p.look || {}, sp: p.sp || {} }), face = (p) => h('span', { className: 'txFace' }, p ? picOf({ id: p.id, prof: full(p) }) : icon('person'));
@@ -186,31 +186,31 @@ function talk(ctx, id) {
   const { G } = ctx, box = G.inbox, grp = isGroup(id);
   const name = () => (grp ? (box.get(id)?.g?.name || '단톡방') : (box.who(id)?.name || (box.get(id)?.full ? GONE : '문자')));
   const titleText = () => { const n = box.get(id)?.g?.members?.length; return grp && n ? `${name()} (${n})` : name(); };
-  let end = true, newest = 0, sig = '', renderSig = '', head = null, made = 0, sentM = '', making = false, waitT = 0, firstAt = 0, locking = false, raf1 = 0, raf2 = 0;
+  let newest = 0, sig = '', renderSig = '', head = null, made = 0, sentM = '', making = false, waitT = 0, forceBottom = true, unreadNew = 0, lastClientH = 0, touchY = null;
   const inner = h('div', { className: 'txInner' });
-  const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }, inner), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), '새 문자');
+  const moreTxt = h('span', { textContent: '새 문자' });
+  const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }, inner), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), moreTxt);
   const left = h('p', { className: 'txLeft', role: 'status', hidden: true }), text = h('textarea', { rows: 1, maxLength: MAX, placeholder: '문자 쓰기', 'aria-label': '문자 쓰기', autocomplete: 'off', value: box.drafts.get(id) || '' }), send = h('button', { type: 'submit', className: 'main', 'aria-label': '보내기' }, icon('send'));
   const file = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm', className: 'vh', tabIndex: -1, 'aria-hidden': 'true', onchange: () => { const f = file.files[0]; file.value = ''; if (f) attach(f); } });
   const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진이나 동영상 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
   const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진·동영상 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서')), menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
   const form = h('form', { className: 'dvWrite' }, plus, text, send, file), el = h('div', { className: 'txTalk' }, h('div', { className: 'txBody' }, log, more), voice, from, clip, left, form);
-  const cancelPin = () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); raf1 = raf2 = 0; locking = false; };
-  const pinScroll = (toEnd, targetY = 0) => {
-    cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); locking = true;
-    if (toEnd) { end = true; more.hidden = true; log.scrollTop = log.scrollHeight; }
-    else log.scrollTop = targetY;
-    raf1 = requestAnimationFrame(() => {
-      raf1 = 0;
-      if (toEnd) { if (end) log.scrollTop = log.scrollHeight; }
-      else log.scrollTop = targetY;
-      raf2 = requestAnimationFrame(() => { raf2 = 0; locking = false; });
-    });
-  };
-  const bottom = () => pinScroll(true);
-  for (const ev of ['wheel', 'touchstart', 'pointerdown']) log.addEventListener(ev, () => { if (locking) cancelPin(); }, { passive: true });
-  log.addEventListener('scroll', () => { if (locking) return; end = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR; if (end) more.hidden = true; }, { passive: true });
+  const atEndNow = () => log.scrollHeight - log.scrollTop - log.clientHeight <= NEAR;
+  const clearMore = () => { unreadNew = 0; more.hidden = true; moreTxt.textContent = '새 문자'; };
+  const bottom = () => { clearMore(); log.scrollTop = log.scrollHeight; };
+  // 사용자가 위로 올리면 즉시 자동 내림을 풀고, 아래 끝에 닿았을 때만 새 문자 배지를 숨긴다
+  log.addEventListener('wheel', (e) => { if (e.deltaY < 0) forceBottom = false; }, { passive: true });
+  log.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
+  log.addEventListener('touchmove', (e) => { const y = e.touches[0]?.clientY; if (touchY != null && y != null && y > touchY + 4) forceBottom = false; touchY = y ?? touchY; }, { passive: true });
+  log.addEventListener('scroll', () => { if (atEndNow()) clearMore(); }, { passive: true });
   log.addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End|Space)$/.test(e.code)) e.stopPropagation(); }); // 글쇠로 목록을 넘길 때 걷지 않게
-  const eye = globalThis.ResizeObserver && new ResizeObserver(() => { if (end) bottom(); }); eye?.observe(log); eye?.observe(inner); // 자판이 올라와 줄거나 새 글·사진이 커져도 맨 아래 말이 보이게
+  // 자판이 올라와 뷰포트 높이(log) 자체가 줄어들었을 때만, 원래 맨 아래에 있었으면 맨 아래를 유지한다 (새 문자 도착 시 강제 스크롤 방지)
+  const eye = globalThis.ResizeObserver && new ResizeObserver(() => {
+    const h0 = log.clientHeight;
+    if (lastClientH && h0 < lastClientH && log.scrollHeight - log.scrollTop - lastClientH <= NEAR) bottom();
+    lastClientH = h0;
+  });
+  eye?.observe(log);
 
   /* 붙인 사진·동영상: 보내기를 누르기 전까지 쓰기 줄 위에 놓여 있다 */
   let busy = 0;
@@ -224,7 +224,7 @@ function talk(ctx, id) {
       clip.replaceChildren(thumb, h('p', { textContent: isVid ? '동영상 · 글을 같이 적어도 돼요.' : '글을 같이 적어도 돼요.' }), h('button', { type: 'button', 'aria-label': isVid ? '붙인 동영상 빼기' : '붙인 사진 빼기', onclick: () => { box.clips.delete(id); drawClip(); if (!touch()) text.focus(); } }, icon('close')));
     }
   }
-  async function attach(f) { menu(false); busy++; drawClip(); try { box.clips.set(id, await prepareMedia(f)); } catch (x) { toast(x.message); G.sfx?.('error'); } busy--; if (!ctx.on) return; drawClip(); if (end) bottom(); if (!touch()) text.focus({ preventScroll: true }); }
+  async function attach(f) { menu(false); busy++; drawClip(); try { box.clips.set(id, await prepareMedia(f)); } catch (x) { toast(x.message); G.sfx?.('error'); } busy--; if (!ctx.on) return; drawClip(); if (atEndNow()) bottom(); if (!touch()) text.focus({ preventScroll: true }); }
   text.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((v) => v.type.startsWith('image/') || v.type.startsWith('video/')); if (f) { e.preventDefault(); attach(f); } });
 
   /* 사진·동영상 말풍선 */
@@ -354,7 +354,7 @@ function talk(ctx, id) {
         }
       }
       g.el.append(x.st === 'bad'
-        ? h('button', { type: 'button', className: 'txAgain', onclick: () => { end = true; box.again(id, x); } }, icon('warn'), h('span', { textContent: `${x.why} 눌러서 다시 보내기` }))
+        ? h('button', { type: 'button', className: 'txAgain', onclick: () => { forceBottom = true; box.again(id, x); } }, icon('warn'), h('span', { textContent: `${x.why} 눌러서 다시 보내기` }))
         : h('p', { className: 'txAt' }, readMark, x.st ? '보내는 중' : h('time', { textContent: kst(x.at).hm })));
       g = null;
     };
@@ -375,29 +375,62 @@ function talk(ctx, id) {
       }
       g.x = x;
       const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
-      if (x.x) g.el.append(shot(x));
-      if (x.m || !x.x) g.el.append(h('p', { className: `txB ${x.st || ''}`.trim() }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m));
+      const mk = `${x.at}|${x.by || ''}|${x.q || 0}`;
+      if (x.x) { const s = shot(x); s.dataset.k = mk + '|x'; g.el.append(s); }
+      if (x.m || !x.x) g.el.append(h('p', { className: `txB ${x.st || ''}`.trim(), 'data-k': mk }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m));
     } done();
 
-    const atBottom = end || log.clientHeight === 0 || (log.scrollHeight - log.scrollTop - log.clientHeight < NEAR);
-    const y = log.scrollTop, prevH = log.scrollHeight, prevFirst = firstAt;
-    firstAt = l[0]?.at || 0;
-    const inc = l.findLast((x) => !x.me), came = !!inc && inc.at > newest && made > 0; if (inc) newest = Math.max(newest, inc.at); if (c.full) made++;
-    locking = true;
-    inner.replaceChildren(...kids);
-    if (atBottom) bottom();
-    else {
-      const nextY = (prevFirst && firstAt > prevFirst) ? Math.max(0, y + (log.scrollHeight - prevH)) : y;
-      pinScroll(false, nextY);
-      if (came) more.hidden = false;
+    const prevY = log.scrollTop, prevH = log.scrollHeight, mounted = log.clientHeight > 0;
+    const inc = l.findLast((x) => !x.me), came = !!inc && inc.at > newest && made > 0;
+    const freshCount = came ? l.filter((x) => !x.me && x.at > newest).length : 0;
+    if (inc) newest = Math.max(newest, inc.at);
+    const firstFull = c.full && made === 0;
+    if (c.full) made++;
+
+    // 현재 보고 있는 맨 위 말풍선을 기억해 두면 위·아래로 문자가 늘어나도 읽던 위치가 1px도 흔들리지 않는다
+    let anchorKey = '', anchorRel = 0;
+    const logTop = mounted ? log.getBoundingClientRect().top : 0;
+    if (mounted && !forceBottom && !firstFull) {
+      for (const n of inner.querySelectorAll('[data-k]')) {
+        const r = n.getBoundingClientRect();
+        if (r.bottom > logTop + 2) { anchorKey = n.dataset.k; anchorRel = r.top - logTop; break; }
+      }
     }
+
+    if (mounted && prevH > 0) inner.style.minHeight = `${prevH}px`;
+    inner.replaceChildren(...kids);
+    if (forceBottom || firstFull || !mounted) {
+      if (mounted && c.full) forceBottom = false;
+      bottom();
+    } else {
+      log.scrollTop = prevY;
+      if (anchorKey) {
+        const logTop2 = log.getBoundingClientRect().top;
+        for (const n of inner.querySelectorAll('[data-k]')) {
+          if (n.dataset.k === anchorKey) {
+            const dy = (n.getBoundingClientRect().top - logTop2) - anchorRel;
+            if (Math.abs(dy) > 0.5) log.scrollTop = Math.max(0, prevY + dy);
+            break;
+          }
+        }
+      }
+      if (came) {
+        if (atEndNow()) clearMore();
+        else {
+          unreadNew += freshCount || 1;
+          moreTxt.textContent = unreadNew > 1 ? `새 문자 ${unreadNew}개` : '새 문자';
+          more.hidden = false;
+        }
+      }
+    }
+    inner.style.minHeight = '';
     if (came) voice.textContent = `${grp ? (box.memberOf(id, inc.by)?.name || '') : name()}: ${gist(inc)}`;
     const s = `${titleText()}|${grp ? (c.g?.members?.length || 0) : !!box.who(id)}|${l.length > 0}`; if (s !== sig) { sig = s; ctx.title(titleText()); ctx.acts(acts(l.length)); }
   }
 
   /* 쓰기 줄 */
   const fit = () => { text.style.height = 'auto'; text.style.height = `${Math.min(132, text.scrollHeight + 2)}px`; const n = text.value.length; left.hidden = n <= WARN; left.textContent = `${Math.max(0, MAX - n)}자 남음`; };
-  function sendNow() { clearTimeout(waitT); waitT = 0; const m = text.value.trim(); sentM = making ? m : ''; text.value = ''; const c = box.clips.get(id); if (m || c) { end = true; menu(false); box.clips.delete(id); box.send(id, m, c); drawClip(); bottom(); } fit(); }
+  function sendNow() { clearTimeout(waitT); waitT = 0; const m = text.value.trim(); sentM = making ? m : ''; text.value = ''; const c = box.clips.get(id); if (m || c) { forceBottom = true; menu(false); box.clips.delete(id); box.send(id, m, c); drawClip(); bottom(); } fit(); }
   text.addEventListener('compositionstart', () => { making = true; sentM = ''; });
   // 한글 조합이 끝나며 보낸 글자가 칸에 다시 들어오면 지운다. 조합 중에 누른 Enter 는 조합이 끝나고 한 번만 보낸다
   text.addEventListener('compositionend', () => { making = false; if (sentM && text.value && sentM.endsWith(text.value.trim())) { text.value = ''; fit(); } sentM = ''; if (waitT) { clearTimeout(waitT); waitT = setTimeout(sendNow); } });
@@ -408,5 +441,5 @@ function talk(ctx, id) {
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   const off = box.watch(id); draw(); drawClip();
-  return { back() { if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); bottom(); if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); cancelPin(); eye?.disconnect(); look?.disconnect(); off(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
+  return { back() { if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); lastClientH = log.clientHeight; bottom(); forceBottom = false; if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); eye?.disconnect(); look?.disconnect(); off(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
 }

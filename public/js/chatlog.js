@@ -30,6 +30,7 @@ export function createChatlog({ root, G, before, btn, tapOn, press, change, onUn
   function room(id, name) {
     let r = rooms.get(id); if (r) return r; const el = h('div', { className: 'hcList', role: 'log', 'aria-live': 'polite', 'aria-label': name, tabindex: '0', hidden: true }, h('p', { className: 'hcTop', textContent: id === HOME ? '들어온 뒤에 나눈 대화가 여기 남아요. 새로고침하면 사라져요.' : '' }));
     r = { id, name, el, lines: [], end: true, unread: 0, last: null }; rooms.set(id, r); body.append(el);
+    el.addEventListener('wheel', (e) => { if (e.deltaY < 0) r.end = false; }, { passive: true });
     el.addEventListener('scroll', () => { r.end = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR; if (r.end && r.unread) { r.unread = 0; marks(); } }, { passive: true });
     if (globalThis.ResizeObserver) new ResizeObserver(() => { if (r.end && open) bottom(r); }).observe(el); // 자판이 올라와 창이 줄어도 맨 아래 줄이 보이게
     r.tab = h('button', { type: 'button', role: 'tab', textContent: name, onclick: () => show(id) }); tabs.append(r.tab); tabs.hidden = rooms.size < 2; if (!cur) show(id); return r;

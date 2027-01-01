@@ -106,9 +106,9 @@ export function createWallTube(c) {
 
   // 재사용 벡터 (매 프레임 GC 0)
   const C = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), N = new THREE.Vector3();
-  const D = new THREE.Vector3(), V = new THREE.Vector3();
+  const D = new THREE.Vector3(), V = new THREE.Vector3(), A = new THREE.Vector3();
   const CORNERS = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const PTS = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const PTS = Array.from({ length: 9 }, () => new THREE.Vector3());
   const SX = new Float64Array(4), SY = new Float64Array(4);
 
   const keyOf = (y) => `${y.v}@${y.at}`;
@@ -295,10 +295,10 @@ export function createWallTube(c) {
     } catch {}
   }
 
-  // 벽·기둥 가림 검사 (벽 뒤 비침 0, 책상·의자·화분 등 낮은 가구는 통과)
+  // 벽·기둥·높은 가구 가림 검사 (벽 뒤·기둥·파티션 비침 0, 시선 아래 낮은 가구는 통과)
   function checkWallOcclusion(view, S) {
     const now = performance.now();
-    const moved = camera.position.distanceToSquared(occlCam) > 0.006;
+    const moved = camera.position.distanceToSquared(occlCam) > 0.004;
     if (!moved && now - lastOcclAt < OCCL_MS) return occlClear;
     lastOcclAt = now;
     occlCam.copy(camera.position);
@@ -307,20 +307,87 @@ export function createWallTube(c) {
     lastWalled = S.walled(cx, cz, C.x, C.z, C.y);
     if (lastWalled) return (occlClear = false);
 
-    const hw = view.w * 0.40, hh = view.h * 0.38;
+    const hw = view.w * 0.47, hh = view.h * 0.45;
     PTS[0].copy(C).addScaledVector(N, 0.12);
     PTS[1].copy(C).addScaledVector(R, -hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[2].copy(C).addScaledVector(R, hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[3].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
     PTS[4].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
+    PTS[5].copy(C).addScaledVector(R, -hw).addScaledVector(N, 0.12);
+    PTS[6].copy(C).addScaledVector(R, hw).addScaledVector(N, 0.12);
+    PTS[7].copy(C).addScaledVector(U, hh).addScaledVector(N, 0.12);
+    PTS[8].copy(C).addScaledVector(U, -hh).addScaledVector(N, 0.12);
 
-    if (S.ray(cx, cy, cz, PTS[0].x, PTS[0].y, PTS[0].z, 0.02, 1.9) < 0.985) return (occlClear = false);
-    let blocked = 0;
-    for (let i = 1; i < 5; i++) {
+    for (let i = 0; i < 9; i++) {
       const p = PTS[i];
-      if (S.ray(cx, cy, cz, p.x, p.y, p.z, 0.02, 1.9) < 0.985) blocked++;
+      if (S.walled(cx, cz, p.x, p.z, p.y) || S.ray(cx, cy, cz, p.x, p.y, p.z, 0.02, 0.55) < 0.985) {
+        return (occlClear = false);
+      }
     }
-    return (occlClear = blocked < 2);
+    return (occlClear = true);
+  }
+
+  // TV 앞에 선 NPC·다른 사원·내 3인칭 캐릭터가 화면을 가리면 투과되지 않게 숨긴다
+  function billboardBlocks(b, minX, minY, maxX, maxY, tvFarZ, vw, vh) {
+    if (!b || !b.root?.visible || !b.pw || !b.ph) return false;
+    const sc = b.scale || 1, pw = Math.abs(b.pw) * sc, ph = Math.abs(b.ph) * sc;
+    const bp = b.root.position;
+    const midY = bp.y + ph * 0.5;
+    // TV 벽면보다 앞쪽에 있어야 가릴 수 있다
+    const actorFront = (bp.x - C.x) * N.x + (midY - C.y) * N.y + (bp.z - C.z) * N.z;
+    if (actorFront <= -0.04) return false;
+
+    V.set(bp.x, midY, bp.z).applyMatrix4(camera.matrixWorldInverse);
+    const midZ = V.z;
+    V.set(bp.x, bp.y + ph * 0.85, bp.z).applyMatrix4(camera.matrixWorldInverse);
+    const headZ = V.z;
+    if ((midZ >= -0.05 && headZ >= -0.05) || (midZ <= tvFarZ && headZ <= tvFarZ)) return false;
+
+    const dx = camera.position.x - bp.x, dz = camera.position.z - bp.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.28) return true;
+    const rx = dz / len, rz = -dx / len;
+    const hw = Math.max(0.28, pw * 0.44);
+    const y0 = bp.y + ph * 0.04, y1 = bp.y + ph * 0.99;
+
+    let ax0 = 1e9, ax1 = -1e9, ay0 = 1e9, ay1 = -1e9, inFront = 0;
+    for (let i = 0; i < 4; i++) {
+      const sx = i === 0 || i === 3 ? -hw : hw;
+      const sy = i < 2 ? y1 : y0;
+      A.set(bp.x + rx * sx, sy, bp.z + rz * sx);
+      V.copy(A).applyMatrix4(camera.matrixWorldInverse);
+      if (V.z >= -0.05) continue;
+      inFront++;
+      V.copy(A).project(camera);
+      const px = (V.x * 0.5 + 0.5) * vw;
+      const py = (-V.y * 0.5 + 0.5) * vh;
+      if (px < ax0) ax0 = px; if (px > ax1) ax1 = px;
+      if (py < ay0) ay0 = py; if (py > ay1) ay1 = py;
+    }
+    if (!inFront) return false;
+    if (inFront < 4) return len < 1.2;
+    return ax1 + 8 > minX && ax0 - 8 < maxX && ay1 + 8 > minY && ay0 - 8 < maxY;
+  }
+
+  function checkActorOcclusion(minX, minY, maxX, maxY, tvFarZ, vw, vh) {
+    const st = G.state;
+    const npcs = st?.npcs?.list;
+    if (npcs) {
+      for (let i = 0; i < npcs.length; i++) {
+        const n = npcs[i];
+        if (n.ok && billboardBlocks(n.b, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+      }
+    }
+    const curF = G.me?.f;
+    if (G.people && curF) {
+      for (const e of G.people.values()) {
+        if (e.f === curF && !e.disguise && billboardBlocks(e.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+      }
+    }
+    if (st?.view !== 1 && G.me?.actor && !G.me.disguise) {
+      if (billboardBlocks(G.me.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+    }
+    return false;
   }
 
   // 3D TV 4꼭짓점을 화면 픽셀로 투영하고 호모그래피 계산
@@ -349,10 +416,11 @@ export function createWallTube(c) {
     CORNERS[2].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.008);
     CORNERS[3].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.008);
 
-    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, tvFarZ = 0;
     for (let i = 0; i < 4; i++) {
       V.copy(CORNERS[i]).applyMatrix4(camera.matrixWorldInverse);
       if (V.z > -0.08) return false;
+      if (V.z < tvFarZ) tvFarZ = V.z;
       V.copy(CORNERS[i]).project(camera);
       const px = (V.x * 0.5 + 0.5) * vw;
       const py = (-V.y * 0.5 + 0.5) * vh;
@@ -374,6 +442,7 @@ export function createWallTube(c) {
     if (Math.max(topW, botW) < 32 || Math.max(leftH, rightH) < 18) return false;
 
     if (S && !checkWallOcclusion(view, S)) return false;
+    if (checkActorOcclusion(minX, minY, maxX, maxY, tvFarZ, vw, vh)) return false;
 
     let diff = 0;
     for (let i = 0; i < 4; i++) {
