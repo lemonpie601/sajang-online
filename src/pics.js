@@ -3,6 +3,7 @@
 // 512KB를 넘는 동영상은 Durable Object SQLite 행 크기 제한을 피하기 위해 pic_chunks 에 나눠 저장한다.
 // 30일이 지나거나 자리가 모자라면 오래된 것부터 지운다. 관리자는 받은 사원이 신고한 항목만 본다.
 import { LIMITS } from '../public/js/shared.js';
+import { isGid } from './texts.js';
 
 const DAY = 86_400_000;
 const TTL = 30 * DAY;
@@ -59,7 +60,7 @@ export class Pics {
   }
 
   add(id, from, to, img, mime = 'image/jpeg') {
-    const [a, b] = from < to ? [from, to] : [to, from];
+    const [a, b] = isGid(to) ? [to, ''] : from < to ? [from, to] : [to, from];
     const size = img.byteLength;
     const inline = mime === 'image/jpeg' && size <= CHUNK_BYTES;
     const buf = inline ? img.buffer.slice(img.byteOffset, img.byteOffset + size) : null;
@@ -115,7 +116,8 @@ export class Pics {
   // 볼 수 있으면 { buf, mime }, 아니면 까닭의 코드. 남의 대화는 없는 것과 같게 답한다
   get(id, me) {
     const p = this.o.row('SELECT p.a, p.b, p.by_id, p.n, p.mime, p.img, u.hidden, u.banned FROM pics p JOIN users u ON u.id = p.by_id WHERE p.id = ?', id);
-    if (!p || (p.a !== me && p.b !== me)) return 'pic_old';
+    const allowed = p && (isGid(p.a) ? this.o.texts.isMember(p.a, me) : (p.a === me || p.b === me));
+    if (!allowed) return 'pic_old';
     if (!p.n || (p.by_id !== me && (p.hidden || p.banned))) return 'pic_off';
     const buf = this.loadBytes(id, p.img, p.n);
     if (!buf) return 'pic_off';
@@ -126,7 +128,8 @@ export class Pics {
   flag(id, by, me, reason) {
     if (!isPid(id)) return false;
     const p = this.o.row('SELECT a, b, by_id, bad FROM pics WHERE id = ?', id);
-    if (!p || p.by_id !== by || (p.a !== me && p.b !== me)) return false;
+    const allowed = p && p.by_id === by && (isGid(p.a) ? this.o.texts.isMember(p.a, me) : (p.a === me || p.b === me));
+    if (!allowed) return false;
     if (!p.bad) this.o.rows('UPDATE pics SET bad = ? WHERE id = ?', reason || '신고', id);
     return true;
   }

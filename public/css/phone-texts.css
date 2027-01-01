@@ -3,6 +3,37 @@
 .txFace img{display:block;width:44px;height:50px;object-fit:cover;object-position:50% 0}
 .txFace img.photo{object-fit:contain;object-position:50% 50%}
 .txFace img:not([src]){visibility:hidden}
+/* 단톡방 2x2 얼굴 콜라주·인원수·만들기·보낸 이 */
+.txGrpFace{display:grid;place-content:center;gap:1px;background:#26272e}
+.txGrpFace.n2{grid-template-columns:1fr 1fr}
+.txGrpFace.n3,.txGrpFace.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.txGrpFace img{width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.txGrpFace.n3 img:first-child{grid-row:1/3}
+.txCnt{flex:none;font:700 12px/1.4 var(--sans);color:var(--soft);font-style:normal}
+.txBlankActs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px}
+.txGrpCreate{display:flex;flex-direction:column}
+.txGrpList{flex:1;min-height:0;overflow:hidden auto;padding:12px 14px 16px}
+.txGrpTop{display:grid;gap:8px;margin-bottom:8px}
+.txGrpTop>input{width:100%;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:600 15px/1.5 var(--sans)}
+.txChips{display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}
+.txChip{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 9px;border:1px solid var(--silver);border-radius:999px;background:var(--wash);color:var(--ink);font-size:12.5px;font-weight:700}
+.txChip .ic{width:13px;height:13px}
+.txSelRow.sel{background:var(--wash)}
+.txChk{flex:none;display:grid;place-content:center;width:24px;height:24px;border:1.5px solid var(--line);border-radius:50%;color:transparent}
+.txChk .ic{width:14px;height:14px}
+.txSelRow.sel .txChk{border-color:#fff;background:#fff;color:#111114}
+.txGrpFoot{flex:none;padding:10px 14px;border-top:1px solid var(--rim)}
+.txGrpGo{width:100%;min-height:46px}
+.txSender{display:inline-flex;align-items:center;gap:6px;min-height:24px;margin:2px 0 2px 2px;padding:0 4px 0 0;background:none!important;border:0!important;color:var(--soft);font-size:12.5px;font-weight:700}
+.txSender:hover{color:var(--ink)}
+.txMiniFace{flex:none;display:grid;place-content:center;width:22px;height:22px;overflow:hidden;border-radius:50%;background:var(--tile);color:#111114}
+.txMiniFace img{width:22px;height:22px;object-fit:cover;object-position:50% 0}
+.txMiniFace .ic{width:14px;height:14px}
+.txRenForm{display:flex;gap:8px;margin-bottom:12px}
+.txRenForm input{flex:1;min-width:0;height:42px;padding:0 11px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:600 15px/1.4 var(--sans)}
+.txRenForm button{flex:none;min-height:42px}
+.txSubH{margin:6px 0 8px;font-size:13.5px;font-weight:700;color:var(--soft)}
+.txMemList{max-height:260px;overflow-y:auto}
 .txHome .dvList,.txPick .dvList{margin-top:-6px}
 .txHome .dvList b,.txPick .dvList b{display:flex;align-items:baseline;gap:7px}
 :is(.txHome,.txPick) .dvList b i{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 13px/1.5 var(--sans);color:var(--soft)}
