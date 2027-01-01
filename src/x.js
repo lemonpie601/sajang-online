@@ -17,6 +17,11 @@ const ENC = new TextEncoder();
 export const X_IMAGE_MAX = 1_500_000;
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function toBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 const randomUrl = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 const challengeOf = async (verifier) => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', ENC.encode(verifier))));
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -279,23 +284,27 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
   }
 
   async uploadMedia(accessToken, img, mime) {
-    const form = new FormData();
-    const ext = mime === 'image/png' ? 'png' : 'jpg';
-    form.append('media', new Blob([img], { type: mime }), `sajang.${ext}`);
-    form.append('media_category', 'tweet_image');
-    form.append('media_type', mime);
     try {
       const res = await fetch(`${this.apiOrigin()}/2/media/upload`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
-        body: form,
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          media: toBase64(img),
+          media_category: 'tweet_image',
+          media_type: mime,
+        }),
         signal: AbortSignal.timeout(UPLOAD_MS),
       });
       const data = await readJsonSafe(res);
       const id = data?.data?.id || data?.media_id_string || '';
-      return { ok: res.ok && Boolean(id), status: res.status, id: String(id) };
+      const detail = typeof data?.detail === 'string' ? data.detail : typeof data?.title === 'string' ? data.title : '';
+      return { ok: res.ok && Boolean(id), status: res.status, id: String(id), detail };
     } catch {
-      return { ok: false, status: 0, id: '' };
+      return { ok: false, status: 0, id: '', detail: '' };
     }
   }
 
@@ -310,20 +319,22 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
       });
       const data = await readJsonSafe(res);
       const id = data?.data?.id || '';
-      return { ok: res.ok && Boolean(id), status: res.status, id: String(id) };
+      const detail = typeof data?.detail === 'string' ? data.detail : typeof data?.title === 'string' ? data.title : '';
+      return { ok: res.ok && Boolean(id), status: res.status, id: String(id), detail };
     } catch {
-      return { ok: false, status: 0, id: '' };
+      return { ok: false, status: 0, id: '', detail: '' };
     }
   }
 
-  failOf(status, userId) {
+  failOf(status, userId, stage = '') {
     if (status === 401) {
       this.deleteRow(userId);
       return { error: 'x_auth' };
     }
+    if (status === 402) return { error: 'x_credit' };
     if (status === 403) return { error: 'x_denied' };
     if (status === 429) return { error: 'x_rate' };
-    return { error: 'x_fail' };
+    return { error: 'x_fail', text: status ? `X에 올리지 못했어요(${stage} ${status}). 잠시 뒤에 다시 시도하거나 X 창으로 열어 주세요.` : undefined };
   }
 
   async tweet(me, { text: rawText, img, mime }) {
@@ -350,8 +361,8 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
         }
       }
       if (!up.ok) {
-        console.error('X 미디어 업로드 실패', up.status);
-        return this.failOf(up.status, me.id);
+        console.error('X 미디어 업로드 실패', up.status, up.detail.slice(0, 120));
+        return this.failOf(up.status, me.id, 'media');
       }
       mediaId = up.id;
     }
@@ -365,8 +376,8 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
       }
     }
     if (!post.ok) {
-      console.error('X 트윗 게시 실패', post.status);
-      return this.failOf(post.status, me.id);
+      console.error('X 트윗 게시 실패', post.status, post.detail.slice(0, 120));
+      return this.failOf(post.status, me.id, 'post');
     }
 
     const url = row.handle

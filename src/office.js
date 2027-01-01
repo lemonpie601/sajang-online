@@ -123,6 +123,7 @@ const ERRORS = {
   full: [503, '지금은 사옥이 가득 찼어요.'],
   x_off: [503, '이 서버에서는 X 자동 첨부 기능이 꺼져 있어요.'],
   x_auth: [401, 'X 계정을 먼저 연결해 주세요.'],
+  x_credit: [402, 'X Developer 콘솔에 API 크레딧이 부족해요. 크레딧을 충전하거나 X 창으로 열어 주세요.'],
   x_denied: [403, 'X에서 게시 권한을 거절했어요. 다시 연결하거나 X 창으로 열어 주세요.'],
   x_rate: [429, 'X 게시 한도에 도달했어요. 잠시 뒤에 다시 시도하거나 X 창으로 열어 주세요.'],
   x_fail: [502, 'X에 올리지 못했어요. 잠시 뒤에 다시 시도하거나 X 창으로 열어 주세요.'],
@@ -1295,7 +1296,7 @@ export class Office extends DurableObject {
       const text = typeof form.get('text') === 'string' ? form.get('text') : '';
       this.stillHere(me.id);
       const r = await this.x.tweet(me, { text, img, mime });
-      if (r.error) throw new Fail(r.error);
+      if (r.error) throw new Fail(r.error, r.text);
       return json(r);
     }
     throw new Fail('not_found');

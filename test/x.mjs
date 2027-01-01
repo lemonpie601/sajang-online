@@ -81,14 +81,12 @@ const mockX = createServer(async (req, res) => {
       return send(401, { title: 'Unauthorized' });
     }
     if (mode.uploadStatus !== 200) return send(mode.uploadStatus, { title: 'Error' });
-    const ct = req.headers['content-type'] || '';
-    const fd = await new Response(raw, { headers: { 'content-type': ct } }).formData();
-    const file = fd.get('media');
-    const bytes = file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+    const body = JSON.parse(raw.toString('utf8'));
+    const bytes = new Uint8Array(Buffer.from(body.media || '', 'base64'));
     log.uploads.push({
       auth: req.headers.authorization,
-      category: fd.get('media_category'),
-      type: fd.get('media_type'),
+      category: body.media_category,
+      type: body.media_type,
       bytes: [...bytes],
     });
     return send(200, { data: { id: `media_${log.uploads.length}` } });
@@ -211,6 +209,14 @@ try {
     badImg.append('text', 'hi');
     badImg.append('img', new Blob(['not-an-image'], { type: 'image/jpeg' }), 'bad.jpg');
     assert.equal((await api('/api/x/tweet', { method: 'POST', token: u1.token, body: badImg })).data.error, 'image');
+
+    mode.uploadStatus = 402;
+    const creditFd = new FormData();
+    creditFd.append('text', '크레딧 부족');
+    creditFd.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+    const cr = await api('/api/x/tweet', { method: 'POST', token: u1.token, body: creditFd });
+    assert.deepEqual([cr.status, cr.data.error], [402, 'x_credit']);
+    mode.uploadStatus = 200;
 
     mode.tweetStatus = 429;
     const rateFd = new FormData();
