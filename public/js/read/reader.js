@@ -44,7 +44,7 @@ export function createReader(host) {
   const fill = (slot, f) => { if (slot.firstChild !== f) slot.replaceChildren(...(f ? [f] : [])); }, thick = (n) => Math.min(9, Math.round(n * 0.55 + (n ? 1.5 : 0)));
   function show() {
     const end = lastAt(), i = pageAt(at), closed = single ? false : at === 0 || at === end; if (single) { fill(L, null); fill(R, faces[at]); } else { fill(L, faces[2 * at - 1]); fill(R, faces[2 * at]); }
-    boardL.hidden = single || at === 0; boardR.hidden = single ? at === 0 || at === end : at === end; const n = last || 1, t = single ? at / end : at / end; edgeL.style.width = `${single || !at || at === end ? 0 : thick(n * t)}px`; edgeR.style.width = `${(single ? at === end || at === 0 : !at || at === end) ? 0 : thick(n * (1 - t))}px`;
+    edgeL.hidden = edgeR.hidden = false; boardL.hidden = single || at === 0; boardR.hidden = single ? at === 0 || at === end : at === end; const n = last || 1, t = single ? at / end : at / end; edgeL.style.width = `${single || !at || at === end ? 0 : thick(n * t)}px`; edgeR.style.width = `${(single ? at === end || at === 0 : !at || at === end) ? 0 : thick(n * (1 - t))}px`;
     book.style.setProperty('--dx', closed ? (at === 0 ? '-25%' : '25%') : '0%'); ruler.max = end; ruler.value = want ?? at; ruler.style.setProperty('--v', `${(want ?? at) / end * 100}%`); book.classList.toggle('shut', at === 0 || at === end); prev.disabled = at === 0; next.disabled = at === end; const f = faces[i] || faces[i - 1], no = f?.no || faces[i - 1]?.no; where.textContent = at === 0 ? '표지' : at === end ? '끝' : no ? (single ? `${no} / ${last}` : `${[faces[i - 1]?.no, f?.no].filter(Boolean).join(', ')} / ${last}`) : '';
     if (at && at !== end) { const a = faces[i - (single ? 0 : 1)]?.from ?? faces[i]?.from; keep((s) => { (s.at ||= {})[id] = a || 0; if (at >= end - 1) { (s.done ||= {})[id] = 1; s.at[id] = 0; } }); }
   }
@@ -66,8 +66,8 @@ export function createReader(host) {
   function lift(t) {
     const fwd = t > at, end = lastAt(), hard = b.k !== 'mag' && b.k !== 'note' && (Math.min(t, at) === 0 || Math.max(t, at) === end); let sh;
     if (single) { sh = sheet(faces[fwd ? at : t], face('blank left'), hard || Math.min(t, at) === 0); if (fwd) fill(R, faces[t]); }
-    else if (fwd) { sh = sheet(faces[2 * at], faces[2 * t - 1], hard); fill(R, faces[2 * t]); if (t === end) boardR.hidden = true; edgeR.style.width = `${t === end ? 0 : thick(last * (1 - t / end))}px`; }
-    else { sh = sheet(faces[2 * t], faces[2 * at - 1], hard); fill(L, faces[2 * t - 1]); if (t === 0) boardL.hidden = true; edgeL.style.width = `${t === 0 ? 0 : thick(last * t / end)}px`; }
+    else if (fwd) { sh = sheet(faces[2 * at], faces[2 * t - 1], hard); fill(R, faces[2 * t]); if (t === end) boardR.hidden = edgeR.hidden = true; edgeR.style.width = `${t === end ? 0 : thick(last * (1 - t / end))}px`; }
+    else { sh = sheet(faces[2 * t], faces[2 * at - 1], hard); fill(L, faces[2 * t - 1]); if (t === 0) boardL.hidden = edgeL.hidden = true; edgeL.style.width = `${t === 0 ? 0 : thick(last * t / end)}px`; }
     book.style.setProperty('--dx', single || (t && t !== end) ? '0%' : t === 0 ? '-25%' : '25%'); sh.fwd = fwd; sh.t = t; sh.set(fwd ? 0 : 1); return sh;
   }
   const noise = (t) => { const end = lastAt(); host.sfx(t === 0 || t === end || at === 0 || at === end ? 'cover' : 'page', 0.9); };
