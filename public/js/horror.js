@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MODE, LF } from './world/materials.js';
 import { Billboard } from './actor.js';
-import { applyBuildingAge, buildFloorDecay } from './horror_decay.js';
+import { applyBuildingAge, buildFloorDecay, preloadDecayAssets } from './horror_decay.js';
 import { h, isOpen, toast } from './ui.js';
 import { icon } from './icons.js';
 
@@ -99,37 +99,14 @@ function getTorchCookie() {
   return torchCookie;
 }
 
-/* ── 실사 3D 데칼: 구두 밑창 핏자국, 번진 벽면 손자국, 긁힌 낙서, 흐릿한 복도 환영 ── */
-let printTex = null, dustTex = null, handArt = null, phantomArt = null;
+/* ── 실사 3D 데칼: 사진 기반 부츠 핏자국, 벽면 손자국, 긁힌 낙서 ── */
+const texLoader = new THREE.TextureLoader();
+let printTex = null, dustTex = null, phantomArt = null;
 function getPrintTex() {
   if (printTex) return printTex;
-  const c = document.createElement('canvas'); c.width = 160; c.height = 320;
-  const g = c.getContext('2d');
-  const boot = (cx, cy, s) => {
-    g.save(); g.translate(cx, cy); g.scale(s, 1);
-    // 앞굽 + 뒤꿈치 실사 러그 패턴
-    const fillDark = (a) => `rgba(68,9,12,${a})`;
-    g.fillStyle = fillDark(0.76);
-    g.beginPath(); g.ellipse(0, -18, 17, 30, 0.07, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.roundRect(-13, 18, 26, 22, 7); g.fill();
-    // 밑창 홈(트레드) 파내기
-    g.globalCompositeOperation = 'destination-out';
-    for (let y = -42; y <= 6; y += 8) g.fillRect(-20, y, 40, 2.6);
-    g.fillRect(-16, 25, 32, 2.4); g.fillRect(-16, 33, 32, 2.4);
-    g.globalCompositeOperation = 'source-over';
-    // 번진 젖은 끌림 자국 & 산화 암적색 테두리
-    g.fillStyle = 'rgba(42,5,7,0.44)';
-    g.beginPath(); g.ellipse(2, -14, 15, 27, 0.07, 0, Math.PI * 2); g.fill();
-    for (let i = 0; i < 18; i++) {
-      const a = hash2(i, cx) * Math.PI * 2, rad = 12 + hash2(cy, i) * 26;
-      g.fillStyle = `rgba(56,7,10,${0.25 + hash2(i, i) * 0.45})`;
-      g.beginPath(); g.arc(Math.cos(a) * rad, Math.sin(a) * rad * 1.3, 1 + hash2(i + 3, cy) * 2.5, 0, Math.PI * 2); g.fill();
-    }
-    g.restore();
-  };
-  boot(52, 78, 1); boot(106, 230, -1);
-  printTex = new THREE.CanvasTexture(c);
+  printTex = texLoader.load('assets/horror/blood_prints.png');
   printTex.colorSpace = THREE.SRGBColorSpace;
+  printTex.anisotropy = MODE.lite ? 2 : 6;
   return printTex;
 }
 
@@ -142,45 +119,6 @@ function getDustTex() {
   g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
   dustTex = new THREE.CanvasTexture(c);
   return dustTex;
-}
-
-function getHandArt() {
-  if (handArt) return handArt;
-  const c = document.createElement('canvas'); c.width = 192; c.height = 240;
-  const g = c.getContext('2d');
-  // 벽을 짚고 미끄러진 듯한 실사 암적색 손자국
-  const blot = (x, y, rx, ry, rot, a) => {
-    g.save(); g.translate(x, y); g.rotate(rot);
-    const rg = g.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
-    rg.addColorStop(0, `rgba(64,7,10,${a})`); rg.addColorStop(0.7, `rgba(96,12,16,${a * 0.78})`); rg.addColorStop(1, 'rgba(55,6,8,0)');
-    g.fillStyle = rg; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-  };
-  blot(88, 132, 32, 34, -0.1, 0.85); blot(104, 146, 22, 24, 0.15, 0.72);
-  // 마디가 나뉜 다섯 손가락 + 아래로 끌린 번짐
-  const fs = [
-    [[54, 126], [42, 102], [32, 82]],
-    [[68, 102], [60, 68], [54, 38]],
-    [[88, 96], [86, 58], [86, 24]],
-    [[108, 102], [114, 66], [118, 36]],
-    [[122, 118], [134, 88], [142, 62]],
-  ];
-  for (const segs of fs) {
-    for (let i = 0; i < segs.length; i++) {
-      const [x, y] = segs[i];
-      blot(x, y, 7.5 - i * 0.9, 13 - i * 1.4, (x - 88) * 0.004, 0.82 - i * 0.08);
-      // 손가락이 아래로 미끄러진 핏줄기
-      g.fillStyle = 'rgba(72,8,11,0.34)';
-      g.fillRect(x - 2.5, y, 5, 22 + i * 10);
-    }
-  }
-  // 손바닥 중앙 빈 틈(아치)
-  g.globalCompositeOperation = 'destination-out';
-  g.fillStyle = 'rgba(0,0,0,0.52)';
-  g.beginPath(); g.ellipse(90, 130, 12, 14, -0.1, 0, Math.PI * 2); g.fill();
-  g.globalCompositeOperation = 'source-over';
-  handArt = c;
-  return c;
 }
 
 const graffitiCache = new Map();
@@ -220,25 +158,40 @@ function makeGraffiti(text) {
 /* ── 실사 공포 이미지 에셋 지연 로드 (공포 모드 켜질 때만 1회 로드) ── */
 const IMG_PATHS = {
   stalker: 'assets/horror/ghost_stalker.png',
+  hand: 'assets/horror/blood_hand.png',
   face: 'assets/horror/scare_face.jpg',
   mirror: 'assets/horror/scare_mirror.jpg',
   hands: 'assets/horror/scare_hands.jpg',
 };
 const loadedImgs = {};
-let stalkerCanvas = null;
-function loadAsset(key) {
-  if (loadedImgs[key]) return loadedImgs[key];
+const assetWaiters = new Map();
+let stalkerCanvas = null, handCanvas = null;
+function loadAsset(key, onReady) {
+  const cur = loadedImgs[key];
+  if (cur && cur.complete && cur.naturalWidth > 0) {
+    onReady?.(key === 'stalker' ? stalkerCanvas : key === 'hand' ? handCanvas : cur);
+    return cur;
+  }
+  if (onReady) {
+    if (!assetWaiters.has(key)) assetWaiters.set(key, []);
+    assetWaiters.get(key).push(onReady);
+  }
+  if (cur) return cur;
   const img = new Image();
   img.decoding = 'async';
   img.onload = () => {
     loadedImgs[key] = img;
-    if (key === 'stalker') {
+    let payload = img;
+    if (key === 'stalker' || key === 'hand') {
       const c = document.createElement('canvas');
-      c.width = img.naturalWidth || 420;
-      c.height = img.naturalHeight || 630;
+      c.width = img.naturalWidth || 360;
+      c.height = img.naturalHeight || 480;
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      stalkerCanvas = c;
+      if (key === 'stalker') stalkerCanvas = c; else handCanvas = c;
+      payload = c;
     }
+    const list = assetWaiters.get(key);
+    if (list) { assetWaiters.delete(key); for (const fn of list) fn(payload); }
   };
   img.src = IMG_PATHS[key];
   loadedImgs[key] = img;
@@ -246,6 +199,7 @@ function loadAsset(key) {
 }
 function preloadHorrorAssets() {
   for (const k of Object.keys(IMG_PATHS)) loadAsset(k);
+  preloadDecayAssets();
 }
 export function getStalkerImage() {
   loadAsset('stalker');
@@ -485,27 +439,34 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if (!active || !curFl || !S) return;
     decorFloor = curFl.f;
     const list = FLOOR_DECALS[decorFloor] || [];
-    const pGeo = new THREE.PlaneGeometry(0.68, 1.32);
+    const pGeo = new THREE.PlaneGeometry(0.76, 1.14);
     pGeo.rotateX(-Math.PI / 2);
-    const pMat = new THREE.MeshBasicMaterial({ map: getPrintTex(), transparent: true, depthWrite: false, opacity: 0.78, polygonOffset: true, polygonOffsetFactor: -2 });
+    const pOpt = { map: getPrintTex(), transparent: true, alphaTest: 0.04, depthWrite: false, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
+    const pMat = MODE.lite ? new THREE.MeshLambertMaterial(pOpt) : new THREE.MeshStandardMaterial({ ...pOpt, roughness: 0.62, metalness: 0.04 });
     let usedPrint = false;
     for (const [px, py, kind, extra] of list) {
       const [sx, sz] = S.snap(curFl.X(px), curFl.Z(py));
       const baseY = Math.max(0, S.base(sx, sz));
       if (kind === 'prints') {
         const m = new THREE.Mesh(pGeo, pMat);
-        m.position.set(sx, baseY + 0.016, sz);
+        m.position.set(sx, baseY + 0.017, sz);
         m.rotation.y = (extra || 0) * Math.PI / 180;
+        m.renderOrder = 2;
         decorGroup.add(m);
         usedPrint = true;
       } else if (kind === 'wall' || kind === 'hand') {
         const b = new Billboard(scene);
-        const cv = kind === 'hand' ? getHandArt() : makeGraffiti(extra);
-        b.image(cv, cv.height / (kind === 'hand' ? 0.36 : 0.44));
-        b.u.uFade.value = 0.85;
-        b.show(true);
+        b.u.uFade.value = 0.88;
         b.userData = { x: sx, y: baseY + (kind === 'hand' ? 1.05 : 1.22), z: sz };
         decalBills.push(b);
+        if (kind === 'hand') {
+          if (handCanvas) { b.image(handCanvas, handCanvas.height / 0.44); b.show(true); }
+          else { b.show(false); loadAsset('hand', (cv) => { if (decalBills.includes(b)) { b.image(cv, cv.height / 0.44); b.show(true); } }); }
+        } else {
+          const cv = makeGraffiti(extra);
+          b.image(cv, cv.height / 0.44);
+          b.show(true);
+        }
       }
     }
     if (!usedPrint) { pGeo.dispose(); pMat.dispose(); }
