@@ -76,7 +76,7 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
       back.push(() => { [, a.isBack, a.flip, a.flipTo, a.u.uFade.value] = was; a.show(was[0]); if (side) { h.root.visible = side[0]; h.mat.depthTest = side[1]; h.mesh.renderOrder = side[2]; h.scale = side[3]; } });
     }
     const face = (b) => { const p = b.root.position, r = b.root.rotation.y; b.root.rotation.y = Math.atan2(o.x - p.x, o.z - p.z); back.push(() => { b.root.rotation.y = r; }); };
-    for (const e of npcs.list) if (e.ok) { const u = e.b.u.uFade, k = u.value; u.value = 1; back.push(() => { u.value = k; }); face(e.b); } for (const b of things()) face(b);
+    for (const e of npcs.list) if (e.ok && e.b.root.visible) { const u = e.b.u.uFade, k = u.value; u.value = 1; back.push(() => { u.value = k; }); face(e.b); } for (const b of things()) face(b);
   }
   const dimOf = (lm, on) => {
     const k = Math.max(lm[0], lm[1], lm[2]);

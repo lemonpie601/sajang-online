@@ -20,11 +20,11 @@ export function unsheet(v) { if (!v.ink) return; v.fl.group.remove(v.mesh); v.me
 
 // c: { G, scene, camera, canvas, net, me, people, hidden, hud, audio, fired, lightAt, lite(), floor(), space(), sendNow(), stepUp(x, z, h), away() }
 export function createBoards(c) {
-  const { scene, camera, net, me, people, hidden, hud, audio, fired } = c, cur = new Map(), names = new Map(), cards = new Map(); let cv0 = null, soloT = 0, askedAt = -1e9, toldOld = false;
+  const { scene, camera, net, me, people, hidden, hud, audio, fired } = c, cur = new Map(), names = new Map(), cards = new Map(); let cv0 = null, soloT = 0, askedAt = -1e9, toldOld = false, horrorOn = false;
   const mine = () => me.id, nameOf = (id) => (id === me.id ? me.prof?.name : people.get(id)?.prof.name || names.get(id)) || (id ? '퇴근한 사원' : '예전에 그린 그림');
 
   /* ── 판과 텍스처 ── */
-  function show(v) { if (!v.ink) { sheet(v, { hidden, lite: c.lite(), lightAt: c.lightAt }); repaint(v); } return v; }
+  function show(v) { if (!v.ink) { sheet(v, { hidden, lite: c.lite(), lightAt: c.lightAt }); repaint(v); } if (v.mesh) v.mesh.visible = !horrorOn; return v; }
   const hide = unsheet;
   function repaint(v) { if (!v.ink) return; v.ink.redraw(v.bd.list); v.dirty = true; }
   // 뺀 선들이 있던 자리만 다시 그린다
@@ -97,7 +97,8 @@ export function createBoards(c) {
 
   const pen = createPen({ ...c, cur, show, down, move, up, cancel, undo, wipe, nameOf, mine, get busy() { return !!now; } });
   return {
-    floor, ask, get on() { return !!pen.on; }, start(id) { const v = cur.get(id); if (v && !pen.on) pen.start(show(v)); }, stop: () => pen.stop(), cam: (dt) => pen.cam(dt),
+    floor, ask, get on() { return !!pen.on; }, start(id) { if (horrorOn) return; const v = cur.get(id); if (v && !pen.on) pen.start(show(v)); }, stop: () => pen.stop(), cam: (dt) => pen.cam(dt),
+    setHorror(on) { horrorOn = !!on; if (horrorOn) pen.stop(true); for (const v of cur.values()) if (v.mesh) v.mesh.visible = !horrorOn; },
     leave(e) { e.pen?.dispose(); e.pen = null; }, refresh() { for (const v of cur.values()) repaint(v); }, reset() { pen.stop(true); if (soloT) keepSolo(); },
     update(dt) { if (now && performance.now() - now.at > (net.solo || alone() ? 700 : SEND)) flush(); dry(); pens(dt); }, views: cur,
   };

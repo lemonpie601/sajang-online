@@ -5,6 +5,7 @@
 // 4) 기존 사옥 표면(벽·대리석/타일 바닥·천장·카펫·목재·콘크리트)을 실사 노후 텍스처로 전환 및 원상복구
 import * as THREE from 'three';
 import { MODE, allMaterials } from './world/materials.js';
+import { face as boardFace } from './boardcore.js';
 
 const hash2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 
@@ -215,6 +216,141 @@ export function buildFloorDecay(group, curFl, S) {
   ]) {
     if (m) group.add(m);
   }
+
+  // E) 층 내 모든 화이트보드를 낡고 섬뜩한 공포 낙서/봉쇄 기록 보드로 교체
+  for (let bi = 0; bi < (curFl.boards || []).length; bi++) {
+    const bd = curFl.boards[bi];
+    const [bw, bh] = boardFace(bd.w || 1.6);
+    const tex = getHorrorBoardTex((bi + seedBase) % 3);
+    const geo = new THREE.PlaneGeometry(bw, bh);
+    const opt = { map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
+    const mat = MODE.lite ? new THREE.MeshLambertMaterial(opt) : new THREE.MeshStandardMaterial({ ...opt, roughness: 0.52, metalness: 0.04 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.applyMatrix4(bd.m);
+    mesh.translateZ(0.006);
+    group.add(mesh);
+  }
+}
+
+/* ── 3-B. 공포 모드 화이트보드 3종 (얼룩·지워진 마커 자국·기괴한 기록/낙서) ── */
+const horrorBoardCache = new Map();
+function getHorrorBoardTex(variant) {
+  if (horrorBoardCache.has(variant)) return horrorBoardCache.get(variant);
+  const W = 768, H = 480, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  // 1) 누렇게 변색되고 지우개 때가 얼룩진 오래된 화이트보드 바탕
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#c8c4b8'); bg.addColorStop(0.5, '#b6b1a4'); bg.addColorStop(1, '#9d988c');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+
+  // 지우개로 문질러 남은 어두운 얼룩 & 세로 물때
+  for (let i = 0; i < 48; i++) {
+    const x = hash2(i, variant + 1) * W, y = hash2(variant + 2, i) * H;
+    const rx = 38 + hash2(i, 9) * 110, ry = 18 + hash2(i, 13) * 55;
+    const rg = g.createRadialGradient(x, y, 2, x, y, rx);
+    rg.addColorStop(0, `rgba(34,32,28,${0.06 + hash2(i, 17) * 0.12})`);
+    rg.addColorStop(1, 'rgba(34,32,28,0)');
+    g.fillStyle = rg;
+    g.save(); g.translate(x, y); g.scale(1, ry / rx); g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  // 가장자리 곰팡이/그을음 비네트
+  const eg = g.createRadialGradient(W * 0.5, H * 0.5, H * 0.25, W * 0.5, H * 0.5, W * 0.62);
+  eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(1, 'rgba(28,24,20,0.48)');
+  g.fillStyle = eg; g.fillRect(0, 0, W, H);
+
+  const scribble = (txt, x, y, size, col, rot = 0, bold = 700) => {
+    g.save(); g.translate(x, y); g.rotate(rot);
+    g.font = `${bold} ${size}px "Noto Serif KR", "Malgun Gothic", serif`;
+    g.fillStyle = col; g.fillText(txt, 0, 0);
+    g.restore();
+  };
+  const crossOut = (x0, y0, x1, y1, col = 'rgba(128,18,22,0.82)', lw = 3.5) => {
+    g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    g.beginPath(); g.moveTo(x0 + 4, y0 + 7); g.lineTo(x1 - 3, y1 - 5); g.stroke();
+  };
+  const drip = (x, y, len, col = 'rgba(110,14,18,0.68)') => {
+    g.fillStyle = col; g.fillRect(x, y, 2.2, len);
+    g.beginPath(); g.arc(x + 1.1, y + len, 2.3, 0, Math.PI * 2); g.fill();
+  };
+
+  if (variant === 0) {
+    // 변형 0: 04:04 야근 잔류자 명단 (전원 빨간 줄로 지워짐) + 붉은 경고
+    scribble('04:04 야근 잔류 현황', 44, 68, 34, 'rgba(26,24,22,0.82)', -0.015, 900);
+    g.strokeStyle = 'rgba(30,28,26,0.55)'; g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(38, 84); g.lineTo(430, 80); g.stroke();
+    const names = ['사장 — 부재', '해태 — 연락 두절', '사냥꾼 — 응답 없음', '이무기 — 기록 말소', '나무꾼 — 사라짐', 'SC-00-0404 — 아직 여기'];
+    names.forEach((nm, i) => {
+      const y = 132 + i * 44;
+      const last = i === names.length - 1;
+      scribble(nm, 52, y, 23, last ? 'rgba(138,16,20,0.92)' : 'rgba(32,30,28,0.74)', (i % 2 ? 0.01 : -0.01));
+      if (!last) crossOut(46, y - 8, 330, y - 4);
+    });
+    // 오른쪽 거대한 붉은 낙서 + 원
+    g.strokeStyle = 'rgba(132,16,20,0.82)'; g.lineWidth = 5;
+    g.beginPath(); g.ellipse(575, 165, 118, 62, -0.08, 0, Math.PI * 2); g.stroke();
+    scribble('04:04', 492, 184, 62, 'rgba(136,14,18,0.92)', -0.06, 900);
+    drip(530, 192, 64); drip(618, 188, 92); drip(662, 190, 48);
+    scribble('엘리베이터 타지 마', 435, 305, 30, 'rgba(128,16,20,0.88)', 0.04, 900);
+    scribble('거울 뒤를 보지 마', 448, 360, 26, 'rgba(28,26,24,0.78)', -0.03, 700);
+    scribble('퇴근 불가', 495, 428, 38, 'rgba(142,14,18,0.9)', -0.04, 900);
+    drip(564, 432, 36);
+  } else if (variant === 1) {
+    // 변형 1: 공포 탈출 메모 + 날짜 빗금 + 반복된 "뒤돌아보지 마"
+    for (let i = 0; i < 6; i++) {
+      scribble('뒤돌아보지 마', 36 + (i % 2) * 24, 72 + i * 56, 26 + (i === 3 ? 14 : 0),
+        i === 3 ? 'rgba(142,14,18,0.94)' : `rgba(34,28,26,${0.42 + i * 0.09})`, (i - 2.5) * 0.025, 900);
+    }
+    drip(120, 246, 86); drip(258, 244, 58);
+    // 오른쪽: 갇힌 일수 빗금 (||||) + 경고 도식
+    g.strokeStyle = 'rgba(28,26,24,0.72)'; g.lineWidth = 3.2;
+    for (let g0 = 0; g0 < 6; g0++) {
+      const bx = 435 + (g0 % 3) * 96, by = 78 + Math.floor(g0 / 3) * 76;
+      for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(bx + k * 14, by); g.lineTo(bx + k * 14 - 3, by + 44); g.stroke(); }
+      g.strokeStyle = 'rgba(132,16,20,0.82)';
+      g.beginPath(); g.moveTo(bx - 8, by + 36); g.lineTo(bx + 54, by + 6); g.stroke();
+      g.strokeStyle = 'rgba(28,26,24,0.72)';
+    }
+    scribble('1F → 2F → 3F → RF', 432, 274, 24, 'rgba(30,28,26,0.82)', -0.02, 700);
+    scribble('4F 절대 금지', 446, 332, 34, 'rgba(138,14,18,0.92)', 0.03, 900);
+    scribble('손전등 꺼지면 끝', 426, 404, 28, 'rgba(28,26,24,0.82)', -0.02, 900);
+    drip(584, 338, 72);
+  } else {
+    // 변형 2: 긴급 봉쇄 지침 (붉게 찢어 그음) + 응시하는 눈 스케치
+    scribble('[사옥 비상 봉쇄 지침]', 42, 64, 30, 'rgba(30,28,26,0.8)', 0, 900);
+    crossOut(36, 54, 368, 56, 'rgba(138,16,20,0.86)', 4.5);
+    scribble('전원 복구 불가', 52, 126, 26, 'rgba(32,30,28,0.78)', -0.01);
+    scribble('모든 부서장 행방불명', 52, 174, 25, 'rgba(134,16,20,0.88)', 0.015, 900);
+    scribble('이름을 불러도 대답하지 마', 48, 232, 24, 'rgba(30,28,26,0.8)', -0.02);
+    scribble('누군가 등 뒤에 서 있다', 48, 308, 32, 'rgba(142,14,18,0.94)', 0.025, 900);
+    drip(142, 316, 94); drip(308, 314, 62);
+    scribble('나를 두고 가지 마', 74, 412, 30, 'rgba(26,24,22,0.76)', -0.03, 700);
+    // 오른쪽 거친 목탄/마커로 그린 응시하는 눈
+    g.save(); g.translate(585, 228);
+    g.strokeStyle = 'rgba(24,22,20,0.86)'; g.lineWidth = 4;
+    for (let k = 0; k < 4; k++) {
+      g.beginPath();
+      g.moveTo(-115 + k * 2, 0);
+      g.quadraticCurveTo(0, -78 + k * 5, 115 - k * 2, 0);
+      g.quadraticCurveTo(0, 78 - k * 5, -115 + k * 2, 0);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(22,20,18,0.88)';
+    g.beginPath(); g.arc(0, 0, 34, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(148,16,20,0.85)';
+    g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(225,220,210,0.75)';
+    g.beginPath(); g.arc(-10, -10, 5, 0, Math.PI * 2); g.fill();
+    g.restore();
+    drip(584, 266, 112);
+    scribble('보고 있다', 515, 372, 32, 'rgba(138,14,18,0.9)', -0.05, 900);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = MODE.lite ? 2 : 6;
+  horrorBoardCache.set(variant, tex);
+  return tex;
 }
 
 /* ── 4. 기존 건물 표면 재질 → 실사 노후 텍스처 스왑 + 조명/데칼 정전 감쇠 및 원상복구 ── */

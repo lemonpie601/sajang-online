@@ -30,8 +30,9 @@ export class Npcs {
     NPCS.forEach((n, i) => { const cur = planOf(slot)[i]; if (!cur || cur[0] !== f) return; const prev = planOf(slot - 1)[i], b = at(cur, n.id), c = this.fl.cabs[i % 2], a = prev && prev[0] === f ? at(prev, n.id) : [c.x, c.front + c.side * 0.7]; let pts = [b], len = 0; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.3 && now - slot * SLOT < 60_000) { pts = this.space.path(...a, ...b); let p = a; for (const q of pts) { len += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; } } let e = keep.get(n.id); if (!e) { e = { npc: n, i, b: new Billboard(this.scene), say: null }; e.b.show(false); } keep.delete(n.id); Object.assign(e, { from: a, pts, len, x: b[0], z: b[1] }); this.list.push(e); });
     for (const e of keep.values()) e.b.dispose();
   }
-  update(dt, now, cam, light) {
+  update(dt, now, cam, light, hide = false) {
     this.plan(now); const t = (now - this.slot * SLOT) / 1000;
+    if (hide) { for (const e of this.list) e.b.show(false); return; }
     for (const e of this.list) {
       const im = img(e.npc.id); if (!e.ok && (im.complete ?? true) && (im.naturalWidth || im.width)) { e.ok = true; e.b.image(im, im.naturalHeight / (e.npc.id === 'deer' || e.npc.id === 'mountain' ? 1.86 : 1.74), 0.985); } if (!e.ok || !NPC_ART) { e.b.show(false); continue; }
       let d = t * SPEED, x = e.pts[e.pts.length - 1][0], z = e.pts[e.pts.length - 1][1], mv = false, vx = 0; if (d < e.len) { let p = e.from; for (const q of e.pts) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d <= l) { const k = l ? d / l : 0; x = p[0] + (q[0] - p[0]) * k; z = p[1] + (q[1] - p[1]) * k; mv = true; const dx = (q[0] - p[0]) / (l || 1), dz = (q[1] - p[1]) / (l || 1), tx = cam.x - x, tz = cam.z - z, tl = Math.hypot(tx, tz) || 1; vx = (dx * tz - dz * tx) / tl; break; } d -= l; p = q; } }
