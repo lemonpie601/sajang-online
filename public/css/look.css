@@ -17,6 +17,12 @@
 .lkBar output{min-width:44px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
 .lkBar small{padding:0 8px;font-size:13px;text-shadow:0 1px 3px #000}
 .lkBar small:empty{display:none}
+/* 만지는 구경거리: 이름은 위에 작게, 단추는 아래에. 가운데는 비워 둔다 */
+#look.hand{top:calc(20px + var(--st));align-content:space-between;pointer-events:none}
+#look.hand .lkCard{padding:9px 20px 10px;background:rgba(12,12,15,.82);pointer-events:none}
+#look.hand .lkCard h2{font-size:16px}
+#look.hand .lkCard p{margin-top:1px;font-size:14.5px;line-height:1.55;color:#e6e7ec;font-variant-numeric:tabular-nums}
+@media (max-width:640px){#look.hand{top:calc(14px + var(--st))}}
 @media (max-width:640px){#look{bottom:calc(16px + var(--sb))}.lkCard{padding:12px 16px 13px}.lkCard h2{font-size:17px}.lkCard p{font-size:14.5px}}
 @media (max-height:460px){.lkCard{padding:8px 16px 9px}#look{bottom:calc(8px + var(--sb));gap:6px}.lkCard p{margin-top:2px;line-height:1.5}}
 @media (prefers-reduced-motion:reduce){#look{animation:none}}
