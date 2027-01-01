@@ -46,9 +46,9 @@
 .txFind input{width:100%;height:44px;padding:0 12px 0 42px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:500 16px/1.5 var(--sans)}
 .txPick>.note{margin-top:22px;text-align:center}
 /* 대화 */
-.txTalk{display:flex;flex-direction:column}
-.txBody{position:relative;flex:1;min-height:0;display:flex}
-.txLog{flex:1;min-width:0;overflow:hidden auto;overflow-anchor:none;overscroll-behavior:contain;padding:14px 14px 12px}
+.txTalk{display:flex;flex-direction:column;height:100%;min-height:0}
+.txBody{position:relative;flex:1;min-height:0;display:flex;overflow:hidden}
+.txLog{flex:1;min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:14px 14px 12px}
 .txWho{display:grid;justify-items:center;gap:1px;padding:6px 0 4px;text-align:center}
 .txWho .txFace{margin-bottom:7px}
 .txWho b{font:900 17px/1.4 var(--serif)}

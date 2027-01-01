@@ -186,8 +186,11 @@ function talk(ctx, id) {
   const { G } = ctx, box = G.inbox, grp = isGroup(id);
   const name = () => (grp ? (box.get(id)?.g?.name || '단톡방') : (box.who(id)?.name || (box.get(id)?.full ? GONE : '문자')));
   const titleText = () => { const n = box.get(id)?.g?.members?.length; return grp && n ? `${name()} (${n})` : name(); };
-  let newest = 0, sig = '', renderSig = '', head = null, made = 0, sentM = '', making = false, waitT = 0, forceBottom = true, unreadNew = 0, lastClientH = 0, touchY = null;
-  const inner = h('div', { className: 'txInner' });
+  let newest = 0, sig = '', head = null, made = 0, sentM = '', making = false, waitT = 0, forceBottom = true, unreadNew = 0, lastClientH = 0, lastNote = '', lastHideSig = '';
+  const headSlot = h('div', { className: 'txHeadSlot' });
+  const noteSlot = h('div', { className: 'txNoteSlot' });
+  const feed = h('div', { className: 'txFeed' });
+  const inner = h('div', { className: 'txInner' }, headSlot, noteSlot, feed);
   const moreTxt = h('span', { textContent: '새 문자' });
   const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }, inner), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), moreTxt);
   const left = h('p', { className: 'txLeft', role: 'status', hidden: true }), text = h('textarea', { rows: 1, maxLength: MAX, placeholder: '문자 쓰기', 'aria-label': '문자 쓰기', autocomplete: 'off', value: box.drafts.get(id) || '' }), send = h('button', { type: 'submit', className: 'main', 'aria-label': '보내기' }, icon('send'));
@@ -198,13 +201,9 @@ function talk(ctx, id) {
   const atEndNow = () => log.scrollHeight - log.scrollTop - log.clientHeight <= NEAR;
   const clearMore = () => { unreadNew = 0; more.hidden = true; moreTxt.textContent = '새 문자'; };
   const bottom = () => { clearMore(); log.scrollTop = log.scrollHeight; };
-  // 사용자가 위로 올리면 즉시 자동 내림을 풀고, 아래 끝에 닿았을 때만 새 문자 배지를 숨긴다
-  log.addEventListener('wheel', (e) => { if (e.deltaY < 0) forceBottom = false; }, { passive: true });
-  log.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
-  log.addEventListener('touchmove', (e) => { const y = e.touches[0]?.clientY; if (touchY != null && y != null && y > touchY + 4) forceBottom = false; touchY = y ?? touchY; }, { passive: true });
   log.addEventListener('scroll', () => { if (atEndNow()) clearMore(); }, { passive: true });
   log.addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End|Space)$/.test(e.code)) e.stopPropagation(); }); // 글쇠로 목록을 넘길 때 걷지 않게
-  // 자판이 올라와 뷰포트 높이(log) 자체가 줄어들었을 때만, 원래 맨 아래에 있었으면 맨 아래를 유지한다 (새 문자 도착 시 강제 스크롤 방지)
+  // 자판이 올라와 log 뷰포트 자체가 줄어들었을 때만, 직전까지 맨 아래에 있었으면 맨 아래를 유지한다
   const eye = globalThis.ResizeObserver && new ResizeObserver(() => {
     const h0 = log.clientHeight;
     if (lastClientH && h0 < lastClientH && log.scrollHeight - log.scrollTop - lastClientH <= NEAR) bottom();
@@ -230,16 +229,16 @@ function talk(ctx, id) {
   /* 사진·동영상 말풍선 */
   const shots = new Map(), look = globalThis.IntersectionObserver && new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { look.unobserve(e.target); box.pics.load(e.target.dataset.pic); } }, { root: log, rootMargin: '240px' });
   function shot(x) {
-    const [pid, w, ht] = x.x, isVid = isVideoX(x.x), dur = x.x[4] || 0, k = pid || `q${x.q}`, e = pid ? box.pics.get(pid) : { url: x.url, posterUrl: x.posterUrl }, sig = e?.url ? 'ok' : e?.why || (e?.lost ? 'lost' : 'wait'); let s = shots.get(k); if (s?.sig === sig) return s.el;
+    const [pid, w, ht] = x.x, isVid = isVideoX(x.x), dur = x.x[4] || 0, k = pid || `q${x.q}`, e = pid ? box.pics.get(pid) : { url: x.url, posterUrl: x.posterUrl }, sSig = e?.url ? 'ok' : e?.why || (e?.lost ? 'lost' : 'wait'); let s = shots.get(k); if (s?.sig === sSig) return s.el;
     const z = Math.min(1, 212 / w, 260 / ht), old = !e?.url && e?.why, kind = isVid ? '동영상' : '사진';
     const kids = e?.url
       ? (isVid
         ? [e.posterUrl ? h('img', { src: e.posterUrl, alt: '동영상', draggable: false }) : h('video', { src: `${e.url}#t=0.001`, muted: true, playsInline: true, preload: 'metadata' }), h('span', { className: 'txPlay', textContent: dur ? `▶ ${fmtDur(dur)}` : '▶ 동영상' })]
         : [h('img', { src: e.url, alt: '사진', draggable: false })])
-      : [icon(isVid ? 'film' : 'image'), h('span', { textContent: old ? (/기간/.test(old) ? `기간이 지난 ${kind}` : `볼 수 없는 ${kind}`) : sig === 'lost' ? '눌러서 다시 받기' : `${kind}을 받는 중` })];
-    const el = h('button', { type: 'button', className: `txPic${isVid ? ' vid' : ''}${old ? ' gone' : ''}`, disabled: !!old || !!x.st, onclick: () => (box.pics.get(pid)?.url ? big(x) : box.pics.load(pid)) }, ...kids);
-    if (!old) { el.style.width = `${Math.max(72, Math.round(w * z))}px`; el.style.height = `${Math.max(56, Math.round(ht * z))}px`; } if (e?.url && pid) el.setAttribute('aria-label', isVid ? '동영상 재생' : '사진 크게 보기');
-    if (pid && sig === 'wait' && !e) { el.dataset.pic = pid; look ? look.observe(el) : box.pics.load(pid); } shots.set(k, { sig, el }); return el;
+      : [icon(isVid ? 'film' : 'image'), h('span', { textContent: old ? (/기간/.test(old) ? `기간이 지난 ${kind}` : `볼 수 없는 ${kind}`) : sSig === 'lost' ? '눌러서 다시 받기' : `${kind}을 받는 중` })];
+    const btn = h('button', { type: 'button', className: `txPic${isVid ? ' vid' : ''}${old ? ' gone' : ''}`, disabled: !!old || !!x.st, onclick: () => (box.pics.get(pid)?.url ? big(x) : box.pics.load(pid)) }, ...kids);
+    if (!old) { btn.style.width = `${Math.max(72, Math.round(w * z))}px`; btn.style.height = `${Math.max(56, Math.round(ht * z))}px`; } if (e?.url && pid) btn.setAttribute('aria-label', isVid ? '동영상 재생' : '사진 크게 보기');
+    if (pid && sSig === 'wait' && !e) { btn.dataset.pic = pid; look ? look.observe(btn) : box.pics.load(pid); } shots.set(k, { sig: sSig, el: btn }); return btn;
   }
   function big(x) {
     const isVid = isVideoX(x.x), e = box.pics.get(x.x[0]), sender = grp ? box.memberOf(id, x.by) : box.who(id); if (!e?.url) return;
@@ -310,16 +309,122 @@ function talk(ctx, id) {
   }
 
   const acts = (n) => (grp ? [['people', '단톡방 관리', manageGroup]] : [box.who(id) && ['pass', '명함 보기', card], n > 0 && ['trash', '대화 지우기', erase]]);
-  function top(p, c) {
+  function syncHead(p, c) {
+    let k, nextEl;
     if (grp) {
-      const g = c.g, mems = g?.members || [], k = JSON.stringify([g?.name, mems.map((m) => [m.id, m.name, m.look, m.sp]), c.full]);
-      if (head?.k === k) return head.el;
+      const g = c.g, mems = g?.members || [];
+      k = JSON.stringify([g?.name, mems.map((m) => [m.id, m.name, m.look, m.sp]), c.full]);
+      if (head?.k === k) return;
       const preview = mems.length <= 6 ? mems.map((m) => m.name).join(', ') : `${mems.slice(0, 5).map((m) => m.name).join(', ')} 외 ${mems.length - 5}명`;
-      head = { k, el: h('div', { className: 'txWho' }, groupFace(g, G.me?.prof?.id), h('b', { textContent: name() }), h('small', { textContent: `${mems.length}명 참여 중 · ${preview}` })) };
-      return head.el;
+      nextEl = h('div', { className: 'txWho' }, groupFace(g, G.me?.prof?.id), h('b', { textContent: name() }), h('small', { textContent: `${mems.length}명 참여 중 · ${preview}` }));
+    } else {
+      const e = G.people.get(id), known = p || c.full;
+      k = JSON.stringify([p?.name, p?.look, p?.sp, p?.dept, p?.gen, e?.f, c.full]);
+      if (head?.k === k) return;
+      nextEl = h('div', { className: 'txWho' }, known && face(p), known && h('b', { textContent: name() }), p && h('small', { textContent: badge(p) }), p && h('small', { textContent: e ? `지금 ${e.f}에 있어요` : '지금은 접속하지 않았어요' }));
     }
-    const e = G.people.get(id), k = JSON.stringify([p?.name, p?.look, p?.sp, p?.dept, p?.gen, e?.f, c.full]); if (head?.k === k) return head.el; const known = p || c.full;
-    head = { k, el: h('div', { className: 'txWho' }, known && face(p), known && h('b', { textContent: name() }), p && h('small', { textContent: badge(p) }), p && h('small', { textContent: e ? `지금 ${e.f}에 있어요` : '지금은 접속하지 않았어요' })) }; return head.el;
+    head = { k, el: nextEl };
+    headSlot.replaceChildren(nextEl);
+  }
+
+  /* 증분 메시지 렌더러: 기존 DOM을 부수지 않고 새 문자만 뒤에 추가, 읽음/상태만 제자리 갱신한다 */
+  let rendered = []; // { x, dayEl, grpEl, picEl, txtEl, footEl, footSig, st, m }
+  let groups = [];   // { el, day, dayEl, items: [] }
+
+  const canGroup = (prev, x) => {
+    if (!prev) return false;
+    if (kst(prev.at).date !== kst(x.at).date) return false;
+    if (prev.me !== x.me) return false;
+    if (grp && prev.by !== x.by) return false;
+    if (x.at - prev.at > GAP || prev.st === 'bad' || x.st === 'bad') return false;
+    return true;
+  };
+
+  function makeFoot(x, c, sent) {
+    if (x.st === 'bad') {
+      return {
+        sig: `bad|${x.why || ''}`,
+        el: h('button', { type: 'button', className: 'txAgain', onclick: () => { forceBottom = true; box.again(id, x); } }, icon('warn'), h('span', { textContent: `${x.why} 눌러서 다시 보내기` })),
+      };
+    }
+    let mark = '';
+    if (!x.st) {
+      if (grp) {
+        const leftN = box.unreadBy(id, x.at, x.by);
+        if (leftN > 0) mark = String(leftN);
+        else if (x === sent) mark = '모두 읽음';
+      } else if (x === sent && c.r >= x.at) {
+        mark = '읽음';
+      }
+    }
+    const hm = x.st ? '보내는 중' : kst(x.at).hm;
+    return {
+      sig: `ok|${mark}|${hm}`,
+      el: h('p', { className: 'txAt' }, mark ? h('b', { textContent: mark }) : null, x.st ? '보내는 중' : h('time', { textContent: hm })),
+    };
+  }
+
+  function appendOne(x) {
+    const kDay = kst(x.at).date;
+    const prevRec = rendered[rendered.length - 1];
+    let dayEl = null;
+    let grpObj = groups[groups.length - 1];
+    if (!grpObj || grpObj.day !== kDay) {
+      dayEl = h('p', { className: 'txDay' }, h('span', { textContent: `${dayOf(x.at)} ${'일월화수목금토'[kst(x.at).day]}요일` }));
+      feed.append(dayEl);
+      grpObj = null;
+    }
+    if (!grpObj || !canGroup(prevRec?.x, x)) {
+      const boxEl = h('div', { className: `txG ${x.me ? 'mine' : 'theirs'}` });
+      if (grp && !x.me) {
+        const sp = box.memberOf(id, x.by);
+        boxEl.append(h('button', { type: 'button', className: 'txSender', onclick: () => showCard(sp) },
+          h('span', { className: 'txMiniFace' }, sp ? picOf({ id: sp.id, prof: full(sp) }) : icon('person')),
+          h('span', { textContent: sp?.name || GONE })));
+      }
+      feed.append(boxEl);
+      grpObj = { el: boxEl, day: kDay, dayEl, items: [], footEl: null, footSig: '' };
+      groups.push(grpObj);
+    }
+    const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
+    const picEl = x.x ? shot(x) : null;
+    const txtEl = (x.m || !x.x) ? h('p', { className: `txB ${x.st || ''}`.trim() }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m) : null;
+    // 기존 그룹 끝 footEl 앞에 새 말풍선을 끼워 넣는다
+    const ref = grpObj.footEl;
+    if (picEl) ref ? grpObj.el.insertBefore(picEl, ref) : grpObj.el.append(picEl);
+    if (txtEl) ref ? grpObj.el.insertBefore(txtEl, ref) : grpObj.el.append(txtEl);
+    const rec = { x, grpObj, picEl, txtEl, st: x.st || '', m: x.m || '' };
+    grpObj.items.push(rec);
+    rendered.push(rec);
+  }
+
+  function shiftOld(count) {
+    if (count <= 0) return;
+    const wasH = log.scrollHeight, wasY = log.scrollTop;
+    for (let i = 0; i < count; i++) {
+      const rec = rendered.shift();
+      if (!rec) break;
+      rec.picEl?.remove();
+      rec.txtEl?.remove();
+      const g = rec.grpObj;
+      const idx = g.items.indexOf(rec);
+      if (idx >= 0) g.items.splice(idx, 1);
+      if (!g.items.length) {
+        g.el.remove();
+        g.dayEl?.remove();
+        const gi = groups.indexOf(g);
+        if (gi >= 0) groups.splice(gi, 1);
+      }
+    }
+    const dh = wasH - log.scrollHeight;
+    if (dh > 0 && wasY > 0) log.scrollTop = Math.max(0, wasY - dh);
+  }
+
+  function rebuildFeed(l) {
+    feed.replaceChildren();
+    rendered = [];
+    groups = [];
+    for (const x of l) appendOne(x);
   }
 
   function draw() {
@@ -327,103 +432,96 @@ function talk(ctx, id) {
     const c = box.get(id) || { l: [], r: 0, rmap: {}, full: true, why: '' };
     const l = grp ? c.l.filter((x) => x.me || !x.by || !G.hidden.has(x.by)) : c.l;
     const who = grp ? null : box.who(id);
-    const nextRenderSig = JSON.stringify([
-      c.full, c.why, box.live, c.r, grp ? c.rmap : 0, G.hidden.size,
-      grp ? [c.g?.name, (c.g?.members || []).map((m) => [m.id, m.name, m.look, m.sp])] : [who?.name, who?.look, who?.sp, G.people.get(id)?.f],
-      l.map((x) => { const p = x.x?.[0] ? box.pics.get(x.x[0]) : null; return [x.at, x.me, x.by, x.st, x.why, x.m, x.x?.[0] || '', p?.url ? 1 : p?.why || (p?.lost ? 2 : 0)]; }),
-    ]);
-    if (nextRenderSig === renderSig) return;
-    renderSig = nextRenderSig;
 
-    const kids = [top(who, c)], sent = l.findLast((x) => x.me && !x.st);
-    let g = null, day = '';
-    if (!l.length) kids.push(h('p', { className: 'txNote', role: 'status', textContent: c.why || (c.full ? (grp ? '단톡방이 열렸어요. 첫 인사를 건네 보세요!' : NOTE) : box.live ? '문자를 불러오는 중이에요' : '연결이 끊겨 있어요. 다시 이어지면 보여요.') }));
-    else if (l.length >= (grp ? GROUPS.kept : SHOWN)) kids.push(h('p', { className: 'txNote', textContent: '최근에 나눈 문자만 보여요.' }));
+    syncHead(who, c);
+    const noteMsg = !l.length
+      ? (c.why || (c.full ? (grp ? '단톡방이 열렸어요. 첫 인사를 건네 보세요!' : NOTE) : box.live ? '문자를 불러오는 중이에요' : '연결이 끊겨 있어요. 다시 이어지면 보여요.'))
+      : (l.length >= (grp ? GROUPS.kept : SHOWN) ? '최근에 나눈 문자만 보여요.' : '');
+    if (noteMsg !== lastNote) {
+      lastNote = noteMsg;
+      noteSlot.replaceChildren(...(noteMsg ? [h('p', { className: 'txNote', role: !l.length ? 'status' : undefined, textContent: noteMsg })] : []));
+    }
 
-    const done = () => {
-      if (!g) return;
-      const x = g.x;
-      let readMark = null;
-      if (!x.st) {
-        if (grp) {
-          const leftN = box.unreadBy(id, x.at, x.by);
-          if (leftN > 0) readMark = h('b', { textContent: String(leftN) });
-          else if (x === sent) readMark = h('b', { textContent: '모두 읽음' });
-        } else if (x === sent && c.r >= x.at) {
-          readMark = h('b', { textContent: '읽음' });
-        }
-      }
-      g.el.append(x.st === 'bad'
-        ? h('button', { type: 'button', className: 'txAgain', onclick: () => { forceBottom = true; box.again(id, x); } }, icon('warn'), h('span', { textContent: `${x.why} 눌러서 다시 보내기` }))
-        : h('p', { className: 'txAt' }, readMark, x.st ? '보내는 중' : h('time', { textContent: kst(x.at).hm })));
-      g = null;
-    };
-
-    for (const x of l) {
-      const k = kst(x.at).date; if (k !== day) { done(); day = k; kids.push(h('p', { className: 'txDay' }, h('span', { textContent: `${dayOf(x.at)} ${'일월화수목금토'[kst(x.at).day]}요일` }))); }
-      const diffWho = grp ? (g && (g.x.me !== x.me || g.x.by !== x.by)) : (g && g.x.me !== x.me);
-      if (g && (diffWho || x.at - g.x.at > GAP || g.x.st === 'bad' || x.st === 'bad')) done();
-      if (!g) {
-        const boxEl = h('div', { className: `txG ${x.me ? 'mine' : 'theirs'}` });
-        if (grp && !x.me) {
-          const sp = box.memberOf(id, x.by);
-          boxEl.append(h('button', { type: 'button', className: 'txSender', onclick: () => showCard(sp) },
-            h('span', { className: 'txMiniFace' }, sp ? picOf({ id: sp.id, prof: full(sp) }) : icon('person')),
-            h('span', { textContent: sp?.name || GONE })));
-        }
-        kids.push((g = { el: boxEl }).el);
-      }
-      g.x = x;
-      const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
-      const mk = `${x.at}|${x.by || ''}|${x.q || 0}`;
-      if (x.x) { const s = shot(x); s.dataset.k = mk + '|x'; g.el.append(s); }
-      if (x.m || !x.x) g.el.append(h('p', { className: `txB ${x.st || ''}`.trim(), 'data-k': mk }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m));
-    } done();
-
-    const prevY = log.scrollTop, prevH = log.scrollHeight, mounted = log.clientHeight > 0;
     const inc = l.findLast((x) => !x.me), came = !!inc && inc.at > newest && made > 0;
     const freshCount = came ? l.filter((x) => !x.me && x.at > newest).length : 0;
     if (inc) newest = Math.max(newest, inc.at);
     const firstFull = c.full && made === 0;
     if (c.full) made++;
 
-    // 현재 보고 있는 맨 위 말풍선을 기억해 두면 위·아래로 문자가 늘어나도 읽던 위치가 1px도 흔들리지 않는다
-    let anchorKey = '', anchorRel = 0;
-    const logTop = mounted ? log.getBoundingClientRect().top : 0;
-    if (mounted && !forceBottom && !firstFull) {
-      for (const n of inner.querySelectorAll('[data-k]')) {
-        const r = n.getBoundingClientRect();
-        if (r.bottom > logTop + 2) { anchorKey = n.dataset.k; anchorRel = r.top - logTop; break; }
-      }
-    }
-
-    if (mounted && prevH > 0) inner.style.minHeight = `${prevH}px`;
-    inner.replaceChildren(...kids);
-    if (forceBottom || firstFull || !mounted) {
-      if (mounted && c.full) forceBottom = false;
-      bottom();
-    } else {
-      log.scrollTop = prevY;
-      if (anchorKey) {
-        const logTop2 = log.getBoundingClientRect().top;
-        for (const n of inner.querySelectorAll('[data-k]')) {
-          if (n.dataset.k === anchorKey) {
-            const dy = (n.getBoundingClientRect().top - logTop2) - anchorRel;
-            if (Math.abs(dy) > 0.5) log.scrollTop = Math.max(0, prevY + dy);
-            break;
+    const hideSig = `${G.hidden.size}|${[...G.hidden].join(',')}`;
+    // 기존 rendered 배열이 새 l 과 앞부분/중간 참조가 일치하는지 확인 (보통은 뒤에 1개 추가거나 앞에서 몇 개 잘린 경우)
+    let matched = hideSig === lastHideSig && rendered.length > 0 && l.length > 0;
+    let dropHead = 0;
+    if (matched) {
+      const firstNew = l[0];
+      const idx = rendered.findIndex((r) => r.x === firstNew);
+      if (idx < 0) matched = false;
+      else {
+        dropHead = idx;
+        const keepLen = rendered.length - dropHead;
+        if (keepLen > l.length) matched = false;
+        else {
+          for (let i = 0; i < keepLen; i++) {
+            if (rendered[dropHead + i].x !== l[i]) { matched = false; break; }
           }
         }
       }
-      if (came) {
-        if (atEndNow()) clearMore();
-        else {
-          unreadNew += freshCount || 1;
-          moreTxt.textContent = unreadNew > 1 ? `새 문자 ${unreadNew}개` : '새 문자';
-          more.hidden = false;
+    }
+    lastHideSig = hideSig;
+
+    const mounted = log.clientHeight > 0;
+    if (!matched) {
+      const keepY = log.scrollTop;
+      rebuildFeed(l);
+      if (mounted && !forceBottom && !firstFull && keepY > 0) log.scrollTop = keepY;
+    } else {
+      if (dropHead > 0) shiftOld(dropHead);
+      for (let i = rendered.length; i < l.length; i++) appendOne(l[i]);
+    }
+
+    // 기존 말풍선의 상태(wait->완료/실패) 및 사진 로드 완료만 제자리 갱신 (스크롤 무영향)
+    for (let i = 0; i < rendered.length; i++) {
+      const rec = rendered[i], x = rec.x;
+      if (x.x) {
+        const nextPic = shot(x);
+        if (nextPic !== rec.picEl) {
+          if (rec.picEl?.parentNode) rec.picEl.replaceWith(nextPic);
+          rec.picEl = nextPic;
         }
       }
+      if (rec.txtEl && (rec.st !== (x.st || '') || rec.m !== (x.m || ''))) {
+        rec.st = x.st || ''; rec.m = x.m || '';
+        rec.txtEl.className = `txB ${rec.st}`.trim();
+        const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
+        rec.txtEl.replaceChildren(h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m);
+      }
     }
-    inner.style.minHeight = '';
+
+    // 그룹별 하단 읽음/시각 표시만 바뀐 그룹에 한해 제자리 갱신
+    const sent = l.findLast((x) => x.me && !x.st);
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i], lastX = g.items[g.items.length - 1]?.x;
+      if (!lastX) continue;
+      const f = makeFoot(lastX, c, sent);
+      if (f.sig !== g.footSig) {
+        g.footSig = f.sig;
+        if (g.footEl?.parentNode) g.footEl.replaceWith(f.el);
+        else g.el.append(f.el);
+        g.footEl = f.el;
+      }
+    }
+
+    if (forceBottom || firstFull || !mounted) {
+      if (mounted && c.full) forceBottom = false;
+      bottom();
+    } else if (came) {
+      if (atEndNow()) clearMore();
+      else {
+        unreadNew += freshCount || 1;
+        moreTxt.textContent = unreadNew > 1 ? `새 문자 ${unreadNew}개` : '새 문자';
+        more.hidden = false;
+      }
+    }
     if (came) voice.textContent = `${grp ? (box.memberOf(id, inc.by)?.name || '') : name()}: ${gist(inc)}`;
     const s = `${titleText()}|${grp ? (c.g?.members?.length || 0) : !!box.who(id)}|${l.length > 0}`; if (s !== sig) { sig = s; ctx.title(titleText()); ctx.acts(acts(l.length)); }
   }
