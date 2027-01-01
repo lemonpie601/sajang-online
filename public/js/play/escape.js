@@ -13,8 +13,20 @@ const VOLT_SETS = [
 ];
 const MIRRORS = { '1F': [697, 503], '2F': [721, 560], '3F': [1104, 694] };
 
-/* ── 절차적 3D 단서/비밀일기/건전지/장치/잔류자 캔버스 그림 ── */
+/* ── 실사 질감 3D 단서/비밀일기/건전지/장치/잔류자 캔버스 ── */
 const artCache = new Map();
+const h2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+function grain(g, w, h, amp = 14) {
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 12) continue;
+    const n = (h2((i >> 2) % w, (i >> 2) / w | 0) - 0.5) * amp;
+    d[i] = Math.max(0, Math.min(255, d[i] + n));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+  }
+  g.putImageData(id, 0, 0);
+}
 function makeArt(kind) {
   if (artCache.has(kind)) return artCache.get(kind);
   const c = document.createElement('canvas');
@@ -22,93 +34,163 @@ function makeArt(kind) {
   c.height = kind === 'stalker' ? 480 : 192;
   const g = c.getContext('2d');
   if (kind !== 'stalker') g.scale(192 / 160, 192 / 160);
-  if (kind === 'note') {
-    g.shadowColor = 'rgba(220,50,58,.8)'; g.shadowBlur = 18;
-    const pg = g.createLinearGradient(36, 26, 124, 136);
-    pg.addColorStop(0, '#f3e7ce'); pg.addColorStop(1, '#d2bfa0');
-    g.fillStyle = pg; g.translate(80, 82); g.rotate(-0.08);
-    g.fillRect(-42, -52, 84, 104);
-    g.shadowBlur = 0; g.strokeStyle = '#6f2326'; g.lineWidth = 3; g.strokeRect(-42, -52, 84, 104);
-    g.fillStyle = 'rgba(184,36,43,0.92)'; g.fillRect(-16, -60, 32, 14);
-    g.strokeStyle = '#332824'; g.lineWidth = 3.5;
-    for (let y = -28; y <= 24; y += 14) { g.beginPath(); g.moveTo(-28, y); g.lineTo(26 - (y % 10), y); g.stroke(); }
-    g.fillStyle = 'rgba(168,18,26,.65)'; g.beginPath(); g.arc(20, 26, 14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(168,18,26,.45)'; g.beginPath(); g.arc(-22, -32, 7, 0, Math.PI * 2); g.fill();
-  } else if (kind === 'secret') {
-    g.shadowColor = 'rgba(244,196,86,.9)'; g.shadowBlur = 22;
-    g.fillStyle = '#201514'; g.translate(80, 82); g.rotate(0.06);
-    g.fillRect(-44, -54, 88, 108);
-    g.shadowBlur = 0; g.strokeStyle = '#ecc264'; g.lineWidth = 3.5; g.strokeRect(-44, -54, 88, 108);
-    g.strokeStyle = 'rgba(236,194,100,0.4)'; g.lineWidth = 1.5; g.strokeRect(-37, -47, 74, 94);
-    g.fillStyle = '#f0cc75'; g.font = '900 18px serif'; g.textAlign = 'center'; g.fillText('0기 일기', 0, -12);
-    g.fillStyle = '#e64953'; g.font = '800 14px monospace'; g.fillText('SECRET', 0, 22);
-  } else if (kind === 'battery') {
-    g.shadowColor = 'rgba(110,235,165,.85)'; g.shadowBlur = 20;
-    const bg = g.createLinearGradient(52, 34, 108, 130);
-    bg.addColorStop(0, '#22332c'); bg.addColorStop(1, '#121a17');
-    g.fillStyle = bg; g.fillRect(52, 34, 56, 96);
-    g.fillStyle = '#7bf0b2'; g.fillRect(66, 22, 28, 12);
-    g.shadowBlur = 0; g.strokeStyle = '#7bf0b2'; g.lineWidth = 3.5; g.strokeRect(52, 34, 56, 96);
-    g.fillStyle = '#7bf0b2'; g.font = '900 22px monospace'; g.textAlign = 'center'; g.fillText('+', 80, 74);
-    g.font = '800 14px sans-serif'; g.fillText('BAT', 80, 108);
-  } else if (kind === 'lock') {
-    g.shadowColor = 'rgba(235,64,72,.85)'; g.shadowBlur = 22;
-    g.fillStyle = '#191b22'; g.fillRect(26, 22, 108, 116);
-    g.shadowBlur = 0; g.strokeStyle = '#d43d46'; g.lineWidth = 4; g.strokeRect(26, 22, 108, 116);
-    g.fillStyle = '#07080b'; g.fillRect(38, 34, 84, 24);
-    g.fillStyle = '#ff6068'; g.font = '900 16px monospace'; g.textAlign = 'center'; g.fillText('LOCK', 80, 52);
-    g.fillStyle = '#3b3f4d';
-    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) g.fillRect(42 + q * 28, 70 + r * 20, 20, 13);
-  } else if (kind === 'power') {
-    g.shadowColor = 'rgba(240,180,55,.85)'; g.shadowBlur = 22;
-    g.fillStyle = '#1d1f26'; g.fillRect(26, 18, 108, 124);
-    g.shadowBlur = 0; g.strokeStyle = '#e8b33c'; g.lineWidth = 4; g.strokeRect(26, 18, 108, 124);
-    g.fillStyle = '#f2be44';
-    g.beginPath(); g.moveTo(86, 36); g.lineTo(58, 84); g.lineTo(78, 84); g.lineTo(70, 124); g.lineTo(104, 74); g.lineTo(84, 74); g.closePath(); g.fill();
-  } else if (kind === 'gate') {
-    g.shadowColor = 'rgba(235,70,76,.9)'; g.shadowBlur = 24;
-    g.fillStyle = '#121319'; g.fillRect(24, 28, 112, 104);
-    g.shadowBlur = 0; g.strokeStyle = '#f3cc72'; g.lineWidth = 4; g.strokeRect(24, 28, 112, 104);
-    g.fillStyle = '#f3cc72'; g.font = '900 18px sans-serif'; g.textAlign = 'center'; g.fillText('EXIT', 80, 66);
-    g.fillStyle = '#ff5c66'; g.font = '700 14px monospace'; g.fillText('00-0404', 80, 98);
-  } else if (kind === 'stalker') {
-    // 고해상도 04:04 잔류자 실루엣 (기괴하게 꺾인 고개, 찢긴 검은 코트, 붉은 안광, SC-00-0404 사원증)
-    const gr = g.createRadialGradient(160, 230, 28, 160, 240, 152);
-    gr.addColorStop(0, 'rgba(4,3,7,0.98)'); gr.addColorStop(0.62, 'rgba(16,4,9,0.78)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 320, 480);
-    // 뒤로 퍼지는 어두운 연기/머리카락 가닥
-    g.strokeStyle = 'rgba(8,5,10,0.85)'; g.lineWidth = 8;
-    for (let i = -5; i <= 5; i++) {
-      g.beginPath(); g.moveTo(160 + i * 10, 62); g.quadraticCurveTo(160 + i * 24, 150, 160 + i * 28, 280 + Math.abs(i) * 14); g.stroke();
+  if (kind === 'note' || kind === 'secret') {
+    const sec = kind === 'secret';
+    g.save(); g.translate(80, 82); g.rotate(sec ? 0.05 : -0.06);
+    g.shadowColor = 'rgba(0,0,0,0.72)'; g.shadowBlur = 14; g.shadowOffsetY = 5;
+    const pg = g.createLinearGradient(-44, -56, 44, 56);
+    if (sec) { pg.addColorStop(0, '#302521'); pg.addColorStop(0.5, '#221917'); pg.addColorStop(1, '#140e0d'); }
+    else { pg.addColorStop(0, '#ddd2be'); pg.addColorStop(0.55, '#c7b89d'); pg.addColorStop(1, '#9e8e74'); }
+    g.fillStyle = pg; g.fillRect(-42, -52, 84, 104);
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    // 종이 접힌 자국(대각선 명암) + 테두리 마모
+    g.fillStyle = sec ? 'rgba(255,220,170,0.06)' : 'rgba(255,255,255,0.16)';
+    g.beginPath(); g.moveTo(-42, -4); g.lineTo(42, -10); g.lineTo(42, -52); g.lineTo(-42, -52); g.closePath(); g.fill();
+    g.strokeStyle = sec ? 'rgba(186,144,78,0.65)' : 'rgba(82,66,48,0.55)'; g.lineWidth = 1.6; g.strokeRect(-42, -52, 84, 104);
+    // 반투명 스카치테이프
+    g.fillStyle = 'rgba(222,216,196,0.44)'; g.fillRect(-16, -58, 32, 13);
+    // 물얼룩 / 마른 핏자국
+    const st = g.createRadialGradient(20, 26, 2, 20, 26, 18);
+    st.addColorStop(0, 'rgba(72,10,12,0.72)'); st.addColorStop(0.7, 'rgba(88,16,18,0.34)'); st.addColorStop(1, 'rgba(72,10,12,0)');
+    g.fillStyle = st; g.beginPath(); g.arc(20, 26, 18, 0, Math.PI * 2); g.fill();
+    if (sec) {
+      g.strokeStyle = 'rgba(196,158,92,0.45)'; g.lineWidth = 1; g.strokeRect(-35, -45, 70, 90);
+      g.fillStyle = '#d6b67c'; g.font = '700 15px "Noto Serif KR", serif'; g.textAlign = 'center'; g.fillText('0기 기록', 0, -10);
+      g.fillStyle = '#b4343a'; g.font = '700 11px monospace'; g.fillText('SC-00-0404', 0, 18);
+    } else {
+      g.strokeStyle = 'rgba(38,32,28,0.76)'; g.lineWidth = 2.2;
+      for (let y = -30; y <= 28; y += 11) {
+        g.beginPath(); g.moveTo(-30, y); g.quadraticCurveTo(-2, y + (y % 4) - 1.5, 28 - ((y * 7) & 11), y + 0.5); g.stroke();
+      }
     }
-    // 비정상적으로 기운 머리
-    g.save(); g.translate(160, 96); g.rotate(0.16);
-    g.fillStyle = '#060509';
-    g.beginPath(); g.ellipse(0, 0, 40, 50, 0, 0, Math.PI * 2); g.fill();
-    g.shadowColor = '#ff2030'; g.shadowBlur = 22;
-    g.fillStyle = '#fff0f2';
-    g.beginPath(); g.ellipse(-15, -4, 7.5, 3.8, -0.14, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(15, -4, 7.5, 3.8, 0.14, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ff2c38';
-    g.beginPath(); g.arc(-15, -4, 2.8, 0, Math.PI * 2); g.arc(15, -4, 2.8, 0, Math.PI * 2); g.fill();
     g.restore();
-    // 길고 마른 몸통 + 찢긴 정장 코트
-    g.shadowBlur = 0; g.fillStyle = '#07060b';
-    g.beginPath();
-    g.moveTo(86, 164); g.quadraticCurveTo(160, 130, 234, 164);
-    g.lineTo(250, 434); g.lineTo(212, 464); g.lineTo(186, 428); g.lineTo(160, 466); g.lineTo(132, 430); g.lineTo(102, 464); g.lineTo(70, 432);
-    g.closePath(); g.fill();
-    // 길게 늘어진 양팔 & 손가락
-    g.strokeStyle = '#08070d'; g.lineWidth = 18; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(96, 178); g.lineTo(62, 344); g.moveTo(224, 178); g.lineTo(258, 344); g.stroke();
-    // 붉은 노이즈 절단선
-    g.fillStyle = 'rgba(220,26,38,0.28)';
-    for (let y = 66; y < 420; y += 26) g.fillRect(88 + ((y * 7) % 30), y, 118 - ((y * 5) % 42), 3.5);
-    // 낡고 피 묻은 0기 사원증 목걸이
-    g.strokeStyle = 'rgba(195,42,50,0.72)'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(138, 148); g.lineTo(160, 224); g.lineTo(182, 148); g.stroke();
-    g.fillStyle = 'rgba(224,208,184,0.74)'; g.fillRect(145, 224, 30, 40);
-    g.fillStyle = '#c4222c'; g.fillRect(145, 224, 30, 9);
+    grain(g, 192, 192, 16);
+  } else if (kind === 'battery') {
+    // 원통형 리튬 산업용 배터리 실사 셰이딩
+    g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 12; g.shadowOffsetY = 4;
+    const cyl = g.createLinearGradient(52, 0, 108, 0);
+    cyl.addColorStop(0, '#14171a'); cyl.addColorStop(0.28, '#2d3538'); cyl.addColorStop(0.52, '#445255'); cyl.addColorStop(0.82, '#1d2224'); cyl.addColorStop(1, '#0c0e10');
+    g.fillStyle = cyl; g.beginPath(); g.roundRect(52, 34, 56, 98, 5); g.fill();
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    // 상단 금속 단자 & 구리 띠
+    const cap = g.createLinearGradient(64, 0, 96, 0);
+    cap.addColorStop(0, '#6a7076'); cap.addColorStop(0.45, '#d6dce2'); cap.addColorStop(1, '#4c5258');
+    g.fillStyle = cap; g.fillRect(66, 22, 28, 12);
+    const cu = g.createLinearGradient(52, 0, 108, 0);
+    cu.addColorStop(0, '#5a3a1e'); cu.addColorStop(0.42, '#c88c48'); cu.addColorStop(1, '#3d2412');
+    g.fillStyle = cu; g.fillRect(52, 34, 56, 22);
+    g.fillStyle = '#c9d6d0'; g.font = '800 18px monospace'; g.textAlign = 'center'; g.fillText('+', 80, 50);
+    g.fillStyle = '#92b8a4'; g.font = '700 11px monospace'; g.fillText('CR123A', 80, 90);
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.font = '700 10px monospace'; g.fillText('3.0V', 80, 108);
+    grain(g, 192, 192, 12);
+  } else if (kind === 'lock' || kind === 'power' || kind === 'gate') {
+    // 브러시드 다크 스틸 함체 + 나사 머리 + 매트 백라이트 LCD
+    g.shadowColor = 'rgba(0,0,0,0.78)'; g.shadowBlur = 16; g.shadowOffsetY = 5;
+    const met = g.createLinearGradient(22, 18, 138, 142);
+    met.addColorStop(0, '#363a42'); met.addColorStop(0.45, '#22252b'); met.addColorStop(1, '#121418');
+    g.fillStyle = met; g.beginPath(); g.roundRect(24, 18, 112, 124, 6); g.fill();
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.strokeStyle = 'rgba(255,255,255,0.14)'; g.lineWidth = 1.5; g.strokeRect(25, 19, 110, 122);
+    // 모서리 볼트 4개
+    for (const [bx, by] of [[33, 27], [127, 27], [33, 133], [127, 133]]) {
+      g.fillStyle = '#555a64'; g.beginPath(); g.arc(bx, by, 3.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#181a1f'; g.lineWidth = 1; g.beginPath(); g.moveTo(bx - 2, by); g.lineTo(bx + 2, by); g.stroke();
+    }
+    if (kind === 'lock') {
+      g.fillStyle = '#080b0a'; g.fillRect(38, 34, 84, 24);
+      g.strokeStyle = 'rgba(180,45,50,0.5)'; g.lineWidth = 1; g.strokeRect(38, 34, 84, 24);
+      g.fillStyle = '#cf3e45'; g.font = '700 13px monospace'; g.textAlign = 'center'; g.fillText('LOCKED', 80, 50);
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) {
+        g.fillStyle = '#2d313a'; g.fillRect(42 + q * 28, 69 + r * 20, 20, 13);
+        g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(42 + q * 28, 69 + r * 20, 20, 2);
+      }
+    } else if (kind === 'power') {
+      // 노랑/검정 안전 사선 경고 띠 + 차단기 레버
+      g.fillStyle = '#9a7422'; g.fillRect(36, 30, 88, 12);
+      g.fillStyle = '#141518'; for (let x = 36; x < 120; x += 14) g.fillRect(x, 30, 7, 12);
+      g.fillStyle = '#0c0e11'; g.fillRect(42, 52, 76, 66);
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = '#262a32'; g.fillRect(48 + i * 17, 60, 12, 48);
+        g.fillStyle = i === 1 ? '#b83238' : '#7a808c'; g.fillRect(49 + i * 17, 74, 10, 16);
+      }
+    } else {
+      g.fillStyle = '#080b0d'; g.fillRect(36, 34, 88, 52);
+      g.fillStyle = '#c8a454'; g.font = '800 16px monospace'; g.textAlign = 'center'; g.fillText('GATE EXIT', 80, 57);
+      g.fillStyle = '#c9434b'; g.font = '700 12px monospace'; g.fillText('SC-00-0404', 80, 76);
+      g.fillStyle = '#1e222a'; g.fillRect(46, 98, 68, 22);
+      g.fillStyle = '#cf3b42'; g.beginPath(); g.arc(58, 109, 4, 0, Math.PI * 2); g.fill();
+    }
+    grain(g, 192, 192, 14);
+  } else if (kind === 'stalker') {
+    // 실사 야간 플래시에 포착된 04:04 잔류자 (어두운 젖은 모직 정장 주름 + 창백하고 퀭한 얼굴 + 플래시 눈 반사광 + 실제 낡은 사원증)
+    const W = 320, H = 480, id = g.createImageData(W, H), d = id.data;
+    const vn = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      const a = h2(ix, iy), b = h2(ix + 1, iy), c2 = h2(ix, iy + 1), e = h2(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c2 - a) * uy + (a - b - c2 + e) * ux * uy;
+    };
+    const fbm2 = (x, y) => vn(x, y) * 0.58 + vn(x * 2.2 + 5, y * 2.2 + 2) * 0.28 + vn(x * 4.5 + 1, y * 4.5 + 8) * 0.14;
+    for (let y = 0; y < H; y++) {
+      const ny = y / H;
+      for (let x = 0; x < W; x++) {
+        const nx = (x / W) * 2 - 1;
+        // 약간 오른쪽으로 꺾인 머리 + 좁은 목 + 정장 어깨·긴 코트
+        const hx = (nx - 0.06) * Math.cos(0.14) + (ny - 0.165) * Math.sin(0.14);
+        const hy = -(nx - 0.06) * Math.sin(0.14) + (ny - 0.165) * Math.cos(0.14);
+        const head = 1 - Math.hypot(hx / 0.21, hy / 0.102);
+        const neck = 1 - Math.max(Math.abs(nx - 0.03) / 0.095, Math.abs(ny - 0.27) / 0.045);
+        const sh = ny >= 0.27 && ny < 0.94 ? 1 - Math.abs(nx) / (0.44 + (ny - 0.27) * 0.14 + Math.sin(ny * 20) * 0.015) : -1;
+        // 길게 늘어진 양팔
+        const armL = ny >= 0.32 && ny < 0.78 ? 1 - Math.abs(nx + 0.45 + (ny - 0.32) * 0.22) / 0.095 : -1;
+        const armR = ny >= 0.32 && ny < 0.78 ? 1 - Math.abs(nx - 0.45 - (ny - 0.32) * 0.22) / 0.095 : -1;
+        const shape = Math.max(head, neck, sh, armL, armR);
+        const n = fbm2(x * 0.035, y * 0.035);
+        const mask = Math.max(0, Math.min(1, (shape + (n - 0.5) * 0.11) * 9.5)) * (ny > 0.82 ? Math.max(0, 1 - (ny - 0.82) / 0.14) : 1);
+        if (mask <= 0.01) continue;
+
+        // 젖은 검은 모직 코트 음영 (주름 + 어깨 림라이트)
+        const crease = Math.sin(nx * 18 + n * 4) * 0.025;
+        const rim = Math.max(0, 1 - shape * 3.8) * 0.14;
+        let r = 0.042 + n * 0.055 + crease + rim;
+        let gr = 0.044 + n * 0.056 + crease + rim;
+        let b = 0.050 + n * 0.062 + crease + rim * 1.15;
+
+        // 창백하고 퀭한 얼굴 영역 (안와 암부 + 플래시 반사 창백한 눈동자 + 벌어진 입 그림자)
+        if (head > 0.14) {
+          const skin = Math.min(1, (head - 0.14) * 2.4) * (0.28 + n * 0.16);
+          r = r * 0.45 + skin * 0.86;
+          gr = gr * 0.45 + skin * 0.82;
+          b = b * 0.45 + skin * 0.78;
+          const eL = Math.hypot((hx + 0.075) * 14, (hy + 0.008) * 26);
+          const eR = Math.hypot((hx - 0.075) * 14, (hy + 0.008) * 26);
+          const sock = Math.min(eL, eR);
+          if (sock < 0.75) { r *= 0.18; gr *= 0.16; b *= 0.18; }
+          const glint = Math.max(Math.exp(-eL * eL * 8.5), Math.exp(-eR * eR * 8.5));
+          if (glint > 0.02) { r += glint * 0.88; gr += glint * 0.85; b += glint * 0.82; }
+          const mouth = Math.hypot(hx * 11, (hy - 0.048) * 18);
+          if (mouth < 0.65) { r *= 0.12; gr *= 0.1; b *= 0.11; }
+        }
+
+        // 가슴 중앙의 흰 셔츠 깃 & 낡은 사원증 태그
+        if (ny > 0.29 && ny < 0.44 && Math.abs(nx) < (0.44 - ny) * 0.9) {
+          r += 0.18; gr += 0.18; b += 0.19;
+        }
+        if (ny > 0.46 && ny < 0.545 && Math.abs(nx) < 0.085) {
+          const topBar = ny < 0.48;
+          r = topBar ? 0.45 : 0.62;
+          gr = topBar ? 0.08 : 0.58;
+          b = topBar ? 0.1 : 0.52;
+        }
+
+        const i = (y * W + x) * 4;
+        d[i] = Math.max(0, Math.min(255, Math.round(r * 255)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(gr * 255)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));
+        d[i + 3] = Math.max(0, Math.min(255, Math.round(mask * 248)));
+      }
+    }
+    g.putImageData(id, 0, 0);
   }
   artCache.set(kind, c);
   return c;

@@ -1,5 +1,5 @@
-// 공포 테마 하이퀄리티 엔진: 4종 애니메이션 점프스케어, 듀얼 빔 관성 손전등(F), 3D 부유 먼지, 바디캠 REC + 실시간 ECG 심전도 + EMF,
-// 배터리·이성(SAN), 3D 핏자국/손자국/낙서, 복도 환영(직시 시 점프스케어), 3D 카메라 충격 흔들림.
+// 실사 공포 테마 엔진: 광학 손전등 렌즈 쿠키 + 듀얼 빔 관성 손전등(F), WebGL 시네마 색보정/색수차/ISO 노이즈,
+// 픽셀 조명 기반 실사 4종 60fps 점프스케어, 3D 부유 먼지, 바디캠 REC + 실시간 ECG + EMF, 배터리·이성(SAN), 실사 데칼/환영, 카메라 흔들림.
 import * as THREE from 'three';
 import { MODE, LF } from './world/materials.js';
 import { Billboard } from './actor.js';
@@ -7,10 +7,10 @@ import { h, isOpen, toast } from './ui.js';
 import { icon } from './icons.js';
 
 const V3 = THREE.Vector3;
-const COLD_FOG = new THREE.Color('#040509');
-const RED_FOG = new THREE.Color('#220408');
-const COLD_HEMI = new THREE.Color('#181f30');
-const RED_HEMI = new THREE.Color('#7a1218');
+const COLD_FOG = new THREE.Color('#040508');
+const RED_FOG = new THREE.Color('#1d0407');
+const COLD_HEMI = new THREE.Color('#161c2a');
+const RED_HEMI = new THREE.Color('#6a1216');
 const TMP_COL = new THREE.Color();
 const CAM_DIR = new V3();
 const AIM_DIR = new V3(0, 0, -1);
@@ -32,7 +32,6 @@ const HALLUCINATIONS = [
   '나를 두고 가지 마',
 ];
 
-// 층별 3D 공포 데칼(핏자국 발자국 + 붉은 경고 문구 + 피 묻은 손자국) [px, py, 종류, extra]
 const FLOOR_DECALS = {
   '1F': [
     [862, 860, 'prints', 0], [862, 740, 'prints', 0], [660, 620, 'prints', 90],
@@ -56,24 +55,78 @@ const FLOOR_DECALS = {
   ],
 };
 
-/* ── 절차적 공포 텍스처 & 데칼 ── */
+/* ── 결정적 해시 & 유기적 fbm 노이즈 (실사 질감/피부/먼지/균열 합성) ── */
+const hash2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y) {
+  return vnoise(x, y) * 0.55 + vnoise(x * 2.13 + 7.1, y * 2.13 + 3.4) * 0.28 + vnoise(x * 4.31 + 1.9, y * 4.31 + 9.2) * 0.17;
+}
+
+/* ── 실사 광학 손전등 렌즈 프로젝션 쿠키 텍스처 ── */
+let torchCookie = null;
+function getTorchCookie() {
+  if (torchCookie) return torchCookie;
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const dx = (x / (N - 1)) * 2 - 1, dy = (y / (N - 1)) * 2 - 1, r = Math.hypot(dx, dy);
+      if (r >= 1) { const i = (y * N + x) * 4; d[i + 3] = 255; continue; }
+      // 실제 반사경 손전등: 뜨거운 LED 코어 + 부드러운 외곽 확산 + 미세한 동심원 반사링
+      const core = Math.exp(-r * r * 7.2);
+      const mid = Math.exp(-r * r * 2.2) * 0.55;
+      const ring = Math.exp(-Math.pow((r - 0.72) / 0.055, 2)) * 0.16;
+      const edge = Math.max(0, 1 - Math.pow(r, 4.2));
+      const speck = 0.94 + 0.12 * vnoise(x * 0.12, y * 0.12);
+      const v = Math.min(1, (core + mid + ring) * edge * speck);
+      // 중심은 따뜻한 5000K 백색, 가장자리는 살짝 차가운 렌즈 색수차
+      const i = (y * N + x) * 4;
+      d[i] = Math.round(Math.min(1, v * (1.03 - r * 0.07)) * 255);
+      d[i + 1] = Math.round(Math.min(1, v * (0.98 - r * 0.03)) * 255);
+      d[i + 2] = Math.round(Math.min(1, v * (0.9 + r * 0.14)) * 255);
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(id, 0, 0);
+  torchCookie = new THREE.CanvasTexture(c);
+  torchCookie.colorSpace = THREE.SRGBColorSpace;
+  return torchCookie;
+}
+
+/* ── 실사 3D 데칼: 구두 밑창 핏자국, 번진 벽면 손자국, 긁힌 낙서, 흐릿한 복도 환영 ── */
 let printTex = null, dustTex = null, handArt = null, phantomArt = null;
 function getPrintTex() {
   if (printTex) return printTex;
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 160; c.height = 320;
   const g = c.getContext('2d');
-  const shoe = (x, y, s) => {
-    g.save(); g.translate(x, y); g.scale(s, 1);
-    const rg = g.createRadialGradient(0, -10, 2, 0, -10, 28);
-    rg.addColorStop(0, 'rgba(130,10,16,0.88)'); rg.addColorStop(0.7, 'rgba(85,6,10,0.68)'); rg.addColorStop(1, 'rgba(55,4,8,0)');
-    g.fillStyle = rg;
-    g.beginPath(); g.ellipse(0, -14, 14, 25, 0.08, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(2, 22, 11, 13, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(72,4,9,0.58)';
-    for (let i = 0; i < 9; i++) { g.beginPath(); g.arc((Math.random() - 0.5) * 36, (Math.random() - 0.5) * 62, 1.5 + Math.random() * 3.2, 0, Math.PI * 2); g.fill(); }
+  const boot = (cx, cy, s) => {
+    g.save(); g.translate(cx, cy); g.scale(s, 1);
+    // 앞굽 + 뒤꿈치 실사 러그 패턴
+    const fillDark = (a) => `rgba(68,9,12,${a})`;
+    g.fillStyle = fillDark(0.76);
+    g.beginPath(); g.ellipse(0, -18, 17, 30, 0.07, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.roundRect(-13, 18, 26, 22, 7); g.fill();
+    // 밑창 홈(트레드) 파내기
+    g.globalCompositeOperation = 'destination-out';
+    for (let y = -42; y <= 6; y += 8) g.fillRect(-20, y, 40, 2.6);
+    g.fillRect(-16, 25, 32, 2.4); g.fillRect(-16, 33, 32, 2.4);
+    g.globalCompositeOperation = 'source-over';
+    // 번진 젖은 끌림 자국 & 산화 암적색 테두리
+    g.fillStyle = 'rgba(42,5,7,0.44)';
+    g.beginPath(); g.ellipse(2, -14, 15, 27, 0.07, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 18; i++) {
+      const a = hash2(i, cx) * Math.PI * 2, rad = 12 + hash2(cy, i) * 26;
+      g.fillStyle = `rgba(56,7,10,${0.25 + hash2(i, i) * 0.45})`;
+      g.beginPath(); g.arc(Math.cos(a) * rad, Math.sin(a) * rad * 1.3, 1 + hash2(i + 3, cy) * 2.5, 0, Math.PI * 2); g.fill();
+    }
     g.restore();
   };
-  shoe(42, 60, 1); shoe(84, 184, -1);
+  boot(52, 78, 1); boot(106, 230, -1);
   printTex = new THREE.CanvasTexture(c);
   printTex.colorSpace = THREE.SRGBColorSpace;
   return printTex;
@@ -84,7 +137,7 @@ function getDustTex() {
   const c = document.createElement('canvas'); c.width = 32; c.height = 32;
   const g = c.getContext('2d');
   const rg = g.createRadialGradient(16, 16, 0, 16, 16, 15);
-  rg.addColorStop(0, 'rgba(255,236,214,0.95)'); rg.addColorStop(0.45, 'rgba(220,210,200,0.35)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  rg.addColorStop(0, 'rgba(245,235,222,0.88)'); rg.addColorStop(0.42, 'rgba(195,190,185,0.28)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
   dustTex = new THREE.CanvasTexture(c);
   return dustTex;
@@ -92,20 +145,39 @@ function getDustTex() {
 
 function getHandArt() {
   if (handArt) return handArt;
-  const c = document.createElement('canvas'); c.width = 160; c.height = 192;
+  const c = document.createElement('canvas'); c.width = 192; c.height = 240;
   const g = c.getContext('2d');
-  g.shadowColor = 'rgba(130,8,14,0.85)'; g.shadowBlur = 10;
-  g.fillStyle = 'rgba(148,14,20,0.86)';
-  // 손바닥
-  g.beginPath(); g.ellipse(80, 118, 30, 34, -0.08, 0, Math.PI * 2); g.fill();
-  // 다섯 손가락 + 흘러내리는 자국
-  const fingers = [[42, 108, 28, 72, 10], [56, 86, 46, 28, 9], [74, 80, 74, 18, 9.5], [93, 84, 101, 26, 9], [108, 96, 124, 48, 8]];
-  g.strokeStyle = 'rgba(148,14,20,0.88)'; g.lineCap = 'round';
-  for (const [x1, y1, x2, y2, w] of fingers) { g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
-  g.shadowBlur = 0; g.fillStyle = 'rgba(122,10,16,0.68)';
-  for (const [x, y, len] of [[60, 144, 34], [78, 148, 42], [95, 142, 26]]) {
-    g.fillRect(x, y, 3, len); g.beginPath(); g.arc(x + 1.5, y + len, 2.5, 0, Math.PI * 2); g.fill();
+  // 벽을 짚고 미끄러진 듯한 실사 암적색 손자국
+  const blot = (x, y, rx, ry, rot, a) => {
+    g.save(); g.translate(x, y); g.rotate(rot);
+    const rg = g.createRadialGradient(0, 0, 1, 0, 0, Math.max(rx, ry));
+    rg.addColorStop(0, `rgba(64,7,10,${a})`); rg.addColorStop(0.7, `rgba(96,12,16,${a * 0.78})`); rg.addColorStop(1, 'rgba(55,6,8,0)');
+    g.fillStyle = rg; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+  blot(88, 132, 32, 34, -0.1, 0.85); blot(104, 146, 22, 24, 0.15, 0.72);
+  // 마디가 나뉜 다섯 손가락 + 아래로 끌린 번짐
+  const fs = [
+    [[54, 126], [42, 102], [32, 82]],
+    [[68, 102], [60, 68], [54, 38]],
+    [[88, 96], [86, 58], [86, 24]],
+    [[108, 102], [114, 66], [118, 36]],
+    [[122, 118], [134, 88], [142, 62]],
+  ];
+  for (const segs of fs) {
+    for (let i = 0; i < segs.length; i++) {
+      const [x, y] = segs[i];
+      blot(x, y, 7.5 - i * 0.9, 13 - i * 1.4, (x - 88) * 0.004, 0.82 - i * 0.08);
+      // 손가락이 아래로 미끄러진 핏줄기
+      g.fillStyle = 'rgba(72,8,11,0.34)';
+      g.fillRect(x - 2.5, y, 5, 22 + i * 10);
+    }
   }
+  // 손바닥 중앙 빈 틈(아치)
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = 'rgba(0,0,0,0.52)';
+  g.beginPath(); g.ellipse(90, 130, 12, 14, -0.1, 0, Math.PI * 2); g.fill();
+  g.globalCompositeOperation = 'source-over';
   handArt = c;
   return c;
 }
@@ -113,218 +185,345 @@ function getHandArt() {
 const graffitiCache = new Map();
 function makeGraffiti(text) {
   if (graffitiCache.has(text)) return graffitiCache.get(text);
-  const c = document.createElement('canvas'); c.width = 400; c.height = 136;
+  const c = document.createElement('canvas'); c.width = 420; c.height = 140;
   const g = c.getContext('2d');
-  g.shadowColor = 'rgba(205,12,20,0.9)'; g.shadowBlur = 14;
-  g.fillStyle = 'rgba(182,16,24,0.94)';
-  g.font = '900 36px "Noto Serif KR", serif';
+  // 네온 발광 없이 벽에 거칠게 문질러 쓴 듯한 건조 혈흔/목탄 필체
+  g.font = '700 34px "Noto Serif KR", serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.save(); g.translate(200, 58); g.rotate(-0.045); g.fillText(text, 0, 0); g.restore();
-  // 긁힌 자국 & 핏방울
-  g.shadowBlur = 0; g.strokeStyle = 'rgba(140,8,14,0.55)'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(42, 74); g.lineTo(358, 66); g.stroke();
-  g.fillStyle = 'rgba(148,10,16,0.72)';
-  for (let i = 0; i < 12; i++) {
-    const x = 52 + i * 27 + ((i * 13) % 9);
-    const h0 = 12 + ((i * 19) % 42);
-    g.fillRect(x, 68, 2.4, h0);
-    g.beginPath(); g.arc(x + 1.2, 68 + h0, 2.3, 0, Math.PI * 2); g.fill();
+  for (let p = 0; p < 3; p++) {
+    g.save();
+    g.translate(210 + (p - 1) * 1.2, 56 + (p - 1) * 0.9);
+    g.rotate(-0.04 + (p - 1) * 0.006);
+    g.fillStyle = p === 0 ? 'rgba(42,6,8,0.55)' : p === 1 ? 'rgba(104,13,17,0.82)' : 'rgba(74,9,12,0.45)';
+    g.fillText(text, 0, 0);
+    g.restore();
   }
+  // 벽면 미세 얼룩 & 자연스럽게 마른 방울
+  g.fillStyle = 'rgba(78,9,12,0.58)';
+  for (let i = 0; i < 10; i++) {
+    const x = 68 + i * 31 + ((i * 11) % 13), h0 = 8 + ((i * 17) % 34);
+    g.fillRect(x, 66, 1.8, h0);
+    g.beginPath(); g.arc(x + 0.9, 66 + h0, 1.7, 0, Math.PI * 2); g.fill();
+  }
+  // 거친 페인트/석고 벗겨짐 노이즈 마스크
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 240; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.15 + hash2(i, text.length) * 0.45})`;
+    g.fillRect(hash2(i * 3, 1) * 420, hash2(1, i * 5) * 140, 2 + hash2(i, 7) * 5, 1.5 + hash2(i, 9) * 3);
+  }
+  g.globalCompositeOperation = 'source-over';
   graffitiCache.set(text, c);
   return c;
 }
 
 function getPhantomArt() {
   if (phantomArt) return phantomArt;
-  const c = document.createElement('canvas'); c.width = 224; c.height = 360;
-  const g = c.getContext('2d');
-  const gr = g.createRadialGradient(112, 165, 16, 112, 178, 108);
-  gr.addColorStop(0, 'rgba(4,3,7,0.95)'); gr.addColorStop(0.68, 'rgba(12,4,8,0.62)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 224, 360);
-  g.fillStyle = '#050509';
-  g.beginPath(); g.ellipse(112, 68, 26, 34, -0.1, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.moveTo(64, 118); g.quadraticCurveTo(112, 92, 160, 118); g.lineTo(176, 342); g.lineTo(48, 342); g.closePath(); g.fill();
-  // 비정상적으로 긴 팔
-  g.strokeStyle = '#07060b'; g.lineWidth = 14; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(68, 134); g.lineTo(46, 268); g.moveTo(156, 134); g.lineTo(178, 268); g.stroke();
-  g.shadowColor = '#ff2030'; g.shadowBlur = 16; g.fillStyle = '#fff0f2';
-  g.beginPath(); g.ellipse(100, 66, 4.2, 2.6, -0.15, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.ellipse(124, 66, 4.2, 2.6, 0.15, 0, Math.PI * 2); g.fill();
+  // 실사 야간투시/어둠 속 사람 실루엣 (만화식 빨간 점 대신 플래시 반사 창백한 안광)
+  const W = 224, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), id = g.createImageData(W, H), d = id.data;
+  for (let y = 0; y < H; y++) {
+    const ny = y / H;
+    for (let x = 0; x < W; x++) {
+      const nx = (x / W) * 2 - 1;
+      // 약간 기운 머리 + 좁아지는 목 + 코트 어깨와 밑단
+      const hx = nx - 0.04, hy = (ny - 0.16) / 0.095;
+      const head = 1 - Math.hypot(hx / 0.22, hy);
+      const neck = 1 - Math.max(Math.abs(nx - 0.02) / 0.11, Math.abs(ny - 0.26) / 0.04);
+      const coatW = ny < 0.27 ? 0 : 0.42 + (ny - 0.27) * 0.22 + Math.sin(ny * 14) * 0.02;
+      const body = ny >= 0.27 && ny < 0.94 ? 1 - Math.abs(nx) / coatW : -1;
+      const shape = Math.max(head, neck, body);
+      const n = fbm(x * 0.045, y * 0.045);
+      const mask = Math.max(0, Math.min(1, (shape + (n - 0.5) * 0.16) * 7.5)) * (ny > 0.78 ? Math.max(0, 1 - (ny - 0.78) / 0.18) : 1);
+      if (mask <= 0.01) continue;
+      // 젖은 검은 모직 코트 음영 + 미세한 외곽 림라이트
+      const rim = Math.max(0, 1 - shape * 3.2) * 0.16;
+      const fold = 0.04 + n * 0.07 + rim;
+      let r = fold * 0.92, gr = fold * 0.95, b = fold * 1.05;
+      // 플래시에 살짝 반사되는 창백한 눈동자 반사광
+      const eL = Math.hypot((nx + 0.055) * 18, (ny - 0.155) * 34);
+      const eR = Math.hypot((nx - 0.095) * 18, (ny - 0.16) * 34);
+      const eye = Math.max(Math.exp(-eL * eL * 1.8), Math.exp(-eR * eR * 1.8));
+      if (eye > 0.02) { r += eye * 0.72; gr += eye * 0.76; b += eye * 0.78; }
+      const i = (y * W + x) * 4;
+      d[i] = Math.min(255, Math.round(r * 255));
+      d[i + 1] = Math.min(255, Math.round(gr * 255));
+      d[i + 2] = Math.min(255, Math.round(b * 255));
+      d[i + 3] = Math.min(255, Math.round(mask * 238));
+    }
+  }
+  g.putImageData(id, 0, 0);
   phantomArt = c;
   return c;
 }
 
-/* ── 4종 60fps 풀스크린 애니메이션 점프스케어 렌더러 ── */
-function renderJumpscare(cv, type, u, now) {
-  const W = cv.width, H = cv.height, g = cv.getContext('2d');
-  const cx = W / 2, cy = H / 2;
-  const flash = Math.sin(now * 0.085) > 0.35;
-  const jx = (Math.random() - 0.5) * 34 * (1 - u * 0.3);
-  const jy = (Math.random() - 0.5) * 28 * (1 - u * 0.3);
+/* ── 실사 4종 점프스케어 프리베이크 (3D 해부학 높이맵 + 플래시 직사광 + 피부/유리/적외선 질감) ── */
+const scareFrames = {};
+function bakeFaceScare() {
+  if (scareFrames.face) return scareFrames.face;
+  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), id = g.createImageData(W, H), d = id.data;
+  // 해부학적 얼굴 높이 함수 (광대, 콧대, 깊이 패인 안와, 턱, 찢어진 입)
+  const faceH = (x, y) => {
+    const oval = 1 - (x * x / 0.30 + y * y / 0.62);
+    if (oval <= 0) return 0;
+    let h0 = Math.pow(oval, 0.55) * 0.85;
+    // 이마 & 광대뼈 돌출
+    h0 += Math.exp(-((y + 0.34) ** 2) / 0.06 - (x * x) / 0.16) * 0.22;
+    h0 += Math.exp(-((y - 0.05) ** 2) / 0.032 - ((Math.abs(x) - 0.27) ** 2) / 0.025) * 0.24;
+    // 콧대 & 콧방울
+    h0 += Math.exp(-(x * x) / 0.008 - ((y - 0.02) ** 2) / 0.045) * 0.32;
+    // 깊이 패인 눈구멍 (안와 함몰)
+    const sL = Math.exp(-(((x + 0.18) ** 2) / 0.015 + ((y + 0.13) ** 2) / 0.01));
+    const sR = Math.exp(-(((x - 0.18) ** 2) / 0.015 + ((y + 0.13) ** 2) / 0.01));
+    h0 -= (sL + sR) * 0.58;
+    // 움푹 패인 볼 & 관자놀이
+    h0 -= Math.exp(-(((Math.abs(x) - 0.31) ** 2) / 0.018 + ((y - 0.26) ** 2) / 0.032)) * 0.28;
+    // 아래로 길게 벌어진 검은 입구멍
+    const mouth = Math.exp(-((x * x) / 0.032 + ((y - 0.38) ** 2) / 0.042));
+    h0 -= mouth * 0.95;
+    return h0;
+  };
+  const eps = 0.006;
+  for (let py = 0; py < H; py++) {
+    const y = (py / H) * 2 - 1;
+    for (let px = 0; px < W; px++) {
+      const x = ((px / W) * 2 - 1) * (W / H);
+      const n = fbm(px * 0.045, py * 0.045);
+      const fine = vnoise(px * 0.26, py * 0.26);
+      const h0 = faceH(x, y);
+      let r = 0.012, gr = 0.013, b = 0.016;
 
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = flash ? '#1b0408' : '#030204';
-  g.fillRect(0, 0, W, H);
+      if (h0 > 0.02) {
+        // 법선 벡터 기반 카메라 플래시 직사광 (정면 약간 위에서 강하게 내리꽂는 플래시)
+        const hx = (faceH(x + eps, y) - faceH(x - eps, y)) / (2 * eps);
+        const hy = (faceH(x, y + eps) - faceH(x, y - eps)) / (2 * eps);
+        const len = Math.hypot(hx, hy, 1);
+        const nx = -hx / len, ny = -hy / len, nz = 1 / len;
+        const flash = Math.max(0, nx * 0.08 + ny * -0.18 + nz * 0.98);
+        const rim = Math.pow(1 - nz, 2.2) * 0.14;
+        // 핏기 없고 얼룩진 창백한 사체 피부톤 + 미세 모공 노이즈
+        const skin = Math.pow(flash, 1.85) * (0.78 + n * 0.28) * (0.9 + fine * 0.16) + rim;
+        const bruise = Math.max(0, fbm(px * 0.028 + 11, py * 0.028 + 5) - 0.52) * 0.7;
+        r = skin * (0.76 - bruise * 0.35);
+        gr = skin * (0.74 - bruise * 0.42);
+        b = skin * (0.73 - bruise * 0.3);
 
-  // 아날로그 노이즈 바
-  for (let i = 0; i < 18; i++) {
-    const y = (Math.random() * H) | 0;
-    const h0 = 2 + ((Math.random() * 10) | 0);
-    g.fillStyle = i % 3 === 0 ? 'rgba(220,24,36,0.28)' : 'rgba(255,255,255,0.12)';
-    g.fillRect(0, y, W, h0);
+        // 눈구멍 암부 & 젖은 흰자/동공 플래시 반사광
+        const dL = Math.hypot((x + 0.18) * 1.15, (y + 0.13) * 1.85);
+        const dR = Math.hypot((x - 0.18) * 1.15, (y + 0.13) * 1.85);
+        const dEye = Math.min(dL, dR);
+        if (dEye < 0.145) {
+          const sock = Math.max(0, (dEye - 0.085) / 0.06);
+          r *= sock * 0.25; gr *= sock * 0.24; b *= sock * 0.26;
+          if (dEye < 0.088) {
+            // 창백하고 충혈된 흰자 + 짙은 동공 + 날카로운 흰색 플래시 캐치라이트
+            const sclera = Math.max(0, 1 - dEye / 0.088);
+            const pupil = dEye < 0.036 ? 0.05 : 1;
+            const vein = dEye > 0.04 ? Math.max(0, vnoise(px * 0.22, py * 0.22) - 0.55) * 0.5 : 0;
+            r = (0.48 + vein) * sclera * pupil;
+            gr = (0.45 - vein * 0.3) * sclera * pupil;
+            b = (0.44 - vein * 0.3) * sclera * pupil;
+            const spL = Math.hypot((x + 0.168) * 28, (y + 0.142) * 28);
+            const spR = Math.hypot((x - 0.192) * 28, (y + 0.142) * 28);
+            const spec = Math.max(Math.exp(-spL * spL), Math.exp(-spR * spR));
+            r += spec * 0.95; gr += spec * 0.96; b += spec * 0.98;
+          }
+        }
+
+        // 깊이 벌어진 검은 입 안쪽 + 흐릿한 윗니 그림자
+        const dMouth = Math.hypot(x / 0.18, (y - 0.38) / 0.21);
+        if (dMouth < 1.0) {
+          const mEdge = Math.pow(dMouth, 2.5);
+          r *= mEdge * 0.18; gr *= mEdge * 0.12; b *= mEdge * 0.13;
+          if (dMouth < 0.82 && y > 0.2 && y < 0.27) {
+            const tooth = (Math.sin(x * 115) * 0.5 + 0.5) * Math.max(0, 1 - Math.abs(x) / 0.14);
+            r += tooth * 0.28; gr += tooth * 0.26; b += tooth * 0.23;
+          }
+        }
+      }
+
+      // 젖어서 얼굴 양옆과 이마에 엉겨 붙은 검은 머리카락 가닥
+      const hairBand = Math.abs(x) > 0.36 || y < -0.52;
+      const strand = vnoise(x * 38 + Math.sin(y * 7) * 1.4, y * 4.5);
+      if ((hairBand && strand > 0.34) || (y < -0.25 && Math.abs(x) > 0.2 && strand > 0.62)) {
+        const hk = 0.08 + (1 - strand) * 0.14;
+        r *= hk; gr *= hk; b *= hk;
+      }
+
+      // 고감도 카메라 센서 입자 + 암부 비네트
+      const vig = Math.max(0, 1 - (x * x + y * y) * 0.52);
+      const grain = (hash2(px, py) - 0.5) * 0.07;
+      const i = (py * W + px) * 4;
+      d[i] = Math.max(0, Math.min(255, Math.round((r * vig + grain) * 255)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round((gr * vig + grain) * 255)));
+      d[i + 2] = Math.max(0, Math.min(255, Math.round((b * vig + grain) * 255)));
+      d[i + 3] = 255;
+    }
   }
-
-  if (type === 'face') {
-    // 1) 04:04 잔류자 얼굴 돌진
-    const sc = 0.62 + Math.pow(Math.min(1, u * 1.45), 0.55) * 1.08;
-    const drawFace = (ox, oy, tint, alpha) => {
-      g.save();
-      g.globalAlpha = alpha;
-      g.translate(cx + jx + ox, cy + jy + oy);
-      g.rotate((Math.random() - 0.5) * 0.14);
-      g.scale(sc, sc);
-      // 흩날리는 검은 머리카락/그림자 가닥
-      g.strokeStyle = '#060306'; g.lineWidth = 11;
-      for (let i = -9; i <= 9; i++) {
-        g.beginPath(); g.moveTo(i * 15, -180); g.quadraticCurveTo(i * 22 + (Math.random() - 0.5) * 14, -40, i * 24, 150 + Math.abs(i) * 8); g.stroke();
-      }
-      // 창백하고 퀭한 얼굴 윤곽
-      const rg = g.createRadialGradient(0, -10, 18, 0, 10, 178);
-      rg.addColorStop(0, tint || '#dcd3ce'); rg.addColorStop(0.52, '#62565a'); rg.addColorStop(0.84, '#18090d'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = rg;
-      g.beginPath(); g.ellipse(0, 6, 134, 182, 0, 0, Math.PI * 2); g.fill();
-      // 광대뼈 그림자 & 주름
-      g.fillStyle = 'rgba(12,4,8,0.65)';
-      g.beginPath(); g.ellipse(-74, 34, 24, 52, 0.25, 0, Math.PI * 2); g.ellipse(74, 34, 24, 52, -0.25, 0, Math.PI * 2); g.fill();
-      // 깊게 패인 검은 눈구멍 + 번뜩이는 붉은 동공
-      g.fillStyle = '#040103';
-      g.beginPath(); g.ellipse(-52, -38, 38, 28 + u * 8, -0.16, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(52, -38, 38, 28 + u * 8, 0.16, 0, Math.PI * 2); g.fill();
-      g.shadowColor = '#ff1c2a'; g.shadowBlur = 24;
-      g.fillStyle = flash ? '#ff3c46' : '#ffffff';
-      g.beginPath(); g.arc(-48, -38, 6 + u * 3, 0, Math.PI * 2); g.arc(48, -38, 6 + u * 3, 0, Math.PI * 2); g.fill();
-      // 찢어지듯 아래로 늘어난 입
-      g.shadowBlur = 0; g.fillStyle = '#050103';
-      const jaw = 66 + u * 44;
-      g.beginPath(); g.ellipse(0, 88, 52 + u * 10, jaw, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(190,18,28,0.75)'; g.lineWidth = 4; g.stroke();
-      // 거친 치아 실루엣
-      g.fillStyle = 'rgba(215,205,195,0.68)';
-      for (let t = -32; t <= 32; t += 11) {
-        g.fillRect(t - 3, 88 - jaw + 8, 6, 15);
-        g.fillRect(t - 3, 88 + jaw - 23, 6, 14);
-      }
-      g.restore();
-    };
-    drawFace(-9, 0, '#e84852', 0.42);
-    drawFace(9, 0, '#5ad0e6', 0.36);
-    drawFace(0, 0, '#ddd2cc', 0.96);
-  } else if (type === 'mirror') {
-    // 2) 깨진 거울 속 눈 + 유리창에 찍힌 두 손바닥
-    const sc = 0.85 + u * 0.38;
-    g.save();
-    g.translate(cx + jx * 0.7, cy + jy * 0.7);
-    g.scale(sc, sc);
-    // 창백한 두 손바닥
-    const palm = (px, py, flip) => {
-      g.save(); g.translate(px, py); g.scale(flip, 1);
-      g.fillStyle = 'rgba(205,198,200,0.42)';
-      g.beginPath(); g.ellipse(0, 40, 46, 56, 0.1, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(205,198,200,0.48)'; g.lineWidth = 17; g.lineCap = 'round';
-      for (const [x1, y1, x2, y2] of [[-38, 12, -56, -54], [-18, -8, -26, -98], [4, -12, 8, -108], [26, -4, 42, -92], [44, 24, 72, -32]]) {
-        g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-      }
-      g.restore();
-    };
-    palm(-175, 45, 1); palm(175, 45, -1);
-    // 거울 정중앙 거대한 핏발 선 두 눈
-    for (const sx of [-78, 78]) {
-      g.fillStyle = '#e8dedc';
-      g.beginPath(); g.ellipse(sx, -16, 54, 34, sx < 0 ? -0.06 : 0.06, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#c81c28'; g.lineWidth = 2.5;
-      for (let a = 0; a < 8; a++) {
-        const ang = (a / 8) * Math.PI * 2;
-        g.beginPath(); g.moveTo(sx + Math.cos(ang) * 48, -16 + Math.sin(ang) * 28); g.lineTo(sx + Math.cos(ang) * 24, -16 + Math.sin(ang) * 16); g.stroke();
-      }
-      g.fillStyle = '#070204';
-      g.beginPath(); g.arc(sx, -16, 15, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ff323d';
-      g.beginPath(); g.arc(sx, -16, 5.5, 0, Math.PI * 2); g.fill();
-    }
-    // 방사형 깨진 유리 금
-    g.strokeStyle = 'rgba(240,248,255,0.88)'; g.lineWidth = 3;
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + 0.12;
-      g.beginPath(); g.moveTo(0, 0);
-      g.lineTo(Math.cos(a) * 130, Math.sin(a) * 110);
-      g.lineTo(Math.cos(a + 0.08) * 340, Math.sin(a + 0.08) * 280);
-      g.stroke();
-    }
-    g.restore();
-    g.fillStyle = 'rgba(230,36,46,0.85)'; g.font = '900 34px "Noto Serif KR", serif'; g.textAlign = 'center';
-    g.fillText('거울을 보지 마', cx + jx * 0.4, H - 54);
-  } else if (type === 'hands') {
-    // 3) 사방에서 덮치는 어둠 속 수많은 손
-    const reach = Math.min(1, u * 1.55);
-    g.fillStyle = flash ? 'rgba(180,18,26,0.42)' : 'rgba(12,4,6,0.85)';
-    g.fillRect(0, 0, W, H);
-    const total = 16;
-    for (let i = 0; i < total; i++) {
-      const a = (i / total) * Math.PI * 2 + Math.sin(i * 3) * 0.12;
-      const dist = (1 - reach) * 340 + 55 + Math.sin(now * 0.04 + i) * 14;
-      const hx = cx + Math.cos(a) * dist + jx * 0.4;
-      const hy = cy + Math.sin(a) * dist * 0.78 + jy * 0.4;
-      g.save(); g.translate(hx, hy); g.rotate(a + Math.PI);
-      g.fillStyle = '#050306'; g.strokeStyle = 'rgba(180,22,30,0.42)'; g.lineWidth = 2;
-      g.fillRect(-260, -18, 250, 36);
-      // 뻗은 다섯 손톱/손가락
-      for (let f = -2; f <= 2; f++) {
-        g.beginPath(); g.moveTo(-10, f * 7); g.lineTo(54 - Math.abs(f) * 8, f * 14);
-        g.lineWidth = 8; g.strokeStyle = '#050306'; g.lineCap = 'round'; g.stroke();
-      }
-      g.restore();
-    }
-    // 중앙의 붉은 눈빛
-    g.shadowColor = '#ff2430'; g.shadowBlur = 22; g.fillStyle = '#fff0f2';
-    g.beginPath(); g.arc(cx - 28 + jx * 0.3, cy + jy * 0.3, 6, 0, Math.PI * 2); g.arc(cx + 28 + jx * 0.3, cy + jy * 0.3, 6, 0, Math.PI * 2); g.fill();
-  } else {
-    // 4) 'static': 04:04 방송 전파 납치 + 네거티브 실루엣
-    for (let y = 0; y < H; y += 8) {
-      for (let x = 0; x < W; x += 24) {
-        const v = (Math.random() * 220) | 0;
-        g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(x, y, 24, 8);
-      }
-    }
-    g.fillStyle = 'rgba(8,2,4,0.62)'; g.fillRect(0, 0, W, H);
-    // 거대 검은 실루엣 + 04:04 텍스트
-    g.fillStyle = '#040205';
-    g.beginPath(); g.ellipse(cx + jx, cy - 30 + jy, 118, 146, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(cx + jx, cy + 210 + jy, 240, 170, 0, 0, Math.PI * 2); g.fill();
-    g.shadowColor = '#ff1c2a'; g.shadowBlur = 28; g.fillStyle = '#fff';
-    g.beginPath(); g.arc(cx - 42 + jx, cy - 42 + jy, 11, 0, Math.PI * 2); g.arc(cx + 42 + jx, cy - 42 + jy, 11, 0, Math.PI * 2); g.fill();
-    g.fillStyle = flash ? '#ff3844' : '#ffffff';
-    g.font = '900 72px monospace'; g.textAlign = 'center';
-    g.fillText('04:04', cx - jx * 0.5, cy + 160);
-    g.font = '900 28px "Noto Serif KR", serif';
-    g.fillText('SC-00-0404 · 퇴근 불가', cx + jx * 0.3, cy + 212);
-  }
-
-  // 강한 어두운 외곽 비네트
-  const vg = g.createRadialGradient(cx, cy, W * 0.16, cx, cy, W * 0.65);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.86)');
-  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.putImageData(id, 0, 0);
+  scareFrames.face = c;
+  return c;
 }
 
-export function createHorror({ scene, camera, light, audio, me, fl, space, onChange }) {
-  // 듀얼 빔 3D 손전등 (선명한 중심 코어 + 부드러운 외곽 확산) + 내 주변 빛 + 비상 적색등
-  const spot = new THREE.SpotLight('#fff2d6', 0, 24, 0.38, 0.64, 1.25);
-  const spill = new THREE.SpotLight('#ffd8a8', 0, 16, 0.78, 0.92, 1.5);
+function bakeMirrorScare() {
+  if (scareFrames.mirror) return scareFrames.mirror;
+  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  // 어둡고 김 서린 욕실 거울 바탕 + 배후 실사 얼굴의 희미한 반사
+  g.fillStyle = '#090c10'; g.fillRect(0, 0, W, H);
+  g.save(); g.globalAlpha = 0.65; g.drawImage(bakeFaceScare(), 20, -10, W - 40, H + 20); g.restore();
+  // 김 서림 안개 레이어
+  const id = g.getImageData(0, 0, W, H), d = id.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const f = fbm(x * 0.025, y * 0.025), i = (y * W + x) * 4;
+    const mist = f * 38;
+    d[i] = Math.min(255, d[i] * 0.85 + mist * 0.88);
+    d[i + 1] = Math.min(255, d[i + 1] * 0.9 + mist * 0.95);
+    d[i + 2] = Math.min(255, d[i + 2] * 0.96 + mist * 1.05);
+  }
+  g.putImageData(id, 0, 0);
+  // 유리에 꾹 눌린 두 손바닥 자국
+  const hArt = getHandArt();
+  g.save(); g.globalAlpha = 0.72; g.filter = 'grayscale(0.6) brightness(1.4)';
+  g.drawImage(hArt, 18, 95, 130, 165);
+  g.translate(W, 0); g.scale(-1, 1);
+  g.drawImage(hArt, 18, 95, 130, 165);
+  g.restore();
+  // 실사 유리 파열 균열 (이중 반사선 + 꺾인 가지 균열)
+  const cx = W * 0.52, cy = H * 0.44;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + hash2(i, 4) * 0.22;
+    let x = cx, y = cy;
+    for (let s = 0; s < 5; s++) {
+      const len = 26 + hash2(i, s) * 52, ang = a + (hash2(s, i) - 0.5) * 0.28;
+      const nx = x + Math.cos(ang) * len, ny = y + Math.sin(ang) * len;
+      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 2.6 - s * 0.35;
+      g.beginPath(); g.moveTo(x + 1.5, y + 1.5); g.lineTo(nx + 1.5, ny + 1.5); g.stroke();
+      g.strokeStyle = 'rgba(220,236,248,0.88)'; g.lineWidth = 1.6 - s * 0.22;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      x = nx; y = ny;
+    }
+  }
+  scareFrames.mirror = c;
+  return c;
+}
+
+function bakeHandsScare() {
+  if (scareFrames.hands) return scareFrames.hands;
+  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#030305'; g.fillRect(0, 0, W, H);
+  // 중앙 어둠 속 흐릿한 얼굴
+  g.save(); g.globalAlpha = 0.52; g.drawImage(bakeFaceScare(), 60, 28, W - 120, H - 56); g.restore();
+  // 사방에서 플래시 빛 속으로 뻗어 들어오는 창백하고 사실적인 손가락들
+  const total = 14;
+  for (let i = 0; i < total; i++) {
+    const a = (i / total) * Math.PI * 2 + (hash2(i, 9) - 0.5) * 0.2;
+    const dist = 74 + hash2(i, 3) * 34;
+    const hx = W / 2 + Math.cos(a) * dist, hy = H / 2 + Math.sin(a) * dist * 0.85;
+    g.save(); g.translate(hx, hy); g.rotate(a + Math.PI);
+    // 팔목 & 손등 입체 그라데이션
+    const ag = g.createLinearGradient(-180, 0, 48, 0);
+    ag.addColorStop(0, '#040406'); ag.addColorStop(0.55, '#2b2829'); ag.addColorStop(0.88, '#8d8580'); ag.addColorStop(1, '#544a48');
+    g.fillStyle = ag;
+    g.beginPath(); g.roundRect(-190, -18, 200, 36, 12); g.fill();
+    for (let f = -2; f <= 2; f++) {
+      const flen = 56 - Math.abs(f) * 8;
+      const fg = g.createLinearGradient(0, f * 7, flen, f * 12);
+      fg.addColorStop(0, '#6a625e'); fg.addColorStop(0.7, '#a89f99'); fg.addColorStop(1, '#3a2b2a');
+      g.strokeStyle = fg; g.lineWidth = 8.5 - Math.abs(f) * 0.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, f * 6.5); g.quadraticCurveTo(flen * 0.5, f * 10, flen, f * 13); g.stroke();
+      // 어두운 손톱 끝
+      g.fillStyle = '#1b1416'; g.beginPath(); g.arc(flen, f * 13, 3.2, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+  scareFrames.hands = c;
+  return c;
+}
+
+function bakeStaticScare() {
+  if (scareFrames.static) return scareFrames.static;
+  const W = 420, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  // 실제 적외선(IR) CCTV 야간투시 배경 + 과노출된 잔류자 초근접
+  g.fillStyle = '#070a09'; g.fillRect(0, 0, W, H);
+  // 복도 소실점 원근선
+  g.strokeStyle = 'rgba(130,155,140,0.16)'; g.lineWidth = 1.5;
+  for (const [x1, y1, x2, y2] of [[0, 0, 165, 130], [W, 0, 255, 130], [0, H, 165, 250], [W, H, 255, 250]]) {
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+  g.save();
+  g.filter = 'grayscale(1) contrast(1.65) brightness(1.08)';
+  g.drawImage(bakeFaceScare(), 10, 0, W - 20, H);
+  g.restore();
+  // 적외선 CCTV 특유의 차가운 녹회색 톤 + OSD 텍스트
+  g.fillStyle = 'rgba(42,72,56,0.22)'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(235,245,238,0.88)'; g.font = '700 18px monospace';
+  g.fillText('CH-04  CORRIDOR  IR-NIGHT', 18, 30);
+  g.fillText('2027-01-01  04:04:04', 18, H - 20);
+  g.fillStyle = 'rgba(235,62,68,0.9)'; g.font = '900 22px monospace';
+  g.fillText('SIGNAL HIJACK // SC-00-0404', 18, H - 46);
+  scareFrames.static = c;
+  return c;
+}
+
+function renderJumpscare(cv, type, u, now) {
+  const W = cv.width, H = cv.height, g = cv.getContext('2d');
+  const src = type === 'mirror' ? bakeMirrorScare() : type === 'hands' ? bakeHandsScare() : type === 'static' ? bakeStaticScare() : bakeFaceScare();
+  const lunge = 0.92 + Math.pow(Math.min(1, u * 1.45), 0.5) * 0.56;
+  const shake = (1 - u * 0.35) * 24;
+  const jx = (Math.random() - 0.5) * shake;
+  const jy = (Math.random() - 0.5) * shake;
+  const rot = (Math.random() - 0.5) * 0.065;
+
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#020203';
+  g.fillRect(0, 0, W, H);
+
+  // 모션 블러 잔상 + 주 실사 프레임 돌진
+  const drawLayer = (sc, ox, oy, alpha, comp = 'source-over') => {
+    g.save();
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = comp;
+    g.translate(W / 2 + ox, H / 2 + oy);
+    g.rotate(rot);
+    g.scale(sc, sc);
+    g.drawImage(src, -W / 2, -H / 2, W, H);
+    g.restore();
+  };
+  drawLayer(lunge * 1.07, jx * 1.4, jy * 1.4, 0.32);
+  drawLayer(lunge, jx, jy, 0.98);
+  // 미세 RGB 색수차 분리 (카메라 충격 광학 왜곡)
+  drawLayer(lunge * 1.015, jx - 7, jy, 0.2, 'screen');
+
+  // 카메라 플래시 과노출 스트로보 (초반 0.14초 강한 백색 플래시 → 암전 깜빡임)
+  if (u < 0.12) {
+    g.fillStyle = `rgba(255,248,242,${(1 - u / 0.12) * 0.62})`;
+    g.fillRect(0, 0, W, H);
+  } else if (Math.sin(now * 0.095) > 0.65) {
+    g.fillStyle = type === 'static' ? 'rgba(215,235,220,0.16)' : 'rgba(170,16,22,0.22)';
+    g.fillRect(0, 0, W, H);
+  }
+
+  // 아날로그 테이프 찢김 슬라이스 (2~3줄만 자연스럽게)
+  for (let i = 0; i < 4; i++) {
+    const sy = (Math.random() * H) | 0, sh = 4 + ((Math.random() * 14) | 0);
+    const sx = (Math.random() - 0.5) * 44;
+    g.drawImage(cv, 0, sy, W, sh, sx, sy, W, sh);
+  }
+}
+
+export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange }) {
+  // 실사 광학 렌즈 쿠키 손전등(중심 코어) + 부드러운 외곽 확산 + 근거리 바운스 + 비상 적색등
+  const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.44, 0.62, 1.25);
+  if (!MODE.lite) spot.map = getTorchCookie();
+  const spill = new THREE.SpotLight('#ffe2bd', 0, 17, 0.84, 0.94, 1.55);
   const target = new THREE.Object3D();
   spot.target = target;
   spill.target = target;
-  const glow = new THREE.PointLight('#ffdca8', 0, 5.2, 1.6);
-  const alertLight = new THREE.PointLight('#d91c1c', 0, 16, 1.45);
+  const glow = new THREE.PointLight('#ffe4c2', 0, 4.8, 1.7);
+  const alertLight = new THREE.PointLight('#b8181c', 0, 16, 1.5);
   spot.visible = spill.visible = glow.visible = alertLight.visible = false;
   scene.add(spot, spill, target, glow, alertLight);
 
@@ -340,7 +539,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  const moteMat = new THREE.PointsMaterial({ size: 0.065, map: getDustTex(), transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending, color: '#e6d8cc' });
+  const moteMat = new THREE.PointsMaterial({ size: 0.055, map: getDustTex(), transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, color: '#dfd5cb' });
   const motes = new THREE.Points(moteGeo, moteMat);
   motes.frustumCulled = false;
   motes.visible = false;
@@ -353,7 +552,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   let decorFloor = '';
   let phantom = null;
 
-  // 화면 오버레이 (비네트, 4모서리 뷰파인더, 심장박동 테두리, 바디캠 REC + ECG + EMF, 환각, 풀스크린 점프스케어 캔버스, 글리치, 자막)
+  // 화면 오버레이
   const vig = h('div', { className: 'hVig' });
   const corners = h('div', { className: 'hFrame' }, h('i'), h('i'), h('i'), h('i'));
   const pulse = h('div', { className: 'hPulse' });
@@ -365,7 +564,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   jumpCv.height = 540;
   jumpCv.hidden = true;
 
-  // 바디캠 REC 상단 상태바 + 실시간 ECG 파형 + EMF
+  // 바디캠 REC 상단 상태바 + 실시간 ECG + EMF
   const ecgCv = document.createElement('canvas');
   ecgCv.className = 'hcEcg';
   ecgCv.width = 72;
@@ -374,7 +573,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   const ecgBuf = new Float32Array(72);
 
   const camTime = h('span', { className: 'hcTime', textContent: '04:04:00' });
-  const camZone = h('span', { className: 'hcZone', textContent: 'CAM-1F' });
+  const camZone = h('span', { className: 'hcZone', textContent: 'AXON-1F' });
   const camBpm = h('span', { className: 'hcBpm', textContent: '♥ 72' });
   const camEmf = h('span', { className: 'hcEmf', textContent: 'EMF 1' });
   const camBat = h('span', { className: 'hcBat', textContent: 'BAT 100%' });
@@ -393,10 +592,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   const subWho = h('b');
   const subTxt = h('span');
   const sub = h('div', { className: 'hSub', hidden: true }, subWho, subTxt);
-  const fx = h('div', { id: 'horrorFx', 'aria-hidden': 'true', hidden: true }, vig, corners, pulse, camBar, hallu, jumpCv, glitch, sub);
-  document.body.append(fx);
+  const fxEl = h('div', { id: 'horrorFx', 'aria-hidden': 'true', hidden: true }, vig, corners, pulse, camBar, hallu, jumpCv, glitch, sub);
+  document.body.append(fxEl);
 
-  // 손전등 HUD 단추
   const torchLabel = h('span', { textContent: '손전등 켜짐' });
   const torchBtn = h('button', {
     type: 'button',
@@ -420,7 +618,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   let alertLv = 0;
   let tension = 0;
   let emfLv = 1;
-  let trauma = 0;       // 0~1: 3D 카메라 충격 흔들림
+  let trauma = 0;
   let blackoutT = 0;
   let flickerT = 0;
   let nextFlicker = 12;
@@ -433,9 +631,19 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
   let glitchTimer = 0;
   let halluTimer = 0;
   let phaseT = 0;
-  let lampMul = 0.16;
-  let jumpState = null; // { type, t, dur }
+  let lampMul = 0.14;
+  let jumpState = null;
   let lastJumpAt = 0;
+
+  function syncShader(stress = 0) {
+    const post = fx?.();
+    const hasWebGlFx = !!(active && post?.on);
+    document.documentElement.classList.toggle('horror-fx', hasWebGlFx);
+    document.documentElement.classList.toggle('horror-stress', active && stress > 0.35);
+    if (post?.m?.last?.uniforms?.uHor) {
+      post.m.last.uniforms.uHor.value.set(active ? 1 : 0, active ? stress : 0, phaseT);
+    }
+  }
 
   function clearDecor() {
     for (const b of decalBills) b.dispose();
@@ -494,7 +702,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     const b = new Billboard(scene);
     const art = getPhantomArt();
     b.image(art, art.height / 1.88);
-    b.u.uFade.value = 0.88;
+    b.u.uFade.value = 0.86;
     b.show(true);
     phantom = { b, x: sx, z: sz, seenT: 0, ttl: 10, willJump: Math.random() < 0.48 };
   }
@@ -514,19 +722,18 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     if (next === active) { syncTorchUi(); return; }
     active = next;
     document.documentElement.classList.toggle('horror', active);
-    fx.hidden = !active;
+    fxEl.hidden = !active;
     spot.visible = spill.visible = glow.visible = alertLight.visible = motes.visible = active;
     if (active) {
-      torch = true;
-      battery = 100;
-      sanity = 100;
-      trauma = 0;
+      torch = true; battery = 100; sanity = 100; trauma = 0;
       camera.getWorldDirection(AIM_DIR);
       nextFlicker = 7 + Math.random() * 9;
       nextSpook = 14 + Math.random() * 14;
       nextPhantom = 16 + Math.random() * 16;
       beatT = 0.5;
       buildDecor();
+      // 첫 점프스케어 때 프레임 드랍이 없도록 유휴 시간에 실사 페이스 미리 베이크
+      setTimeout(() => { if (active) bakeFaceScare(); }, 350);
     } else {
       alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; hardcore = false;
       jumpState = null;
@@ -534,10 +741,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       sub.hidden = true; hallu.hidden = true; jumpCv.hidden = true;
       clearTimeout(subTimer); clearTimeout(glitchTimer); clearTimeout(halluTimer);
       glitch.classList.remove('on', 'red');
-      fx.classList.remove('lowSan');
+      fxEl.classList.remove('lowSan');
       pulse.style.setProperty('--p', '0');
       if (scene.fog) { scene.fog.color.set('#ffffff'); scene.fog.near = 400; scene.fog.far = 900; }
     }
+    syncShader(0);
     syncTorchUi();
     onChange?.(active);
   }
@@ -598,7 +806,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     halluTimer = setTimeout(() => { hallu.hidden = true; }, 1650);
   }
 
-  // 4종 풀스크린 애니메이션 점프스케어 ('face' | 'mirror' | 'hands' | 'static')
   function jumpscare(type = 'face', { force = false, dur = 0.68 } = {}) {
     if (!active && !force) return;
     const now = performance.now();
@@ -660,18 +867,19 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     if (scene.fog) {
       TMP_COL.copy(COLD_FOG).lerp(RED_FOG, alertLv * 0.7);
       scene.fog.color.copy(TMP_COL);
-      scene.fog.near = roof ? 4.0 : 1.3;
-      scene.fog.far = roof ? 31 : 13.8;
+      scene.fog.near = roof ? 3.8 : 1.15;
+      scene.fog.far = roof ? 30 : 13.2;
     }
     scene.background = TMP_COL.clone();
-    scene.environmentIntensity = MODE.lite ? 0 : 0.065;
-    light.sun.intensity = roof ? 0.28 : 0.065;
-    light.sun.color.set(alertLv > 0.3 ? '#8c2b2b' : '#435170');
-    TMP_COL.copy(COLD_HEMI).lerp(RED_HEMI, alertLv * 0.75);
+    scene.environmentIntensity = MODE.lite ? 0 : 0.055;
+    light.sun.intensity = roof ? 0.25 : 0.055;
+    light.sun.color.set(alertLv > 0.3 ? '#802424' : '#3d4c6b');
+    TMP_COL.copy(COLD_HEMI).lerp(RED_HEMI, alertLv * 0.72);
     light.hemi.color.copy(TMP_COL);
-    light.hemi.groundColor.set('#07080d');
-    light.hemi.intensity = (MODE.lite ? 0.31 : 0.13) + alertLv * 0.08;
+    light.hemi.groundColor.set('#05060a');
+    light.hemi.intensity = (MODE.lite ? 0.29 : 0.115) + alertLv * 0.07;
     if (decorFloor !== fl()?.f) buildDecor();
+    syncShader(Math.max(tension, alertLv * 0.4));
   }
 
   function drawEcg(dt, bpm) {
@@ -706,7 +914,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     if (trauma > 0) trauma = Math.max(0, trauma - dt * 1.45);
     if (fl() && decorFloor !== fl().f) buildDecor();
 
-    // 풀스크린 60fps 점프스케어 프레임 갱신
     if (jumpState) {
       jumpState.t += dt;
       if (jumpState.t >= jumpState.dur) {
@@ -717,7 +924,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       }
     }
 
-    // 배터리 & 이성(SAN)
     if (storyOn) {
       const drain = hardcore ? 2.4 : 1.25;
       const charge = hardcore ? 3.8 : 5.2;
@@ -736,13 +942,12 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
         : !torch ? -(hardcore ? 2.4 : 1.2)
         : 2.2;
       sanity = Math.max(5, Math.min(100, sanity + sanRate * dt));
-      fx.classList.toggle('lowSan', sanity < 45);
+      fxEl.classList.toggle('lowSan', sanity < 45);
     } else {
       battery = 100; sanity = 100;
-      fx.classList.remove('lowSan');
+      fxEl.classList.remove('lowSan');
     }
 
-    // 무작위 형광등 깜빡임, 등 뒤 노크/문 쾅/삐걱임/숨소리/환각
     if ((nextFlicker -= dt) <= 0) {
       nextFlicker = (hardcore ? 8 : 13) + Math.random() * 15;
       if (!reduced()) flicker(0.45 + Math.random() * 0.65);
@@ -766,23 +971,21 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       spawnPhantom();
     }
 
-    // 형광등 깜빡임 & 암전
     let flk = 1;
-    if (blackoutT > 0) flk = 0.05;
-    else if (flickerT > 0 && !reduced()) flk = Math.sin(phaseT * 60) * Math.sin(phaseT * 23) > -0.15 ? 1 : 0.18;
+    if (blackoutT > 0) flk = 0.04;
+    else if (flickerT > 0 && !reduced()) flk = Math.sin(phaseT * 60) * Math.sin(phaseT * 23) > -0.15 ? 1 : 0.16;
     const redPulse = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv : 0;
-    lampMul = (0.15 + redPulse * 0.08) * flk;
+    lampMul = (0.13 + redPulse * 0.07) * flk;
     if (light) LF.uLFk.value = (light.lampGain || 1.8) * lampMul;
 
-    // 듀얼 빔 관성 손전등
     let beamK = torch ? 1 : 0;
-    if (beamK && blackoutT > 0) beamK = 0.12;
+    if (beamK && blackoutT > 0) beamK = 0.1;
     else if (beamK && storyOn && battery < 22) {
       beamK = 0.45 + 0.35 * (battery / 22);
       if (!reduced() && Math.sin(phaseT * 43) * Math.cos(phaseT * 17) > 0.45) beamK *= 0.2;
     } else if (beamK && tension > 0.3 && !reduced()) {
       const jitter = Math.sin(phaseT * (34 + tension * 38)) * Math.cos(phaseT * 19);
-      if (jitter > 0.62 - tension * 0.36) beamK = 0.16;
+      if (jitter > 0.62 - tension * 0.36) beamK = 0.15;
     }
 
     camera.getWorldDirection(CAM_DIR);
@@ -791,15 +994,14 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     spill.position.copy(camera.position);
     target.position.copy(camera.position).addScaledVector(AIM_DIR, 10);
     target.updateMatrixWorld();
-    spot.intensity = beamK * (MODE.lite ? 2.8 : 19.0);
-    spill.intensity = beamK * (MODE.lite ? 1.1 : 5.6);
+    spot.intensity = beamK * (MODE.lite ? 3.2 : 24.0);
+    spill.intensity = beamK * (MODE.lite ? 1.0 : 5.2);
     glow.position.set(me.pos.x, me.pos.y + 1.38, me.pos.z);
-    glow.intensity = (torch ? 1.45 : 0.28) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.45 : 1);
+    glow.intensity = (torch ? 1.35 : 0.24) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.42 : 1);
 
     alertLight.position.set(me.pos.x, me.pos.y + 2.4, me.pos.z);
-    alertLight.intensity = redPulse * (MODE.lite ? 1.2 : 6.4);
+    alertLight.intensity = redPulse * (MODE.lite ? 1.2 : 6.0);
 
-    // 3D 부유 먼지 입자 (플레이어 주변 10m 래핑)
     const pa = moteGeo.attributes.position.array;
     for (let i = 0; i < MOTE_N; i++) {
       const ix = i * 3;
@@ -811,7 +1013,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       if (pa[ix + 1] > me.pos.y + 2.8) pa[ix + 1] = me.pos.y + 0.15;
     }
     moteGeo.attributes.position.needsUpdate = true;
-    moteMat.opacity = torch ? 0.28 : 0.1;
+    moteMat.opacity = torch ? 0.25 : 0.08;
 
     if (scene.fog) {
       TMP_COL.copy(COLD_FOG).lerp(RED_FOG, redPulse * 0.78);
@@ -819,10 +1021,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       scene.background?.copy?.(TMP_COL);
     }
 
-    // 3D 공포 데칼 & 복도 환영 (손전등으로 직시하면 점프스케어 또는 소멸!)
     for (const b of decalBills) {
       const u = b.userData;
-      b.u.tint.value.setRGB(0.88, 0.24, 0.24);
+      b.u.tint.value.setRGB(0.84, 0.36, 0.36);
       b.place(u.x, u.y, u.z, camera.position.x, camera.position.z);
     }
     if (phantom) {
@@ -836,7 +1037,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       }
       if (phantom.ttl <= 0 || phantom.seenT > 0.5 || d < 3.4) {
         if (phantom.seenT > 0.5 && phantom.willJump) {
-          jumpscare(Math.random() < 0.5 ? 'static' : 'hands', { dur: 0.56 });
+          jumpscare(Math.random() < 0.5 ? 'static' : 'hands', { dur: 0.62 });
           showHallucination('여기 있었구나');
         } else if (phantom.seenT > 0.5) {
           flash(false, 200);
@@ -845,17 +1046,17 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
         phantom = null;
       } else {
         const baseY = Math.max(0, space?.()?.base(phantom.x, phantom.z) || 0);
-        phantom.b.u.uSway.value = Math.sin(phaseT * 4.8) * 0.06;
-        phantom.b.u.tint.value.setRGB(0.88, 0.76, 0.8);
+        phantom.b.u.uSway.value = Math.sin(phaseT * 4.5) * 0.045;
+        phantom.b.u.tint.value.setRGB(0.88, 0.85, 0.88);
         phantom.b.place(phantom.x, baseY, phantom.z, camera.position.x, camera.position.z);
       }
     }
 
-    // 심장박동 & 붉은 테두리 맥동
     const sanStress = storyOn ? Math.max(0, (50 - sanity) / 50) * 0.45 : 0;
     const pulseLv = Math.max(tension, redPulse * 0.45, sanStress);
     const bpm = Math.round(68 + tension * 102 + alertLv * 18 + sanStress * 24 + trauma * 30 + Math.sin(phaseT * 2.1) * 3);
     drawEcg(dt, bpm);
+    syncShader(Math.min(1, Math.max(tension, sanStress, trauma * 0.85)));
 
     if (pulseLv > 0.08) {
       const beatWave = 0.5 + 0.5 * Math.sin(phaseT * (4.2 + tension * 6.8));
@@ -870,13 +1071,12 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
       pulse.style.setProperty('--p', '0');
     }
 
-    // 바디캠 상단 텍스트 (4Hz)
     if ((camTick += dt) >= 0.25) {
       camTick = 0;
       const sec = Math.floor(phaseT) % 60;
       const emf = Math.max(emfLv, phantom ? 3 : 1, tension > 0.7 ? 5 : tension > 0.4 ? 4 : tension > 0.15 ? 3 : alertLv > 0.5 ? 2 : 1);
       camTime.textContent = `04:04:${String(sec).padStart(2, '0')}`;
-      camZone.textContent = `CAM-${fl()?.f || '1F'}`;
+      camZone.textContent = `AXON-${fl()?.f || '1F'}`;
       camBpm.textContent = `♥ ${bpm}`;
       camBpm.classList.toggle('hot', bpm >= 115);
       camEmf.textContent = emf >= 5 ? 'EMF 5!' : `EMF ${emf}`;
@@ -893,7 +1093,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
     }
   }
 
-  // 3D 카메라 충격/호흡 흔들림 (game.js updateCam 직후 호출)
   function applyCamera(cam) {
     if (!active || reduced()) return;
     const tr = trauma * trauma;
@@ -909,12 +1108,12 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
 
   function tintActor(out, x, z) {
     if (!active) return false;
-    const base = blackoutT > 0 ? 0.06 : 0.18;
+    const base = blackoutT > 0 ? 0.05 : 0.16;
     let boost = 0;
     const dx = x - camera.position.x;
     const dz = z - camera.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 3.6) boost += (1 - dist / 3.6) * (torch ? 0.48 : 0.18);
+    if (dist < 3.6) boost += (1 - dist / 3.6) * (torch ? 0.45 : 0.16);
     if (torch && blackoutT <= 0 && dist < 18) {
       const len = Math.max(0.01, dist);
       TO_PT.set(dx / len, 0, dz / len);
@@ -926,10 +1125,10 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, onCha
         boost += cone * fall * 0.96 * batK;
       }
     }
-    const red = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv * 0.3 : 0;
+    const red = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv * 0.28 : 0;
     out[0] = Math.min(1.06, base + boost + red);
     out[1] = Math.min(1.02, base * 0.95 + boost * 0.94);
-    out[2] = Math.min(1.04, base * 1.08 + boost * 0.86);
+    out[2] = Math.min(1.04, base * 1.08 + boost * 0.87);
     return true;
   }
 
