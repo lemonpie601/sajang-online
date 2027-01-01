@@ -31,16 +31,17 @@ export function open(tv, G, id, bind) {
   // 모두가 보는 자리로 옮긴다. 멈춰 두고 보는 사람은 건드리지 않고, 단추를 눌렀을 때만 다시 튼다
   function catchUp(go) { if (!player?.seekTo || !y || live()) return; const p = place(); if (Math.abs((player.getCurrentTime?.() || 0) - p) > DRIFT) player.seekTo(p, true); if (go) player.playVideo?.(); }
   function ended(t) { over = true; note(t); sync.disabled = true; }
+  const hideCaptions = () => { try { player?.unloadModule?.('captions'); player?.unloadModule?.('cc'); player?.setOption?.('captions', 'track', {}); } catch {} };
   function start() {
     over = false; told = false; first = true; sync.disabled = false; names(); note(''); const v = y.v, p = Math.floor(place());
-    if (y.n && p >= y.n) return ended('이 영상은 끝났어요. 리모컨으로 다음 영상을 틀 수 있어요.'); if (player?.loadVideoById) return player.loadVideoById({ videoId: v, startSeconds: Math.max(0, p) });
+    if (y.n && p >= y.n) return ended('이 영상은 끝났어요. 리모컨으로 다음 영상을 틀 수 있어요.'); if (player?.loadVideoById) { player.loadVideoById({ videoId: v, startSeconds: Math.max(0, p) }); hideCaptions(); return; }
     ready().then((YT) => {
-      if (!alive || player) return; player = new YT.Player(spot, { host: HOST, width: '100%', height: '100%', videoId: v, playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: Math.max(0, p), origin: location.origin },
-        events: { onReady() { if (!alive) return; if (y.v !== v) return start(); player.playVideo(); setTimeout(() => { if (alive && first && !over) note('영상 가운데의 재생 단추를 눌러 주세요. 지금 장면부터 이어져요.'); }, 2600); }, onStateChange: (e) => moved(e.data), onError: (e) => { ended(NO[e.data] || '영상을 틀지 못했어요.'); } } });
+      if (!alive || player) return; player = new YT.Player(spot, { host: HOST, width: '100%', height: '100%', videoId: v, playerVars: { autoplay: 1, playsinline: 1, rel: 0, iv_load_policy: 3, cc_load_policy: 0, start: Math.max(0, p), origin: location.origin },
+        events: { onReady() { if (!alive) return; hideCaptions(); if (y.v !== v) return start(); player.playVideo(); setTimeout(() => { if (alive && first && !over) note('영상 가운데의 재생 단추를 눌러 주세요. 지금 장면부터 이어져요.'); }, 2600); }, onApiChange: hideCaptions, onStateChange: (e) => moved(e.data), onError: (e) => { ended(NO[e.data] || '영상을 틀지 못했어요.'); } } });
     }).catch(() => { if (alive) ended('유튜브 재생기를 받지 못했어요. 광고나 추적을 막는 확장 프로그램이 있다면 잠깐 꺼 보세요.'); });
   }
   function moved(s) {
-    if (s === 1) { if (first) { first = false; catchUp(); } note(''); if (!told && !y.n) { const d = Math.ceil(player.getDuration?.() || 0); if (d > 0 && !live()) { told = true; tv.length(id, y.v, Math.min(d, 43_200)); } } } else if (s === 0) ended('영상이 끝났어요. 리모컨으로 다음 영상을 틀 수 있어요.'); else if (s === 2) first = true; // 멈췄다가 다시 틀면 모두의 자리로
+    if (s === 1) { hideCaptions(); if (first) { first = false; catchUp(); } note(''); if (!told && !y.n) { const d = Math.ceil(player.getDuration?.() || 0); if (d > 0 && !live()) { told = true; tv.length(id, y.v, Math.min(d, 43_200)); } } } else if (s === 0) ended('영상이 끝났어요. 리모컨으로 다음 영상을 틀 수 있어요.'); else if (s === 2) first = true; // 멈췄다가 다시 틀면 모두의 자리로
   }
   function tick() { if (!y) return; const n = tv.viewers(id), t = place(); at.textContent = `${over ? '' : `${mmss(t)}${y.n ? ` / ${mmss(y.n)}` : ''}, `}${n}명이 보는 중`; }
   // 벽 화면이 바뀌었다: 다른 영상이면 이어서 틀고, 다른 채널이면 멈춘다

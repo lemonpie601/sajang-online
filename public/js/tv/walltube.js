@@ -208,6 +208,10 @@ export function createWallTube(c) {
     if (hadId) sayWatch?.(null);
   }
 
+  const hideCaptions = (p) => {
+    try { p?.unloadModule?.('captions'); p?.unloadModule?.('cc'); p?.setOption?.('captions', 'track', {}); } catch {}
+  };
+
   function startVideo(id, y) {
     mount();
     const same = activeId === id && activeVid === y.v && activeAt === y.at;
@@ -225,6 +229,7 @@ export function createWallTube(c) {
     if (player && ytReady) {
       try {
         player.loadVideoById({ videoId: y.v, startSeconds: p });
+        hideCaptions(player);
         if (!muted) player.unMute?.();
         setTimeout(() => checkBlocked(y), 2400);
         return;
@@ -240,10 +245,11 @@ export function createWallTube(c) {
       const want = activeY;
       player = new YT.Player(spot, {
         host: HOST, width: String(W), height: String(H), videoId: want.v,
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0, modestbranding: 1, iv_load_policy: 3, start: Math.floor(placeSec(want)), origin: location.origin },
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, start: Math.floor(placeSec(want)), origin: location.origin },
         events: {
           onReady() {
             ytReady = true;
+            hideCaptions(player);
             if (!activeY) { try { player.pauseVideo?.(); } catch {} return; }
             if (activeY.v !== want.v) {
               player.loadVideoById({ videoId: activeY.v, startSeconds: Math.floor(placeSec(activeY)) });
@@ -253,9 +259,13 @@ export function createWallTube(c) {
             lastVol = -1;
             setTimeout(() => checkBlocked(activeY), 2400);
           },
+          onApiChange() {
+            hideCaptions(player);
+          },
           onStateChange(e) {
             if (!activeY) return;
             if (e.data === 1) {
+              hideCaptions(player);
               needsTap = false;
               unblockBtn.hidden = true;
               lastVol = -1;
