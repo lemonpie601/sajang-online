@@ -62,13 +62,14 @@ function listing({ G, go }, { pick, write, picked = () => 0, bar = false }) {
 
 /* ── 글 하나 + 하트 + 댓글 ── gone(): 지웠거나 가려서 더 볼 것이 없다 */
 function reading({ G, sfx }, id, gone) {
-  const P = G.posts, el = h('article', { className: 'ptRead' }), who = h('b'), team = h('span'), acts = h('div', { className: 'ptDo' });
+  const P = G.posts, el = h('article', { className: 'ptRead' }), scroll = h('div', { className: 'ptScroll' }), who = h('b'), team = h('span'), acts = h('div', { className: 'ptDo' });
   const cmtWrap = h('section', { className: 'ptCmts', 'aria-label': '댓글' }), cmtHead = h('h4'), cmtList = h('ul', { className: 'ptCmtList' }), cmtNote = h('p', { className: 'ptCmtNote' });
   const cmtInput = h('textarea', { rows: 1, maxLength: LIMITS.comment, placeholder: '댓글 남기기', 'aria-label': '댓글 남기기', autocomplete: 'off' });
   const cmtLeft = h('span', { className: 'ptCmtLeft', hidden: true }), cmtErr = h('p', { className: 'err', role: 'alert', hidden: true });
   const cmtSend = h('button', { type: 'submit', className: 'main', 'aria-label': '댓글 등록' }, icon('send'));
   const cmtForm = h('form', { className: 'ptCmtForm' }, cmtInput, cmtSend);
-  cmtWrap.append(cmtHead, cmtList, cmtNote, cmtErr, cmtLeft, cmtForm);
+  const cmtBar = h('div', { className: 'ptCmtBar' }, cmtErr, cmtLeft, cmtForm);
+  cmtWrap.append(cmtHead, cmtList, cmtNote);
 
   // 하트 단추는 글 본문 아래 액션 줄에 고정해 두고, 숫자만 실시간으로 갈아 끼운다
   const heartIc = h('span', { className: 'ptHeartIc' }), heartN = h('span');
@@ -202,6 +203,7 @@ function reading({ G, sfx }, id, gone) {
     cBusy = false; cmtSend.disabled = false; cmtInput.readOnly = false;
     if (res.error) { cmtErr.hidden = false; cmtErr.textContent = res.error; sfx('error'); return; }
     cmtInput.value = ''; fitCmt(); sfx('chat_pop');
+    scroll.scrollTop = scroll.scrollHeight;
     if (!touch()) cmtInput.focus({ preventScroll: true });
   }
   cmtInput.addEventListener('input', () => { cmtErr.hidden = true; fitCmt(); });
@@ -223,9 +225,10 @@ function reading({ G, sfx }, id, gone) {
       return;
     }
     shown = now;
-    if (now === 'wait') return el.replaceChildren(h('p', { className: 'dvWait', role: 'status', textContent: '글을 가져오는 중이에요' }));
-    if (now === 'gone') return el.replaceChildren(blank('board', '볼 수 없는 글이에요', '지워졌거나 연결이 끊겨 있어요.', button('back', '목록으로', gone)));
-    el.replaceChildren(h('h3', { textContent: p.k }), h('p', { className: 'ptBy' }, who, team, time(p.at, true)), h('div', { className: 'ptBody', textContent: p.m }), acts, cmtWrap);
+    if (now === 'wait') return el.replaceChildren(h('div', { className: 'ptScroll' }, h('p', { className: 'dvWait', role: 'status', textContent: '글을 가져오는 중이에요' })));
+    if (now === 'gone') return el.replaceChildren(h('div', { className: 'ptScroll' }, blank('board', '볼 수 없는 글이에요', '지워졌거나 연결이 끊겨 있어요.', button('back', '목록으로', gone))));
+    scroll.replaceChildren(h('h3', { textContent: p.k }), h('p', { className: 'ptBy' }, who, team, time(p.at, true)), h('div', { className: 'ptBody', textContent: p.m }), acts, cmtWrap);
+    el.replaceChildren(scroll, cmtBar);
     usual(p);
     syncHeart(p);
     P.loadComments(id);
@@ -276,7 +279,7 @@ export default function board(ctx, arg) {
     // 창을 넓히면 두 단으로 다시 그린다
     const grow = () => go('board', arg, { replace: true }); if (wide) mq.addEventListener('change', grow); const end = (s) => () => { mq.removeEventListener('change', grow); s.close?.(); };
     if (arg?.write && P.canWrite) { const s = writing(ctx, (p) => go('board', { id: p.id }, { replace: true })); return { el: s.el, title: '글쓰기', fixed: true, focus: s.focus, on: { posts: s.draw }, close: end(s) }; }
-    if (arg?.id) { const s = reading(ctx, arg.id, back); return { el: s.el, on: { posts: s.draw }, close: end(s) }; }
+    if (arg?.id) { const s = reading(ctx, arg.id, back); return { el: s.el, fixed: true, on: { posts: s.draw }, close: end(s) }; }
     const s = listing(ctx, { pick: (id) => go('board', { id }), write: () => go('board', { write: 1 }) }); return { el: s.el, acts: [P.canWrite && ['edit', P.draft.k || P.draft.m ? '이어 쓰기' : '글쓰기', () => go('board', { write: 1 })]], on: { posts: s.draw }, close: end(s) };
   }
   // 두 단. 오른쪽만 갈아 끼우고 왼쪽 목록은 그대로 둔다
