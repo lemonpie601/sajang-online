@@ -1221,9 +1221,10 @@ export class Office extends DurableObject {
     const target = typeof body.id === 'string' ? this.userById(body.id) : null;
     if (!target) throw new Fail('not_found');
     if (target.id === me.id) throw new Fail('bad_request');
-    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글인지, 벽 화면 신고는 무엇인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
-    const title = body.post ? this.posts.titleOf(body.post, target.id) : null;
-    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : title ? `[게시판 "${title}"] `
+    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글·댓글인지, 벽 화면 신고는 무엇인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
+    const cmtTitle = body.comment ? this.posts.commentOf(body.comment, target.id) : null;
+    const title = cmtTitle === null && body.post ? this.posts.titleOf(body.post, target.id) : null;
+    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : cmtTitle !== null ? `[게시판 댓글${cmtTitle ? ` "${cmtTitle}"` : ''}] ` : title ? `[게시판 "${title}"] `
       : this.pics.flag(body.pic, target.id, me.id, clean(body.reason, 100)) ? '[문자 사진] ' : this.tvs.flag(body, target.id, clean(body.reason, 100));
     this.rows(
       `INSERT INTO reports (target, reporter, reason, at, ip) VALUES (?, ?, ?, ?, ?)
@@ -1575,7 +1576,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.disconnect(id, message);
     this.purgeThings(id);
     this.boards.purge(id);
-    this.posts.remove((p) => p.by === id);
+    this.posts.purgeUser(id);
     this.tvs.purge(id);
     this.texts.purge(id);
     this.play.forget(id);

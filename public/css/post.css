@@ -24,6 +24,10 @@
 .ptAll>.note{margin-bottom:8px}
 .ptSay{margin-bottom:10px;padding:9px 12px;border-radius:var(--r);background:var(--wash);color:#c9cbd2;font-size:13.5px;font-weight:600;line-height:1.5}
 .ptAll .dvList b .ic{width:10px;height:10px;margin-right:6px}
+.ptStats{display:inline-flex;align-items:center;gap:7px;margin-top:2px;font-size:12px;font-weight:600;color:var(--soft);font-variant-numeric:tabular-nums}
+.ptStat{display:inline-flex;align-items:center;gap:3px}
+.ptStat .ic{width:13px;height:13px}
+.ptStat.on{color:#ff6b81}
 .dvList li>button[aria-current=true]{background:var(--in)!important;box-shadow:inset 0 0 0 1px var(--rim)}
 .ptAll .dvWait{min-height:150px}
 .ptMore button{width:100%;min-height:46px;margin-top:10px}
@@ -34,11 +38,35 @@
 .ptBy b{font-weight:700;color:var(--ink)}
 .ptBy time{margin-left:auto;font-variant-numeric:tabular-nums}
 .ptBody{max-width:42em;min-height:120px;padding:16px 0 28px;font-size:16px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
-.ptDo{display:flex;flex-wrap:wrap;gap:4px;padding-top:10px;border-top:1px solid var(--in)}
+.ptDo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--in)}
+.ptDoEnd{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
 .ptDo button,.ptAsk button{min-height:44px}
 .ptDo .ic{width:18px;height:18px}
+.ptHeart{display:inline-flex;align-items:center;gap:6px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--wash);color:var(--ink);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;transition:transform .12s ease,border-color .15s,background .15s,color .15s}
+.ptHeart:active{transform:scale(.94)}
+.ptHeart .ptHeartIc{display:inline-flex;align-items:center}
+.ptHeart.liked{border-color:rgba(255,107,129,.55);background:rgba(255,107,129,.14);color:#ff6b81}
 .ptAsk{display:grid;gap:14px;max-width:460px;padding-top:16px;border-top:1px solid var(--in)}
 .ptAsk .main{flex:1}
+
+/* 댓글 */
+.ptCmts{margin-top:18px;padding-top:16px;border-top:1px solid var(--rim)}
+.ptCmts h4{font:800 15px/1.4 var(--serif);margin-bottom:10px}
+.ptCmtList{display:grid;gap:8px;margin-bottom:12px}
+.ptCmt{padding:10px 12px;border-radius:var(--r);background:#18191e;border:1px solid var(--in)}
+.ptCmtTop{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12.5px;color:var(--soft)}
+.ptCmtTop b{font-size:13.5px;font-weight:700;color:var(--ink)}
+.ptCmtTop time{margin-left:auto;font-variant-numeric:tabular-nums}
+.ptCmtAct{min-height:26px!important;padding:0 6px!important;background:none!important;border:0!important;color:var(--soft);font-size:12px;font-weight:600}
+.ptCmtAct:hover{color:var(--ink)}
+.ptCmtAct.warn{color:var(--red)}
+.ptCmtBody{margin-top:5px;font-size:14.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.ptCmtNote{padding:10px 0 12px;font-size:13.5px;color:var(--soft)}
+.ptCmtLeft{display:block;margin-bottom:4px;font-size:12px;text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}
+.ptCmtForm{display:flex;align-items:flex-end;gap:8px}
+.ptCmtForm textarea{flex:1;min-width:0;min-height:44px;max-height:110px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font:500 15px/1.45 var(--sans);resize:none}
+.ptCmtForm textarea::placeholder{color:var(--soft)}
+.ptCmtForm button{flex:none;width:44px;min-height:44px;padding:0}
 
 /* 글쓰기 */
 .ptWrite{display:flex;flex-direction:column;gap:7px;overflow:auto;padding:12px 16px 14px}
