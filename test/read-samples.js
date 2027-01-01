@@ -9,11 +9,28 @@ async function check(c, G, q) {
     shown.remove(); out.textContent += `${id} ${G.read.reader.last}쪽${bad.length ? ' 넘침 ' + bad.join(' ') : ''}${thin.length ? ' 빈 쪽 ' + thin.join(' ') : ''}\n`; }
   out.textContent += '끝';
 }
+// do=readplay 눌러 보기 시험: 빨리 여러 번 누르기, 끌기, 휠, 눈금, 글쇠를 차례로 하고 몇째 장에 가 있는지 적는다
+async function play(c, G) {
+  const out = document.createElement('pre'); out.style.cssText = 'font:13px/1.5 monospace;background:#fff;padding:8px;width:420px;white-space:pre-wrap'; document.body.prepend(out); const say = (ok, t) => { out.textContent += `${ok ? 'ok  ' : 'FAIL'} ${t}\n`; };
+  const d = c.document, R = () => G.read.reader, settle = async () => { await wait(60); for (let i = 0; i < 80; i++) { if (!R().busy) { await wait(40); if (!R().busy) return; } await wait(40); } }, S = () => d.querySelector('.rdStage'), box = () => d.querySelector('.rdBook').getBoundingClientRect();
+  const ev = (t, x, y, o = {}) => S().dispatchEvent(new c.PointerEvent(t, { pointerId: 9, pointerType: 'mouse', buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true, ...o })), tap = (k) => { const b = box(), x = b.left + b.width * k, y = b.top + b.height / 2; ev('pointerdown', x, y); ev('pointerup', x, y); }, key = (code) => (d.activeElement || d.body).dispatchEvent(new c.KeyboardEvent('keydown', { code, key: code === 'Escape' ? 'Escape' : code, bubbles: true, cancelable: true })), wheel = (v) => S().dispatchEvent(new c.WheelEvent('wheel', { deltaY: v, bubbles: true, cancelable: true }));
+  const open = async (id) => { G.read.open(id, 'bag'); for (let i = 0; i < 100 && !(R()?.id === id && R().last > 0 && R().at > 0); i++) await wait(80); await settle(); }, go = async (n) => { const u = d.querySelector('.rdRuler'); u.value = n; u.dispatchEvent(new c.Event('input', { bubbles: true })); await settle(); };
+  await open('r_ghost'); await go(1); let a = R().at;
+  for (let i = 0; i < 4; i++) { tap(0.9); await wait(70); } await settle(); say(R().at === a + 4, `오른쪽을 빨리 네 번: ${a} → ${R().at}`);
+  a = R().at; tap(0.9); await wait(60); tap(0.1); await settle(); say(R().at === a, `넘기다 바로 되넘기기: ${a} → ${R().at}`);
+  const u = d.querySelector('.rdRuler'); for (const v of [1, 2, 4, 6]) { u.value = v; u.dispatchEvent(new c.Event('input', { bubbles: true })); await wait(50); } const held = +u.value; await settle(); say(R().at === 6 && held === 6, `눈금을 끌어 6으로: 끄는 동안 ${held}, 놓은 뒤 ${R().at}`);
+  await go(2); tap(0.9); await wait(80); { const b = box(), y = b.top + b.height / 2; ev('pointerdown', b.right - 40, y); for (let i = 1; i <= 12; i++) { ev('pointermove', b.right - 40 - i * 40, y); await wait(40); } ev('pointerup', b.right - 520, y); } await settle(); say(R().at === 4, `넘어가는 중에 잡아끌기: 2 → ${R().at}`);
+  await go(2); { const b = box(), y = b.top + b.height / 2; ev('pointerdown', b.right - 40, y); ev('pointermove', b.right - 100, y); ev('pointermove', b.right - 160, y); await wait(200); ev('pointermove', b.right - 158, y, { buttons: 0 }); } await settle(); say(R().at === 2 && !R().busy, `끌다가 놓친 마우스: ${R().at}`); tap(0.9); await settle(); say(R().at === 3, `그 뒤에도 넘어간다: ${R().at}`);
+  await go(1); for (let i = 0; i < 4; i++) { wheel(100); await wait(130); } await settle(); say(R().at === 5, `휠 네 칸: 1 → ${R().at}`); await wait(250); for (let i = 0; i < 40; i++) { wheel(Math.max(2, 26 - i)); await wait(14); } await settle(); say(R().at === 6, `트랙패드로 한 번 밀기: 5 → ${R().at}`);
+  await go(1); const pv = d.querySelector('.rdGo'); pv.focus(); pv.click(); await settle(); say(R().at === 0 && pv.disabled, '표지까지 되넘김'); key('ArrowRight'); key('KeyE'); await settle(); say(R().at === 2, `단추가 꺼진 뒤 글쇠: 0 → ${R().at} (초점 ${d.activeElement?.className || d.activeElement?.tagName})`);
+  await go(3); G.read.open('r_pot', 'bag'); await wait(40); for (let i = 0; i < 4; i++) { d.querySelector('.rd')?.dispatchEvent(new c.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true })); await wait(90); } for (let i = 0; i < 100 && !(R().id === 'r_pot' && R().at > 0); i++) await wait(80); await settle(); say(R().at >= 1 && R().last > 3, `글을 받는 동안 누른 글쇠: ${R().at}째 장, 모두 ${R().last}쪽`);
+  key('KeyD'); await wait(40); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open && !G.read.on, '넘기다 Esc 로 덮기'); await open('r_ghost'); say(R().at >= 1, `다시 펴면 읽던 곳: ${R().at}`); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open, '다시 덮기'); out.textContent += '끝';
+}
 export async function openRead(c, G, act, q, step) {
   try {
     const [kind, arg = ''] = act.split(':'), f = q.get('f');
     if (f && f !== G.floor) { G.prepare(f); while (!G.ready(f)) step(1); G.go(f); }
-    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q);
+    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q); if (kind === 'readplay') return play(c, G);
     const spots = G.state.fl.acts.filter((a) => a.type === 'read');
     if (kind === 'shelf') { const a = spots.filter((s) => s.ids.length > 1)[+arg || 0]; await G.read.shelf(a); for (let i = 0; i < 40 && !G.read.shelfView; i++) await wait(100); if (q.has('sel')) { await wait(300); G.read.shelfView.select(+q.get('sel')); } return; }
     if (kind === 'reader') { const names = ['초코', '민트', '라임']; names.forEach((name, i) => G.net.emit('join', { p: { ...G.me.prof, id: 'r' + i, name, f: G.floor, r: ['r_mag1', 'r_ghost', 'r_salt'][i], x: Math.round((G.me.pos.x - 1.4 + i * 1.4 + 40) * 100), y: Math.round((G.me.pos.z - 1.6 + 40) * 100), z: 0, h: 0 } })); step(5); G.setView(+(q.get('v') || 3)); setInterval(() => G.net.emit('do', { id: 'r1', k: 'page', n: 0 }), 2500); return; }

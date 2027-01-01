@@ -30,7 +30,8 @@ body:has(dialog.read[open]) :is(#hud,#tags){opacity:0}
 .rdRuler::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-9px;background:#fff;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
 .rdRuler::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:0;background:#fff;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
 /* 책 */
-.rdStage{flex:1;min-height:0;position:relative;display:grid;place-items:center;perspective:2400px;touch-action:none;cursor:pointer;overflow:hidden}
+.rdStage{flex:1;min-height:0;position:relative;display:grid;place-items:center;perspective:2400px;touch-action:none;cursor:pointer}
+.rdTop,.rdFoot{position:relative;z-index:1}
 .rd.tall .rdStage{overflow:hidden auto;touch-action:pan-y;place-items:start center;padding-block:6px}
 .rdBook{position:relative;flex:none;transform-style:preserve-3d;font-size:var(--F);transform:translate3d(var(--dx,0),0,0);transition:transform .56s cubic-bezier(.45,.05,.3,1)}/* 여기에 filter 를 걸면 입체가 납작해져서 책장이 접히듯 눌린다 */
 .rd.in .rdBook{animation:rdIn .52s cubic-bezier(.2,.9,.25,1) both}
