@@ -38,7 +38,7 @@ export function* withComputers(job) {
   if (!l) {
     l = []; for (const [name, px, py, deg = 0, o = {}] of fl.F.props) {
       if (!DESKS.has(name)) continue; yield; const x = fl.X(px), z = fl.Z(py), room = fl.roomAt(x, z), cctv = WATCH.has(room?.id) && !!APPS.cctv;
-      for (const s of screensOf(name, { ...PALS[room?.pal]?.[name], ...o }, x, z, deg * Math.PI / 180)) l.push({ type: 'pc', label: cctv ? 'CCTV 모니터 보기' : name === 'meetingTable' ? '노트북 켜기' : '컴퓨터 켜기', app: cctv ? 'cctv' : 'board', x: s.x + s.nx * FRONT, z: s.z + s.nz * FRONT });
+      for (const s of screensOf(name, { ...PALS[room?.pal]?.[name], ...o }, x, z, deg * Math.PI / 180)) l.push({ type: 'pc', label: cctv ? 'CCTV 모니터 보기' : name === 'meetingTable' ? '노트북 켜기' : '컴퓨터 켜기', app: cctv ? 'cctv' : undefined, x: s.x + s.nx * FRONT, z: s.z + s.nz * FRONT });
     }
     known.set(fl.f, l);
   }
