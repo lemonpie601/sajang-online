@@ -16,6 +16,7 @@ import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
 import { PIC_BYTES, Pics, isPid, side } from './pics.js';
 import { TV_HANDLERS, TV_RATES, Tvs } from './tv.js';
 import { READ_HANDLERS, READ_RATES, setRead } from './reads.js';
+import { PHONE_HANDLERS, PHONE_RATES } from './phones.js';
 import { Records } from './records.js';
 import { XPost, X_IMAGE_MAX } from './x.js';
 
@@ -81,6 +82,7 @@ const RATES = {
   ...PLAY_RATES,
   ...TV_RATES,
   ...READ_RATES,
+  ...PHONE_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
 const FLOOD = [250, 5000]; // 종류와 상관없이 이만큼 쏟아지면 끊는다
@@ -194,6 +196,7 @@ function personJson(head, a) {
   if (a.s != null) out += `,"s":${a.s}`;
   if (a.d) out += `,"d":${JSON.stringify(a.d)}`;
   if (a.r) out += `,"r":${JSON.stringify(a.r)}`;
+  if (a.ph) out += `,"ph":${JSON.stringify(a.ph)}`;
   if (a.lc != null) out += `,"lc":${a.lc}`;
   return `${out},"i":${a.i == null ? 'null' : JSON.stringify(a.i)},"u":${a.u ?? 0}}`;
 }
@@ -360,7 +363,7 @@ function stow(a) {
 }
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
-const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
+const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.ph ? { ph: a.ph } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
 
 function parseFields(form, current) {
   const get = (key) => {
@@ -1895,7 +1898,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
         this.dropMove(a);
         this.boards.leave(ws, a);
         this.setFloor(p, '1F');
-        Object.assign(a, { z: 0, p: null, s: null, o: null });
+        Object.assign(a, { z: 0, p: null, s: null, o: null, ...(a.ph && a.ph !== 'p' ? { ph: null } : {}) });
       }
       this.save(ws, a);
       if (demoted) this.broadcast({ t: 'floor', id: a.id, ...place(a) });
@@ -2285,6 +2288,7 @@ const HANDLERS = {
   ...PLAY_HANDLERS,
   ...TV_HANDLERS,
   ...READ_HANDLERS,
+  ...PHONE_HANDLERS,
 
   move(ws, a, msg) {
     const x = coord(msg.x);
@@ -2347,6 +2351,7 @@ const HANDLERS = {
     a.z = height(msg.z);
     a.h = heading(msg.h) ?? a.h;
     a.p = a.s = a.r = null;
+    if (a.ph && a.ph !== 'p') a.ph = null;
     a.o = null; // 층을 옮기면 걸어 둔 건네기는 취소
     this.save(ws, a);
     this.broadcast({ t: 'floor', id: a.id, ...place(a) }, { except: ws });

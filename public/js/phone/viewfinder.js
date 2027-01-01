@@ -163,6 +163,8 @@ export function createViewfinder(G) {
     const d = (side(1) - side(-1)) * (1 - Math.exp(-9 * dt));
     if (Math.abs(d) < 1e-3) return; p.x += x * d; p.z += z * d; space.push(p, 0.24);
   }
+  const syncProp = () => { if (on) G.phProp?.set(rec ? (self ? 'v' : 'r') : (self ? 's' : 'c')); };
+
   function flip(to = !self) {
     self = to; click(); setZoom(1); poseB.hidden = !self; if (!self) setPoses(false);
     el.classList.toggle('self', self); G.lend(lens, self ? 2 : 1);
@@ -179,7 +181,7 @@ export function createViewfinder(G) {
       stick.group.visible = false;
       pitch = lim(pitch, -0.4, 0.4);
     }
-    syncZoomUI();
+    syncZoomUI(); syncProp();
     G.turn(yaw, pitch); say.textContent = self ? '셀카봉 모드' : '뒷카메라';
   }
 
@@ -262,6 +264,7 @@ export function createViewfinder(G) {
   async function shoot() {
     const now = performance.now(); if (!on || now - shotAt < 350) return; shotAt = now;
     const c = G.snap(rect); if (!c) return toast('지금은 찍을 수 없어요.');
+    G.phProp?.snap();
     frame.classList.remove('go'); void frame.offsetWidth; frame.classList.add('go');
     try {
       const p = await photos.add(c, { floor: G.floor, room: G.state.room?.name || '정문 앞' });
@@ -356,6 +359,7 @@ export function createViewfinder(G) {
     videoM.disabled = active;
     lastB.disabled = active;
     frame.classList.toggle('rec', active);
+    syncProp();
   }
 
   function thumb(p) {
@@ -420,6 +424,7 @@ export function createViewfinder(G) {
     frame.classList.remove('go', 'rec');
     if (el.contains(document.activeElement)) document.activeElement.blur();
     G.release(); G.lend(null); thumb(null);
+    G.phProp?.set(G.phone?.on ? 'p' : null);
   }
   return { open, off, shoot, flip, setMode, get on() { return on; }, get self() { return self; }, get rect() { return rect; }, get recording() { return Boolean(rec); } };
 }
