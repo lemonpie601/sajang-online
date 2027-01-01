@@ -418,6 +418,19 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   let nextFlicker = 12;
   let nextSpook = 18;
   let nextPhantom = 22;
+  let silenceT = 0;
+  let nextSilence = 24;
+  let nextWatcher = 20;
+  let nextDoorCreak = 28;
+  let watcher = null; // 시야 가장자리에만 서 있다가 돌아보면 0.12초 만에 사라지는 응시자
+  let walkDur = 0;
+  let wasMoving = false;
+  let echoStepAt = 0;
+  let echoStepCd = 0;
+  let hudAnomalyT = 0;
+  let hudAnomalyKind = 0;
+  let nextHudAnomaly = 18;
+  let fovShift = 0;
   let beatT = 0;
   let camTick = 0;
   let ecgPhase = 0;
@@ -451,6 +464,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     }
     if (phantom?.b) phantom.b.dispose();
     phantom = null;
+    if (watcher?.b) watcher.b.dispose();
+    watcher = null;
     decorFloor = '';
   }
 
@@ -460,33 +475,35 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if (!active || !curFl || !S) return;
     decorFloor = curFl.f;
     const list = FLOOR_DECALS[decorFloor] || [];
-    const pGeo = new THREE.PlaneGeometry(0.76, 1.14);
+    const pGeo = new THREE.PlaneGeometry(0.42, 0.64);
     pGeo.rotateX(-Math.PI / 2);
-    const pOpt = { map: getPrintTex(), transparent: true, alphaTest: 0.04, depthWrite: false, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
-    const pMat = MODE.lite ? new THREE.MeshLambertMaterial(pOpt) : new THREE.MeshStandardMaterial({ ...pOpt, roughness: 0.62, metalness: 0.04 });
+    const pOpt = { map: getPrintTex(), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.84, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
+    const pMat = MODE.lite ? new THREE.MeshLambertMaterial(pOpt) : new THREE.MeshStandardMaterial({ ...pOpt, roughness: 0.44, metalness: 0.05 });
     let usedPrint = false;
     for (const [px, py, kind, extra] of list) {
       const [sx, sz] = S.snap(curFl.X(px), curFl.Z(py));
       const baseY = Math.max(0, S.base(sx, sz));
       if (kind === 'prints') {
         const m = new THREE.Mesh(pGeo, pMat);
-        m.position.set(sx, baseY + 0.017, sz);
+        m.position.set(sx, baseY + 0.004, sz);
         m.rotation.y = (extra || 0) * Math.PI / 180;
-        m.renderOrder = 2;
+        m.renderOrder = 1;
         decorGroup.add(m);
         usedPrint = true;
       } else if (kind === 'wall' || kind === 'hand') {
         const b = new Billboard(scene);
-        b.u.uFade.value = 0.88;
+        b.u.uFade.value = 0.82;
+        b.shadow.visible = false;
         b.userData = { x: sx, y: baseY + (kind === 'hand' ? 1.05 : 1.22), z: sz };
         decalBills.push(b);
         if (kind === 'hand') {
-          if (handCanvas) { b.image(handCanvas, handCanvas.height / 0.44); b.show(true); }
-          else { b.show(false); loadAsset('hand', (cv) => { if (decalBills.includes(b)) { b.image(cv, cv.height / 0.44); b.show(true); } }); }
+          if (handCanvas) { b.image(handCanvas, handCanvas.height / 0.36); b.show(true); b.shadow.visible = false; }
+          else { b.show(false); loadAsset('hand', (cv) => { if (decalBills.includes(b)) { b.image(cv, cv.height / 0.36); b.show(true); b.shadow.visible = false; } }); }
         } else {
           const cv = makeGraffiti(extra);
           b.image(cv, cv.height / 0.44);
           b.show(true);
+          b.shadow.visible = false;
         }
       }
     }
@@ -513,6 +530,42 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     phantom = { b, x: sx, z: sz, seenT: 0, ttl: 10, willJump: Math.random() < 0.48 };
   }
 
+  // 시야 가장자리(38~54도 옆) 어둠 속에만 서 있다가 쳐다보면 소리 없이 사라지는 응시자
+  function spawnWatcher() {
+    const curFl = fl(), S = space?.();
+    if (!active || !curFl || !S || watcher || phantom) return;
+    camera.getWorldDirection(CAM_DIR);
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const ang = Math.atan2(CAM_DIR.x, CAM_DIR.z) + side * (0.64 + Math.random() * 0.28);
+    const dist = 6.2 + Math.random() * 3.8;
+    const [sx, sz] = S.snap(me.pos.x + Math.sin(ang) * dist, me.pos.z + Math.cos(ang) * dist);
+    if (Math.hypot(sx - me.pos.x, sz - me.pos.z) < 4.5) return;
+    const b = new Billboard(scene);
+    const art = getPhantomArt();
+    b.image(art, art.height / 1.9);
+    b.u.uFade.value = 0.72;
+    b.show(true);
+    b.shadow.visible = false;
+    watcher = { b, x: sx, z: sz, ttl: 9, fadeOut: 0 };
+  }
+
+  // 등 뒤 닫힌 문이 혼자 끼이익 열렸다 닫히는 기이한 현상
+  function creakBehindDoor() {
+    const curFl = fl();
+    if (!curFl?.doors?.length) return;
+    camera.getWorldDirection(CAM_DIR);
+    for (const d of curFl.doors) {
+      if (d.kind === 'gate' || d.kind === 'stall' || d.open > 0.2) continue;
+      const dx = d.x - me.pos.x, dz = d.z - me.pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 2.6 || dist > 9.5) continue;
+      const dot = (dx / dist) * CAM_DIR.x + (dz / dist) * CAM_DIR.z;
+      if (dot > -0.15) continue; // 등 뒤 문만 선택
+      d.open = 0.34;
+      audio.play('horror_creak', { x: d.x, z: d.z, gain: 0.72 });
+      return;
+    }
+  }
+
   function syncTorchUi() {
     torchBtn.hidden = !active;
     exitBtn.hidden = !active;
@@ -537,11 +590,20 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       nextFlicker = 7 + Math.random() * 9;
       nextSpook = 14 + Math.random() * 14;
       nextPhantom = 16 + Math.random() * 16;
+      silenceT = 0; nextSilence = 20 + Math.random() * 16;
+      nextWatcher = 14 + Math.random() * 14;
+      nextDoorCreak = 22 + Math.random() * 18;
+      walkDur = 0; wasMoving = false; echoStepAt = 0; echoStepCd = 8;
+      hudAnomalyT = 0; nextHudAnomaly = 15 + Math.random() * 14;
+      fovShift = 0;
       beatT = 0.5;
+      audio.setMusicDip?.(1, 0.4);
       buildDecor();
       preloadHorrorAssets();
     } else {
       alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; hardcore = false;
+      silenceT = 0; hudAnomalyT = 0; fovShift = 0;
+      audio.setMusicDip?.(1, 0.3);
       jumpState = null;
       clearDecor();
       applyBuildingAge(false, fl());
@@ -792,24 +854,91 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       fxEl.classList.remove('lowSan');
     }
 
+    // ── 1) 정적(Dead Silence) 주기: BGM이 서서히 꺼지며 숨 막히는 무음 + 가느다란 이명 ──
+    if (silenceT > 0) {
+      silenceT -= dt;
+      if (silenceT <= 0) {
+        silenceT = 0;
+        nextSilence = 26 + Math.random() * 22;
+        audio.setMusicDip?.(1, 3.0);
+      }
+    } else if ((nextSilence -= dt) <= 0) {
+      silenceT = 11 + Math.random() * 8;
+      audio.setMusicDip?.(0, 2.4);
+      audio.play('horror_tinnitus', { gain: 0.42 });
+      if (Math.random() < 0.65) spawnWatcher();
+    }
+
+    // ── 2) 걷다가 멈춘 직후 0.45~0.65초 뒤 등 뒤에서 "한 발짝 더" 들리는 기이한 발소리 ──
+    if (echoStepCd > 0) echoStepCd -= dt;
+    const movingNow = me.move === 1 || me.move === 2;
+    if (movingNow) {
+      walkDur += dt;
+    } else {
+      if (wasMoving && walkDur >= 1.0 && echoStepCd <= 0 && Math.random() < (silenceT > 0 ? 0.62 : 0.36)) {
+        echoStepAt = 0.42 + Math.random() * 0.24;
+        echoStepCd = silenceT > 0 ? 12 : 19;
+      }
+      walkDur = 0;
+    }
+    wasMoving = movingNow;
+    if (echoStepAt > 0) {
+      echoStepAt -= dt;
+      if (echoStepAt <= 0) {
+        camera.getWorldDirection(CAM_DIR);
+        const bx = me.pos.x - CAM_DIR.x * 1.65 + (Math.random() - 0.5) * 0.4;
+        const bz = me.pos.z - CAM_DIR.z * 1.65 + (Math.random() - 0.5) * 0.4;
+        audio.play('horror_echo_step', { x: bx, z: bz, gain: silenceT > 0 ? 0.88 : 0.68 });
+        if (Math.random() < 0.45) showHallucination('방금 한 발짝 더 들리지 않았어?');
+      }
+    }
+
+    // ── 3) 시야 구석 응시자 & 등 뒤 혼자 삐걱이는 문 & 바디캠 미세 이상 ──
+    if ((nextWatcher -= dt) <= 0) {
+      nextWatcher = (silenceT > 0 ? 14 : 24) + Math.random() * 18;
+      spawnWatcher();
+    }
+    if ((nextDoorCreak -= dt) <= 0) {
+      nextDoorCreak = (silenceT > 0 ? 16 : 30) + Math.random() * 20;
+      creakBehindDoor();
+    }
+    if (hudAnomalyT > 0) hudAnomalyT -= dt;
+    else if ((nextHudAnomaly -= dt) <= 0) {
+      nextHudAnomaly = 16 + Math.random() * 18;
+      hudAnomalyT = 2.1 + Math.random() * 1.6;
+      hudAnomalyKind = (Math.random() * 3) | 0;
+    }
+
     if ((nextFlicker -= dt) <= 0) {
       nextFlicker = (hardcore ? 8 : 13) + Math.random() * 15;
       if (!reduced()) flicker(0.45 + Math.random() * 0.65);
     }
     if ((nextSpook -= dt) <= 0) {
       const lowSan = storyOn && sanity < 55;
-      nextSpook = (lowSan ? 9 : 19) + Math.random() * (lowSan ? 13 : 22);
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 3.2 + Math.random() * 5;
-      const sx = me.pos.x + Math.cos(ang) * dist, sz = me.pos.z + Math.sin(ang) * dist;
+      nextSpook = (lowSan ? 9 : silenceT > 0 ? 11 : 19) + Math.random() * (lowSan ? 12 : 18);
+      // 정적 중에는 큰 쾅 소리 대신 귓가 바로 옆(좌/우) 숨소리·속삭임·물방울 등 섬뜩한 소음 위주
+      const sideSign = Math.random() < 0.5 ? 1 : -1;
+      const sx = silenceT > 0
+        ? me.pos.x + (-CAM_DIR.z * sideSign * 0.95) - CAM_DIR.x * 0.6
+        : me.pos.x + Math.cos(Math.random() * Math.PI * 2) * (3.2 + Math.random() * 5);
+      const sz = silenceT > 0
+        ? me.pos.z + (CAM_DIR.x * sideSign * 0.95) - CAM_DIR.z * 0.6
+        : me.pos.z + Math.sin(Math.random() * Math.PI * 2) * (3.2 + Math.random() * 5);
       const roll = Math.random();
-      if (roll < 0.2) audio.play('horror_knock', { x: sx, z: sz, gain: 0.78 });
-      else if (roll < 0.38) audio.play('horror_whisper', { x: sx, z: sz, gain: 0.6 });
-      else if (roll < 0.54) audio.play('horror_creak', { x: sx, z: sz, gain: 0.68 });
-      else if (roll < 0.70) audio.play('horror_drip', { x: sx, z: sz, gain: 0.72 });
-      else if (roll < 0.85) audio.play('horror_breath', { x: sx, z: sz, gain: 0.6 });
-      else { audio.play('horror_slam', { x: sx, z: sz, gain: 0.75 }); trauma = Math.min(1, trauma + 0.35); }
-      if (lowSan || Math.random() < 0.38) showHallucination();
+      if (silenceT > 0) {
+        if (roll < 0.34) audio.play('horror_breath', { x: sx, z: sz, gain: 0.72 });
+        else if (roll < 0.64) audio.play('horror_whisper', { x: sx, z: sz, gain: 0.58 });
+        else if (roll < 0.86) audio.play('horror_drip', { x: sx, z: sz, gain: 0.78 });
+        else audio.play('horror_knock', { x: sx, z: sz, gain: 0.55 });
+      } else {
+        if (roll < 0.2) audio.play('horror_knock', { x: sx, z: sz, gain: 0.78 });
+        else if (roll < 0.38) audio.play('horror_whisper', { x: sx, z: sz, gain: 0.6 });
+        else if (roll < 0.54) audio.play('horror_creak', { x: sx, z: sz, gain: 0.68 });
+        else if (roll < 0.70) audio.play('horror_drip', { x: sx, z: sz, gain: 0.72 });
+        else if (roll < 0.85) audio.play('horror_breath', { x: sx, z: sz, gain: 0.6 });
+        else { audio.play('horror_slam', { x: sx, z: sz, gain: 0.75 }); trauma = Math.min(1, trauma + 0.35); }
+      }
+      if (lowSan || Math.random() < 0.32) showHallucination();
     }
     if ((nextPhantom -= dt) <= 0) {
       nextPhantom = (hardcore ? 16 : 25) + Math.random() * 20;
@@ -873,6 +1002,31 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       tintActor(dLit, u.x, u.z);
       b.u.tint.value.setRGB(dLit[0], dLit[1] * 0.92, dLit[2] * 0.92);
       b.place(u.x, u.y, u.z, camera.position.x, camera.position.z);
+      b.shadow.visible = false;
+    }
+    if (watcher) {
+      watcher.ttl -= dt;
+      const dx = watcher.x - camera.position.x, dz = watcher.z - camera.position.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const dot = (dx / d) * CAM_DIR.x + (dz / d) * CAM_DIR.z;
+      // 시야를 직접 돌리는 순간(dot > 0.86) 소리 없이 스르륵 사라지며 기묘한 이질감을 남김
+      if (dot > 0.86 && watcher.fadeOut === 0) {
+        watcher.fadeOut = 0.001;
+        audio.play('horror_breath', { x: watcher.x, z: watcher.z, gain: 0.36 });
+      }
+      if (watcher.fadeOut > 0) watcher.fadeOut += dt * 7.5;
+      if (watcher.ttl <= 0 || watcher.fadeOut >= 1 || d < 2.8) {
+        watcher.b.dispose();
+        watcher = null;
+      } else {
+        if (stalkerCanvas && watcher.b.img !== stalkerCanvas) watcher.b.image(stalkerCanvas, stalkerCanvas.height / 1.9);
+        const baseY = Math.max(0, space?.()?.base(watcher.x, watcher.z) || 0);
+        tintActor(dLit, watcher.x, watcher.z);
+        watcher.b.u.uFade.value = (1 - watcher.fadeOut) * 0.72;
+        watcher.b.u.tint.value.setRGB(Math.max(0.022, dLit[0] * 0.8), Math.max(0.022, dLit[1] * 0.8), Math.max(0.026, dLit[2] * 0.85));
+        watcher.b.place(watcher.x, baseY, watcher.z, camera.position.x, camera.position.z);
+        watcher.b.shadow.visible = false;
+      }
     }
     if (phantom) {
       phantom.ttl -= dt;
@@ -924,10 +1078,19 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if ((camTick += dt) >= 0.25) {
       camTick = 0;
       const sec = Math.floor(phaseT) % 60;
-      const emf = Math.max(emfLv, phantom ? 3 : 1, tension > 0.7 ? 5 : tension > 0.4 ? 4 : tension > 0.15 ? 3 : alertLv > 0.5 ? 2 : 1);
-      camTime.textContent = `04:04:${String(sec).padStart(2, '0')}`;
-      camZone.textContent = `AXON-${fl()?.f || '1F'}`;
-      camBpm.textContent = `♥ ${bpm}`;
+      const emf = Math.max(emfLv, phantom || watcher ? 3 : 1, tension > 0.7 ? 5 : tension > 0.4 ? 4 : tension > 0.15 ? 3 : alertLv > 0.5 ? 2 : 1);
+      // 정적/이상 현상 구간에서는 바디캠 시계가 거꾸로 흐르거나 문구가 미세하게 어긋나는 심리적 이질감 연출
+      if (hudAnomalyT > 0 && hudAnomalyKind === 0) {
+        camTime.textContent = `04:04:${String((60 - sec) % 60).padStart(2, '0')}`;
+        camZone.textContent = `AXON-${fl()?.f || '1F'}`;
+      } else if (hudAnomalyT > 0 && hudAnomalyKind === 1) {
+        camTime.textContent = '04:04:04';
+        camZone.textContent = silenceT > 0 ? 'BEHIND-YOU' : 'SC-00-0404';
+      } else {
+        camTime.textContent = `04:04:${String(sec).padStart(2, '0')}`;
+        camZone.textContent = `AXON-${fl()?.f || '1F'}`;
+      }
+      camBpm.textContent = hudAnomalyT > 0 && hudAnomalyKind === 2 ? '♥ ---' : `♥ ${bpm}`;
       camBpm.classList.toggle('hot', bpm >= 115);
       camEmf.textContent = emf >= 5 ? 'EMF 5!' : `EMF ${emf}`;
       camEmf.classList.toggle('hot', emf >= 4);
@@ -946,13 +1109,14 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   function applyCamera(cam) {
     if (!active || reduced()) return;
     const tr = trauma * trauma;
-    const sway = (storyOn && sanity < 50 ? (50 - sanity) / 50 * 0.012 : 0) + tension * 0.014;
+    const silent = silenceT > 0 ? 0.009 : watcher ? 0.005 : 0;
+    const sway = (storyOn && sanity < 50 ? (50 - sanity) / 50 * 0.012 : 0) + tension * 0.014 + silent;
     if (tr > 0.002) {
       cam.rotation.z += (Math.random() - 0.5) * 0.16 * tr;
       cam.position.x += (Math.random() - 0.5) * 0.09 * tr;
       cam.position.y += (Math.random() - 0.5) * 0.07 * tr;
     } else if (sway > 0.001) {
-      cam.rotation.z += Math.sin(phaseT * 2.7) * sway;
+      cam.rotation.z += Math.sin(phaseT * (silenceT > 0 ? 1.35 : 2.7)) * sway;
     }
   }
 

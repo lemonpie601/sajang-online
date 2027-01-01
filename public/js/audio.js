@@ -802,6 +802,21 @@ def('horror_drip', 0.48, -22, (k) => {
   k.tone(o, 0.13, 0.12, (t) => f * 0.92 * (1 + 0.6 * smooth(t / 0.08)), [[0, 0], [0.008, 0.2], [0.12, 0]], [[1, 1]]);
   return o;
 }, { v: 4, j: 0.08 });
+def('horror_tinnitus', 3.6, -28, (k) => {
+  const o = k.buf();
+  // 숨 막히는 정적 속에서 스멀스멀 올라오는 가느다란 이명 + 58Hz 저주파 정전 험
+  k.tone(o, 0, 3.6, 3920, [[0, 0], [0.9, 0.34], [2.4, 0.32], [3.6, 0]], [[1, 1], [1.0014, 0.45]]);
+  k.tone(o, 0, 3.6, 58, [[0, 0], [0.7, 0.26], [2.6, 0.24], [3.6, 0]], [[1, 1], [2, 0.18]]);
+  return o;
+}, { dry: true, v: 2, j: 0.02 });
+def('horror_echo_step', 0.42, -20, (k) => {
+  const o = k.buf();
+  // 걷다가 멈춘 직후 등 뒤 어둠에서 한 발짝 더 들리는 젖은 구두 발자국
+  k.tone(o, 0.004, 0.14, (t) => 96 * Math.exp(-t * 14) + 38, [[0, 0], [0.008, 0.85], [0.14, 0]], [[1, 1], [2, 0.22]]);
+  k.puff(o, 0.006, 0.1, 0.24, 'bp', 1450, 1.5, [[0, 0], [0.015, 0.9], [0.1, 0]]);
+  k.tone(o, 0.09, 0.11, (t) => 84 * Math.exp(-t * 16) + 34, [[0, 0], [0.007, 0.55], [0.11, 0]], [[1, 1]]);
+  return o;
+}, { v: 3, j: 0.05 });
 
 /* ---- 감정 표현 ---- */
 function glint(k, o, t, m, g, d = 0.5) { const f = mtof(m); k.hit(o, t, g, 0.0004, [[f, d, 1], [f * 1.003, d * 0.8, 0.5], [f * 2.74, d * 0.4, 0.3], [f * 5.2, d * 0.15, 0.12]], { fj: 0.0008, dj: 0.1 }); }
@@ -1505,7 +1520,7 @@ export class GameAudio {
     const back = this._g(0.9, clip), comp = c.createDynamicsCompressor();
     comp.threshold.value = -11; comp.knee.value = 8; comp.ratio.value = 10; comp.attack.value = 0.002; comp.release.value = 0.18; comp.connect(back);
     this._master = this._g(v.master ** 2, comp);
-    this._sfx = this._g(v.sfx ** 2, this._master); this._ambBus = this._g(v.ambient ** 2 * 1.6, this._master); this._musBus = this._g(v.music ** 2 * 2.6, this._master);
+    this._sfx = this._g(v.sfx ** 2, this._master); this._ambBus = this._g(v.ambient ** 2 * 1.6, this._master); this._musBus = this._g(v.music ** 2 * 2.6, this._master); this._musDip = this._g(1, this._musBus);
     this._send = this._g(v.sfx ** 2); this._musSend = this._g(0.18); this._musBus.connect(this._musSend); this._musSend.connect(this._send);
   }
   setVolume(o = {}) {
@@ -1676,8 +1691,9 @@ export class GameAudio {
   setRoom(kind, opts) {
     if (!ROOMS[kind]) return;
     const night = opts?.night ?? (() => { const h = new Date(Date.now() + 9 * 3600e3).getUTCHours(); return h >= 19 || h < 6; })();
-    if (this._room === kind && this._roomOpt.night === night) return;
-    this._room = kind; this._roomOpt = { night }; if (this._ready) quiet(() => this._applyRoom(false));
+    const horror = !!opts?.horror;
+    if (this._room === kind && this._roomOpt.night === night && !!this._roomOpt.horror === horror) return;
+    this._room = kind; this._roomOpt = { night, horror }; if (this._ready) quiet(() => this._applyRoom(false));
   }
   _applyRoom(first) {
     const c = this.ctx, t = c.currentTime, kind = this._room ?? 'office', r = ROOMS[kind];
@@ -1691,12 +1707,18 @@ export class GameAudio {
       this._revOn = kind;
     }
     if (!this._room) return;
-    const want = { ...r.amb }; if (kind === 'outdoor') want[this._roomOpt.night ? 'crickets' : 'birds'] = [this._roomOpt.night ? 0.5 : 0.55];
+    // 공포 모드에서는 일반 사무실 배경음(카페·에어컨·새소리)을 모두 끊어 숨 막히는 정적을 만든다
+    const want = this._roomOpt.horror ? {} : { ...r.amb };
+    if (!this._roomOpt.horror && kind === 'outdoor') want[this._roomOpt.night ? 'crickets' : 'birds'] = [this._roomOpt.night ? 0.5 : 0.55];
     for (const [n, a] of [...this._amb]) if (!want[n] || (want[n][1] ?? 0) !== a.lp) { a.h.stop(1.6); this._amb.delete(n); }
     for (const [n, [g, lp = 0]] of Object.entries(want)) { const a = this._amb.get(n); if (a) a.h.set({ gain: g }); else this._amb.set(n, { lp, h: this.loop(n, { gain: g, _lp: lp, _fade: first ? 0.8 : 1.6 }) }); }
   }
 
   /* ================= 5. 배경 음악 ================= */
+  setMusicDip(mul = 1, sec = 2.0) {
+    if (!this._ready || !this._musDip) return;
+    quiet(() => this._to(this._musDip.gain, clamp(mul, 0, 1), Math.max(0.05, sec * 0.35)));
+  }
   setMusic(kind) {
     kind = STYLES[kind] ? kind : null; if (kind === this._musicKind) return;
     this._musicKind = kind; if (this._ready) quiet(() => { this._stopMusic(); if (kind) this._startMusic(kind); });
@@ -1712,7 +1734,7 @@ export class GameAudio {
     } else if (!this._off) setTimeout(() => quiet(() => m.out.disconnect()), 2400);
   }
   _startMusic(kind) {
-    const c = this.ctx, st = STYLES[kind], m = (this._music = { kind, st, live: new Set(), out: this._g(0, this._musBus), t: c.currentTime + 0.25, bar: 0, s: { key: 0, prev: null, mel: null }, dead: false });
+    const c = this.ctx, st = STYLES[kind], m = (this._music = { kind, st, live: new Set(), out: this._g(0, this._musDip || this._musBus), t: c.currentTime + 0.25, bar: 0, s: { key: 0, prev: null, mel: null }, dead: false });
     m.out.gain.setValueAtTime(0, c.currentTime);
     // 공포 테마는 무료 CC0 오디오 트랙(horror_bgm.mp3)을 우선 루프 재생하고, 실패 시 합성 공포 드론으로 자동 폴백
     if (kind === 'horror' && !this._off && typeof Audio === 'function') {
