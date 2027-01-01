@@ -5,16 +5,17 @@ import { icon } from '../icons.js';
 import { kst } from '../time.js';
 import { picOf } from '../chatlog.js';
 import { contactsOf } from '../phone/texts.js';
+import { PHONE } from '../phone/apps.js';
 import { LINES, MAX, size, tidyBody, tidyTitle } from './mailbox.js';
 
 const TWO = 640, REASONS = ['욕설이나 괴롭힘', '부적절한 내용', '다른 사람 사칭', '광고나 도배'], SEAL = { ok: '승인', no: '반려' };
 const when = (at) => { const k = kst(at), n = kst(); return k.date === n.date ? k.hm : k.y === n.y ? `${+k.md.slice(0, 2)}월 ${+k.md.slice(3)}일` : `${k.y}.${+k.md.slice(0, 2)}.${+k.md.slice(3)}`; }, full = (at) => { const k = kst(at); return `${k.y}년 ${+k.md.slice(0, 2)}월 ${+k.md.slice(3)}일 ${k.hm}`; };
 const face = (p) => (p.npc ? h('i', { className: 'mlFace npc', style: `background-image:url(assets/npc/${p.id}.webp)`, 'aria-hidden': 'true' }) : h('span', { className: 'mlFace' }, picOf({ id: p.id, prof: { ...p, look: p.look || {}, sp: p.sp || {} } })));
-const nameOf = (p) => [p.name || '퇴사한 사원', p.npc && h('em', { className: 'mlNpc', textContent: 'NPC' })], jobOf = (p) => (p.npc ? p.dept : badge(p)), btn = (ic, text, onclick, className = '') => h('button', { type: 'button', className, onclick }, icon(ic), h('span', { textContent: text }));
+const nameOf = (p) => [p.name || '퇴사한 사원', p.npc && h('em', { className: 'mlNpc', textContent: 'NPC' })], jobOf = (p) => (p.npc ? p.dept : badge(p)), btn = (ic, text, onclick, className = '') => h('button', { type: 'button', className, title: text, 'aria-label': text, onclick }, icon(ic), h('span', { textContent: text }));
 const blank = (ic, title, text) => h('div', { className: 'blank' }, icon(ic), h('strong', { textContent: title }), h('p', { textContent: text }));
 const mark = (kind, [x, y], now) => h('i', { className: `mlMark ${kind}${now ? ' now' : ''}`, style: `left:${(x * 100).toFixed(1)}%;top:${(y * 100).toFixed(1)}%;rotate:${((x * 37 + y * 53) % 1 * 24 - 12).toFixed(1)}deg`, textContent: SEAL[kind], role: 'img', 'aria-label': `${SEAL[kind]} 도장` });
 
-export default function mailApp({ G, sfx, mq, title, wide }, arg) {
+export default function mailApp({ G, sfx, mq, title, wide, go: open }, arg) {
   const M = G.mail, two = mq(TWO); let box = false, sel = null, at = 'list', on = true, drawn = '', grab = null, hit = 0; two.addEventListener('change', () => {}); // 너비를 계속 재게
   const tabs = h('div', { className: 'mlTabs', role: 'group', 'aria-label': '메일함' }), list = h('ul', { className: 'mlList' }), pane = h('div', { className: 'mlPane' });
   const el = h('div', { className: 'ml' }, h('div', { className: 'mlSide' }, h('div', { className: 'mlTop' }, tabs, btn('edit', '쓰기', () => { sfx('ui_click'); write(); }, 'main')), list), pane);
@@ -36,7 +37,7 @@ export default function mailApp({ G, sfx, mq, title, wide }, arg) {
     const { L } = x, y = pane.scrollTop, mine = L && x.a !== undefined ? (L.seal ? null : L.say[x.a]?.[1]) : null, by = x.out ? G.me.prof : x.p, signer = h('p', { className: 'mlSign' }, jobOf(by) !== by.name && h('small', { textContent: jobOf(by) }), by.name || '');
     const text = h('div', { className: 'mlText', textContent: x.m ?? '가져오는 중이에요' }); if (x.m === undefined) text.classList.add('wait');
     const paper = h('article', { className: 'mlPaper' }, h('p', { className: 'mlCrest', 'aria-hidden': 'true' }, icon('star'), '사내 메일'), L?.seal && h('div', { className: 'mlBox' }, h('span', { textContent: x.p.name }), h('span', { textContent: '확인' }), h('i', { className: 'mlSeat', textContent: x.p.name }), h('i', { className: 'mlSeat here' })),
-      h('h3', { textContent: L ? L.k : x.k }), h('div', { className: 'mlFrom' }, face(x.p), h('p', {}, h('b', {}, x.out && h('small', { textContent: '받는 사원' }), ...nameOf(x.p)), h('span', { textContent: jobOf(x.p) })), h('time', { textContent: full(x.from || x.at) })), text, L?.app && btn('go', L.app[1], () => { sfx('ui_click'); G.pc.on ? G.pc.open(L.app[0]) : toast('사무실 컴퓨터에서 열 수 있어요.'); }, 'mlOpen'), x.m !== undefined && signer, x.s && mark(x.a, x.s, Date.now() - hit < 700));
+      h('h3', { textContent: L ? L.k : x.k }), h('div', { className: 'mlFrom' }, face(x.p), h('p', {}, h('b', {}, x.out && h('small', { textContent: '받는 사원' }), ...nameOf(x.p)), h('span', { textContent: jobOf(x.p) })), h('time', { textContent: full(x.from || x.at) })), text, L?.app && btn('go', L.app[1], () => { sfx('ui_click'); G.pc.on ? G.pc.open(L.app[0]) : PHONE.includes(L.app[0]) ? open(L.app[0]) : toast('사무실 컴퓨터에서 열 수 있어요.'); }, 'mlOpen'), x.m !== undefined && signer, x.s && mark(x.a, x.s, Date.now() - hit < 700));
     const tail = []; if (L && x.a !== undefined) { if (mine) tail.push(h('div', { className: 'mlMine' }, h('small', { textContent: '내 답장' }), h('p', { textContent: mine }))); tail.push(x.back ? h('div', { className: 'mlBack' }, face(x.p), h('div', {}, h('b', { textContent: x.p.name }), h('p', { textContent: M.answerOf(L, x.a) }))) : h('div', { className: 'mlBack wait', role: 'status' }, face(x.p), h('div', {}, h('b', { textContent: x.p.name }), h('p', { textContent: '답장을 쓰고 있어요' })))); }
     else if (L?.seal) tail.push(tray(x, paper)); else if (L) tail.push(h('div', { className: 'mlSay', role: 'group', 'aria-label': '짧은 답장' }, h('small', { textContent: '답장' }), ...L.say.map(([name], i) => h('button', { type: 'button', textContent: name, onclick: () => { sfx('ui_click'); M.answer(x.id, i); } }))));
     const acts = h('div', { className: 'mlActs' }, btn('back', '목록', back, 'mlUp')); usual(acts, x);
