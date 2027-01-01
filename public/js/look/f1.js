@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { KIT } from '../world/props_a.js';
 import { rng, makeCanvas } from '../world/textures.js';
 import { MODE, patchLight } from '../world/materials.js';
+import chess from './h/chess.js';
 import sugar from './h/sugar.js';
 const { txt, fill, oval, rr, cb, turned, once } = KIT, PI = Math.PI, TAU = PI * 2, HP = PI / 2, sin = Math.sin, cos = Math.cos, V3 = THREE.Vector3;
 const BLACK = 'gloss:#17181b', DARK = 'paint:#1d1e21', RED = 'gloss:#c8352c', BRASS = 'metal:#c9a24e', STEEL = 'metal:#b9bdc4', GOLD = 'metal:#d9a93f';
@@ -126,62 +127,6 @@ const clocks = {
     { t: '금요일', s: '5시 59분 58초. 초침이 떨기만 한다.\n빨간 칸까지 딱 한 칸이다.', ...at(0.078, { at: [0.078, CY - 0.002, 0.03] }), do: wind('fri', 'desk_bell', ['여섯 시가 되었다. 1초 뒤에 다시 5시 59분이 되었다.', '종은 진짜로 울렸다. 일어선 사람도 있었다.', '한 번 더 울렸다. 이제는 아무도 가방을 들지 않는다.', '초침 자리만 유리가 닳아 있다.']) },
     { t: '주말', s: '토요일 아침에 보기 시작하면 일요일 저녁이다.\n고장 신고가 가장 많이 들어온다.', ...at(0.366, { d: 0.62 }), do: wind('sat', 'clock_tick', ['감는 동안에는 얌전했다. 손을 떼자 밀린 만큼 달렸다.', '붙잡고 있으면 느려지기는 한다. 팔이 아프다.', '햇살 스물네 개 가운데 하나는 늘 세탁기 소리를 듣는다.', '일요일 쪽 글자가 조금 더 닳았다.']) },
     { t: '퇴근', s: '바늘은 하나뿐이다. 맨 위만 “퇴근”이고 나머지는 전부 “아직”이다.\n가까워질수록 천천히 간다.', ...at(0.655), do: wind('off', 'clock_chime', ['바늘이 퇴근에 멈췄다. 숨을 두 번 쉬는 동안만.', '한 번 더 퇴근했다. 기록에는 남지 않는다.', '바늘을 테이프로 붙여 둔 자국이 있다.', '시계는 시계대로, 퇴근은 여섯 시에.']) },
-  ]; },
-};
-
-/* ═══ 3. 두다 만 체스 ═══ */
-// 1858년 파리 오페라극장에서 둔 판. 마지막 수는 열일곱 번째 흰 수 d8
-const GAME = 'e2e4 e7e5 g1f3 d7d6 d2d4 c8g4 d4e5 g4f3 d1f3 d6e5 f1c4 g8f6 f3b3 d8e7 b1c3 c7c6 c1g5 b7b5 c3b5 c6b5 c4b5 b8d7 e1c1 a8d8 d1d7 d8d7 h1d1 e7e6 b5d7 f6d7 b3b8 d7b8 d1d8'.split(' ');
-const sq = (s) => 'abcdefgh'.indexOf(s[0]) + (s[1] - 1) * 8, KIND = { P: '폰', N: '나이트', B: '비숍', R: '룩', Q: '퀸', K: '킹' };
-// n 수까지 둔 판: at 칸마다 'wK' 같은 말, out 잡힌 말
-export function boardAt(n) { const at = Array(64).fill(null), out = []; 'RNBQKBNR'.split('').forEach((k, i) => { at[i] = 'w' + k; at[i + 8] = 'wP'; at[i + 48] = 'bP'; at[i + 56] = 'b' + k; }); for (const m of GAME.slice(0, n)) { const [a, z] = [sq(m), sq(m.slice(2))], p = at[a]; if (at[z]) out.push(at[z]); at[z] = p; at[a] = null; if (p[1] === 'K' && Math.abs(z - a) === 2) { const [r, t] = z > a ? [z + 1, z - 1] : [z - 2, z + 1]; at[t] = at[r]; at[r] = null; } } return { at, out }; }
-export const plyOf = (day, h) => 7 + Math.min(26, mod(day * 24 + h, 28)); // 한 시간에 한 수. 첫 네 수는 빨리 지나갔고, 끝나면 한 시간 쉰다
-const MAN = { // 옆모습(mm): [반지름, 높이]
-  P: [[11.6, 0], [12.8, 2.2], [11, 5], [6.4, 11], [4.5, 25], [7.7, 27.6], [7.2, 29.8], [4.6, 31], [6.7, 36.4], [5.2, 41], [0, 43.2]],
-  R: [[12.8, 0], [14, 2.4], [12.8, 5], [9.6, 7.6], [7.8, 14], [7.2, 29], [9, 32.6], [10.8, 34], [10.8, 41], [7.8, 41], [7.6, 38.6], [0, 38.6]],
-  B: [[12.6, 0], [13.8, 2.4], [12.4, 5], [9, 7.6], [6.2, 15], [4.9, 35], [9, 38], [8.8, 40], [5.2, 41.6], [7.4, 47], [7.2, 52], [4.6, 58], [1.7, 61.4], [2.4, 63.6], [0, 66]],
-  N: [[12.8, 0], [14, 2.4], [12.8, 5], [10.6, 7.6], [10, 11], [8, 13], [0, 13]],
-  Q: [[14.4, 0], [15.4, 2.8], [14, 5.6], [10.6, 8.8], [7.4, 17], [5.7, 42], [10.4, 45.4], [10.3, 47.6], [6.2, 49.6], [7.2, 56], [10.6, 65.4], [8.8, 66], [6, 63], [0, 64.4]],
-  K: [[15, 0], [16, 2.8], [14.6, 5.6], [11, 8.8], [7.8, 17], [6, 45], [11, 48.6], [10.9, 51], [6.8, 53], [7.6, 60], [10.2, 69.6], [9.2, 71], [3.4, 73.4], [2.6, 75], [0, 75]],
-};
-const HORSE = [[-8, 10], [9, 10], [8.4, 15], [5.2, 20.5], [5.8, 25.5], [9.4, 28], [13.6, 29], [16.2, 31.6], [16, 35.4], [12, 39.4], [8.8, 44], [6.4, 47.6], [5.2, 53], [2.2, 49.4], [-2.6, 48.6], [-7.4, 44.6], [-10.2, 38], [-11, 30], [-10, 20]].map(([x, y]) => [x / 1000, y / 1000]), MANE = [[-1, 47], [1, 51], [-3.8, 51.4], [-9, 47], [-12.8, 39.6], [-13.8, 30], [-12.6, 19], [-9.6, 13.6], [-7, 14], [-8.6, 22], [-9, 32], [-6, 42]].map(([x, y]) => [x / 1000, y / 1000]);
-function man(b, id, x = 0, y = 0, z = 0, face = 0) {
-  const w = id[0] === 'w', k = id[1], m = w ? 'gloss:#ece5d4' : 'gloss:#26272c', soft = w ? 'gloss:#cfc6b1' : 'gloss:#3d3f46';
-  b.at(x, y, z, face, () => { spin(b, m, 'man' + k, MAN[k], k === 'K' || k === 'Q' ? 20 : k === 'P' ? 12 : 13);
-    if (k === 'R') for (let i = 0; i < 6; i++) b.at(0, 0, 0, i / 6 * TAU, () => b.box(m, 0.0074, 0.0048, 0.0034, 0, 0.0405, 0.0092)); if (k === 'B') b.box(w ? 'paint:#8f8772' : 'paint:#0f1012', 0.0016, 0.009, 0.0085, 0.0052, 0.0475, 0.0024, { rz: -0.55 });
-    if (k === 'Q') { for (let i = 0; i < 8; i++) b.ball(m, 0.0019, sin(i / 8 * TAU) * 0.0096, 0.0662, cos(i / 8 * TAU) * 0.0096, { seg: 5, segV: 3 }); b.ball(m, 0.0032, 0, 0.0672, 0, { seg: 9, segV: 6 }); } if (k === 'K') { b.box(m, 0.0032, 0.0125, 0.0032, 0, 0.0745, 0, { r: 0.0004 }); b.box(m, 0.0096, 0.0032, 0.0032, 0, 0.0793, 0, { r: 0.0004 }); }
-    if (k === 'N') { b.extrude(m, HORSE, 0.0072, 0, 0, 0, { bevel: 0.0022 }); b.extrude(soft, MANE, 0.0034, 0, 0, 0, { bevel: 0.0006 }); for (const s of [-1, 1]) { b.ball(w ? 'gloss:#4a4538' : 'gloss:#c9cacd', 0.0011, 0.0062, 0.0402, s * 0.0056, { seg: 6, segV: 4 }); b.box(soft, 0.0052, 0.0007, 0.0006, 0.0128, 0.0312, s * 0.0059); b.ball(soft, 0.0007, 0.0148, 0.0342, s * 0.0056, { seg: 5, segV: 3 }); } } });
-}
-const S8 = 0.048, TOP = 0.72, BY = TOP + 0.0215, sx = (i) => (i % 8 - 3.5) * S8, sz = (i) => (3.5 - (i >> 3)) * S8, turnOf = (id, i) => (id[1] === 'N' ? (id[0] === 'w' ? 0.35 : PI - 0.35) + (i % 3 - 1) * 0.16 : id[1] === 'B' ? (i % 5) * 0.5 : 0);
-const chess = {
-  key: (c) => c.k.h,
-  make(b, c) {
-    const st = c.state, n = (st.ply = plyOf(c.day, c.k.h)), { at, out } = boardAt(n), mv = GAME[n], from = mv ? sq(mv) : -1, to = mv ? sq(mv.slice(2)) : -1, castle = mv && at[from][1] === 'K' && Math.abs(to - from) === 2; st.at = at; st.out = out; st.next = undefined; st.mv = mv ? [at[from], mv.slice(2), at[to]] : null;
-    // 판: 테두리와 칸, 모퉁이 못. 옆에 펠트를 깐 접시와 쪽지
-    cb(b, 'timber:#33261f', 0.448, 0.022, 0.448, 0, TOP, 0, { r: 0.003 }); b.decal(0.436, 0.436, (g, W) => { const u = W / 0.436, o = W / 2 - 4 * S8 * u, k = S8 * u, r = rng(5); fill(g, '#3a2c24', 0, 0, W, W); for (let i = 0; i < 70; i++) fill(g, `rgba(${r() > 0.5 ? '255,230,200' : '0,0,0'},.05)`, 0, r() * W, W, 1 + r() * 2); fill(g, '#c9a24e', o - 3, o - 3, k * 8 + 6, k * 8 + 6);
-      for (let i = 0; i < 64; i++) { const x = o + (i % 8) * k, y = o + (7 - (i >> 3)) * k, d = (i + (i >> 3)) % 2 === 0; fill(g, d ? '#77736c' : '#e6e1d4', x, y, k, k); g.save(); g.beginPath(); g.rect(x, y, k, k); g.clip(); for (let q = 0; q < 9; q++) { const yy = y + r() * k; line(g, [[x, yy], [x + k, yy + (r() - 0.5) * 6]], d ? 'rgba(20,18,16,.10)' : 'rgba(120,95,60,.10)', 1 + r() * 2); } g.restore(); if (at[i]) shade(g, x + k * 0.54, y + k * 0.56, k * 0.46, k * 0.46, 0.5); } for (let i = 0; i < 8; i++) { txt(g, 'abcdefgh'[i], o + (i + 0.5) * k, W - o * 0.5, o * 0.55, '#d8c8a4', { w: 700 }); txt(g, String(8 - i), o * 0.5, o + (i + 0.5) * k, o * 0.55, '#d8c8a4', { w: 700 }); } }, 0, TOP + 0.0223, 0, { rx: -HP, ppm: 1900 / (b.fine || 1) });
-    const X0 = 0.342; cb(b, 'timber:#33261f', 0.172, 0.012, 0.37, X0, TOP, 0, { r: 0.003 }); b.decal(0.158, 0.356, (g, W, H) => { fill(g, '#2f4a3d', 0, 0, W, H); const r = rng(9); for (let i = 0; i < 500; i++) fill(g, r() > 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)', r() * W, r() * H, 2, 2); fill(g, 'rgba(0,0,0,.25)', 0, 0, W, 5); fill(g, 'rgba(0,0,0,.2)', 0, 0, 4, H); }, X0, TOP + 0.0126, 0, { rx: -HP, ppm: 900 / (b.fine || 1) }); for (const s of [-1, 1]) { cb(b, 'timber:#4a372c', 0.172, 0.006, 0.007, X0, TOP + 0.012, s * 0.1815, { r: 0.0015 }); cb(b, 'timber:#4a372c', 0.007, 0.006, 0.37, X0 + s * 0.0825, TOP + 0.012, 0, { r: 0.0015 }); }
-    // 말. 움직일 것만 따로 둔다: 다음에 둘 말과 거기 있던 말, 두 왕과 여왕
-    const wk = at.indexOf('wK'), bq = at.indexOf('bQ'), bk = at.indexOf('bK'); st.wk = wk; st.bq = bq; st.bk = bk; const free = new Map(); if (mv) { free.set(from, 'go'); if (at[to]) free.set(to, 'hit'); if (castle) free.set(to > from ? to + 1 : to - 2, 'rook'); } for (const i of [wk, bq, bk]) if (!free.has(i)) free.set(i, 'stay');
-    at.forEach((id, i) => { if (!id) return; if (!free.has(i)) return man(b, id, sx(i), BY, sz(i), turnOf(id, i)); const role = free.get(i), knight = id[1] === 'N', dx = role === 'go' ? sx(to) - sx(i) : role === 'rook' ? (to > from ? -2 : 3) * S8 : 0, dz = role === 'go' ? sz(to) - sz(i) : 0, toy = i === wk ? 'wk' : i === bq ? 'bq' : 'none', back = id[0] === 'w' ? 1 : -1;
-      b.at(sx(i), BY, sz(i), 0, () => b.moving((q) => man(q, id, 0, 0, 0, turnOf(id, i)), (g, s) => { const h = since(s.c.state, 'next'), t = s.hit; let x = 0, y = 0, z = 0, ry = 0, rz = 0, rx = 0;
-        if (role === 'go' || role === 'rook') { const d = role === 'rook' ? 0.35 : 0, f = span(h, d, 0.8 + d) * (1 - 0.45 * span(h, 2.3, 2.8) - 0.55 * span(h, 3.3, 3.9)); x = dx * f; z = dz * f; y = (knight || role === 'rook' ? 0.055 : 0.006) * sin(PI * lim(f)); }
-        if (role === 'hit') { const f = span(h, 0.3, 0.7) * (1 - span(h, 3.6, 4.1)); y = 0.075 * f; x = 0.02 * f; rz = -0.35 * f; }
-        if (toy === 'wk') { const up = span(t, 0, 0.35) * (1 - span(t, 1.9, 2.3)); y += 0.02 * up; ry = 1.1 * span(t, 0.35, 0.8) - 2.2 * span(t, 0.9, 1.4) + 1.1 * span(t, 1.5, 1.9); rx = 0.16 * up; } if (toy === 'bq') { y += 0.03 * (hop(t, 0.35) + 0.6 * hop(t - 0.36, 0.28) + 0.3 * hop(t - 0.65, 0.2)); ry = TAU * span(t, 0, 0.95); rz = wob(t - 0.85, 16, 4) * (t > 0.85 ? 0.12 : 0); }
-        if (i === bk && !mv) { const f = span(h, 0.1, 0.8) * (1 - span(h, 2.4, 3.6)); rz = -1.42 * f; x += 0.004 * f; y += 0.013 * f; } g.position.set(x, y, z * 1); g.rotation.set(rx * back, ry, rz); }, { toy })); });
-    // 잡힌 말: 흰 말 한 줄, 검은 말 한 줄
-    const cnt = { w: 0, b: 0 }, all = { w: out.filter((k) => k[0] === 'w').length }; all.b = out.length - all.w; out.forEach((id, i) => { const j = cnt[id[0]]++, x = X0 + (id[0] === 'w' ? -0.038 : 0.038), z = (j - (all[id[0]] - 1) / 2) * 0.052; b.at(x, TOP + 0.0128, z, 0, () => b.moving((q) => man(q, id, 0, 0, 0, id[1] === 'N' ? 0.4 : i * 0.7), (g, s) => { const h = s.hit - i * 0.13, u = hop(h, 0.32) + 0.35 * hop(h - 0.33, 0.2); g.position.y = 0.034 * u; g.rotation.z = 0.2 * u; }, { toy: 'out' })); });
-    // 쪽지와 몽당연필
-    const white = n % 2 === 0, done = n >= GAME.length; b.at(-0.345, TOP + 0.0012, 0.05, 0.1, () => b.moving((q) => { q.S = 512; q.fine = b.fine; const pg = (z, o, L, col) => q.decal(0.112, 0.112, (g, W) => { fill(g, '#f3e7a6', 0, 0, W, W); fill(g, 'rgba(120,90,20,.10)', 0, 0, W, W * 0.14); shade(g, W, W, W * 0.6, W * 0.6, 0.1); L.forEach(([t, y, p, a = 0], i) => { g.save(); g.translate(W * 0.5, W * y); g.rotate(a - 0.02 + i % 2 * 0.02); txt(g, t, 0, 0, W * p, col, { w: 700, max: W * 0.88 }); g.restore(); }); }, 0, z, 0, { ...o, ppm: 2100 / (b.fine || 1) }); q.box('paper:#e6d88f', 0.112, 0.0005, 0.112, 0, 0, 0);
-      pg(0.0009, { rx: -HP }, done ? [['끝남', 0.32, 0.17], ['한 시간 뒤에', 0.55, 0.12], ['처음부터 다시', 0.7, 0.12], ['말은 그대로 두세요', 0.89, 0.075]] : [[white ? '흰 말 차례' : '검은 말 차례', 0.3, 0.15], ['한 시간에 한 수', 0.52, 0.11], ['급한 사람은', 0.68, 0.1], ['구경만', 0.81, 0.1]], '#2b3a5c'); pg(-0.0004, { rx: HP, rz: PI }, [['어제 몰래 둔 분께', 0.24, 0.1], ['더 좋은 수였습니다.', 0.44, 0.1], ['그래도 되돌려', 0.6, 0.1], ['놓았습니다.', 0.73, 0.1], ['체스판 드림', 0.9, 0.08]], '#7a2b26'); }, (g, s) => { const t = lim(s.hit / 0.9), e = sm(t); g.rotation.z = PI * (s.n ? s.n - 1 + e : 0); g.position.y = 0.075 * sin(PI * t) * (s.n ? 1 : 0); }, { toy: 'memo' }));
-    b.tf(-0.36, TOP + 0.0042, 0.15, { ry: 0.35, rz: HP }, () => { b.cyl('paint:#c8352c', 0.0037, 0.0037, 0.075, 0, -0.0375, 0, { seg: 6 }); b.cyl('timber:#d9b98a', 0.0037, 0.001, 0.013, 0, -0.0505, 0, { seg: 6 }); b.cyl('rubber:#26272c', 0.001, 0.0002, 0.003, 0, -0.0535, 0, { seg: 5 }); }); b.at(-0.345, TOP, -0.135, -0.6, () => teacup(b));
-  },
-  items: (c) => { const st = c.state, n = st.ply, over = n >= GAME.length, white = n % 2 === 0, mv = st.mv, spot = (i, o) => ({ at: [sx(i), BY + 0.026, sz(i)], d: 0.27, el: 17, ...o }), w = st.out.filter((k) => k[0] === 'w').length, d = st.out.length - w; return [
-    { t: '두다 만 체스', s: over ? '흰 룩이 d8에 내려서 끝난 판이다.\n한 시간 쉬었다가 다시 시작한다.' : `지금 ${Math.floor(n / 2) + 1}번째 수, ${white ? '흰' : '검은'} 말 차례. 한 시간에 하나씩 저절로 움직인다.\n1858년 파리 오페라극장에서 둔 판을 그대로 따라간다.`, at: [0.02, TOP + 0.015, 0.03], d: 0.94, el: 43, do: { k: 'next', label: over ? '검은 왕 눕혀 보기' : '몰래 다음 수 두기', sfx: ['pen_click', { gain: 0.7 }], run: (q, i) => { q.state.next = now(); later(q, over ? 700 : 760, 'ball_bounce', 0.3); if (over) return ['누웠다가 도로 일어났다. 아직 인정하지 않는 모양이다.', '이번에는 조금 천천히 일어났다.'][(i - 1) % 2]; const who = `${mv[0][0] === 'w' ? '흰' : '검은'} ${KIND[mv[0][1]]}`; return [`${who}${mv[0][1] === 'N' ? '를' : '을'} ${mv[1]}에 놓아 봤다.\n아무도 안 보는 줄 알고 슬그머니 돌아간다.`, mv[2] ? '잡힐 뻔한 말도 모른 척하고 제자리에 내려앉았다.' : '중간에 한 번 멈춰서 눈치를 봤다.', '맞는 수다. 다만 아직 시간이 안 됐다.', '정각이 되면 어차피 갈 자리인데 굳이 돌아온다.'][(i - 1) % 4]; } } },
-    { t: '흰 왕', s: st.wk === 4 ? '아직 처음 자리다. 앞이 비어 가는데 태연하다.' : '일찌감치 옆으로 피했다.\n이 판에서 딱 한 번 움직이고 이긴다.', ...spot(st.wk, { az: -14 }), do: { k: 'wk', label: '왕 불러 보기', sfx: ['pick_up', { gain: 0.5 }], say: ['까치발로 좌우를 살피고 내려왔다.', '한 번 더 살폈다. 상대 쪽은 일부러 안 보는 것 같다.', '왕은 한 번에 한 칸씩만 간다. 대신 회의에는 늦지 않는다.'] } },
-    { t: '검은 여왕', s: st.bq === 59 ? '아직 제자리에서 나오지 않았다.\n나올 때가 되면 앞길이 막혀 있을 것이다.' : '제일 힘센 말인데 앞이 자꾸 막힌다.\n일정이 꽉 찬 사람의 표정이다.', ...spot(st.bq, { az: 40, el: 20 }), do: { k: 'bq', label: '여왕 불러 보기', sfx: ['compass_spin', { gain: 0.5 }], say: ['그 자리에서 한 바퀴 돌고 멈췄다. 갈 데가 없다는 뜻 같다.', '왕관의 구슬은 여덟 개. 하나는 나중에 붙인 것이다.', '한 바퀴 더 돌았다. 어지러운지 잠깐 비틀거렸다.'] } },
-    { t: '잡힌 말들', s: `흰 말 ${w}개, 검은 말 ${d}개.\n여기 온 순서대로 서 있다.`, at: [0.342, TOP + 0.022, 0.012], d: 0.3 + 0.035 * Math.max(w, d), el: 32, az: -16, do: { k: 'out', label: '똑똑 두드리기', sfx: ['ball_bounce', { gain: 0.35 }], say: ['한 명씩 까치발을 들고 판을 넘겨다봤다.', '서로 어느 편이었는지는 이제 따지지 않는다.', '제일 앞에 선 폰은 네 번째 수에 나왔다. 훈수가 제일 많다.', '판이 끝나면 다 같이 제자리로 돌아간다.'] } },
-    { t: '옆에 놓인 쪽지', s: '노란 쪽지에 또박또박 적혀 있다.\n뒷면에도 뭔가 비친다.', at: [-0.342, TOP + 0.012, 0.07], d: 0.34, el: 56, do: { k: 'memo', label: '뒤집기', sfx: ['page', { gain: 0.7 }], run: (q, i) => (i % 2 ? '몰래 둔 사람이 처음이 아닌가 보다.' : '다시 앞면이다.') } },
   ]; },
 };
 
