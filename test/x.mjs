@@ -132,18 +132,18 @@ try {
   const u0 = await hire('꺼짐');
   await check('X_CLIENT_ID 없으면 config.x=false 이고 X API 는 503', async () => {
     assert.equal((await api('/api/config')).data.x, false);
-    assert.deepEqual((await api('/api/x/status', { token: u0.token })).data, { enabled: false, connected: false, handle: '' });
+    assert.equal((await api('/api/x/status', { token: u0.token })).data.enabled, false);
     assert.equal((await api('/api/x/start', { method: 'POST', token: u0.token })).status, 503);
   });
   await dev.stop();
 
-  // 2. X_CLIENT_ID + X_CLIENT_SECRET + X_TEST 활성
-  await dev.start([`X_CLIENT_ID:${CLIENT_ID}`, `X_CLIENT_SECRET:${CLIENT_SECRET}`, `X_TEST:${xBase}`]);
+  // 2. X_CLIENT_ID + X_CLIENT_SECRET + X_TEST + X_DAILY_LIMIT 활성
+  await dev.start([`X_CLIENT_ID:${CLIENT_ID}`, `X_CLIENT_SECRET:${CLIENT_SECRET}`, `X_TEST:${xBase}`, 'X_DAILY_LIMIT:4']);
   const u1 = await hire('일지사원');
 
   await check('OAuth 2.0 PKCE 시작과 콜백으로 계정을 연결한다', async () => {
     assert.equal((await api('/api/config')).data.x, true);
-    assert.deepEqual((await api('/api/x/status', { token: u1.token })).data, { enabled: true, connected: false, handle: '' });
+    assert.deepEqual((await api('/api/x/status', { token: u1.token })).data, { enabled: true, connected: false, handle: '', left: 4, cap: 4, mineLeft: 3, mineCap: 3 });
     const start = await api('/api/x/start', { method: 'POST', token: u1.token });
     assert.equal(start.status, 200);
     const authUrl = new URL(start.data.url);
@@ -159,7 +159,7 @@ try {
     const cb = await api(`/api/x/callback?code=code_ok&state=${encodeURIComponent(state)}`);
     assert.equal(cb.status, 200);
     assert.match(cb.data, /sajang_fan/);
-    assert.deepEqual((await api('/api/x/status', { token: u1.token })).data, { enabled: true, connected: true, handle: 'sajang_fan' });
+    assert.deepEqual((await api('/api/x/status', { token: u1.token })).data, { enabled: true, connected: true, handle: 'sajang_fan', left: 4, cap: 4, mineLeft: 3, mineCap: 3 });
 
     // 같은 state 재사용 거부
     const replay = await api(`/api/x/callback?code=code_ok&state=${encodeURIComponent(state)}`);
@@ -193,6 +193,21 @@ try {
     assert.equal(log.uploads[1].type, 'image/png');
   });
 
+  await check('안전장치: URL 포함·이미지 없음은 X API 호출 없이 차단한다', async () => {
+    const before = log.uploads.length;
+    for (const text of ['https://example.com 구경해요', 'sajangcompany.orbi.workers.dev 놀러와요', 'www.naver.com']) {
+      const fd = new FormData();
+      fd.append('text', text);
+      fd.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+      const r = await api('/api/x/tweet', { method: 'POST', token: u1.token, body: fd });
+      assert.deepEqual([r.status, r.data.error], [400, 'x_url'], text);
+    }
+    const noImg = new FormData();
+    noImg.append('text', '글만 올리기');
+    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u1.token, body: noImg })).data.error, 'bad_request');
+    assert.equal(log.uploads.length, before);
+  });
+
   await check('토큰 만료(401) 시 refresh_token 으로 자동 갱신 후 재시도한다', async () => {
     mode.failOnce401 = true;
     const fd = new FormData();
@@ -204,30 +219,68 @@ try {
     assert.equal(log.uploads.at(-1).auth, `Bearer acc_${mode.tokenSeq}`);
   });
 
+  await check('안전장치: 1인당 하루 3회 및 사옥 전체 하루 한도(X_DAILY_LIMIT)를 지킨다', async () => {
+    // u1 은 이미 3회 사용 -> 4번째는 x_mine 으로 차단
+    const fd4 = new FormData();
+    fd4.append('text', '네 번째 시도');
+    fd4.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+    const r4 = await api('/api/x/tweet', { method: 'POST', token: u1.token, body: fd4 });
+    assert.deepEqual([r4.status, r4.data.error], [429, 'x_mine']);
+
+    // 다른 사원 u2 연결: 4회째(사옥 전체 마지막 1회) 성공, 5회째는 x_budget 차단
+    const u2 = await hire('둘째사원');
+    const st = await api('/api/x/start', { method: 'POST', token: u2.token });
+    const au = new URL(st.data.url);
+    lastChallenge = au.searchParams.get('code_challenge');
+    await api(`/api/x/callback?code=code_u2&state=${encodeURIComponent(au.searchParams.get('state'))}`);
+
+    const fdOk = new FormData();
+    fdOk.append('text', '사옥 4번째');
+    fdOk.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u2.token, body: fdOk })).status, 200);
+
+    const fdOver = new FormData();
+    fdOver.append('text', '사옥 한도 초과');
+    fdOver.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+    const ro = await api('/api/x/tweet', { method: 'POST', token: u2.token, body: fdOver });
+    assert.deepEqual([ro.status, ro.data.error], [429, 'x_budget']);
+  });
+
   await check('잘못된 이미지·권한·한도 오류를 구분해 돌려준다', async () => {
+    // 오류 검증은 새 한도를 가진 서버로 확인
+    await dev.stop();
+    await dev.start([`X_CLIENT_ID:${CLIENT_ID}`, `X_CLIENT_SECRET:${CLIENT_SECRET}`, `X_TEST:${xBase}`, 'X_DAILY_LIMIT:40']);
+    const u3 = await hire('셋째사원');
+    const st = await api('/api/x/start', { method: 'POST', token: u3.token });
+    const au = new URL(st.data.url);
+    lastChallenge = au.searchParams.get('code_challenge');
+    await api(`/api/x/callback?code=code_u3&state=${encodeURIComponent(au.searchParams.get('state'))}`);
+
     const badImg = new FormData();
     badImg.append('text', 'hi');
     badImg.append('img', new Blob(['not-an-image'], { type: 'image/jpeg' }), 'bad.jpg');
-    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u1.token, body: badImg })).data.error, 'image');
+    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u3.token, body: badImg })).data.error, 'image');
 
     mode.uploadStatus = 402;
     const creditFd = new FormData();
     creditFd.append('text', '크레딧 부족');
     creditFd.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
-    const cr = await api('/api/x/tweet', { method: 'POST', token: u1.token, body: creditFd });
+    const cr = await api('/api/x/tweet', { method: 'POST', token: u3.token, body: creditFd });
     assert.deepEqual([cr.status, cr.data.error], [402, 'x_credit']);
     mode.uploadStatus = 200;
 
     mode.tweetStatus = 429;
     const rateFd = new FormData();
     rateFd.append('text', '한도 테스트');
-    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u1.token, body: rateFd })).data.error, 'x_rate');
+    rateFd.append('img', new Blob([JPEG], { type: 'image/jpeg' }), 'sajang.jpg');
+    assert.equal((await api('/api/x/tweet', { method: 'POST', token: u3.token, body: rateFd })).data.error, 'x_rate');
     mode.tweetStatus = 200;
 
     assert.equal((await api('/api/x/tweet', { method: 'POST' })).status, 401);
   });
 
   await check('연결 해제와 퇴사 시 X 토큰이 서버에서 삭제된다', async () => {
+    // u1 은 이미 DB 에 연결돼 있으므로 해제 테스트
     assert.equal((await api('/api/x', { method: 'DELETE', token: u1.token })).status, 200);
     assert.equal((await api('/api/x/status', { token: u1.token })).data.connected, false);
     assert.ok(log.revokes.length >= 1);
@@ -243,7 +296,7 @@ try {
     await dev.stop();
     const f = readdirSync(dev.state, { recursive: true, withFileTypes: true }).find((x) => x.name.endsWith('.sqlite') && x.name !== 'metadata.sqlite' && x.parentPath.includes('Office'));
     const db = new DatabaseSync(join(f.parentPath, f.name), { readOnly: true });
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM x_tokens').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM x_tokens WHERE user_id = ?').get(u1.profile.id).n, 0);
     db.close();
   });
 } finally {

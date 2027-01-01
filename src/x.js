@@ -6,13 +6,18 @@ const MINUTE = 60_000;
 const DAY = 86_400_000;
 const STATE_TTL = 10 * MINUTE;
 const MAX_PENDING = 500;
-const START_PER_MIN = 10;
-const TWEETS_PER_MIN = 5;
-const TWEETS_PER_DAY = 30;
+const START_PER_MIN = 5;
+const START_PER_DAY = 5;
+const TWEETS_PER_MIN = 3;
+const TWEETS_PER_DAY = 3; // 한 사원이 하루에 자동 첨부로 올릴 수 있는 횟수
+const SITE_DAILY_DEFAULT = 40; // 사옥 전체 하루 자동 첨부 한도(기본 40건 ≈ $0.60/일). X_DAILY_LIMIT 으로 조절
 const WAIT_MS = 12_000;
 const UPLOAD_MS = 20_000;
 const SCOPES = 'tweet.read tweet.write media.write users.read offline.access';
 const ENC = new TextEncoder();
+// URL 이 들어가면 X PPU 요금이 $0.015 → $0.20 으로 13배 이상 뛰므로 자동 첨부에서는 차단한다
+const URL_RE = /(?:https?:\/\/|www\.|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|kr|co|io|dev|app|me|gg|tv|be|ly|jp|ai|xyz|site|shop|store|link|page|blog|info|biz|edu|gov|ac)\b)/i;
+const utcDay = () => Math.floor(Date.now() / DAY);
 
 export const X_IMAGE_MAX = 1_500_000;
 
@@ -48,6 +53,37 @@ export class XPost {
     this.o = office;
     this.pending = new Map(); // {state: {userId, verifier, redirectUri, at}}
     this.cache = new Map(); // {userId: row | null}
+    this.spent = null; // 오늘 사옥 전체 자동 첨부 횟수 {day, n}
+  }
+
+  dailyCap() {
+    const v = Number(this.o.env.X_DAILY_LIMIT);
+    return Number.isInteger(v) && v >= 0 ? v : SITE_DAILY_DEFAULT;
+  }
+
+  siteSpent() {
+    const day = utcDay();
+    if (!this.spent) this.spent = JSON.parse(this.o.row("SELECT v FROM meta WHERE k = 'xtweets'")?.v || 'null');
+    if (this.spent?.day !== day) this.spent = { day, n: 0 };
+    return this.spent;
+  }
+
+  siteLeft() {
+    return Math.max(0, this.dailyCap() - this.siteSpent().n);
+  }
+
+  mineLeft(userId) {
+    const hit = this.o.hits.get(`xtweets:${userId}`);
+    const used = hit && Date.now() - hit.since < DAY ? hit.n : 0;
+    return Math.max(0, TWEETS_PER_DAY - used);
+  }
+
+  bumpSite() {
+    const s = this.siteSpent();
+    s.n += 1;
+    if (this.o.canSave()) {
+      this.o.rows("INSERT INTO meta (k, v) VALUES ('xtweets', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", JSON.stringify(s));
+    }
   }
 
   migrate() {
@@ -112,9 +148,17 @@ export class XPost {
   }
 
   status(userId) {
-    if (!this.able()) return { enabled: false, connected: false, handle: '' };
+    if (!this.able()) return { enabled: false, connected: false, handle: '', left: 0, cap: 0, mineLeft: 0, mineCap: 0 };
     const row = this.getRow(userId);
-    return { enabled: true, connected: Boolean(row), handle: row?.handle || '' };
+    return {
+      enabled: true,
+      connected: Boolean(row),
+      handle: row?.handle || '',
+      left: this.siteLeft(),
+      cap: this.dailyCap(),
+      mineLeft: this.mineLeft(userId),
+      mineCap: TWEETS_PER_DAY,
+    };
   }
 
   sweepPending(now) {
@@ -123,7 +167,7 @@ export class XPost {
 
   async start(me, origin) {
     if (!this.able()) return { error: 'x_off' };
-    if (this.o.tooMany(`xstart:${me.id}`, START_PER_MIN)) return { error: 'rate' };
+    if (this.o.tooMany(`xstart:${me.id}`, START_PER_MIN) || this.o.tooMany(`xstarts:${me.id}`, START_PER_DAY, DAY)) return { error: 'rate' };
     const now = Date.now();
     if (this.pending.size >= MAX_PENDING) this.sweepPending(now);
     if (this.pending.size >= MAX_PENDING) return { error: 'rate' };
@@ -339,9 +383,12 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
 
   async tweet(me, { text: rawText, img, mime }) {
     if (!this.able()) return { error: 'x_off' };
-    if (this.o.tooMany(`xtweet:${me.id}`, TWEETS_PER_MIN) || this.o.tooMany(`xtweets:${me.id}`, TWEETS_PER_DAY, DAY)) return { error: 'rate' };
+    if (!img) return { error: 'bad_request' }; // 이미지만 있을 때만 크레딧을 쓴다
     const text = cleanLines(rawText || '', 500, 12);
-    if (!text && !img) return { error: 'bad_request' };
+    if (URL_RE.test(text)) return { error: 'x_url' };
+    if (this.siteLeft() <= 0) return { error: 'x_budget' };
+    if (this.mineLeft(me.id) <= 0) return { error: 'x_mine' };
+    if (this.o.tooMany(`xtweet:${me.id}`, TWEETS_PER_MIN)) return { error: 'rate' };
 
     let row = this.getRow(me.id);
     if (!row) return { error: 'x_auth' };
@@ -350,29 +397,25 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
       if (next) row = next;
     }
 
-    let mediaId = '';
-    if (img) {
-      let up = await this.uploadMedia(row.access_token, img, mime);
-      if (up.status === 401 && row.refresh_token) {
-        const next = await this.refresh(row);
-        if (next) {
-          row = next;
-          up = await this.uploadMedia(row.access_token, img, mime);
-        }
+    let up = await this.uploadMedia(row.access_token, img, mime);
+    if (up.status === 401 && row.refresh_token) {
+      const next = await this.refresh(row);
+      if (next) {
+        row = next;
+        up = await this.uploadMedia(row.access_token, img, mime);
       }
-      if (!up.ok) {
-        console.error('X 미디어 업로드 실패', up.status, up.detail.slice(0, 120));
-        return this.failOf(up.status, me.id, 'media');
-      }
-      mediaId = up.id;
+    }
+    if (!up.ok) {
+      console.error('X 미디어 업로드 실패', up.status, up.detail.slice(0, 120));
+      return this.failOf(up.status, me.id, 'media');
     }
 
-    let post = await this.createTweet(row.access_token, text, mediaId);
+    let post = await this.createTweet(row.access_token, text, up.id);
     if (post.status === 401 && row.refresh_token) {
       const next = await this.refresh(row);
       if (next) {
         row = next;
-        post = await this.createTweet(row.access_token, text, mediaId);
+        post = await this.createTweet(row.access_token, text, up.id);
       }
     }
     if (!post.ok) {
@@ -380,9 +423,12 @@ setTimeout(() => { try { window.close(); } catch {} }, ${ok ? 400 : 1800});
       return this.failOf(post.status, me.id, 'post');
     }
 
+    this.bumpSite();
+    this.o.tooMany(`xtweets:${me.id}`, TWEETS_PER_DAY, DAY);
+
     const url = row.handle
       ? `https://x.com/${encodeURIComponent(row.handle)}/status/${post.id}`
       : `https://x.com/i/web/status/${post.id}`;
-    return { ok: true, id: post.id, url, handle: row.handle };
+    return { ok: true, id: post.id, url, handle: row.handle, left: this.siteLeft(), mineLeft: this.mineLeft(me.id) };
   }
 }

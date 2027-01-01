@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { copyTweet, inApp, keepImage } from './inapp.js';
 import * as studio from './studio.js';
 const FILES = { pass: '사옥_출입증', log: '근무일지', photo: '사옥_사진' }, HOLD = 1900;
+const URL_RE = /(?:https?:\/\/|www\.|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|kr|co|io|dev|app|me|gg|tv|be|ly|jp|ai|xyz|site|shop|store|link|page|blog|info|biz|edu|gov|ac)\b)/i;
 const mac = () => /Mac/.test(navigator.platform || navigator.userAgent), coarse = () => matchMedia('(pointer:coarse)').matches, rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // X의 글자 수: 한글과 그림글자는 두 자, 링크는 길이와 상관없이 23자. 280자를 넘으면 해시태그 줄은 두고 앞 글을 줄인다
@@ -92,15 +93,21 @@ async function composeDirect(G, { canvas, kind, text }) {
   const fallbackBtn = h('button', { type: 'button', onclick: (e) => tweet(G, { canvas, kind, text: ta.value, btn: e.currentTarget, classic: true }) }, icon('out'), 'X 창으로 열기');
 
   const syncCount = () => {
-    const n = cost(ta.value), over = n > 280;
-    count.textContent = `글자 수 ${n} / 280 (이미지는 자동으로 첨부돼요)`;
-    count.className = over ? 'err' : 'note';
-    postBtn.disabled = over;
+    const n = cost(ta.value), over = n > 280, hasUrl = URL_RE.test(ta.value), noQuota = state.left <= 0 || state.mineLeft <= 0;
+    count.textContent = hasUrl
+      ? '링크(URL)가 들어가면 자동 첨부를 쓸 수 없어요. 링크를 빼거나 X 창으로 열어 주세요.'
+      : `글자 수 ${n} / 280 · 오늘 남은 자동 첨부 ${state.mineLeft}/${state.mineCap}회 (사옥 전체 ${state.left}/${state.cap}회)`;
+    count.className = over || hasUrl ? 'err' : 'note';
+    postBtn.disabled = over || hasUrl || noQuota;
   };
   const syncState = () => {
-    statusEl.textContent = state.connected
-      ? `${state.handle ? `@${state.handle} ` : ''}계정에 연결되어 있어요. 누르면 이미지가 자동으로 첨부돼요.`
-      : 'X 계정을 한 번만 연결하면 다음부터는 클릭 한 번으로 이미지가 자동 첨부돼요.';
+    statusEl.textContent = state.left <= 0
+      ? '오늘 사옥의 자동 첨부 한도를 다 썼어요. 아래 "X 창으로 열기"를 이용해 주세요.'
+      : state.mineLeft <= 0
+        ? `오늘 내 자동 첨부 한도(${state.mineCap}회)를 다 썼어요. 아래 "X 창으로 열기"를 이용해 주세요.`
+        : state.connected
+          ? `${state.handle ? `@${state.handle} ` : ''}계정에 연결되어 있어요. 누르면 이미지가 자동으로 첨부돼요.`
+          : 'X 계정을 한 번만 연결하면 다음부터는 클릭 한 번으로 이미지가 자동 첨부돼요.';
     unlinkBtn.hidden = !state.connected;
     postBtn.replaceChildren(icon('x'), state.connected ? '이미지 첨부해서 바로 트윗' : 'X 연결하고 이미지 첨부 트윗');
     syncCount();
@@ -109,13 +116,13 @@ async function composeDirect(G, { canvas, kind, text }) {
 
   const sendNow = async () => {
     setErr('');
-    if (cost(ta.value) > 280) return;
+    if (cost(ta.value) > 280 || URL_RE.test(ta.value) || state.left <= 0 || state.mineLeft <= 0) return;
     postBtn.disabled = true; postBtn.setAttribute('aria-busy', 'true');
     try {
       if (!state.connected) {
         const res = await connectX(G);
         if (!res.ok) { if (res.message) setErr(res.message); return; }
-        state = { enabled: true, connected: true, handle: res.handle || '' };
+        state = { ...state, connected: true, handle: res.handle || '' };
         syncState();
         toast(state.handle ? `@${state.handle} 계정을 연결했어요. 트윗을 올리는 중이에요.` : 'X 계정을 연결했어요. 트윗을 올리는 중이에요.');
       }
@@ -133,18 +140,20 @@ async function composeDirect(G, { canvas, kind, text }) {
         h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', onclick: () => blankTab(r.url) }, icon('out'), '올린 트윗 보기'), h('button', { type: 'button', textContent: '닫기', onclick: close })),
       ], { close: () => URL.revokeObjectURL(preview), sound: null });
     } catch (x) {
-      if (x.code === 'x_auth') { state = { enabled: true, connected: false, handle: '' }; syncState(); }
+      if (x.code === 'x_auth') { state = { ...state, connected: false, handle: '' }; syncState(); }
+      if (x.code === 'x_budget') { state = { ...state, left: 0 }; syncState(); }
+      if (x.code === 'x_mine') { state = { ...state, mineLeft: 0 }; syncState(); }
       setErr(x.message);
       G.sfx?.('error');
     } finally {
-      postBtn.disabled = cost(ta.value) > 280;
+      syncCount();
       postBtn.removeAttribute('aria-busy');
     }
   };
 
   unlinkBtn.onclick = async () => {
     unlinkBtn.disabled = true;
-    try { await G.net.api('/api/x', { method: 'DELETE' }); state = { enabled: true, connected: false, handle: '' }; syncState(); toast('X 계정 연결을 해제했어요.'); }
+    try { await G.net.api('/api/x', { method: 'DELETE' }); state = { ...state, connected: false, handle: '' }; syncState(); toast('X 계정 연결을 해제했어요.'); }
     catch (x) { toast(x.message); }
     finally { unlinkBtn.disabled = false; }
   };
