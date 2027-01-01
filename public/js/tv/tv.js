@@ -2,8 +2,9 @@
 // 목록과 규칙은 core.js, 그리는 도구는 kit.js, 채널 그림은 work.js fun.js calm.js, 고르는 창은 remote.js, 유튜브 창은 watch.js 에 있다.
 // 층을 처음 볼 때 채널 그림 파일을 받고, 사진은 그 화면에 나올 차례가 되어서야 받는다. 서버가 없으면(혼자 보기) 이 창 안에서만 바뀐다.
 import * as THREE from 'three';
-import { CHANNELS, TV, TVS, channelNow, fresh, photoNow } from './core.js';
+import { CHANNELS, TV, TVS, channelNow, fresh, photoNow, tubeId } from './core.js';
 import { H, INK, PAPER, SILVER, SOFT, W, fill, rr, rrs, star, txt, wide } from './kit.js';
+import { createWallTube } from './walltube.js';
 import { Avatar } from '../avatar.js';
 import { figure, toast } from '../ui.js';
 import { kst, now as clock } from '../time.js';
@@ -69,17 +70,18 @@ export function createTv(c) {
     for (const q of fl.tvs || []) { if (!TVS[q.id] || [...views].some((v) => v.off === q.off)) continue;
       const hi = !c.soft && c.quality() === 'high', cv = document.createElement('canvas'), wpx = c.soft ? 512 : SIZE[c.quality()] || 640; cv.width = wpx; cv.height = Math.round(wpx * H / W); const g = (cv.g2 = cv.getContext('2d', { alpha: false })); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = hi ? 4 : 1; if (!hi) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mesh.material.color.setScalar(0.9); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
-      const v = { id: q.id, fl, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = () => { v.seen = performance.now(); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
+      const v = { id: q.id, fl, w: q.w, h: q.h, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = () => { v.seen = performance.now(); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
   }
   function power(v, on) { v.on = on; v.mesh.visible = !!on; v.off.visible = !on; v.due = 0; v.ch = null; }
   function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 1; views.delete(v); }
   // 한 화면(프레임)에 하나만, 가장 늦은 것부터 그린다. 멀리 있으면 드문드문, 보이지 않으면 그리지 않는다
   function update() {
+    wall.update();
     const now = performance.now(), q = c.quality(), gap = c.soft ? 140 : q === 'high' ? 40 : 85;
     if (now - lastPaint < gap) return;
     const t = clock(), cap = c.soft ? 4 : CAP[q] || 8; let best = null, bestFar = 0;
     for (const v of views) {
-      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; const far = v.mesh.position.distanceTo(camera.position); if (far > 22 && v.turn > 0) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
+      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; if (wall.covers(v.id) && v.turn > 0) continue; const far = v.mesh.position.distanceTo(camera.position); if (far > 22 && v.turn > 0) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
       if (now >= v.due && (!best || v.due < best.due)) { best = v; bestFar = far; }
     }
     if (!best) return; lastPaint = now; const d = set?.[best.ch], age = now - best.turn, slow = bestFar > 11 ? 4 : bestFar > 6 ? 2 : 1, tag = t - all.get(best.id).at < TAG + 400; paint(best.cv, best.id, { tag: true, dim: 1 - age / FADE }); best.tex.needsUpdate = true;
@@ -95,8 +97,10 @@ export function createTv(c) {
   net.on('welcome', (m) => { for (const v of m.tv || []) take(v, true); watching.clear(); if (mine) say(1); }); net.on('tv', (m) => take(m));
   // 유튜브 창을 연 사원의 수. 같은 층에만 들리고, 20초마다 다시 알려서 늦게 온 사원도 안다
   net.on('do', ({ id, k, n }) => { if (k === 'tubeon') watching.set(id, { n, at: performance.now() }); else if (k === 'tubeoff') watching.delete(id); }); net.on('leave', ({ id }) => watching.delete(id));
-  const viewers = (s) => { const n = IDS.indexOf(s), t = performance.now(); let k = mine?.id === s ? 1 : 0; for (const [id, w] of watching) if (w.n === n && t - w.at < 45_000 && people.get(id)?.f === TVS[s].f) k++; return k; };
-  let sayT = 0; function say(on) { clearInterval(sayT); if (!mine) return; const n = IDS.indexOf(mine.id), tell = () => net.send({ t: 'do', k: 'tubeon', n }); if (on) { tell(); sayT = setInterval(tell, 20_000); } else net.send({ t: 'do', k: 'tubeoff', n }); }
+  const viewers = (s) => { const n = IDS.indexOf(s), t = performance.now(); let k = mine?.id === s || wall.activeId === s ? 1 : 0; for (const [id, w] of watching) if (w.n === n && t - w.at < 45_000 && people.get(id)?.f === TVS[s].f) k++; return k; };
+  let sayT = 0, wallIdSent = null;
+  function say(on) { clearInterval(sayT); const id = mine?.id || wallIdSent; if (!id) return; const n = IDS.indexOf(id), tell = () => !net.solo && net.send({ t: 'do', k: 'tubeon', n }); if (on) { tell(); sayT = setInterval(tell, 20_000); } else if (!net.solo) net.send({ t: 'do', k: 'tubeoff', n }); }
+  const wall = createWallTube({ G, camera, audio, space: c.space, fl: c.fl, views, shown, over, length: (s, v, n) => tv.length(s, v, n), sayWatch: (id) => { if (wallIdSent === id) return; if (wallIdSent && !mine) say(0); wallIdSent = id; if (id && !mine) say(1); } });
 
   /* ── 바꾸기 ── */
   const spot = (s) => { const v = [...views].find((x) => x.id === s && x.fl === c.fl()); return v ? v.mesh.position : null; };
@@ -118,7 +122,12 @@ export function createTv(c) {
       if (!ready(s)) return false; fired('tv'); if (net.solo) { const img = await createImageBitmap(blob), st = all.get(s), id = `solo${Date.now()}`; alone(s, { c: 'photos', p: id, l: [...st.l, { id, by: me.id, name: me.prof.name, dept: me.prof.dept, w, h, at: clock(), img }].slice(-TV.mine) }); return true; }
       const f = new FormData(); f.append('s', s); f.append('w', w); f.append('h', h); f.append('img', blob, 'tv.jpg'); await net.api('/api/tv', { method: 'POST', body: f }); return true;
     },
-    async play(s, url) { if (!ready(s)) return false; fired('tv'); if (net.solo) throw new Error('유튜브는 다른 사원과 연결된 사옥에서 틀 수 있어요.'); await net.api('/api/tube', { method: 'POST', body: { s, url } }); return true; },
+    async play(s, url) {
+      if (!ready(s)) return false; fired('tv');
+      if (net.solo) { const v = tubeId(url); if (!v) throw new Error('유튜브 영상 주소를 확인해 주세요.'); alone(s, { c: 'tube', y: { v, k: '유튜브 영상', a: '', at: clock(), n: 0, by: me.id, name: me.prof.name } }); return true; }
+      await net.api('/api/tube', { method: 'POST', body: { s, url } }); return true;
+    },
+    allowWall: (s) => wall.allow(s), toggleMute: () => wall.toggleMute(), get wallMuted() { return wall.muted; }, get wallId() { return wall.activeId; },
     async report(by, reason, what) { await net.api('/api/report', { method: 'POST', body: { id: by, reason, ...what } }); G.hide(by, true); poke(); screen?.changed(); },
     // 리모컨 창과 유튜브 창
     async open(s) { try { const m = await import('./remote.js'); load().catch(() => {}); if (me.prof && near(s)) m.open(tv, G, s, (x) => { screen = x; }); } catch (e) { console.error(e); toast('리모컨을 열지 못했어요. 잠시 뒤에 다시 해 주세요.'); } },
@@ -127,9 +136,14 @@ export function createTv(c) {
     // 할 일: 영상이 나오는 화면이 보이면 같이 보기, 의자에 앉아서도 리모컨
     find(put, seated) {
       const p = me.pos, t = clock(); for (const v of views) { if (v.fl !== c.fl() || !all.get(v.id).on) continue; const q = v.mesh.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 9 || d < 0.1) continue; const sh = shown(v.id), y = sh.c === 'tube' && sh.y && !over(sh.y, t), sit = seated && d < TV.reach / 100 - 0.2; if (!y && !sit) continue; const k = 1 - 0.35 / d; if (c.space().ray(p.x, p.y + 1.35, p.z, p.x + dx * k, p.y + 1.35, p.z + dz * k, 0, 1.9) < 1 || c.space().walled(p.x, p.z, q.x, q.z)) continue;
-        const at = [p.x + dx / d * 0.3, p.z + dz / d * 0.3]; if (y) put(...at, 1, { id: 'tube', turn: -1, y: p.y + 1.35, label: '영상 같이 보기', w: seated ? -0.6 : 0.4, run: () => tv.watch(v.id) }); if (sit) put(...at, 1, { id: 'tvr', turn: -1, y: p.y + 1.35, label: 'TV 리모컨 들기', w: 0.5, run: () => tv.open(v.id) }); }
+        const at = [p.x + dx / d * 0.3, p.z + dz / d * 0.3];
+        if (y) {
+          const live = wall.activeId === v.id;
+          put(...at, 1, { id: 'tube', turn: -1, y: p.y + 1.35, label: !live ? '벽 TV 영상 다시 켜기' : wall.muted ? 'TV 소리 켜기' : 'TV 소리 음소거', w: seated ? -0.6 : 0.4, run: () => (live ? wall.toggleMute() : wall.allow(v.id)) });
+        }
+        if (sit) put(...at, 1, { id: 'tvr', turn: -1, y: p.y + 1.35, label: 'TV 리모컨 들기', w: 0.5, run: () => tv.open(v.id) }); }
     },
-    reset() { for (const s of IDS) all.set(s, blank(s)); for (const e of shots.values()) if (e.img) e.img.width = e.img.height = 1; shots.clear(); for (const a of spare.values()) a.dispose(); spare.clear(); watching.clear(); folkAt = postsAt = -1e9; poke(); },
+    reset() { wall.reset(); for (const s of IDS) all.set(s, blank(s)); for (const e of shots.values()) if (e.img) e.img.width = e.img.height = 1; shots.clear(); for (const a of spare.values()) a.dispose(); spare.clear(); watching.clear(); folkAt = postsAt = -1e9; poke(); },
   };
   // 창과 채널 파일은 처음 쓸 때 받는데, 노는 사이에 새 버전이 올라오면 먼저 받은 파일과 짝이 안 맞는다. 들어온 뒤에 미리 받아 둔다
   setTimeout(() => { load().catch(() => {}); for (const f of [import('./remote.js'), import('./watch.js')]) f.catch(() => {}); }, 4000);

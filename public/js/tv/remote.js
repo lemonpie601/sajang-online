@@ -1,7 +1,7 @@
 // TV 리모컨: 화면 앞에서 여는 창. 왼쪽은 지금 나오는 화면, 오른쪽은 채널 고르기, 사진 올리기, 전광판 쓰기, 유튜브 틀기 가운데 하나.
 // 바꾸는 일은 모두 tv.js 를 거치고, 서버가 바꿨다고 알려 주면(changed) 다시 그린다.
 import { CHANNELS, GROUPS, TV, TVS, tubeId } from './core.js';
-import { h, open as openWindow, toast, use } from '../ui.js';
+import { close as closeWindow, h, open as openWindow, toast, use } from '../ui.js';
 import { icon } from '../icons.js';
 import { now as clock } from '../time.js';
 import { newTab } from '../inapp.js';
@@ -19,12 +19,12 @@ export function open(tv, G, id, bind) {
 
   /* ── 지금 나오는 화면 ── */
   const cv = h('canvas', { width: 640, height: 360, role: 'img' }), off = h('p', { className: 'tvOff', textContent: '화면이 꺼져 있어요' }), now = h('b'), by = h('small'), own = h('div', { className: 'tvOwn' });
-  const pow = btn('power', '', () => { sfx('switch'); tv.power(id); }, 'tvPow'), acts = h('div', { className: 'tvActs' }, ...(staff ? [btn('image', '내 사진 올리기', () => { sfx(); photos(); }, 'main'), btn('pen', '전광판 쓰기', () => { sfx(); led(); }), !G.net.solo && btn('film', '유튜브 틀기', () => { sfx(); tube(); })].filter(Boolean) : [h('p', { className: 'note', textContent: '사진과 글은 정식 사원만 올릴 수 있어요. 채널은 누구나 바꿀 수 있어요.' })]));
+  const pow = btn('power', '', () => { sfx('switch'); tv.power(id); }, 'tvPow'), acts = h('div', { className: 'tvActs' }, ...(staff ? [btn('image', '내 사진 올리기', () => { sfx(); photos(); }, 'main'), btn('pen', '전광판 쓰기', () => { sfx(); led(); }), btn('film', '유튜브 틀기', () => { sfx(); tube(); })].filter(Boolean) : [h('p', { className: 'note', textContent: '사진과 글은 정식 사원만 올릴 수 있어요. 채널은 누구나 바꿀 수 있어요.' })]));
   const left = h('div', { className: 'tvLeft' }, h('div', { className: 'tvSet' }, cv, off), h('div', { className: 'tvNow' }, h('p', {}, now, by), pow), own, acts), right = h('div', { className: 'tvRight' });
   function status() {
     const s = st(), c = tv.what(id), auto = s.c === 'auto'; left.classList.toggle('off', !s.on); off.hidden = !!s.on; now.textContent = CHANNELS[auto ? c : s.c][0]; by.textContent = !s.on ? '' : auto ? '알아서 돌리는 중이에요' : s.name ? `${s.name} 사원이 틀었어요` : ''; pow.lastChild.textContent = s.on ? '끄기' : '켜기'; cv.setAttribute('aria-label', `지금 나오는 화면: ${now.textContent}`);
     const say = c === 'led' && s.m ? { k: 'led', by: s.mb, name: s.mn, t: '전광판 글' } : c === 'tube' && s.y ? { k: 'tube', by: s.y.by, name: s.y.name, t: '영상' } : null, l = [];
-    if (s.on && c === 'tube' && s.y && !tv.over(s.y)) l.push(btn('view1', '같이 보기', () => { sfx(); tv.watch(id); }, 'main'));
+    if (s.on && c === 'tube' && s.y && !tv.over(s.y)) l.push(btn('sound', tv.wallId === id && !tv.wallMuted ? '벽 TV에서 보는 중' : '벽 TV로 보기', () => { sfx(); tv.allowWall(id); closeWindow(); }, 'main'));
     if (say) l.push(mine(say.by) ? btn('trash', `내 ${say.t} 내리기`, () => { sfx('paper'); tv.clear(id, say.k); }, 'quiet') : !G.net.solo && btn('flag', `${say.t} 신고`, () => report(say.by, say.name, `이 ${say.t}`, { tvs: id, tvk: say.k }), 'quiet')); own.replaceChildren(...l.filter(Boolean)); own.hidden = !l.length;
   }
   function draw() { if (!alive) return; const s = st(); if (s.on || over) tv.paint(cv, id, over || {}); off.hidden = !!(s.on || over); }
@@ -69,10 +69,10 @@ export function open(tv, G, id, bind) {
   function tube() {
     const url = h('input', { type: 'text', inputMode: 'url', placeholder: 'https://youtu.be/…', autocomplete: 'off', spellcheck: false, 'aria-label': '유튜브 영상 주소' }), go = h('button', { type: 'submit', className: 'main' }, icon('film'), '틀기'), msg = h('p', { className: 'err', role: 'alert', hidden: true }), list = h('ul', { className: 'tvFound' }), find = h('input', { type: 'search', maxLength: 60, placeholder: '노래나 영상 제목', 'aria-label': '유튜브에서 찾기', enterKeyHint: 'search' }), look = h('button', { type: 'submit' }, '찾기');
     const err = (t) => { msg.textContent = t || ''; msg.hidden = !t; if (t) sfx('error'); }, busy = (o) => { for (const b of [go, look, ...list.querySelectorAll('button')]) b.disabled = o; };
-    const play = async (u) => { if (!tubeId(u)) return err('유튜브 영상의 주소를 그대로 붙여 주세요. 공유 단추를 누르면 복사할 수 있어요.'); err(''); busy(true); try { if (await tv.play(id, u)) { sfx('switch'); if (alive) setTimeout(() => alive && tv.watch(id), 120); } } catch (x) { err(x.message); } busy(false); };
+    const play = async (u) => { if (!tubeId(u)) return err('유튜브 영상의 주소를 그대로 붙여 주세요. 공유 단추를 누르면 복사할 수 있어요.'); err(''); busy(true); try { if (await tv.play(id, u)) { sfx('switch'); tv.allowWall(id); if (alive) { closeWindow(); toast('벽 TV에서 바로 재생돼요!', 2400); } } } catch (x) { err(x.message); } busy(false); };
     const search = async () => { const q = find.value.trim(); if (len(q) < 2) return err('두 글자 넘게 적어 주세요.'); err(''); busy(true); list.replaceChildren(h('li', { className: 'note', textContent: '찾는 중이에요' })); try { const { list: l } = await G.net.api(`/api/tube/find?q=${encodeURIComponent(q)}`); list.replaceChildren(...(l.length ? l.map((v) => h('li', {}, h('button', { type: 'button', onclick: () => play(v.v) }, h('img', { src: `https://i.ytimg.com/vi/${v.v}/mqdefault.jpg`, alt: '', loading: 'lazy' }), h('span', {}, h('b', { textContent: v.k }), h('small', { textContent: v.a }))))) : [h('li', { className: 'note', textContent: '찾은 영상이 없어요. 다른 말로 찾아보세요.' })])); } catch (x) { list.replaceChildren(); err(x.message); } busy(false); };
     const finder = h('form', { className: 'tvForm find', hidden: !canFind, onsubmit: (e) => { e.preventDefault(); search(); } }, h('label', { className: 'field' }, '유튜브에서 찾기', find), look);
-    show('tube', [top('유튜브 틀기'), h('form', { className: 'tvForm', onsubmit: (e) => { e.preventDefault(); play(url.value); } }, h('label', { className: 'field' }, '영상 주소 붙이기', url), go), msg, finder, list, h('p', { className: 'note' }, '화면 앞의 사원들이 같은 장면을 함께 봐요. 영상은 유튜브 재생기로 나오고 ', h('a', { href: 'https://www.youtube.com/t/terms', onclick: (e) => { e.preventDefault(); newTab(e.currentTarget.href); } }, '유튜브 이용약관'), '과 ', h('a', { href: 'https://policies.google.com/privacy', onclick: (e) => { e.preventDefault(); newTab(e.currentTarget.href); } }, 'Google 개인정보처리방침'), '이 적용돼요.')]); url.focus();
+    show('tube', [top('유튜브 틀기'), h('form', { className: 'tvForm', onsubmit: (e) => { e.preventDefault(); play(url.value); } }, h('label', { className: 'field' }, '영상 주소 붙이기', url), go), msg, finder, list, h('p', { className: 'note' }, '벽에 걸린 TV 화면에서 바로 재생되고, 같은 층 사원들이 같은 장면을 함께 봐요. 영상은 유튜브 재생기로 나오고 ', h('a', { href: 'https://www.youtube.com/t/terms', onclick: (e) => { e.preventDefault(); newTab(e.currentTarget.href); } }, '유튜브 이용약관'), '과 ', h('a', { href: 'https://policies.google.com/privacy', onclick: (e) => { e.preventDefault(); newTab(e.currentTarget.href); } }, 'Google 개인정보처리방침'), '이 적용돼요.')]); url.focus();
     if (canFind === null) fetch('/api/config', { cache: 'no-store' }).then((r) => r.json()).then((c) => { canFind = !!c.tube; finder.hidden = !canFind; }).catch(() => {});
   }
 

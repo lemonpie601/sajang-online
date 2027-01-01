@@ -156,3 +156,30 @@ dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb)
   .tvActs button:not(.main) .ic{display:none}
   .twSide{border-top:0;border-left:1px solid var(--hair)}
 }
+
+/* ── 벽 TV 실시간 유튜브 투영 & 구석 작은 화면(PiP) ── */
+#tvWall{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+#tvWall[data-mode=pip]{z-index:5}
+.twLiveBox{position:fixed;left:0;top:0;width:640px;height:360px;transform-origin:0 0;background:#050506;overflow:hidden;pointer-events:none;will-change:transform}
+.twLiveBar{display:none;align-items:center;gap:4px;height:28px;padding:0 4px 0 9px;background:rgba(16,17,20,.96);border-bottom:1px solid rgba(201,204,211,.25);color:#f4f4f6;font-size:11.5px}
+.twLiveName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.twLiveBtn{flex:none;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:6px;background:none;color:#cfd1d8}
+.twLiveBtn:hover{background:rgba(255,255,255,.12);color:#fff}
+.twLiveBtn .ic{width:14px;height:14px}
+.twLiveFrame{position:relative;width:100%;height:100%;background:#000}
+.twLiveSlot,.twLiveFrame iframe{width:100%;height:100%;border:0;display:block;pointer-events:none}
+.twLiveTap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:auto;min-height:42px;padding:8px 16px;border-radius:999px;background:rgba(16,17,20,.92);border:1px solid #fff;color:#fff;font-size:13.5px;font-weight:750;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.twLiveTap:hover{background:#fff;color:#111}
+
+/* 고개를 돌리거나 벽 뒤로 가면 구석 작은 화면(PiP)으로 이어 재생 (유튜브 최소 크기 200x112 준수) */
+#tvWall[data-mode=pip] .twLiveBox{left:auto;top:calc(66px + var(--st));right:calc(12px + var(--sr));width:216px;height:auto;border-radius:10px;border:1px solid var(--silver);box-shadow:0 14px 32px -10px rgba(0,0,0,.75);pointer-events:auto;will-change:auto}
+#tvWall[data-mode=pip].phOpen .twLiveBox{right:calc(380px + var(--sr))}
+#tvWall[data-mode=pip] .twLiveBar{display:flex}
+#tvWall[data-mode=pip] .twLiveFrame{width:216px;height:122px}
+#tvWall[data-mode=pip] .twLiveFrame iframe{pointer-events:auto}
+#tvWall[data-mode=pip] .twLiveTap{font-size:12px;padding:5px 11px;min-height:32px}
+/* 창이 열려 있거나 셀카 뷰파인더 중이면 PiP가 가리지 않게 아래쪽이나 숨김 */
+@media (max-width:559px){
+  #tvWall[data-mode=pip] .twLiveBox{top:calc(62px + var(--st));right:calc(10px + var(--sr));width:200px}
+  #tvWall[data-mode=pip] .twLiveFrame{width:200px;height:113px}
+}
