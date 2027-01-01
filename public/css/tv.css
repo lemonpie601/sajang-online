@@ -157,28 +157,25 @@ dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb)
   .twSide{border-top:0;border-left:1px solid var(--hair)}
 }
 
-/* ── 벽 TV 실시간 유튜브 투영 (미니창 없음) ── */
-#tvWall{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
-#tvWall[data-mode=hear]{left:auto;top:auto;right:0;bottom:0;width:200px;height:112px;opacity:.001;z-index:-1}
-#tvFront{position:fixed;left:0;top:0;z-index:1;pointer-events:none;transform-origin:0 0}
-#tvWall[data-mode=hear] .twLiveBox{width:200px;height:112px;will-change:auto}
-.twLiveBox{position:fixed;left:0;top:0;width:640px;height:360px;transform-origin:0 0;background:#050506;overflow:hidden;pointer-events:none;will-change:transform}
-.twLiveFrame{position:relative;width:100%;height:100%;background:#000}
-.twLiveSlot,.twLiveFrame iframe{width:100%;height:100%;border:0;display:block;pointer-events:none}
-.twLiveTap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;pointer-events:auto;min-height:42px;padding:8px 16px;border-radius:999px;background:rgba(16,17,20,.92);border:1px solid #fff;color:#fff;font-size:13.5px;font-weight:750;box-shadow:0 8px 24px rgba(0,0,0,.6)}
-.twLiveTap:hover{background:#fff;color:#111}
+/* ── 벽 TV에서 바로 나오는 유튜브 ── 3D 그림판(#view) 밑에 깔고, 그림판은 TV 면만 뚫는다(tv/wall.js). 까만 바탕은 그림판에 덜 찬 점이 있어도 종이색이 비치지 않게 한다 */
+#tvWall{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#000;pointer-events:none}
+.twShow{position:absolute;left:0;top:0;transform-origin:0 0;background:#000;overflow:hidden}
+.twShow .reel,.twShow .reel>*{display:block;width:100%;height:100%;border:0}
 
-/* 벽 TV 볼륨 조절 바 (HUD 왼쪽 & TV 리모컨 내부) */
-#tvVolHud{display:grid;gap:4px;width:min(240px,68vw);padding:7px 9px;background:rgba(16,17,20,.9);border:1px solid var(--silver);border-radius:11px;box-shadow:var(--lift);pointer-events:auto;color:var(--ink);font-size:12px}
-.tvHudTop{display:flex;align-items:center;gap:6px;min-width:0}
-.tvHudTop .ic{width:15px;height:15px;color:#38bdf8;flex:none}
-.tvHudName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
-.tvHudRow{display:flex;align-items:center;gap:6px}
-.tvHudRange{flex:1;min-width:0;height:24px!important}
-.tvHudPct{flex:none;width:36px;text-align:right;font-size:11.5px;color:var(--silver);font-variant-numeric:tabular-nums}
-.tvHudBtn{flex:none;width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:#fff}
-.tvHudBtn:hover{background:rgba(255,255,255,.18)}
-.tvHudBtn .ic{width:14px;height:14px}
+/* 벽 TV의 음량 칸 (왼쪽 위의 칸들과 같은 모양) */
+#tvVolHud{display:grid;gap:2px;width:min(244px,68vw);padding:5px 6px 7px 12px;background:var(--plate);border:1px solid var(--rim);border-radius:6px;pointer-events:auto;color:#f4f4f6;animation:show .18s var(--ease)}
+.tvHudTop,.tvHudRow{display:flex;align-items:center;gap:8px;min-width:0}
+.tvHudTop>.ic{width:17px;height:17px;flex:none}
+.tvHudName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:650}
+.tvHudRow{padding-right:6px}
+.tvHudRow .tvHudBtn{margin-left:-8px}
+.tvHudRange{flex:1;min-width:0;height:28px!important}
+.tvHudPct{flex:none;width:38px;text-align:right;font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.tvHudBtn{flex:none;width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:5px;background:none;color:inherit}
+.tvHudBtn:hover{background:rgba(244,244,246,.14)}
+.tvHudBtn .ic{width:17px;height:17px}
+.tvHudTap{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;margin:2px 6px 0 0;padding:0 10px;border:0;border-radius:5px;background:#f4f4f6;color:#16171a;font-size:13.5px;font-weight:700}
+.tvHudTap .ic{width:17px;height:17px}
 
 .tvVolBox{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--hair);border-radius:8px;background:#111216}
 .tvVolBox input[type=range]{flex:1;min-width:0;height:28px}

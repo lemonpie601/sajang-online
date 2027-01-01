@@ -6,7 +6,7 @@ import { ARM, KEEP, bind, reaches, spotOf } from './reach.js';
 import * as THREE from 'three';
 import { buildSteps, stepSound, CAB } from './world/building.js';
 import { Lighting, setupRenderer } from './world/light.js';
-import { LF, MODE } from './world/materials.js';
+import { HOLE, LF, MODE } from './world/materials.js';
 import { Sky, phase } from './world/sky.js';
 import { Space } from './world/physics.js';
 import { Actor, Billboard, MOOD_MARK, setLens, sweepTextures, wrap, damp } from './actor.js';
@@ -77,7 +77,7 @@ try { const g = document.createElement('canvas').getContext('webgl2'), x = g?.ge
 // 그래픽 장치가 멈춰 화면을 잃은 적이 있으면(최근 30분) 더 가볍게 시작한다
 const HURT = 'sajang-hurt'; let hurt = { n: 0, at: 0 }; try { hurt = { ...hurt, ...JSON.parse(sessionStorage.getItem(HURT) || '{}') }; if (Date.now() - hurt.at > 1.8e6) hurt = { n: 0, at: 0 }; } catch { /* 저장소를 못 쓰면 처음처럼 */ }
 { if (soft && !settings.picked) settings.quality = 'lite'; if (hurt.n && !settings.picked) settings.quality = hurt.n > 1 ? 'lite' : 'low'; MODE.lite = settings.quality === 'lite'; MODE.fine = settings.quality === 'high'; if (soft) { fine = 0.6; document.documentElement.classList.add('soft'); } }
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !soft && !plain(), powerPreference: 'high-performance' }); setupRenderer(renderer); } catch (e) { console.warn('3D를 켤 수 없음', e); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !soft && !plain(), alpha: true, powerPreference: 'high-performance' }); setupRenderer(renderer); } catch (e) { console.warn('3D를 켤 수 없음', e); }
 const light = renderer && new Lighting(renderer, scene), sky = new Sky(scene), npcs = new Npcs(scene), marks = new Marks(scene), reflect = renderer && new Reflect(renderer, scene); scene.fog = new THREE.Fog('#ffffff', 400, 900);
 // 그래픽 장치가 멈추면 크롬은 그림판을 하얗게 비운다. 있던 자리를 적어 두고 가벼운 설정으로 스스로 다시 연다. 거듭되면 멈추고 알려 준다
 function lost(e) {
@@ -339,7 +339,7 @@ function updateCam(dt) {
     for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = damp(e.actor.u.uFade.value, Math.hypot(e.pos.x - camera.position.x, e.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt); return;
   }
   if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
-  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
+  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : G.tv?.lean ? 1.1 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
   camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
   LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, 1);
   // 벽 뒤로 카메라가 나가지 않게 당긴다
@@ -395,7 +395,7 @@ let sub = false; function step(dt) {
     if (tick % 6 === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
   }
   if (me.actor) { LF.uNear.value.w = 0; boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis && !me.disguise); } else orbit(dt);
-  for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.read.update(dt, G.lens ? 2 : view); G.phProp.update(dt, G.lens ? 2 : view); G.music.update(dt); G.look.update(dt); if (!sub) { G.tv.update(); updateTags(dt); if (!paused) placeChoices(); } dimmer(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); if (!sub && !(tick % 60 && behind())) { gfx.before(dt); draw(); }
+  for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.read.update(dt, G.lens ? 2 : view); G.phProp.update(dt, G.lens ? 2 : view); G.music.update(dt); G.look.update(dt); if (!sub) { G.tv.update(dt); updateTags(dt); if (!paused) placeChoices(); } dimmer(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); if (!sub && !(tick % 60 && behind())) { gfx.before(dt); draw(); }
 }
 // 책이나 서랍을 들여다보는 동안 뒤의 3D 는 멈춘 그림으로 둔다. 그래야 책장이 부드럽게 넘어간다
 const DLG = document.querySelector('#dlg'), behind = () => DLG.open && DLG.classList.contains('read');
@@ -406,10 +406,10 @@ function thin() { if (!MODE.lite || !fl) return; if (far?.fl !== fl) { far = { f
 let shot = 0; function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; if (G.pc.on) { const n = G.cctv.stats.n; if (tick % (G.pc.calm ? 20 : 4) && n === shot) return; shot = n; } thin(); gfx.draw(); G.lens?.afterDraw?.(); }
 // 사내폰 카메라(phone/viewfinder.js)가 켜져 있는 동안 시점을 빌려 준다. n: 1 뒷카메라, 2 앞카메라. 카메라 자리는 l.cam(dt) 이 정하고, 저장해 둔 시점은 그대로다
 let lent = 0; function lend(l, n) { if (l && !G.lens) lent = view; const was = G.lens; G.lens = l; if (l) view = n; else if (was) { view = lent; if (view === 2 && space && me.prof) roomyYaw(); camera.clearViewOffset(); camera.fov = baseFov(); camera.updateProjectionMatrix(); snapCam(); } }
-// 화면의 네모(px)만 그림판에 꽉 차게 그려 옮긴다. 렌더 타깃을 새로 만들지 않고, 그림판은 그 품질에서 쓰던 점의 수까지만 잠깐 키운다
+// 화면의 네모(px)만 그림판에 꽉 차게 그려 옮긴다. 사진에는 벽 TV의 뚫린 자리(HOLE) 대신 안내 그림이 나온다. 렌더 타깃을 새로 만들지 않고, 그림판은 그 품질에서 쓰던 점의 수까지만 잠깐 키운다
 function snap({ x, y, w, h }) {
   if (!renderer || !fl || lost.on) return null; const v = { x: 0, y: 0 }; if (camera.view?.enabled) { v.x = camera.view.offsetX; v.y = camera.view.offsetY; } const k = Math.min(1600 / Math.max(w, h), Math.sqrt(DOTS[settings.quality] / (w * h))), pr = renderer.getPixelRatio(), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-  camera.setViewOffset(innerWidth, innerHeight, v.x + x, v.y + y, w, h); renderer.setSize((c.width + 0.5) / pr, (c.height + 0.5) / pr, false); gfx.draw(); c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  camera.setViewOffset(innerWidth, innerHeight, v.x + x, v.y + y, w, h); renderer.setSize((c.width + 0.5) / pr, (c.height + 0.5) / pr, false); { const k = HOLE.value; HOLE.value = 0; gfx.draw(); HOLE.value = k; } c.getContext('2d').drawImage(renderer.domElement, 0, 0);
   camera.setViewOffset(innerWidth, innerHeight, v.x, v.y, innerWidth, innerHeight); renderer.setSize(innerWidth, innerHeight, false); draw(); audio.play('camera_shutter'); fired('photo'); if (room) fired('photo:' + room.id); if (fl.F.roof) fired('photo:roof'); return c;
 }
 let orb = 0; function orbit(dt) { orb += dt * 0.05; const x = Math.sin(orb) * 3, z = fl.d / 2 - 3.6; camera.position.set(x, 1.9, z); camera.lookAt(x * 0.2, 1.35, 0); }
@@ -440,7 +440,7 @@ G.read = createRead({ G, hud, net, me, people, hidden, audio, scene, camera, lig
 G.look = createLook({ G, hud, me, audio, fired, camera, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.open = createOpen({ G, hud, me, audio, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab });
-G.tv = createTv({ G, camera, net, me, people, hidden, audio, fired, built, soft, quality: () => settings.quality, space: () => space, fl: () => fl, sendNow: () => send(Date.now(), true) });
+G.tv = createTv({ G, camera, net, me, people, hidden, audio, fired, built, soft, quality: () => settings.quality, space: () => space, fl: () => fl, settings, coarse, busy, gl: !!renderer, view: () => view, yaw: () => yaw, sendNow: () => send(Date.now(), true) });
 // 글쇠로 메뉴와 창 고르기. 다른 글쇠 처리(놀이, 폰)를 먼저 보게 맨 뒤에 둔다
 G.pick = createKeypick({ root: $('#hud'), menu: hud.menu, talk: hud.talkPick, closeAll: () => hud.closeAll(), locked: () => aim.locked, ready: () => !!me.prof && !paused && !boards.on, click: (gain) => audio.play('ui_click', { gain: gain || 1 }), chat: { get open() { return hud.chat.open; }, scroll(d) { const l = document.querySelector('.hcList:not([hidden])'); l?.scrollBy({ top: d * l.clientHeight * 0.7 }); } } });
 G.cctv = createCctv({ shade: (x) => gfx.lend(x), scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built, prepare, seatAt, setAt, UP, IA, things: () => [...IA.drops.values()].flatMap((e) => e.b || []), now: () => ({ ph, night, view, lamp, mood }), shut: () => G.play.seeking > 0 });

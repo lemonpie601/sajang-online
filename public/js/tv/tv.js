@@ -1,10 +1,10 @@
 // 벽 화면(TV): 서버가 정한 상태를 받아 두고, 지금 눈에 보이는 화면에만 채널 그림을 그려 올린다.
-// 목록과 규칙은 core.js, 그리는 도구는 kit.js, 채널 그림은 work.js fun.js calm.js, 고르는 창은 remote.js, 유튜브 창은 watch.js 에 있다.
+// 목록과 규칙은 core.js, 그리는 도구는 kit.js, 채널 그림은 work.js fun.js calm.js, 고르는 창은 remote.js, 벽에서 바로 나오는 유튜브는 wall.js 와 reel.js 에 있다.
 // 층을 처음 볼 때 채널 그림 파일을 받고, 사진은 그 화면에 나올 차례가 되어서야 받는다. 서버가 없으면(혼자 보기) 이 창 안에서만 바뀐다.
 import * as THREE from 'three';
 import { CHANNELS, TV, TVS, channelNow, fresh, photoNow, tubeId } from './core.js';
 import { H, INK, PAPER, SILVER, SOFT, W, fill, rr, rrs, star, txt, wide } from './kit.js';
-import { createWallTube } from './walltube.js';
+import { createWall, screenMaterial } from './wall.js';
 import { Avatar } from '../avatar.js';
 import { figure, toast } from '../ui.js';
 import { kst, now as clock } from '../time.js';
@@ -69,19 +69,19 @@ export function createTv(c) {
   function attach(fl) {
     for (const q of fl.tvs || []) { if (!TVS[q.id] || [...views].some((v) => v.off === q.off)) continue;
       const hi = !c.soft && c.quality() === 'high', cv = document.createElement('canvas'), wpx = c.soft ? 512 : SIZE[c.quality()] || 640; cv.width = wpx; cv.height = Math.round(wpx * H / W); const g = (cv.g2 = cv.getContext('2d', { alpha: false })); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = hi ? 4 : 1; if (!hi) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); mesh.material.color.setScalar(0.9); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
-      const v = { id: q.id, fl, w: q.w, h: q.h, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = () => { v.seen = performance.now(); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), screenMaterial(tex)); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
+      const v = { id: q.id, fl, w: q.w, h: q.h, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = (r, sc, cam) => { v.seen = performance.now(); mesh.material.userData.live.value = wall.liveOf(v, cam); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
   }
   function power(v, on) { v.on = on; v.mesh.visible = !!on; v.off.visible = !on; v.due = 0; v.ch = null; }
   function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 1; views.delete(v); }
   // 한 화면(프레임)에 하나만, 가장 늦은 것부터 그린다. 멀리 있으면 드문드문, 보이지 않으면 그리지 않는다
-  function update() {
-    wall.update();
+  function update(dt) {
+    wall.update(dt);
     const now = performance.now(), q = c.quality(), gap = c.soft ? 140 : q === 'high' ? 40 : 85;
     if (now - lastPaint < gap) return;
     const t = clock(), cap = c.soft ? 4 : CAP[q] || 8; let best = null, bestFar = 0;
     for (const v of views) {
-      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; if (wall.covers(v.id) && v.turn > 0) continue; const far = v.mesh.position.distanceTo(camera.position); if (far > 22 && v.turn > 0) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
+      if (v.fl !== c.fl() && c.built.get(v.fl.f) !== v.fl) { drop(v); continue; } const st = all.get(v.id); if (v.on !== st.on) power(v, st.on); if (!st.on || now - v.seen > 300) continue; if (wall.covers(v) && v.turn > 0) continue; const far = v.mesh.position.distanceTo(camera.position); if (far > 22 && v.turn > 0) continue; const ch = what(v.id, shown(v.id), t); if (ch !== v.ch) { v.ch = ch; v.turn = now; v.due = 0; }
       if (now >= v.due && (!best || v.due < best.due)) { best = v; bestFar = far; }
     }
     if (!best) return; lastPaint = now; const d = set?.[best.ch], age = now - best.turn, slow = bestFar > 11 ? 4 : bestFar > 6 ? 2 : 1, tag = t - all.get(best.id).at < TAG + 400; paint(best.cv, best.id, { tag: true, dim: 1 - age / FADE }); best.tex.needsUpdate = true;
@@ -101,7 +101,7 @@ export function createTv(c) {
   let sayT = 0, wallIdSent = null;
   function say(on) { clearInterval(sayT); const id = mine?.id || wallIdSent; if (!id) return; const n = IDS.indexOf(id), tell = () => !net.solo && net.send({ t: 'do', k: 'tubeon', n }); if (on) { tell(); sayT = setInterval(tell, 20_000); } else if (!net.solo) net.send({ t: 'do', k: 'tubeoff', n }); }
   const liveTube = (id) => { const st = all.get(id); return st?.on && st.c === 'tube' && st.y && !hidden.has(st.y.by) ? st.y : null; };
-  const wall = createWallTube({ G, camera, audio, space: c.space, fl: c.fl, views, liveTube, over, length: (s, v, n) => tv.length(s, v, n), sayWatch: (id) => { if (wallIdSent === id) return; if (wallIdSent && !mine) say(0); wallIdSent = id; if (id && !mine) say(1); } });
+  const wall = createWall({ ...c, views, liveTube, over: (y) => over(y, clock()), length: (s, v, n) => tv.length(s, v, n), seat: (id) => { if (wallIdSent === id) return; if (wallIdSent && !mine) say(0); wallIdSent = id; if (id && !mine) say(1); } });
 
   /* ── 바꾸기 ── */
   const spot = (s) => { const v = [...views].find((x) => x.id === s && x.fl === c.fl()); return v ? v.mesh.position : null; };
@@ -128,7 +128,7 @@ export function createTv(c) {
       if (net.solo) { const v = tubeId(url); if (!v) throw new Error('유튜브 영상 주소를 확인해 주세요.'); alone(s, { c: 'tube', y: { v, k: '유튜브 영상', a: '', at: clock(), n: 0, by: me.id, name: me.prof.name } }); return true; }
       await net.api('/api/tube', { method: 'POST', body: { s, url } }); return true;
     },
-    allowWall: (s) => wall.allow(s), toggleMute: () => wall.toggleMute(), setVolume: (v) => wall.setVolume(v), onVolume: (fn) => wall.onVolume(fn), get wallVolume() { return wall.volume; }, get wallMuted() { return wall.muted; }, get wallId() { return wall.activeId; },
+    allowWall: (s) => wall.allow(s), get lean() { return wall.lean; }, get wall() { return wall; }, toggleMute: () => wall.toggleMute(), setVolume: (v) => wall.setVolume(v), onVolume: (fn) => wall.onVolume(fn), get wallVolume() { return wall.volume; }, get wallMuted() { return wall.muted; }, get wallId() { return wall.activeId; },
     async report(by, reason, what) { await net.api('/api/report', { method: 'POST', body: { id: by, reason, ...what } }); G.hide(by, true); poke(); screen?.changed(); },
     // 리모컨 창과 유튜브 창
     async open(s) { try { const m = await import('./remote.js'); load().catch(() => {}); if (me.prof && near(s)) m.open(tv, G, s, (x) => { screen = x; }); } catch (e) { console.error(e); toast('리모컨을 열지 못했어요. 잠시 뒤에 다시 해 주세요.'); } },

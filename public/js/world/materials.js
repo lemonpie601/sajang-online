@@ -35,8 +35,10 @@ const KINDS = {
 };
 // rgb = 전등 빛의 제곱근, a = 주변광 배율(불 끈 방은 낮다).
 // 층마다 미리 계산한 '조명 지도'. 위에서 본 평면에 전등 빛을 벽에 막히게 칠해 두고, 모든 재질이 제 자리의 빛을 읽는다.
-// 빛 번짐을 그릴 때만 1. 스스로 빛나는 재질이 투명도 자리에 제 밝기를 적는다 (fx.js)
+// 빛 번짐을 그릴 때만 1. 스스로 빛나는 재질이 투명도 자리에 '나는 빛이다'(0.94)라고 적는다 (fx.js). 0은 벽 TV의 뚫린 자리라서 쓰지 않는다
 export const GLOW = { value: 0 };
+// 벽 TV에서 진짜 영상이 나오는 동안 1. TV 면을 투명하게 그려서, 그림판 밑에 깔린 재생기가 그 자리로 보인다 (tv/wall.js)
+export const HOLE = { value: 0 };
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
 export const LF = { uLF: { value: blank }, uLFr: { value: new THREE.Vector4(0, 0, 1, 1) }, uLFk: { value: 1 }, uLFh: { value: 3 }, uSunD: { value: blank }, uSunM: { value: new THREE.Matrix4() }, uSunC: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uFl: { value: blank }, uFlB: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlK: { value: 0 }, uNear: { value: new THREE.Vector4() } }; // uNear: 3인칭에서 보는 사람의 가슴 자리와 켬(w)
 Object.defineProperty(LF, 'none', { value: blank });
@@ -74,7 +76,7 @@ export const MODE = { lite: false, fine: false };
 export function material(kind) {
   if (matCache.has(kind)) return matCache.get(kind);
   const s = KINDS[kind]; if (!s) throw new Error('없는 재질: ' + kind); let m;
-  if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; m.onBeforeCompile = (q) => { q.uniforms.uGlow = GLOW; q.fragmentShader = 'uniform float uGlow;\n' + q.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1. - uGlow;'); }; m.customProgramCacheKey = () => 'glow'; }
+  if (s.glow) { m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.userData.glow = s.glow; m.onBeforeCompile = (q) => { q.uniforms.uGlow = GLOW; q.fragmentShader = 'uniform float uGlow;\n' + q.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1. - uGlow * .06;'); }; m.customProgramCacheKey = () => 'glow'; }
   else if (MODE.lite) {
     const t = s.leaf ? tex(kind, true) : s.tex ? tex(s.tex) : kind === 'mirror' ? sheen() : {}, o = { vertexColors: true, map: t.map || null };
     if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }
