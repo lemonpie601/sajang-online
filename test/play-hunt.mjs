@@ -28,8 +28,8 @@ await check('자리 목록', () => {
   const hints = new Set();
   for (const [f, list] of Object.entries(SPOTS)) {
     assert.ok(list.length >= min[f], f);
-    for (const [x, y, z, hint] of list) {
-      for (const v of [x, y]) assert.ok(Number.isInteger(v) && v > 2200 && v < 5800, `${f} ${x},${y}`);
+    for (const [x, y, z, hint] of list) { // 1층은 정문 로비만큼 앞으로 더 나가 있다
+      for (const v of [x, y]) assert.ok(Number.isInteger(v) && v > 2200 && v < (f === '1F' ? 6090 : 5800), `${f} ${x},${y}`);
       assert.ok(z >= 0 && z <= 120);
       assert.match(hint, /[가-힣].*[.]$/);
       hints.add(hint);

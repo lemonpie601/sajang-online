@@ -56,6 +56,8 @@ const lift = (x, side) => ({ x, side });
 export const FLOORS = {
   '1F': {
     title: '공용시설', en: 'LOBBY & COMMON FACILITIES', b: [328, 153, 1510, 916], h: 3.3, start: [862, 850], out: 1,
+    // 천장이 높은 정문 로비(world/hall.js). rects 는 안쪽 홀, 바깥 홀 차례
+    hall: { T: 7.2, south: 1262, gate: 916, x: 862, rects: [[503, 616, 1231, 916], [438, 916, 1286, 1262]], cols: [650, 1074], cols2: 1216, desk: 1078 },
     rooms: [
       { id: 'store', name: '사내 편의점', en: 'CONVENIENCE STORE', r: [328, 153, 637, 416], cut: [328, 392, 505, 420], f: 'tileGrey', w: 'store', amb: 'small', lamp: 'cool', pal: 'forest' },
       { id: 'cafe', name: '사내 카페', en: 'COMPANY CAFE', r: [637, 153, 957, 440], cut: [637, 416, 697, 440], f: 'wood', w: 'cafe', c: 'dark', amb: 'office', lamp: 'warm', sound: 'cafe', pal: 'forest' },
@@ -68,13 +70,13 @@ export const FLOORS = {
       { id: 'facility', name: '관리실', en: 'FACILITY', r: [1231, 710, 1405, 916], f: 'epoxy', w: 'service', amb: 'small', lamp: 'cool' },
       { id: 'closet', name: '청소 도구실', en: 'JANITOR', r: [697, 416, 1030, 470], cut: [697, 416, 957, 440], f: 'concreteFloor', w: 'service', amb: 'small', lamp: 'cool' },
       { id: 'board', name: '사내 게시판', en: 'NOTICE BOARD', r: [328, 574, 503, 697], f: 'marble', w: 'lobby', amb: 'lobby', lamp: 'warm' },
-      { id: 'vestibule', name: '출입 게이트', en: 'SECURITY GATE', r: [752, 838, 972, 916], f: 'marble', w: 'lobby', amb: 'lobby', lamp: 'grand' },
+      { id: 'atrium', name: '정문 로비', en: 'GRAND LOBBY', r: [438, 916, 1286, 1262], f: 'marble', w: 'lobby', amb: 'lobby', lamp: 'grand' },
       { id: 'lobby', name: '로비', en: 'LOBBY', r: [328, 153, 1510, 916], f: 'marble', w: 'lobby', amb: 'lobby', lamp: 'grand' },
     ],
     walls: [
       [328, 153, 1510, 153, { ext: 1, ops: [['window', 985, 1060], ['window', 1140, 1215]] }],
-      [328, 916, 1510, 916, { ext: 1, ops: [['window', 480, 700, { sill: 0.35 }], ['glass', 752, 796], ['auto', 796, 928], ['glass', 928, 972], ['window', 1024, 1210, { sill: 0.35 }], ['window', 1268, 1350]] }],
-      [752, 838, 752, 916, { ops: [['glass', 844, 910]] }], [972, 838, 972, 916, { ops: [['glass', 844, 910]] }], [752, 838, 972, 838, { ops: [['gate', 758, 966]] }],
+      [328, 916, 438, 916, { ext: 1 }], [1231, 916, 1286, 916], [1286, 916, 1510, 916, { ext: 1, ops: [['window', 1312, 1386]] }],
+      [438, 916, 438, 1262, { ext: 1, hall: 1 }], [1286, 916, 1286, 1262, { ext: 1, hall: 1 }], [438, 1262, 1286, 1262, { ext: 1, hall: 1, ops: [['auto', 624, 711], ['auto', 801, 923], ['auto', 1013, 1100]] }],
       [328, 153, 328, 916, { ext: 1, ops: [['window', 300, 330, { sill: 1.5 }], ['window', 418, 462, { sill: 1.75, frost: 1 }], ['window', 510, 552, { sill: 1.75, frost: 1 }], ['window', 610, 670]] }],
       [1510, 153, 1510, 916, { ext: 1, ops: [['window', 350, 392], ['window', 500, 580]] }],
       [637, 153, 637, 416], [957, 153, 957, 440], [1305, 153, 1305, 376],
@@ -90,16 +92,18 @@ export const FLOORS = {
       [697, 440, 697, 470], [1030, 416, 1030, 470],
     ],
     // 흰 대리석에 박은 검은 돌 줄: 라운지 테두리와 입구에서 데스크까지
-    inlay: [['marbleDark', [510, 728, 1222, 734], [510, 902, 1222, 908], [510, 734, 516, 902], [1216, 734, 1222, 902], [768, 734, 774, 902], [950, 734, 956, 902]]],
+inlay: [['marbleDark', [510, 728, 1222, 734], [510, 866, 1222, 872], [510, 734, 516, 866], [1216, 734, 1222, 866], [452, 952, 1272, 958], [452, 1222, 1272, 1228], [452, 958, 458, 1222], [1266, 958, 1272, 1222], [672, 958, 678, 1222], [1046, 958, 1052, 1222]]],
     shaft: { r: [697, 470, 1030, 616], cabs: [814, 913], door: 'S', at: 616 },
     props: [
-      ['receptionDesk', 863, 706, 0], ['officeChair', 815, 672, 0, { col: '#1d1e21' }], ['officeChair', 915, 672, 0, { col: '#1d1e21' }],
+      ['receptionDesk', 566, 1078, 90], ['officeChair', 531, 1034, 90, { col: '#1d1e21' }], ['officeChair', 531, 1126, 90, { col: '#1d1e21' }],
       ['plantPot', 668, 560, 0, { h: 2.1, kind: 0, water: 1 }], ['plantPot', 1058, 560, 0, { h: 2.1, kind: 1 }],
       ['rug', 609, 797, 0, { w: 4.6, d: 3.1, col: '#4a4b50' }], ['sofa', 603, 742, 0, { w: 2.5, col: '#1f2023' }], ['armchair', 536, 800, 90, { col: '#48614b' }], ['coffeeTable', 609, 800, 0, { w: 1.5, d: 0.75, kind: 'marble' }], ['sofa', 688, 800, -90, { w: 1.9, seats: 2, col: '#1f2023' }],
       ['rug', 1106, 797, 0, { w: 4.6, d: 3.1, col: '#4a4b50' }], ['sofa', 1110, 742, 0, { w: 2.5, col: '#1f2023' }], ['armchair', 1179, 800, -90, { col: '#48614b' }], ['coffeeTable', 1106, 800, 0, { w: 1.5, d: 0.75, kind: 'marble' }], ['sofa', 1027, 800, 90, { w: 1.9, seats: 2, col: '#1f2023' }],
-      ['plantPot', 466, 880, 0, { h: 1.9, kind: 3 }], ['plantPot', 1198, 880, 0, { h: 1.9, kind: 3, water: 1 }], ['rug', 862, 884, 0, { w: 5.4, d: 1.6, col: '#2c2d31' }], ['umbrellaStand', 770, 898, 0],
+      ['plantPot', 466, 880, 0, { h: 1.9, kind: 3 }], ['plantPot', 1198, 880, 0, { h: 1.9, kind: 3, water: 1 }], ['rug', 862, 1243, 0, { w: 14, d: 0.9, col: '#2c2d31' }], ['umbrellaStand', 740, 1246, 0],
+      // 정문 로비의 손님 자리
+      ['rug', 1176, 1086, 0, { w: 4.8, d: 4.4, col: '#4a4b50' }], ['sofa', 1236, 1086, -90, { w: 3.4, seats: 4, col: '#1f2023' }], ['sofa', 1176, 1022, 0, { w: 2.5, col: '#1f2023' }], ['sofa', 1176, 1150, 180, { w: 2.5, col: '#1f2023' }], ['coffeeTable', 1170, 1086, 0, { w: 1.5, d: 0.9, kind: 'marble' }],
       ['noticeBoard', 417, 579, 0, { w: 4.2 }], ['plantPot', 358, 672, 0, { h: 1.5, kind: 1 }], ['bench', 410, 684, 180, { w: 2 }],
-      ['vending', 1286, 560, -90, { kind: 0 }], ['vending', 1286, 600, -90, { kind: 1, seed: 4 }], ['trashBins', 1297, 520, -90], ['floorLamp', 742, 740, 0], ['floorLamp', 975, 740, 0],
+      ['vending', 1286, 560, -90, { kind: 0 }], ['vending', 1286, 600, -90, { kind: 1, seed: 4 }], ['trashBins', 1297, 520, -90],
       ['frame', 719, 622, 0, { w: 0.9, h: 0.65, kind: 3 }], ['frame', 1010, 622, 0, { w: 0.9, h: 0.65, kind: 1 }], ['extinguisher', 447, 762, 90], ['extinguisher', 1222, 790, -90], ['fireAlarm', 508, 505, 90],
       ['storeCounter', 368, 222, 90, { l: 3, w: 0.95 }], ['storeShelf', 466, 198, 0, { w: 2.4, seed: 1 }], ['storeShelf', 552, 198, 0, { w: 2.4, seed: 2 }], ['storeShelf', 460, 264, 0, { w: 2.1, seed: 3 }], ['storeShelf', 548, 264, 0, { w: 2.1, seed: 4 }],
       ['storeFridge', 619, 205, -90, { w: 2.4, seed: 5 }], ['storeFridge', 619, 291, -90, { w: 2.4, seed: 9 }], ['iceFreezer', 460, 326, 0], ['ramenBar', 344, 336, 90], ['basketStack', 565, 400, 0], ['frame', 334, 281, 90, { w: 0.7, h: 0.9, kind: 1 }],
@@ -115,14 +119,14 @@ export const FLOORS = {
       ['ledTicker', 863.5, 616, 0], ['luckyCat', 379, 201, 90, { up: 0.95 }], ['punchBag', 980, 222, 0],
       ['fishTank', 450.4, 826, 90], ['ceilingFan', 797, 350, 0, { ceil: 1 }], ['ceilingFan', 1165.8, 301.7, 0, { ceil: 1 }],
       // 청소기 길은 간부가 서는 자리(npc.js)와 문 앞을 비켜 간다
-      ['robotVac', 445, 783, 90, { from: [445, 783], s: 34 / 1182, period: 360, path: [[486, 783], [486, 866], [712, 866], [712, 795], [960, 795], [960, 768], [775, 768], [775, 795], [712, 795], [712, 888], [504, 888], [504, 700], [690, 700], [690, 678], [520, 678], [520, 656], [690, 656], [690, 634], [486, 634], [486, 783]] }],
-      ['wallClock', 641, 372, 90, { y: 2.35, r: 0.2 }], ['wallMirror', 697, 503, -90, { w: 1.4, h: 2, y: 0.2, text: '용모 단정' }], ['wallMirror', 1231, 842, -90, { w: 1.1, h: 1.9, y: 0.25, text: '출근 전 표정 점검', kind: 'clean' }], ['cctv', 470, 870, 45, { ceil: 1 }], ['cctv', 1200, 740, -45, { ceil: 1 }], ['exitSign', 862, 880, 180, { ceil: 1 }], ['exitSign', 470, 722, 90, { ceil: 1, dir: 0 }],
+      ['robotVac', 445, 783, 90, { from: [445, 783], s: 34 / 1182, period: 360, path: [[486, 783], [486, 866], [712, 866], [712, 795], [960, 795], [960, 768], [775, 768], [775, 795], [712, 795], [712, 868], [504, 868], [504, 700], [690, 700], [690, 678], [520, 678], [520, 656], [690, 656], [690, 634], [486, 634], [486, 783]] }],
+      ['wallClock', 641, 372, 90, { y: 2.35, r: 0.2 }], ['wallMirror', 697, 503, -90, { w: 1.4, h: 2, y: 0.2, text: '용모 단정' }], ['wallMirror', 1231, 842, -90, { w: 1.1, h: 1.9, y: 0.25, text: '출근 전 표정 점검', kind: 'clean' }], ['cctv', 484, 880, 45, { ceil: 1 }], ['cctv', 1252, 690, -45, { ceil: 1 }], ['exitSign', 470, 722, 90, { ceil: 1, dir: 0 }],
     ],
     acts: [
       { x: 795, y: 262, label: '음료 받기', type: 'items', items: ['americano', 'latte', 'cocoa', 'tea'], sfx: 'coffee_pour', r: 1.4 }, { x: 741, y: 252, label: '커피 내리기', type: 'coffee', items: ['americano', 'latte', 'cocoa'], sfx: 'coffee_pour', r: 1.1 }, { x: 847, y: 254, label: '진열장에서 간식 고르기', type: 'items', items: ['cake', 'bread', 'tea'], sfx: 'cup', r: 1.1 },
       { x: 400, y: 222, label: '계산대에서 간식 사기', type: 'items', items: ['gimbap', 'saltyrice', 'noodle', 'icecream', 'candy', 'milk'], sfx: 'register_beep', r: 1.4 }, { x: 596, y: 248, label: '냉장고에서 음료 고르기', type: 'items', items: ['water', 'cola', 'juice', 'milk'], sfx: 'plastic_rustle', r: 1.2 }, { x: 460, y: 350, label: '아이스크림 고르기', type: 'items', items: ['icecream'], sfx: 'plastic_rustle', r: 0.95 }, { x: 370, y: 336, label: '컵라면 끓이기', type: 'items', items: ['noodle'], sfx: 'cup', r: 1.1 },
-      { x: 776, y: 886, label: '우산 꺼내기', type: 'items', items: ['umbrella'], sfx: 'plastic_rustle', r: 1 }, { x: 1131, y: 262, label: '탁자 위 물건 집기', type: 'items', items: ['beardoll', 'book', 'candy'], sfx: 'plastic_rustle', r: 1.3 }, { x: 1330, y: 738, label: '비품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen'], sfx: 'plastic_rustle', r: 1.2 },
-      { x: 863, y: 748, label: '출입증 확인', type: 'pass', r: 1.6 }, { x: 862, y: 792, label: '퇴근하기', type: 'exit', r: 1.1 },
+      { x: 740, y: 1232, label: '우산 꺼내기', type: 'items', items: ['umbrella'], sfx: 'plastic_rustle', r: 1 }, { x: 1131, y: 262, label: '탁자 위 물건 집기', type: 'items', items: ['beardoll', 'book', 'candy'], sfx: 'plastic_rustle', r: 1.3 }, { x: 1330, y: 738, label: '비품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen'], sfx: 'plastic_rustle', r: 1.2 },
+      { x: 608, y: 1078, label: '출입증 확인', type: 'pass', r: 1.6 }, { x: 862, y: 1226, label: '퇴근하기', type: 'exit', r: 1.1 },
     ],
   },
 

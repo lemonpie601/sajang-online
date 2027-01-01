@@ -8,6 +8,7 @@ import { PROPS } from './props.js';
 import { LIFE, DESKS } from './life.js';
 import { HANGS, DESK_PAL } from './props_life.js';
 import { bases } from '../look/plan.js';
+import { buildHall, hallFront } from './hall.js';
 import { RAW, isGoods, toneOf, woodOnly } from './tone.js';
 
 export const WIDTH = 34; // 건물 가로(m)
@@ -47,23 +48,6 @@ function doorLeaf(kind, w, h) {
   return leafMesh(`${kind}|${w.toFixed(2)}|${h}`, (b) => {
     // 경첩이 원점, 문은 +X 쪽
     const cx = w / 2, T = 0.042;
-    if (kind === 'gate') {
-      // 공항 e-Gate 풀사이즈 강화유리 스윙 도어: 스테인리스 힌지 클램프 + 투명 강화유리 + 공항 안전 띠
-      b.box('glass:#d8eef9', Math.max(0.08, w - 0.03), h, 0.014, cx + 0.015, 0, 0);
-      b.box('chrome:#d5d9df', 0.06, h * 0.22, 0.038, 0.03, h * 0.14, 0, { r: 0.004 });
-      b.box('chrome:#d5d9df', 0.06, h * 0.22, 0.038, 0.03, h * 0.62, 0, { r: 0.004 });
-      b.box('chrome:#cfd4da', w, 0.016, 0.02, cx, h - 0.008, 0);
-      b.box('chrome:#cfd4da', 0.014, h, 0.018, w - 0.007, 0, 0);
-      b.decal(Math.max(0.12, w - 0.08), 0.22, (g, W, H) => {
-        g.fillStyle = 'rgba(255,255,255,.88)';
-        g.fillRect(0, H * 0.26, W, H * 0.16);
-        g.fillStyle = 'rgba(56,189,248,.92)';
-        g.fillRect(0, H * 0.52, W, H * 0.1);
-        g.fillStyle = 'rgba(255,255,255,.55)';
-        g.fillRect(0, H * 0.7, W, H * 0.08);
-      }, cx + 0.01, h * 0.56, 0.0085, { ppm: 160 });
-      return;
-    }
     if (kind === 'glass' || kind === 'auto') { const M = 'gloss:#1f2023'; b.box('glass:#e2e8ec', w - 0.08, h - 0.16, 0.012, cx, 0.1, 0); b.box(M, w, 0.1, T, cx, 0, 0); b.box(M, w, 0.06, T, cx, h - 0.06, 0); for (const x of [0.02, w - 0.02]) b.box(M, 0.04, h, T, x, 0, 0); if (kind === 'glass') for (const s of [-1, 1]) { b.cyl('metal:#c4c7ca', 0.014, 0.014, 0.9, w - 0.12, 0.65, s * 0.055, { seg: 10 }); for (const y of [0.72, 1.46]) b.cyl('metal:#c4c7ca', 0.008, 0.008, 0.05, w - 0.12, y, s * 0.03, { rx: HP, seg: 6 }); } b.decal(w - 0.1, 0.12, (g, W, H) => { g.fillStyle = 'rgba(235,240,238,.75)'; for (let i = 0; i < W; i += 14) g.fillRect(i, H * 0.3, 7, H * 0.4); }, cx, 1.15, 0.008, { ppm: 100 }); return; }
     if (kind === 'steel' || kind === 'double') { const M = 'paint:#5b5e64'; b.box(M, w, h, T, cx, 0, 0, { r: 0.003 }); for (const s of [-1, 1]) { b.box('paint:#3c3e43', 0.22, 0.62, 0.006, w * 0.66, 1.22, s * (T / 2 + 0.002)); b.box('glassDark:#b4bcc4', 0.17, 0.57, 0.008, w * 0.66, 1.245, s * (T / 2 + 0.004)); b.box('metal:#a9adb0', w - 0.1, 0.24, 0.003, cx, 0.03, s * (T / 2 + 0.001)); } handle(b, w - 0.08, T / 2); b.box('metal:#8d9194', 0.24, 0.05, 0.05, 0.18, h - 0.12, T / 2 + 0.025); return; }
     const M = kind === 'exec' ? 'timber:#252527' : 'timber:#323235', D = kind === 'exec' ? 'chrome:#c4c8cd' : 'chrome:#c4c8cd'; b.box(M, w, h, T, cx, 0, 0, { r: 0.003, rz: 0 });
@@ -75,9 +59,9 @@ function doorLeaf(kind, w, h) {
 export function buildFloor(f, o) { const g = buildSteps(f, o); for (;;) { const r = g.next(); if (r.done) return r.value; } }
 // 한 번에 다 지으면 화면이 멈추므로 조금씩 나눠 짓는다
 export function* buildSteps(f, { logo = null } = {}) {
-  const { F, x: X, z: Z, S, d } = planOf(f), b = new Batch(), sk = new Batch(), H = F.h, palAt = (px, py) => roomPx(F, px, py)?.pal || (F.roof ? 'deck' : 'hall'), doors = [], ramps = [], fronts = []; const RX = (r) => [X(r[0]), Z(r[1]), X(r[2]), Z(r[3])];
+  const { F, x: X, z: Z, S, d: d0 } = planOf(f), HL = F.hall, d = HL ? Z(HL.south) * 2 : d0, tallAt = (px, py) => !!HL && HL.rects.some((r) => inside(r, px, py)), noTall = (l) => (HL ? HL.rects.reduce((a, r) => a.flatMap((q) => cutRect(q, r)), l) : l), b = new Batch(), sk = new Batch(), H = F.h, palAt = (px, py) => roomPx(F, px, py)?.pal || (F.roof ? 'deck' : 'hall'), doors = [], ramps = [], fronts = []; const RX = (r) => [X(r[0]), Z(r[1]), X(r[2]), Z(r[3])];
   const roomAt = (x, z) => roomPx(F, x / S + (F.b[0] + F.b[2]) / 2, z / S + (F.b[1] + F.b[3]) / 2);
-  const shaftW = RX(F.shaft.r), inShaft = (x, z) => x > shaftW[0] && x < shaftW[2] && z > shaftW[1] && z < shaftW[3], out = (x, z) => x < X(F.b[0]) || x > X(F.b[2]) || z < Z(F.b[1]) || z > Z(F.b[3]);
+  const shaftW = RX(F.shaft.r), inShaft = (x, z) => x > shaftW[0] && x < shaftW[2] && z > shaftW[1] && z < shaftW[3], out = (x, z) => !(HL && tallAt(x / S + (F.b[0] + F.b[2]) / 2, z / S + (F.b[1] + F.b[3]) / 2)) && (x < X(F.b[0]) || x > X(F.b[2]) || z < Z(F.b[1]) || z > Z(F.b[3]));
   const styleAt = (x, z) => { if (inShaft(x, z)) return null; if (out(x, z)) return 'out'; const r = roomAt(x, z); if (!r) return 'out'; if (r.open) return 'out'; if (r.stair) return null; return WALLS[r.w] || WALLS.corridor; };
   const edgesX = [...new Set(F.rooms.flatMap((r) => [X(r.r[0]), X(r.r[2])]))], edgesZ = [...new Set(F.rooms.flatMap((r) => [Z(r.r[1]), Z(r.r[3])]))];
 
@@ -98,7 +82,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   const boxA = (ax, mat, u, w, y, h, c, t, o) => (ax === 'x' ? b.box(mat, w, h, t, u, y, c, o) : b.box(mat, t, h, w, c, y, u, o));
   const hit = (ax, a, e, c, t, y, h, o = {}) => (ax === 'x' ? b.collide(e - a, t, (a + e) / 2, c, { y, h, wall: 1, ...o }) : b.collide(t, e - a, c, (a + e) / 2, { y, h, wall: 1, ...o }));
 
-  for (const [x0, y0, x1, y1, o = {}] of F.walls) { yield;
+  for (const [x0, y0, x1, y1, o = {}] of F.walls) { yield; if (o.hall) continue; // hall.js 가 짓는 벽
     const ax = y0 === y1 ? 'x' : 'z', c = ax === 'x' ? Z(y0) : X(x0), t = o.ext ? 0.3 : 0.16, ext = o.ext ? 0.15 : 0.08, A = (ax === 'x' ? X(x0) : Z(y0)) - ext, E = (ax === 'x' ? X(x1) : Z(y1)) + ext, T = ax === 'x' ? X : Z;
     const ops = (o.ops || []).map(([k, a, e, q = {}]) => ({ k, a: T(a), e: T(e), ...q })).sort((p, q) => p.a - q.a); let u = A;
     const solid = (a, e, y, top, corner = [false, false]) => { for (const s of [-1, 1]) face(ax, c, a, e, y, top, s, t, corner); };
@@ -106,108 +90,8 @@ export function* buildSteps(f, { logo = null } = {}) {
       const e = p ? p.a : E; if (e - u > 0.01) { solid(u, e, 0, H, [u === A, e === E]); hit(ax, u, e, c, t, 0, H + 3); }
       if (!p) break; u = p.e; const W = p.e - p.a, mid = (p.a + p.e) / 2, FR = 'gloss:#1d1e21';
       const jamb = (y, h, mat, dep = t + 0.03) => { for (const q of [p.a, p.e]) boxA(ax, mat, q + (q === p.a ? 0.03 : -0.03), 0.06, y, h, c, dep, { r: 0.004 }); };
-      if (p.k === 'door' || p.k === 'arch' || p.k === 'auto' || p.k === 'gate') {
+      if (p.k === 'door' || p.k === 'arch' || p.k === 'auto') {
         const h = p.k === 'door' ? DOOR_H : 2.5;
-        if (p.k === 'gate') {
-          // 공항식 터미널 보안 게이트: 위쪽은 두꺼운 벽 대신 탁 트인 유리 트랜섬 + 매달린 갠트리 아치와 통로 번호판(01~04)
-          hit(ax, p.a, p.e, c, t, h, H - h + 3, { glass: 1 });
-          jamb(0, H, 'chrome:#c8ccd2', t + 0.02);
-          boxA(ax, 'gloss:#14161a', mid, W, h - 0.18, 0.28, c, 0.24, { r: 0.008 });
-          boxA(ax, 'chrome:#d5d9df', mid, W + 0.02, h - 0.19, 0.022, c, 0.26);
-          boxA(ax, 'chrome:#d5d9df', mid, W + 0.02, h + 0.09, 0.022, c, 0.26);
-          boxA(ax, 'glass:#d6e2e8', mid, W - 0.08, h + 0.11, Math.max(0.05, H - h - 0.12), c, 0.014);
-          boxA(ax, 'metal:#8d9093', mid, W, 0, 0.01, c, 0.18);
-          const inner = W - 0.12, lanes = Math.max(2, Math.min(4, Math.floor(inner / 1.25))), pw = 0.24, pd = 1.38, ph = 1.04, laneW = (inner - (lanes + 1) * pw) / lanes, flapH = 1.22;
-          // 갠트리 양면 상단 메인 헤더 + 각 통로 바로 위 01~04 게이트 번호판
-          for (const sd of [-1, 1]) {
-            const gz = c + sd * 0.128, gry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP;
-            b.at(ax === 'x' ? mid : gz, h - 0.04, ax === 'x' ? gz : mid, gry, () => {
-              b.decal(W - 0.24, 0.22, (g2, ww, hh) => {
-                g2.fillStyle = '#101319'; g2.fillRect(0, 0, ww, hh);
-                g2.fillStyle = '#38bdf8'; g2.fillRect(0, hh - 4, ww, 4);
-                g2.fillStyle = '#94a3b8'; g2.textAlign = 'left'; g2.textBaseline = 'middle';
-                g2.font = `700 ${Math.round(hh * 0.22)}px ${FONT}`;
-                g2.fillText('SAJANG TERMINAL · AUTOMATED ID GATE', 18, hh * 0.28);
-                g2.fillStyle = '#f8fafc'; g2.font = `800 ${Math.round(hh * 0.34)}px ${FONT}`;
-                g2.fillText(sd > 0 ? '출근 보안 검색대 · 사원증을 태그해 주세요' : '로비 출구 게이트 · 사원증 태그', 18, hh * 0.68);
-                g2.fillStyle = '#22c55e'; g2.textAlign = 'right'; g2.font = `800 ${Math.round(hh * 0.28)}px ${FONT}`;
-                g2.fillText('AUTO GATE OPEN', ww - 18, hh * 0.52);
-              }, 0, 0, 0.004, { ppm: 260, glow: 1 });
-            });
-          }
-          // 스테인리스 공항 e-Gate 본체 기둥 (5개) + 양면 RFID 태그 패드 + 전면 화살표 LED
-          for (let i = 0; i <= lanes; i++) {
-            const u = p.a + 0.06 + pw / 2 + i * (pw + laneW), px = ax === 'x' ? u : c, pz = ax === 'x' ? c : u;
-            b.at(px, 0, pz, ax === 'x' ? 0 : HP, () => {
-              b.box('gloss:#181a1f', pw - 0.02, 0.07, pd - 0.04, 0, 0, 0);
-              b.box('chrome:#d4d8de', pw, ph - 0.12, pd, 0, 0.07, 0, { r: 0.024 });
-              b.box('gloss:#14161a', pw - 0.045, ph - 0.24, pd - 0.14, 0, 0.14, 0, { r: 0.012 });
-              b.box('gloss:#0f1115', pw + 0.012, 0.055, pd + 0.02, 0, ph - 0.055, 0, { r: 0.018 });
-              b.box('glow:#38bdf8', pw + 0.006, 0.012, pd - 0.16, 0, 0.072, 0);
-              for (const sd of [-1, 1]) {
-                // 상단 사원증 RFID 리더기
-                b.box('gloss:#0f172a', pw - 0.05, 0.016, 0.22, 0, ph - 0.002, sd * (pd / 2 - 0.16), { r: 0.004 });
-                b.decal(pw - 0.07, 0.18, (g2, ww, hh) => {
-                  g2.fillStyle = '#0f172a'; g2.fillRect(0, 0, ww, hh);
-                  g2.strokeStyle = '#38bdf8'; g2.lineWidth = 5; g2.strokeRect(8, 8, ww - 16, hh - 16);
-                  g2.fillStyle = '#e0f2fe'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-                  g2.font = `900 ${Math.round(ww * 0.28)}px ${FONT}`; g2.fillText('ID', ww / 2, hh * 0.36);
-                  g2.fillStyle = '#38bdf8'; g2.font = `800 ${Math.round(ww * 0.18)}px ${FONT}`; g2.fillText('TAG', ww / 2, hh * 0.7);
-                }, 0, ph + 0.015, sd * (pd / 2 - 0.16), { rx: -HP, ppm: 360, glow: 1 });
-                // 진입 LED 화살표
-                b.at(0, 0.74, sd * (pd / 2 + 0.004), sd > 0 ? 0 : Math.PI, () => {
-                  b.decal(pw - 0.06, 0.2, (g2, ww, hh) => {
-                    g2.fillStyle = '#0b0e14'; g2.fillRect(0, 0, ww, hh);
-                    g2.fillStyle = '#22c55e'; g2.beginPath(); g2.moveTo(ww / 2, hh * 0.16); g2.lineTo(ww * 0.82, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.86); g2.lineTo(ww * 0.38, hh * 0.86); g2.lineTo(ww * 0.38, hh * 0.54); g2.lineTo(ww * 0.18, hh * 0.54); g2.closePath(); g2.fill();
-                  }, 0, 0, 0.004, { ppm: 280, glow: 1 });
-                });
-              }
-              b.collide(pw + 0.02, pd, 0, 0, { h: 1.08 });
-            });
-          }
-          // 4개 통로: 상단 통로 번호판(01~04) + 양쪽 강화유리 스윙 도어 + 상태 LED 바
-          for (let j = 0; j < lanes; j++) {
-            const lu0 = p.a + 0.06 + pw + j * (pw + laneW), lu1 = lu0 + laneW, lu = (lu0 + lu1) / 2, wingW = laneW / 2 - 0.018;
-            const num = String(j + 1).padStart(2, '0');
-            for (const sd of [-1, 1]) {
-              const sz = c + sd * 0.08, sry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP;
-              b.at(ax === 'x' ? lu : sz, h - 0.41, ax === 'x' ? sz : lu, sry, () => {
-                for (const rx of [-0.14, 0.14]) b.cyl('chrome:#cfd4da', 0.008, 0.008, 0.05, rx, 0.19, 0, { seg: 8 });
-                b.box('gloss:#14161a', 0.46, 0.2, 0.024, 0, 0, 0, { r: 0.005 });
-                b.decal(0.42, 0.17, (g2, ww, hh) => {
-                  g2.fillStyle = '#0f172a'; g2.fillRect(0, 0, ww, hh);
-                  g2.fillStyle = '#22c55e'; g2.fillRect(0, 0, 8, hh);
-                  g2.fillStyle = '#f8fafc'; g2.textBaseline = 'middle'; g2.textAlign = 'left';
-                  g2.font = `900 ${Math.round(hh * 0.56)}px ${FONT}`; g2.fillText(num, 18, hh * 0.52);
-                  g2.fillStyle = '#38bdf8'; g2.textAlign = 'right'; g2.font = `800 ${Math.round(hh * 0.28)}px ${FONT}`;
-                  g2.fillText('GATE', ww - 14, hh * 0.34);
-                  g2.fillStyle = '#4ade80'; g2.font = `800 ${Math.round(hh * 0.3)}px ${FONT}`;
-                  g2.fillText('↓ OPEN', ww - 14, hh * 0.72);
-                }, 0, 0.1, 0.0135, { ppm: 360, glow: 1 });
-              });
-            }
-            const g = new THREE.Group();
-            const ledMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
-            const ledGeo = new THREE.BoxGeometry(0.02, 0.018, pd - 0.38);
-            for (const s of [-1, 1]) {
-              const bar = new THREE.Mesh(ledGeo, ledMat);
-              const bu = lu + s * (laneW / 2 + 0.008);
-              bar.position.set(ax === 'x' ? bu : c, ph + 0.008, ax === 'x' ? c : bu);
-              if (ax !== 'x') bar.rotation.y = HP;
-              g.add(bar);
-            }
-            const door = { x: ax === 'x' ? lu : c, z: ax === 'x' ? c : lu, ax, w: laneW, kind: 'gate', open: 0, want: 0, lock: null, card: true, leaves: [], ledMat, unlockedUntil: 0, id: doors.length };
-            for (let i = 0; i < 2; i++) {
-              const hinge = new THREE.Group(), m = doorLeaf('gate', wingW, flapH);
-              const pos = i ? lu1 - 0.008 : lu0 + 0.008;
-              hinge.position.set(ax === 'x' ? pos : c, 0.08, ax === 'x' ? c : pos);
-              hinge.rotation.y = (ax === 'x' ? 0 : -HP) + (i ? Math.PI : 0);
-              hinge.add(m); g.add(hinge);
-              door.leaves.push({ hinge, base: hinge.rotation.y, pos: hinge.position.clone(), sign: i ? -1 : 1, lw: wingW });
-            }
-            b.dynamic.push(g); doors.push(door);
-          }
-        } else {
         solid(p.a, p.e, h, H); flat(b, 'plaster:#d4d5d8', ...(ax === 'x' ? [p.a, c - t / 2, p.e, c + t / 2] : [c - t / 2, p.a, c + t / 2, p.e]), h, false, 0.8); hit(ax, p.a, p.e, c, t, h, H - h + 3);
         const wood = p.k === 'arch' ? 'chrome:#b9bdc3' : p.kind === 'wood' ? 'timber:#1f1f21' : p.kind === 'exec' ? 'timber:#1b1b1d' : FR; jamb(0, h, wood); boxA(ax, wood, mid, W, h - 0.06, 0.06, c, t + 0.03, { r: 0.004 }); if (p.k !== 'arch') boxA(ax, 'metal:#8d9093', mid, W, 0, 0.012, c, 0.12);
         if (p.k !== 'arch') {
@@ -215,12 +99,11 @@ export function* buildSteps(f, { logo = null } = {}) {
           for (let i = 0; i < (two ? 2 : 1); i++) { const hinge = new THREE.Group(), m = doorLeaf(kind, lw, h - 0.075); const pos = i ? p.e - 0.06 : p.a + 0.06; hinge.position.set(ax === 'x' ? pos : c, 0.012, ax === 'x' ? c : pos); hinge.rotation.y = (ax === 'x' ? 0 : -HP) + (i ? Math.PI : 0); hinge.add(m); g.add(hinge); door.leaves.push({ hinge, base: hinge.rotation.y, pos: hinge.position.clone(), sign: i ? -1 : 1, lw }); }
           b.dynamic.push(g); doors.push(door); if (p.lock) hit(ax, p.a, p.e, c, 0.1, 0, h);
           const sA = roomAt(ax === 'x' ? mid : c - 0.4, ax === 'x' ? c - 0.4 : mid), sB = roomAt(ax === 'x' ? mid : c + 0.4, ax === 'x' ? c + 0.4 : mid);
-          const hallish = (r) => r && /hall|lobby|roof|board|evhall|vestibule/.test(r.id), dest = hallish(sA) && !hallish(sB) ? [sB, -1] : hallish(sB) && !hallish(sA) ? [sA, 1] : null;
+          const hallish = (r) => r && /hall|lobby|roof|board|evhall|atrium/.test(r.id), dest = hallish(sA) && !hallish(sB) ? [sB, -1] : hallish(sB) && !hallish(sA) ? [sA, 1] : null;
           if (dest && dest[0]) { const [r, sd] = dest; door.hall = sd; const ry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP, off = c + sd * (t / 2 + 0.012), free = (u) => signRoom(F, X, Z, ax, c, sd, t, u - 0.27, u + 0.27), left = p.a - (p.card ? 0.66 : 0.36), over = !free(p.e + 0.36) && !free(left), su = free(p.e + 0.36) ? p.e + 0.36 : over ? mid : left; const place = (u, y, fn) => b.at(ax === 'x' ? u : off, y, ax === 'x' ? off : u, ry, fn);
             if (p.sign) { place(su - 0.06, 0.15, () => PROPS.restSign(b, { kind: p.sign })); }
             else place(su, over ? h + 0.3 : 1.56, () => { b.box('chrome:#c4c8cd', 0.512, 0.202, 0.01, 0, -0.101, 0.002, { r: 0.002 }); b.box('gloss:#131416', 0.5, 0.19, 0.014, 0, -0.095, 0.004, { r: 0.003 }); const line = PALS[r.pal]?.line || '#c9ccd1'; b.decal(0.48, 0.17, (g2, w, hh) => { g2.fillStyle = '#131416'; g2.fillRect(0, 0, w, hh); g2.fillStyle = line; g2.fillRect(w * 0.05, hh * 0.62, w * 0.9, 4); g2.fillStyle = '#f6f7f8'; g2.textBaseline = 'middle'; let s = hh * 0.46; g2.font = `800 ${s}px ${FONT}`; const nm = p.name || r.name; while (g2.measureText(nm).width > w * 0.9) { s -= 2; g2.font = `800 ${s}px ${FONT}`; } g2.fillText(nm, w * 0.05, hh * 0.38); g2.fillStyle = '#c2c5ca'; g2.font = `600 ${hh * 0.17}px ${FONT}`; g2.fillText(p.name ? '' : r.en || '', w * 0.05, hh * 0.8, w * 0.9); }, 0, 0, 0.0125, { ppm: 420 }); });
             if (p.card) place(p.a - 0.22, 0, () => PROPS.cardReader(b, {})); }
-        }
         }
       } else {
         const g = p.k === 'glass', sill = p.sill ?? (g ? 0 : 0.9), head = g ? 2.5 : p.head ?? Math.min(H - 0.35, 2.62), wh = head - sill; if (sill > 0) solid(p.a, p.e, 0, sill); solid(p.a, p.e, head, H); hit(ax, p.a, p.e, c, t, 0, H + 3, { glass: 1 });
@@ -237,11 +120,11 @@ export function* buildSteps(f, { logo = null } = {}) {
 
   /* 엘리베이터 앞벽과 통로 */
   const [sx0, sz0, sx1, sz1] = shaftW, side = F.shaft.door === 'S' ? 1 : -1, zF = Z(F.shaft.at), cabs = F.shaft.cabs.map((v) => ({ x: X(v), z: zF - side * (0.22 + CAB.d / 2), side, front: zF })), DH = 2.2;
-  { const at = zF - side * 0.1, ps = [sx0, ...cabs.flatMap((c) => [c.x - CAB.door / 2, c.x + CAB.door / 2]), sx1], MS = 'marbleGreen', u0 = (cabs[0].x + cabs[1].x) / 2 + 0.825; // 대리석 이음매가 가운데 로고를 지나가지 않게 문틀 쪽으로 민다
-    for (let i = 0; i < ps.length; i += 2) { wallFace(b, MS, 'x', zF, ps[i], ps[i + 1], 0, H, side, { h: H, u0 }); b.collide(ps[i + 1] - ps[i], 0.2, (ps[i] + ps[i + 1]) / 2, at, { h: H + 3 }); }
-    for (const c of cabs) { wallFace(b, MS, 'x', zF, c.x - CAB.door / 2, c.x + CAB.door / 2, DH, H, side, { h: H, u0 }); b.collide(CAB.door, 0.2, c.x, at, { y: DH, h: 4 }); const M = 'chrome:#b9bdc3'; for (const s of [-1, 1]) { b.box(M, 0.09, DH + 0.09, 0.26, c.x + s * (CAB.door / 2 + 0.035), 0, zF - side * 0.1, { r: 0.006 }); } b.box(M, CAB.door + 0.16, 0.09, 0.26, c.x, DH, zF - side * 0.1, { r: 0.006 }); b.box('metal:#8d9093', CAB.door, 0.014, 0.24, c.x, 0, zF - side * 0.1); }
+  { const TH = HL ? HL.T : H, at = zF - side * 0.1, ps = [sx0, ...cabs.flatMap((c) => [c.x - CAB.door / 2, c.x + CAB.door / 2]), sx1], MS = 'marbleGreen', u0 = (cabs[0].x + cabs[1].x) / 2 + 0.825; // 대리석 이음매가 가운데 로고를 지나가지 않게 문틀 쪽으로 민다
+    for (let i = 0; i < ps.length; i += 2) { wallFace(b, MS, 'x', zF, ps[i], ps[i + 1], 0, TH, side, { h: TH, u0 }); b.collide(ps[i + 1] - ps[i], 0.2, (ps[i] + ps[i + 1]) / 2, at, { h: TH + 3 }); }
+    for (const c of cabs) { wallFace(b, MS, 'x', zF, c.x - CAB.door / 2, c.x + CAB.door / 2, DH, TH, side, { h: TH, u0 }); b.collide(CAB.door, 0.2, c.x, at, { y: DH, h: TH + 1 }); const M = 'chrome:#b9bdc3'; for (const s of [-1, 1]) { b.box(M, 0.09, DH + 0.09, 0.26, c.x + s * (CAB.door / 2 + 0.035), 0, zF - side * 0.1, { r: 0.006 }); } b.box(M, CAB.door + 0.16, 0.09, 0.26, c.x, DH, zF - side * 0.1, { r: 0.006 }); b.box('metal:#8d9093', CAB.door, 0.014, 0.24, c.x, 0, zF - side * 0.1); }
     // 가는 은색 줄: 문 위와 천장 밑, 문 사이
-    for (const y of [DH + 0.42, H - 0.14]) if (y < H - 0.1) b.box('chrome:#d9dcdf', sx1 - sx0, 0.014, 0.01, (sx0 + sx1) / 2, y, zF + side * 0.004); for (const x of [sx0 + 0.02, sx1 - 0.02]) b.box('chrome:#d9dcdf', 0.03, H, 0.014, x, 0, zF + side * 0.005); b.box('bulb:#fffaf2', sx1 - sx0 - 0.1, 0.02, 0.03, (sx0 + sx1) / 2, H - 0.03, zF + side * 0.03);
+    for (const y of [DH + 0.42, H - 0.14]) if (y < H - 0.1) b.box('chrome:#d9dcdf', sx1 - sx0, 0.014, 0.01, (sx0 + sx1) / 2, y, zF + side * 0.004); for (const x of [sx0 + 0.02, sx1 - 0.02]) b.box('chrome:#d9dcdf', 0.03, TH, 0.014, x, 0, zF + side * 0.005); if (!HL) b.box('bulb:#fffaf2', sx1 - sx0 - 0.1, 0.02, 0.03, (sx0 + sx1) / 2, H - 0.03, zF + side * 0.03);
     for (const [x, s] of [[sx0, -1], [sx1, 1]]) { const st = styleAt(x + s * 0.12, (sz0 + sz1) / 2); if (st) { face('z', x, sz0, sz1, 0, H, s, 0, [true, true], 1); } b.collide(0.1, sz1 - sz0, x - s * 0.05, (sz0 + sz1) / 2, { h: H + 3 }); }
     { const zb = side > 0 ? sz0 : sz1; face('x', zb, sx0, sx1, 0, H, -side, 0, [true, true], 1); b.collide(sx1 - sx0, 0.1, (sx0 + sx1) / 2, zb + side * 0.05, { h: H + 3 }); }
     // 호출 단추와 층 안내
@@ -272,15 +155,17 @@ export function* buildSteps(f, { logo = null } = {}) {
 
   /* 바닥, 천장 */
   const floorParts = new Map(); const used = [], inl = []; for (const [mat, ...rs] of F.inlay || []) for (const q of rs) { if (!floorParts.has(mat)) floorParts.set(mat, []); floorParts.get(mat).push(...used.reduce((a, u) => a.flatMap((p) => cutRect(p, u)), [q]).map(RX)); used.push(q); inl.push(q); } const shaftCut = [F.shaft.r[0], F.shaft.r[1], F.shaft.r[2], F.shaft.r[3]];
-  for (const r of F.rooms) { let rects = [r.r]; for (const q of used) rects = rects.flatMap((a) => cutRect(a, q)); rects = rects.flatMap((a) => cutRect(a, shaftCut)); if (r.cut) { rects = rects.flatMap((a) => cutRect(a, r.cut)); for (const a of [r.r]) used.push(...cutRect(a, r.cut)); } else used.push(r.r); if (r.stair) continue; if (!floorParts.has(r.f)) floorParts.set(r.f, []); floorParts.get(r.f).push(...rects.map(RX)); const top = r.open ? [] : inl.length ? [...rects, ...inl.filter((q) => q[0] >= r.r[0] && q[2] <= r.r[2] && q[1] >= r.r[1] && q[3] <= r.r[3])] : rects; for (const q of top) { const [a, c, e, g] = RX(q); const cm = r.c === 'raw' ? 'concrete' : r.c === 'dark' ? 'paint:#2c2d31' : /lobby|roofhouse|exec|lounge/.test(r.w) ? 'plaster:#eff0f2' : 'ceil'; flat(sk, cm, a, c, e, g, F.roof ? H - 0.01 : H, false, 0.96); } }
+  for (const r of F.rooms) { let rects = [r.r]; for (const q of used) rects = rects.flatMap((a) => cutRect(a, q)); rects = rects.flatMap((a) => cutRect(a, shaftCut)); if (r.cut) { rects = rects.flatMap((a) => cutRect(a, r.cut)); for (const a of [r.r]) used.push(...cutRect(a, r.cut)); } else used.push(r.r); if (r.stair) continue; if (!floorParts.has(r.f)) floorParts.set(r.f, []); floorParts.get(r.f).push(...rects.map(RX)); const top = r.open ? [] : inl.length ? [...rects, ...inl.filter((q) => q[0] >= r.r[0] && q[2] <= r.r[2] && q[1] >= r.r[1] && q[3] <= r.r[3])] : rects; for (const q of noTall(top)) { const [a, c, e, g] = RX(q); const cm = r.c === 'raw' ? 'concrete' : r.c === 'dark' ? 'paint:#2c2d31' : /lobby|roofhouse|exec|lounge/.test(r.w) ? 'plaster:#eff0f2' : 'ceil'; flat(sk, cm, a, c, e, g, F.roof ? H - 0.01 : H, false, 0.96); } }
   { let rs = [F.b]; for (const r of F.rooms) if (r.stair) rs = rs.flatMap((q) => cutRect(q, r.r)); for (const q of rs) { const [a, c, e, g] = RX(q); flat(b, 'concrete:#707175', a - (q[0] === F.b[0] ? 0.1 : 0), c - 0.1, e + (q[2] === F.b[2] ? 0.1 : 0), g, -0.03, true, 0.8); } } // 문턱 아래 틈 메우기
 
   /* 전등 */
-  if (!F.roof || true) for (const r of F.rooms) { if (r.stair || r.open) continue; const parts = r.id === 'hall' || r.id === 'lobby' ? F.rooms.filter((q) => q !== r).reduce((a, q) => a.flatMap((p) => cutRect(p, q.r)), [r.r]).flatMap((a) => cutRect(a, shaftCut)) : r.cut ? cutRect(r.r, r.cut) : [r.r]; const L = r.lamp || 'office';
+  if (!F.roof || true) for (const r of F.rooms) { if (r.stair || r.open) continue; const parts = r.id === 'hall' || r.id === 'lobby' ? F.rooms.filter((q) => q !== r).reduce((a, q) => a.flatMap((p) => cutRect(p, q.r)), [r.r]).flatMap((a) => cutRect(a, shaftCut)) : r.cut ? cutRect(r.r, r.cut) : [r.r]; if (HL) { const k = noTall(parts); parts.length = 0; parts.push(...k); } const L = r.lamp || 'office';
     for (const q of parts) { const [a, c, e, g] = RX(q), w = e - a, dd = g - c; if (w < 0.8 || dd < 0.8) continue; const gap = { office: 2.7, cool: 3, warm: 2.1, hall: 2.4, grand: 2.2, dim: 3.4 }[L], nx = Math.max(1, Math.round(w / gap)), nz = Math.max(1, Math.round(dd / gap));
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = a + (i + 0.5) * w / nx, z = c + (j + 0.5) * dd / nz; if (L === 'warm' || L === 'dim' || L === 'grand' || (L === 'hall' && (i + j) % 2)) sk.at(x, H, z, 0, () => PROPS.downlight(sk, { color: L === 'dim' ? '#cfdcff' : L === 'warm' ? '#ffefdb' : '#fffaf4' })); else if (w / nx < 1.5 || dd / nz < 0.95) sk.at(x, H, z, 0, () => PROPS.downlight(sk, { color: '#fdfaf6' })); else sk.at(x, H, z, 0, () => PROPS.ceilingPanel(sk, { color: L === 'cool' ? '#f3f7ff' : '#fdfaf6' })); }
       if (w > 4 && dd > 3 && L !== 'grand' && r.c !== 'raw') { const ux = nx > 1 ? a + (nx >> 1) * w / nx : a + w / 2, uz = nz > 1 ? c + (nz >> 1) * dd / nz : c + dd / 2; sk.at(ux, H, uz, 0, () => PROPS.acCassette(sk, {})); sk.at(ux, H, uz - 0.9, 0, () => PROPS.sprinkler(sk, {})); }
       if (L === 'grand' && w > 6) { const cx = a + w / 2, cz = c + dd / 2; for (const s of [-1, 1]) { sk.box('paint:#d9dadd', w * 0.8, 0.1, 0.24, cx, H - 0.1, cz + s * dd * 0.28, { r: 0.01 }); sk.box('bulb:#fffaf2', w * 0.78, 0.012, 0.12, cx, H - 0.108, cz + s * dd * 0.28); for (let u = -0.36; u <= 0.37; u += 0.12) sk.light(cx + u * w, H - 0.3, cz + s * dd * 0.28, { color: '#fff6ea', power: 0.86, r: 4.2 }); } } } }
+
+  if (HL) yield* buildHall(b, sk, { F, X, Z, H, wallFace, flat, doors, doorLeaf });
 
   /* 가구 */
   const solids = solidWalls(F, X, Z), boards = [], placed = []; /* placed: 어디에 무엇을 놓았나(look/plan.js) */ // 그릴 수 있는 화이트보드: {id, m:판 한가운데의 자리, w:폭}
@@ -297,7 +182,7 @@ export function* buildSteps(f, { logo = null } = {}) {
   b.lights.push(...sk.lights); const group = yield* b.steps(), roofG = yield* sk.steps(); for (const m of roofG.children) m.castShadow = false; group.add(roofG); yield; const ao = aoTexture(b.colliders, F, X, Z, d);
   for (const [mat, rects] of floorParts) { yield; group.add(floorMesh(mat, rects, ao, d)); }
   yield; const lightmap = yield* lightFieldSteps(b.lights, b.colliders, d, F), setLight = lightSwitch(lightmap, switches, group, roomAt), tvs = screens(acts, group);
-  return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, placed, lightmap, h: H, w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
+  return { switches: switches.map(({ rm, ...q }) => q), setLight, tvs, f, F, group, ceiling: roofG, colliders: b.colliders, seats: b.seats, acts, doors, ramps, stairs, cabs: fronts, sounds: b.sounds, movers: b.movers, lights: b.lights, boards, placed, lightmap, h: H, tall: HL ? HL.T : H, high: (x, z) => (tallAt(x / S + (F.b[0] + F.b[2]) / 2, z / S + (F.b[1] + F.b[3]) / 2) ? HL.T : H), w: WIDTH, d, X, Z, S, roomAt, start: F.start ? [X(F.start[0]), Z(F.start[1])] : null };
 }
 function blocked(F, X, Z, x, z) { return F.props.some(([n, px, py]) => /shelf|Shelf|counter|Counter|Fridge|cabinet|plant|board|copier|vanity|stall|urinal|locker|bench|screen|sofa|fridge|Desk/i.test(n) && Math.hypot(X(px) - x, Z(py) - z) < 1.3); }
 // 책상 섬 둘레의 의자 몇 개에 외투, 담요, 방석을 걸친다. 의자는 이미 놓였으니 앉는 자리에서 거꾸로 찾는다
@@ -387,7 +272,7 @@ function* lightFieldSteps(lights, cols, d, F) {
 
 /* ---------- 방 전등 스위치 ---------- */
 // 문 옆 벽에서 스위치 자리를 찾는다. 돌려주는 값: {x, z 서는 자리, n 번호, room, label, y, px, pz 스위치 판 자리}
-const NO_SWITCH = /^(hall|lobby|board|evhall|garden)$/;
+const NO_SWITCH = /^(hall|lobby|atrium|board|evhall|garden)$/;
 function wallSwitches(b, F, X, Z, roomAt) {
   const out = [], solid = (x, z, pad) => b.colliders.some((c) => { if (c.y0 > 1.3 || c.y0 + c.h < 0.95) return false; const dx = x - c.x, dz = z - c.z, s = Math.sin(c.ry), k = Math.cos(c.ry); return Math.abs(dx * k - dz * s) < c.hw + pad && Math.abs(dx * s + dz * k) < c.hd + pad; });
   for (const r of F.rooms) {
@@ -419,13 +304,13 @@ function screens(acts, group) {
 
 /* ---------- 1층 앞마당 ---------- */
 function outside(b, X, Z, F, d, sk) {
-  const z = Z(F.b[3]) + 0.15; flat(b, 'pavement', -22, z, 22, z + 5.5, -0.01, true, 0.9); b.box('concrete:#aeb0b3', 44, 0.14, 0.22, 0, -0.13, z + 5.6); const xs = X(F.b[0]) - 0.15, xe = X(F.b[2]) + 0.15, zn = Z(F.b[1]) - 0.15; flat(b, 'pavement', -22, zn - 5.3, 22, zn, -0.02, true, 0.9); flat(b, 'pavement', -22, zn, xs, z, -0.02, true, 0.9); flat(b, 'pavement', xe, zn, 22, z, -0.02, true, 0.9); b.box('concrete:#aeb0b3', 44, 0.14, 0.22, 0, -0.13, zn - 5.4); for (const s of [-22, 22]) b.box('concrete:#aeb0b3', 0.22, 0.14, z - zn + 11, s, -0.13, (z + zn) / 2); flat(b, 'asphalt', -40, z + 5.7, 40, z + 14, -0.13, true); for (let i = -9; i < 10; i++) b.box('paint:#e6e7e9', 1.8, 0.004, 0.13, i * 4, -0.129, z + 9.8); for (const [a, e] of [[-40, -30], [-22, 22], [30, 40]]) flat(b, 'pavement', a, z + 14, e, z + 18, 0, true, 0.85);
-  const cx = X(862); b.box('gloss:#17181b', 6.4, 0.16, 2.2, cx, 2.75, z + 1.0, { r: 0.02 }); b.box('glow:#fffaf2', 5.8, 0.012, 0.1, cx, 2.735, z + 1.6); b.light(cx, 2.6, z + 1.5, { color: '#fff4e4', power: 1.3, r: 4 }); for (const s of [-1, 1]) { b.cyl('metal:#8d9093', 0.05, 0.05, 2.76, cx + s * 2.9, 0, z + 1.9, { seg: 14 }); b.collide(0.14, 0.14, cx + s * 2.9, z + 1.9, { h: 2.8 }); }
-  b.at(cx, 2.91, z + 2.1, 0, () => { b.decal(3.4, 0.42, (g, w, h) => { g.fillStyle = '#ffffff'; g.font = `900 ${h * 0.72}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAJANG COMPANY', w / 2, h * 0.52, w); }, 0, 0.2, 0.02, { glow: 1, ppm: 220 }); b.box('gloss:#17181b', 3.6, 0.42, 0.02, 0, 0, 0); });
-  for (const x of [-13, -7.5, 7.5, 13]) { b.at(x, 0, z + 4.4, 0, () => { b.box('concrete', 1.3, 0.22, 1.3, 0, 0, 0, { r: 0.02 }); PROPS.tree(b, { h: 4.6, r: 1.6, seed: (x * 3 | 0) + 60, y: 0 }); }); } for (const x of [-10, -4.6, 4.6, 10]) b.at(x, 0, z + 4.9, 0, () => PROPS.bollardLight(b, {})); for (const x of [-10.4, 10.4]) b.at(x, 0, z + 1.1, 0, () => PROPS.parkBench(b, {})); for (const x of [-5.6, 5.6]) b.at(x, 0, z + 0.7, 0, () => PROPS.plantPot(b, { h: 1.6, kind: 0 }));
+  const HL = F.hall, z = d / 2 + 0.15, z0 = Z(F.b[3]) + 0.15; flat(b, 'pavement', -22, z, 22, z + 5.5, -0.01, true, 0.9); b.box('concrete:#aeb0b3', 44, 0.14, 0.22, 0, -0.13, z + 5.6); const xs = X(F.b[0]) - 0.15, xe = X(F.b[2]) + 0.15, zn = Z(F.b[1]) - 0.15; flat(b, 'pavement', -22, zn - 5.3, 22, zn, -0.02, true, 0.9); flat(b, 'pavement', -22, zn, xs, z, -0.02, true, 0.9); flat(b, 'pavement', xe, zn, 22, z, -0.02, true, 0.9); b.box('concrete:#aeb0b3', 44, 0.14, 0.22, 0, -0.13, zn - 5.4); for (const s of [-22, 22]) b.box('concrete:#aeb0b3', 0.22, 0.14, z - zn + 11, s, -0.13, (z + zn) / 2); flat(b, 'asphalt', -40, z + 5.7, 40, z + 14, -0.13, true); for (let i = -9; i < 10; i++) b.box('paint:#e6e7e9', 1.8, 0.004, 0.13, i * 4, -0.129, z + 9.8); for (const [a, e] of [[-40, -30], [-22, 22], [30, 40]]) flat(b, 'pavement', a, z + 14, e, z + 18, 0, true, 0.85);
+  const cx = X(862); if (HL) { hallFront(b, sk, { F, X, Z }); flat(b, 'pavement', xs, z0, xe, z, -0.015, true, 0.9); // 유리 홀 양옆의 마당
+    for (const [x, k] of [[13.9, 74]]) b.at(x, 0, z - 4.6, 0, () => { b.box('concrete', 1.3, 0.22, 1.3, 0, 0, 0, { r: 0.02 }); PROPS.tree(b, { h: 4.8, r: 1.5, seed: k, y: 0 }); }); for (const x of [11.7]) b.at(x, 0, z - 8, 0, () => PROPS.plantBox(b, { w: 1.6, h: 0.9, seed: 5 + x })); }
+  for (const x of [-13, -7.5, 7.5, 13]) { b.at(x, 0, z + 4.4, 0, () => { b.box('concrete', 1.3, 0.22, 1.3, 0, 0, 0, { r: 0.02 }); PROPS.tree(b, { h: 4.6, r: 1.6, seed: (x * 3 | 0) + 60, y: 0 }); }); } for (const x of [-10, -4.6, 4.6, 10]) b.at(x, 0, z + 4.9, 0, () => PROPS.bollardLight(b, {})); for (const x of [-12.4, 10.2]) b.at(x, 0, z + 1.1, 0, () => PROPS.parkBench(b, {})); for (const x of [-8.7, 8.7]) b.at(cx + x, 0, z + 0.9, 0, () => PROPS.plantPot(b, { h: 1.6, kind: 0 }));
   // 위층 외벽
-  const zf = z + 0.02; sk.box('brick', WIDTH + 0.6, 15, 0.3, 0, F.h, zf); sk.box('concrete:#c9cbce', WIDTH + 0.8, 0.35, 0.5, 0, F.h + 0.05, zf + 0.05, { r: 0.02 }); for (let fl = 0; fl < 4; fl++) { const y = F.h + 0.9 + fl * 3.6; sk.box('concrete:#c9cbce', WIDTH + 0.7, 0.16, 0.4, 0, y + 2.5, zf + 0.04); for (let i = 0; i < 9; i++) { const x = (i - 4) * 3.7; sk.box('gloss:#1c1d20', 2.1, 1.9, 0.1, x, y, zf + 0.13); const on = (i * 7 + fl * 5) % 3; sk.box(on ? 'glowSoft:#a59c8a' : 'gloss:#26323c', 0.96, 1.76, 0.02, x - 0.5, y + 0.07, zf + 0.185); sk.box(on > 1 ? 'glowSoft:#a59c8a' : 'gloss:#26323c', 0.96, 1.76, 0.02, x + 0.5, y + 0.07, zf + 0.185); sk.box('concrete:#c9cbce', 2.3, 0.08, 0.24, x, y - 0.08, zf + 0.2); } }
-  b.collide(60, 0.3, 0, z + 5.6, { h: 6 }); for (const s of [-1, 1]) b.collide(0.3, 6, s * 16.6, z + 3, { h: 6 }); void d;
+const zf = z0 + 0.02, hx0 = HL ? X(HL.rects[1][0]) - 0.3 : 0, hx1 = HL ? X(HL.rects[1][2]) + 0.1 : 0, top = HL ? HL.T + 0.1 : F.h, E = WIDTH / 2 + 0.3; sk.box('brick', WIDTH + 0.6, 15, 0.3, 0, top, zf); if (HL) for (const [a, e] of [[-E, hx0], [hx1, E]]) sk.box('brick', e - a, top - F.h, 0.3, (a + e) / 2, F.h, zf); sk.box('concrete:#c9cbce', WIDTH + 0.8, 0.35, 0.5, 0, top + 0.05, zf + 0.05, { r: 0.02 }); for (let fl = 0; fl < 4; fl++) { const y = top + 0.9 + fl * 3.6; sk.box('concrete:#c9cbce', WIDTH + 0.7, 0.16, 0.4, 0, y + 2.5, zf + 0.04); for (let i = 0; i < 9; i++) { const x = (i - 4) * 3.7; sk.box('gloss:#1c1d20', 2.1, 1.9, 0.1, x, y, zf + 0.13); const on = (i * 7 + fl * 5) % 3; sk.box(on ? 'glowSoft:#a59c8a' : 'gloss:#26323c', 0.96, 1.76, 0.02, x - 0.5, y + 0.07, zf + 0.185); sk.box(on > 1 ? 'glowSoft:#a59c8a' : 'gloss:#26323c', 0.96, 1.76, 0.02, x + 0.5, y + 0.07, zf + 0.185); sk.box('concrete:#c9cbce', 2.3, 0.08, 0.24, x, y - 0.08, zf + 0.2); } }
+  b.collide(60, 0.3, 0, z + 5.6, { h: 6 }); for (const s of [-1, 1]) b.collide(0.3, z + 6 - z0, s * 17, (z + 6 + z0) / 2, { h: 6 });
 }
 function roofTops(b, F, RX) { for (const r of F.rooms) { if (r.open) continue; const [a, c, e, g] = RX(r.r), s = r.id === 'evhall'; const zz = s ? RX(F.shaft.r)[3] : g; b.box('concrete', e - a + 0.4, 0.16, zz - c + 0.4, (a + e) / 2, F.h, (c + zz) / 2, { r: 0.01 }); } }
 export { FLOORS };

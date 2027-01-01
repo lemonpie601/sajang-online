@@ -40,6 +40,7 @@ import { createGfx } from './gfx.js';
 import { createBoards } from './boards.js';
 import { hydrate } from './icons.js';
 import { newFrame, setSharp } from './avatar.js';
+import { LAMP } from './world/hall.js';
 import { again, isAgain, setupGate } from './gate.js';
 import { lensOf } from './lens.js';
 import { account, login } from './login.js';
@@ -126,8 +127,8 @@ function useFloor(f) {
 function refreshColliders() {
   const gates = (fl?.doors || []).filter((d) => d.kind === 'gate' && d.open < 0.45).map((d) => (
     d.ax === 'x'
-      ? { x: d.x, z: d.z, hw: d.w / 2 + 0.04, hd: 0.14, y0: 0, h: 1.35, ry: 0 }
-      : { x: d.x, z: d.z, hw: 0.14, hd: d.w / 2 + 0.04, y0: 0, h: 1.35, ry: 0 }
+      ? { x: d.x, z: d.z, hw: d.w / 2 + 0.04, hd: 0.06, y0: 0, h: 1.35, ry: 0 }
+      : { x: d.x, z: d.z, hw: 0.06, hd: d.w / 2 + 0.04, y0: 0, h: 1.35, ry: 0 }
   ));
   space.setExtra([...lifts.colliders(), ...gates]);
 }
@@ -196,15 +197,10 @@ function findActs() {
   // 팔이 닿고, 마주 보고, 사이에 막힌 것이 없는 것만. 이미 떠 있던 것은 조금 더 봐주고, 터치는 조금 넉넉하게 본다. 붙잡은 1인칭은 조준점이 정한다
   const list = [], was = new Set(choices.map((q) => q.id)), fx = view === 1 ? -Math.sin(yaw) : Math.sin(me.heading), fz = view === 1 ? -Math.cos(yaw) : Math.cos(me.heading), lax = coarse ? 0.15 : 0, put = (x, z, far, o) => { if (Math.abs(x - p.x) > 2.6 || Math.abs(z - p.z) > 2.6) return; const k = (was.has(o.id) ? KEEP : 0) + lax, d = reaches(space, p, fx, fz, x, z, { far: far + k, turn: aim.locked ? -1 : (o.turn ?? 0.3) - k, low: o.low, over: o.over ? o.over + k : 0, front: o.front }); if (d < 0) return; list.push({ y: 1.05, ...o, x, z, s: d - 0.5 * (d > 0.05 ? ((x - p.x) * fx + (z - p.z) * fz) / d : 1) + (o.w || 0) }); };
   // 엘리베이터 부르기는 사람이 몰려도 누를 수 있게 한 걸음 더 멀리서, 늘 맨 앞에 뜬다
-  // 공항식 출입 스피드게이트: 닫혀 있는 가장 가까운 통로 하나에 '사원증 찍기' 표시
-  if (!c) {
-    let bestG = null, bestD = 2.05;
-    for (const d of fl.doors) {
-      if (d.kind !== 'gate' || d.open >= 0.45 || d.unlockedUntil > time) continue;
-      const dist = Math.hypot(d.x - p.x, d.z - p.z);
-      if (dist < bestD) { bestD = dist; bestG = d; }
-    }
-    if (bestG) put(bestG.x, bestG.z, 1.95, { id: 'gate:' + bestG.id, label: '사원증 찍기', y: 1.08, turn: -0.25, w: -1.1, run: () => openGate(bestG) });
+  // 출입 게이트: 닫혀 있는 가장 가까운 통로 하나에 '사원증 찍기' 표시. 걷는 쪽의 오른손 기둥에 뜬다
+  if (!c && fl.F.hall && Math.abs(p.z - fl.Z(fl.F.hall.gate)) < 2.1) {
+    let g = null, near = 2.05; for (const d of fl.doors) { if (d.kind !== 'gate') continue; const q = Math.hypot(d.x - p.x, d.z - p.z); if (d.open > 0.45 && d.mine && gateIn(d, p, 2)) { g = null; break; } if (q < near && d.open < 0.45 && d.unlockedUntil <= time) { near = q; g = d; } } // 이미 열린 통로 앞에서는 옆 통로를 권하지 않는다
+    if (g) put(g.x + (p.z > g.z ? 0.2 : -0.2), g.z, 2, { id: 'gate:' + g.id, label: '사원증 찍기', y: 1.05, turn: -0.25, w: -1.1, run: () => openGate(g) });
   }
   const pc = c ? null : nearestPc(fl.acts, p); if (!c) fl.acts.forEach((a, i) => { const need = a.type === 'pc' ? a === pc : a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true; if (need) put(...spotOf(a, p), a.on ? (a.type === 'call' || a.type === 'tv' ? 1.5 : a.type === 'draw' ? 1.25 : a.type === 'pc' && me.seat ? 1.15 : ARM) : 0.8, { id: 'a' + i, low: true, front: [a.x, a.z], label: a.type === 'call' && lifts.coming() ? `엘리베이터 오는 중, 지금 ${lifts.coming()}` : a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : a.type === 'call' ? -1 : a.type === 'look' ? (a.auto ? 0.3 : -0.1) : -0.25 }); }); if (!c) { IA.find(put, me.seat); G.play.find(put); G.tv.find(put, me.seat); G.music.find(put); }
   for (const n of npcs.list) if (n.ok && !n.moving) { put(n.x, n.z, 1.35, { over: 2.1, id: 'n' + n.npc.id, label: `${n.npc.name}에게 말 걸기`, y: 1.25, run: () => talkTo(n) }); if (me.i && itemOf(me.i).k !== 'trash') put(n.x, n.z, 1.3, { over: 2, id: 'g' + n.npc.id, label: `${n.npc.name}에게 ${itemOf(me.i).n} 건네기`, y: 1.25, run: () => giveNpc(n), w: 0.12 }); }
@@ -265,13 +261,17 @@ function dimmer(dt) { if (Math.abs(lamp - lampTo) > 0.002) lamp = damp(lamp, lam
 
 /* ---------- 문 ---------- */
 const doorWho = [];
+// 게이트: 사원증을 찍은 통로만 열린다. 통로 안에 누가 있으면 닫히지 않으므로 날개에 끼거나 갇히지 않는다
+const gateIn = (d, p, long = 0.95) => (p.y || 0) < 1.2 && Math.abs(p.x - d.x) < d.w / 2 + 0.13 && Math.abs(p.z - d.z) < long;
+let gateSide = 0, bumpAt = 0, bumpFor = 0;
 function openGate(d) {
-  d.dir = d.ax === 'x' ? (me.pos.z > d.z ? 1 : -1) : (me.pos.x > d.x ? 1 : -1);
-  d.unlockedUntil = time + 4.5;
-  audio.play('door_open', d);
-  const entering = me.f === '1F' && (d.ax === 'x' ? me.pos.z > d.z : me.pos.x > d.x);
-  if (entering && !tapped) gate(true);
-  else tapCard(entering ? '출입이 확인되었습니다' : '퇴장 확인되었습니다');
+  const into = me.pos.z > d.z; d.dir = into ? 1 : -1; d.unlockedUntil = time + 5; d.mine = true; d.no = 0;
+  audio.play('autodoor_open', { x: d.x, z: d.z, gain: 0.7 }); if (into && !tapped) gate(true); else tapCard(into ? '출입이 확인되었습니다' : '퇴장 확인되었습니다');
+}
+// 날개 앞에서 계속 밀고 있으면 사원증부터 찍으라고 알린다
+function nudgeGate(dt) {
+  const d = fl.doors.find((g) => g.kind === 'gate' && g.open < 0.45 && gateIn(g, me.pos, 0.55)); if (!d || Math.hypot(me.vel.x, me.vel.z) < 0.3 || Math.sign(me.pos.z - d.z) !== -Math.sign(me.vel.z)) { bumpFor = 0; return; }
+  bumpFor += dt; if (bumpFor < 0.35 || bumpAt > time) return; bumpAt = time + 6; d.no = time + 1.1; audio.play('badge_denied', { gain: 0.7 }); hud.toast(coarse ? '사원증 찍기를 누르면 게이트가 열려요.' : '사원증을 찍어 주세요. E를 누르면 게이트가 열려요.', 3200);
 }
 function updateDoors(dt) {
   doorWho.length = 0; doorWho.push(me.pos);
@@ -280,31 +280,11 @@ function updateDoors(dt) {
   let gateColChanged = false;
   for (const d of fl.doors) {
     if (d.kind === 'gate') {
-      const myDist = Math.hypot(me.pos.x - d.x, me.pos.z - d.z);
-      const holdingMe = d.open > 0.3 && myDist < 0.95;
-      let otherNear = null;
-      for (let i = 1; i < doorWho.length; i++) {
-        const p = doorWho[i];
-        if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < 1.25) { otherNear = p; break; }
-      }
-      const w = d.unlockedUntil > time || holdingMe || otherNear ? 1 : 0;
-      if (w !== d.want) {
-        d.want = w;
-        if (w && otherNear && !(d.unlockedUntil > time)) {
-          d.dir = d.ax === 'x' ? (otherNear.z > d.z ? 1 : -1) : (otherNear.x > d.x ? 1 : -1);
-          audio.play('door_open', d);
-        } else if (!w && d.open > 0.4) {
-          setTimeout(() => audio.play('door_close', d), 140);
-        }
-      }
-      if (d.ledMat) d.ledMat.color.set(w || d.open > 0.25 ? '#22c55e' : '#38bdf8');
-      if (Math.abs(d.open - d.want) >= 0.001) {
-        const wasClosed = d.open < 0.45;
-        d.open = Math.max(0, Math.min(1, d.open + (d.want ? dt / 0.32 : -dt / 0.45)));
-        if (wasClosed !== (d.open < 0.45)) gateColChanged = true;
-        const e = d.open * d.open * (3 - 2 * d.open);
-        for (const l of d.leaves) l.hinge.rotation.y = l.base + (d.dir || 1) * l.sign * 1.5 * e;
-      }
+      const holdingMe = d.open > 0.3 && gateIn(d, me.pos); let other = null; for (let i = 1; i < doorWho.length; i++) if (gateIn(d, doorWho[i], d.want ? 1.15 : 1.35)) { other = doorWho[i]; break; } // 다른 사원과 간부는 다가오면 열린다
+      if (d.mine && !holdingMe && d.open > 0.9 && Math.sign(me.pos.z - d.z) === -d.dir) { d.mine = false; d.unlockedUntil = Math.min(d.unlockedUntil, time + 0.5); } // 지나갔으면 곧 닫는다
+      const w = d.unlockedUntil > time || holdingMe || other ? 1 : 0; if (w !== d.want) { d.want = w; if (w && d.unlockedUntil <= time && other) { if (d.open < 0.05) d.dir = other.z > d.z ? 1 : -1; audio.play('autodoor_open', { x: d.x, z: d.z, gain: 0.4 }); } else if (!w) audio.play('autodoor_close', { x: d.x, z: d.z, gain: 0.45 }); }
+      d.lamp(w ? LAMP.go : d.no > time ? LAMP.no : LAMP.idle);
+      if (Math.abs(d.open - d.want) >= 0.001) { const shut = d.open < 0.45; d.open = Math.max(0, Math.min(1, d.open + (d.want ? dt / 0.35 : -dt / 0.5))); if (shut !== (d.open < 0.45)) gateColChanged = true; d.swing(d.open * d.open * (3 - 2 * d.open), d.dir || 1); }
       continue;
     }
     const r = d.kind === 'auto' ? 2.3 : d.kind === 'stall' ? 0.95 : 1.25; let near = null; if (!d.lock) for (const p of doorWho) if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < r + (d.want ? 0.35 : 0)) { near = p; break; } else ; else if (Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 0.8 && !(d.told > time)) { d.told = time + 6; audio.play('door_locked', d); hud.toast(d.lock); }
@@ -313,6 +293,8 @@ function updateDoors(dt) {
     for (const l of d.leaves) if (d.kind === 'auto') { const s = -l.sign * l.lw * 0.93 * e; if (d.ax === 'x') l.hinge.position.x = l.pos.x + s; else l.hinge.position.z = l.pos.z + s; } else l.hinge.rotation.y = l.base + (d.dir || 1) * l.sign * 1.5 * e;
   }
   if (gateColChanged) refreshColliders();
+  // 어떻게 지나갔든(뛰어넘거나 앞사람을 따라 들어가도) 게이트 안쪽으로 들어서면 출근이 남는다
+  const line = fl.F.hall && fl.Z(fl.F.hall.gate), side = line === undefined ? 0 : Math.sign(me.pos.z - line); if (side) { nudgeGate(dt); if (side < 0 && gateSide > 0 && !tapped) gate(true); } gateSide = side;
 }
 // 사원증 찍기: 등록한 사원증 그림이 있으면 그 그림이 나온다
 function tapCard(text) { audio.play('badge_ok'); showCard(me.prof, text); }
@@ -361,7 +343,7 @@ function updateCam(dt) {
   camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
   LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, 1);
   // 벽 뒤로 카메라가 나가지 않게 당긴다
-  let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.h - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
+  let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.high(camTo.x, camTo.z) - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
   // 계단이나 문틈처럼 뒤에 자리가 없으면 뒤통수로 화면을 채우지 않고 잠깐 눈높이로 본다. 자리가 나면 돌아온다
   tight = view === 3 && want < (tight ? 1.25 : 0.9); if (tight) { shownDist = 0.3; camSnap = false; camera.position.set(p.x, p.y + 1.42 + sitY + bob + shake, p.z); camera.lookAt(p.x + fx, camera.position.y + fy, p.z + fz); } else {
    shownDist = camSnap || want < shownDist ? want : damp(shownDist, want, 5, dt); camSnap = false; camera.position.lerpVectors(pivot, camTo, Math.min(1, shownDist / D)); camera.position.y += shake; camera.lookAt(pivot.x, pivot.y + (view === 3 ? 0.1 : 0.02), pivot.z); }

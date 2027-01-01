@@ -309,6 +309,14 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥
 - 찾아본 물건, 연 금고, 봉투에 적은 말은 이 기기(`sajang-found`)에만 남는다
 - 미리 보기: `test/phone.html?do=open:2F:desk_strat:0&pick=1&op=0`, `do=open:3F:safe:0&code=…&in`, `do=thing:robot`, `do=letter:l_salt`, `do=opendeal`(오늘 층마다 든 것), `do=opencheck`(모든 글을 그 크기로 펴서 넘치는 것을 찾는다)
 
+### 1층 정문 로비와 게이트
+
+- `public/js/world/hall.js`. 도면 `layout.js` 1F 의 `hall` 이 크기를 정한다: `T` 높은 천장 7.2m, `rects` 안쪽 홀(예전 로비 한가운데)과 바깥 홀(`atrium`), `gate` 게이트 줄, `south` 유리벽. 다른 방과 옆 복도의 천장은 그대로 3.3m 다.
+- 층의 좌표는 바뀌지 않았다. 홀은 예전 정문 앞(도면 y 916)으로 10m 더 나가고, `fl.d` 만 홀까지 담도록 앞뒤로 같은 길이씩 늘었다. 밖은 `z > fl.d / 2`. 자리의 천장 높이는 `fl.high(x, z)`. 거리(`sky.js`)는 1층에서만 10m 뒤로 물러난다.
+- 벽은 `F.walls` 에 `hall: 1` 로 적어 두면 지도에만 나오고 짓는 것은 `hall.js` 가 한다.
+- 게이트는 통로 여덟(마지막은 넓은 통로). 날개와 불빛은 `InstancedMesh` 로 한 번에 그린다. 문 목록에는 통로마다 `kind: 'gate'` 로 들어가고 `swing(열린 정도, 방향)`, `lamp(색)` 을 갖는다.
+- 규칙(`game.js`): 내가 지나려면 들어갈 때도 나갈 때도 '사원증 찍기'. 예비사원도 같다. 다른 사원과 간부가 통로로 다가오면 그 통로가 열린다. 통로 안에 누가 있으면 닫히지 않는다. 찍고 5초 안에 지나지 않으면 닫힌다. 찍지 않고 밀면 빨간 불과 안내가 뜬다. 어떻게 지나갔든 안쪽으로 들어서면 출근이 남는다.
+
 ### 방의 색 (`public/js/world/tone.js`)
 
 흑백 사옥 바탕 + 나무 한 가지 + 방의 색 하나. 물건에 적힌 색은 쌓을 때(`batch.js` 의 `geo`, `decal`) 한 번 걸러서 방의 색 한 벌로 모은다. 밝기는 지키고 채도와 색조만 옮기므로, 물건 코드에는 밝기를 맞춰 적고 색은 대강 적어도 된다.
