@@ -30,14 +30,15 @@ export function shape(w, h, { e, p, v }) {
 }
 
 export function makeTags(root, host) {
-  const all = new Map(), pt = new Vector3(), talk = [], { camera } = host, NS = 'http://www.w3.org/2000/svg', el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1;
+  const all = new Map(), pt = new Vector3(), talk = [], { camera } = host, NS = 'http://www.w3.org/2000/svg', el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1, vw = innerWidth, vh = innerHeight;
+  addEventListener('resize', () => { vw = innerWidth; vh = innerHeight; });
   const show = (t, k, e, on) => { if (t[k] !== on) { t[k] = on; e.style.display = on ? '' : 'none'; } }, put = (t, k, e, v) => { if (t[k] !== v) { t[k] = v; e.style.transform = v; } };
   function make(key, npc) {
     const box = el('div', npc ? 'tag npc' : 'tag'), n = el('span', 'nm'), s = el('b', 'stamp'), b = el('p', 'bub'), say = el('span', ''), svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path'); svg.setAttribute('aria-hidden', 'true'); svg.append(path); b.append(svg, say); box.append(s, n); root.append(box, b); b.hidden = s.hidden = true;
     const t = { box, n, s, b, say, path, tail: null, sw: 0, m: '', st: '', nm: null, los: 0, clear: false, lost: 0, at: '', since: 0, ox: null, oy: 0, face: { x: 0, y: 0, r: 0 } }; all.set(key, t); return t;
   }
   function place(dt) {
-    const W = innerWidth, H = innerHeight; if (time - blocksAt > 0.4 || blocksAt < 0) { blocksAt = time; blocks = host.blocks().map((b) => [...b.slice(0, 4), 900]); } const boxes = [...blocks]; if (host.view() === 1) boxes.push([W / 2 - 42, H / 2 - 42, W / 2 + 42, H / 2 + 42, 900]);
+    const W = vw, H = vh; if (time - blocksAt > 0.4 || blocksAt < 0) { blocksAt = time; blocks = host.blocks().map((b) => [...b.slice(0, 4), 900]); } const boxes = [...blocks]; if (host.view() === 1) boxes.push([W / 2 - 42, H / 2 - 42, W / 2 + 42, H / 2 + 42, 900]);
     for (const t of all.values()) if (t.vis || t.says) { const f = t.face; t.name = t.vis && t.nm ? [t.nx - 40, t.ny - t.tall, t.nx + 40, t.ny, 320] : null; if (t.nm && f.r > 9 && t.d < 9) boxes.push([f.x - f.r * 0.74, f.y - f.r * 0.5, f.x + f.r * 0.74, f.y + f.r * 0.8, t.says ? 700 : 240]); if (t.name && !t.says) boxes.push(t.name); }
     for (const [i, t] of talk.entries()) {
       show(t, 'sv', t.b, true); if (!t.w) { t.w = t.b.offsetWidth || 120; t.h = t.b.offsetHeight || 36; } const s = lim(6.4 / (t.d + 1.5), 0.78, 1), w = t.w * s, h = t.h * s, f = t.face, o = { face: f, head: t.head, nh: t.vis ? t.tall : 0, name: t.name, w, h, near: t.near, at: t.at }; const avoid = [...boxes, ...talk.slice(i + 1).filter((u) => u.name && !u.up).map((u) => u.name)]; let q = seat(o, avoid, W, H);
@@ -52,7 +53,7 @@ export function makeTags(root, host) {
   return {
     // 매 화면마다, 보일 만한 사람마다 한 번. y 는 머리 바로 위
     tag(key, x, y, z, name, sub, say, stamp, npc) {
-      const t = all.get(key) || make(key, npc), c = camera.position, W = innerWidth, H = innerHeight; t.seen = true; say ||= ''; stamp ||= '';
+      const t = all.get(key) || make(key, npc), c = camera.position, W = vw, H = vh; t.seen = true; say ||= ''; stamp ||= '';
       const nm = name + (sub ? `\n${sub}` : ''); if (t.nm !== nm) { t.nm = nm; t.nh = 0; t.n.replaceChildren(...(npc ? [Object.assign(el('em', ''), { textContent: 'NPC' })] : []), name, ...(sub ? [Object.assign(el('small', ''), { textContent: sub })] : [])); } if (t.st !== stamp) { t.st = stamp; t.nh = 0; t.s.textContent = stamp; t.s.hidden = !stamp; }
       if (t.m !== say) { if (!t.m || !say) { t.ox = null; t.at = ''; } t.m = say; t.w = 0; if (say) t.say.textContent = say; t.b.hidden = !say; }
       pt.set(x, y, z); const d = pt.distanceTo(c); pt.project(camera); const px = (pt.x + 1) / 2 * W, py = (1 - pt.y) / 2 * H, k = H / 2 / Math.tan(camera.fov * Math.PI / 360) / Math.max(0.25, pt.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z * -1), ahead = pt.z < -0.05;
@@ -66,7 +67,7 @@ export function makeTags(root, host) {
     // 이름표를 다 놓은 다음 한 번. 말풍선은 가까운 사람부터 자리를 잡는다
     finish(dt) {
       time += dt; talk.length = 0; for (const [k, t] of all) { if (!t.seen) { t.box.remove(); t.b.remove(); all.delete(k); } else if (t.says) talk.push(t); t.seen = false; } if (talk.length) { talk.sort((a, b) => a.d - b.d); place(dt); }
-      for (const t of all.values()) if (t.vis) { const o = t.says && t.up ? 1 : 0; t.sw = t.ox === null && !o ? 0 : t.sw + (o - t.sw) * (1 - Math.exp(-16 * dt)); if (t.sw < 0.004) t.sw = 0; const x = t.sw ? t.nx + (t.bx - t.nx) * t.sw : t.nx, y = t.sw ? t.ny + (t.by - t.ny) * t.sw : t.ny; put(t, 'tr', t.box, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${t.sc.toFixed(3)})`); }
+      for (const t of all.values()) if (t.vis) { const o = t.says && t.up ? 1 : 0; t.sw = t.ox === null && !o ? 0 : t.sw + (o - t.sw) * (1 - Math.exp(-16 * dt)); if (t.sw < 0.004) t.sw = 0; const x = t.sw ? t.nx + (t.bx - t.nx) * t.sw : t.nx, y = t.sw ? t.ny + (t.by - t.ny) * t.sw : t.ny; if (t.lx !== undefined && Math.abs(x - t.lx) < 0.05 && Math.abs(y - t.ly) < 0.05 && Math.abs(t.sc - t.ls) < 0.0015) continue; t.lx = x; t.ly = y; t.ls = t.sc; put(t, 'tr', t.box, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${t.sc.toFixed(3)})`); }
     },
     get all() { return all; },
   };

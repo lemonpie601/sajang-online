@@ -653,13 +653,13 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
 
   /* ── 스피커 3D 위치 및 거리 계산 ── */
   const P = new THREE.Vector3();
-  function speakerPos(s, out = P) {
+  function speakerPos(s, out = P, nowMs = performance.now()) {
     if (s.m === 'carry') {
       const owner = s.id === me.id ? me : people.get(s.id);
       if (!owner) return null;
       const h = owner.heading ?? 0;
       const rx = -Math.cos(h), rz = Math.sin(h);
-      const bob = owner.move ? Math.sin(performance.now() * 0.008) * 0.03 : Math.sin(performance.now() * 0.0025) * 0.015;
+      const bob = owner.move ? Math.sin(nowMs * 0.008) * 0.03 : Math.sin(nowMs * 0.0025) * 0.015;
       out.set(owner.pos.x + rx * 0.42, owner.pos.y + 0.58 + bob, owner.pos.z + rz * 0.42);
       return out;
     }
@@ -712,72 +712,79 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   let tickAcc = 0;
   function update(dt) {
     tickAcc += dt;
-    // 내 휴대 스피커가 층이 바뀌었으면 로컬 상태 갱신
-    const mine = speakers.get(me.id);
-    if (mine && mine.m === 'carry' && mine.f !== me.f) { mine.f = me.f; }
+    if (speakers.size || rigs.size) {
+      const nowMs = performance.now();
+      const mine = speakers.get(me.id);
+      if (mine && mine.m === 'carry' && mine.f !== me.f) { mine.f = me.f; }
 
-    for (const [id, s] of speakers) {
-      if (id !== me.id && hidden.has(id)) {
-        const r = rigs.get(id);
-        if (r) r.root.visible = false;
-        continue;
-      }
-      const sameFloor = s.f === me.f;
-      const pos = sameFloor ? speakerPos(s) : null;
-      if (!pos) {
-        const r = rigs.get(id);
-        if (r) r.root.visible = false;
-        continue;
-      }
-      let r = rigs.get(id);
-      const hex = BT_COLORS[s.c]?.[1] || BT_COLORS.b[1];
-      if (!r) {
-        r = makeSpeakerRig(hex);
-        scene?.add(r.root);
-        rigs.set(id, r);
-      } else if (scene && r.root.parent !== scene) {
-        scene.add(r.root);
-      }
-      r.root.visible = true;
-      r.root.position.copy(pos);
-      r.t += dt;
-      r.ledMat.color.set(hex);
-      r.waveMat.color.set(hex);
-      if (s.on) {
-        const pulse = 0.72 + Math.sin(r.t * 6.5) * 0.28;
-        r.led.scale.setScalar(0.96 + pulse * 0.08);
-        const w = (r.t * 0.9) % 1;
-        r.wave.visible = true;
-        r.wave.scale.setScalar(1 + w * 2.6);
-        r.waveMat.opacity = (1 - w) * 0.42;
-        if ((r.noteT += dt) > 1.25) {
-          r.noteT = 0;
-          marks?.float?.(pos.x + (Math.random() - 0.5) * 0.12, pos.y + 0.28, pos.z + (Math.random() - 0.5) * 0.12, Math.random() < 0.5 ? '♪' : '♫');
+      for (const [id, s] of speakers) {
+        if (id !== me.id && hidden.has(id)) {
+          const r = rigs.get(id);
+          if (r) r.root.visible = false;
+          continue;
         }
-      } else {
-        r.led.scale.setScalar(0.92);
-        r.wave.visible = false;
+        const sameFloor = s.f === me.f;
+        const pos = sameFloor ? speakerPos(s, P, nowMs) : null;
+        if (!pos) {
+          const r = rigs.get(id);
+          if (r) r.root.visible = false;
+          continue;
+        }
+        let r = rigs.get(id);
+        const hex = BT_COLORS[s.c]?.[1] || BT_COLORS.b[1];
+        if (!r) {
+          r = makeSpeakerRig(hex);
+          r.hex = hex;
+          scene?.add(r.root);
+          rigs.set(id, r);
+        } else {
+          if (scene && r.root.parent !== scene) scene.add(r.root);
+          if (r.hex !== hex) { r.hex = hex; r.ledMat.color.set(hex); r.waveMat.color.set(hex); }
+        }
+        r.root.visible = true;
+        r.root.position.copy(pos);
+        r.t += dt;
+        if (s.on) {
+          const pulse = 0.72 + Math.sin(r.t * 6.5) * 0.28;
+          r.led.scale.setScalar(0.96 + pulse * 0.08);
+          const w = (r.t * 0.9) % 1;
+          r.wave.visible = true;
+          r.wave.scale.setScalar(1 + w * 2.6);
+          r.waveMat.opacity = (1 - w) * 0.42;
+          if ((r.noteT += dt) > 1.25) {
+            r.noteT = 0;
+            marks?.float?.(pos.x + (Math.random() - 0.5) * 0.12, pos.y + 0.28, pos.z + (Math.random() - 0.5) * 0.12, Math.random() < 0.5 ? '♪' : '♫');
+          }
+        } else {
+          r.led.scale.setScalar(0.92);
+          r.wave.visible = false;
+        }
+      }
+      if (rigs.size > speakers.size) {
+        for (const id of [...rigs.keys()]) if (!speakers.has(id)) dropRig(id);
       }
     }
-    for (const id of [...rigs.keys()]) if (!speakers.has(id)) dropRig(id);
 
-    if (tickAcc >= 0.18) {
+    if (tickAcc >= 0.2) {
       tickAcc = 0;
-      scanNearby();
-      lastGain = -1;
-      applyAudioGain();
-      if (playing && track?.k === 'yt' && player && ytReady) {
-        try {
-          const c = player.getCurrentTime?.(), d = player.getDuration?.();
-          if (Number.isFinite(c)) curSec = c;
-          if (Number.isFinite(d) && d > 0) durSec = d;
-        } catch {}
+      if (speakers.size || source === 'auto') scanNearby();
+      if (playing) {
+        lastGain = -1;
+        applyAudioGain();
+        if (track?.k === 'yt' && player && ytReady) {
+          try {
+            const c = player.getCurrentTime?.(), d = player.getDuration?.();
+            if (Number.isFinite(c)) curSec = c;
+            if (Number.isFinite(d) && d > 0) durSec = d;
+          } catch {}
+        }
       }
     }
   }
 
   /* ── 3D 이름표 & 상호작용 ── */
   function tags(tag) {
+    if (!speakers.size) return;
     for (const [id, s] of speakers) {
       if (s.f !== me.f || (id !== me.id && hidden.has(id))) continue;
       const pos = speakerPos(s);
@@ -789,6 +796,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   }
 
   function find(put) {
+    if (!speakers.size) return;
     for (const [id, s] of speakers) {
       if (s.f !== me.f || (id !== me.id && hidden.has(id))) continue;
       const pos = speakerPos(s);
@@ -818,9 +826,10 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     miniTitle,
     miniBtn,
   );
+  let leftEl = null;
   function mountMini() {
-    const left = document.querySelector('.hLeft');
-    if (left && miniEl.parentNode !== left) left.append(miniEl);
+    leftEl ||= document.querySelector('.hLeft');
+    if (leftEl && miniEl.parentNode !== leftEl) leftEl.append(miniEl);
   }
   function renderMini() {
     mountMini();

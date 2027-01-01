@@ -5,11 +5,17 @@ const prep = (c) => {
 };
 export class Space {
   constructor(floor) {
-    this.f = floor; this.grid = new Map(); this.extra = []; this.list = floor.colliders.map(prep);
+    this.f = floor; this.grid = new Map(); this.extra = []; this.list = floor.colliders.map(prep); this._near = []; this._q = 0;
     for (const c of this.list) for (let i = Math.floor(c.x0 / CELL); i <= Math.floor(c.x1 / CELL); i++) for (let j = Math.floor(c.z0 / CELL); j <= Math.floor(c.z1 / CELL); j++) { const k = key(i, j); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(c); }
   }
   setExtra(list) { this.extra = list.map(prep); }
-  near(x0, z0, x1, z1) { const s = new Set(this.extra); for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) for (const c of this.grid.get(key(i, j)) || []) s.add(c); return s; }
+  near(x0, z0, x1, z1) {
+    const out = this._near, q = ++this._q; out.length = 0;
+    for (let i = 0; i < this.extra.length; i++) { const c = this.extra[i]; c._q = q; out.push(c); }
+    const i0 = Math.floor(x0 / CELL), i1 = Math.floor(x1 / CELL), j0 = Math.floor(z0 / CELL), j1 = Math.floor(z1 / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const cell = this.grid.get(key(i, j)); if (!cell) continue; for (let k = 0; k < cell.length; k++) { const c = cell[k]; if (c._q !== q) { c._q = q; out.push(c); } } }
+    return out;
+  }
   // 계단 높이. 계단이 아니면 0
   base(x, z) { for (const r of this.f.ramps) if (x >= r.x0 - 0.05 && x <= r.x1 + 0.05 && z >= r.z0 && z <= r.zEnd + 0.3) return z >= r.z1 ? r.y1 : r.y0 + (r.y1 - r.y0) * (z - r.z0) / (r.z1 - r.z0); return 0; }
   // 지금 높이 y 에서 밟을 수 있는 가장 높은 면 (가구 위에도 올라설 수 있다)

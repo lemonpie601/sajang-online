@@ -50,9 +50,12 @@ export default function radar(ctx, arg) {
       h('span', {}, h('i', { className: 'dot d' }), '물건'),
     );
 
-    let sweep = 0, lastListAt = 0;
-    function draw() {
+    let sweep = 0, lastListAt = 0, lastDrawAt = 0;
+    function draw(now = performance.now()) {
       if (!alive || tab !== 'map') return;
+      raf = requestAnimationFrame(draw);
+      if (now - lastDrawAt < 50) return; // 20fps로 부드럽고 가볍게
+      lastDrawAt = now;
       const g = cv.getContext('2d'), W = cv.width, H = cv.height;
       const fl = G.state?.fl, me = G.me;
       g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
@@ -60,7 +63,6 @@ export default function radar(ctx, arg) {
       if (!fl || !me) {
         g.fillStyle = '#a9abb3'; g.font = '600 18px Pretendard, sans-serif'; g.textAlign = 'center';
         g.fillText('사옥에 입장하면 레이더가 켜집니다.', W / 2, H / 2);
-        raf = requestAnimationFrame(draw);
         return;
       }
 
@@ -99,7 +101,7 @@ export default function radar(ctx, arg) {
 
       // 레이더 스캔 빔 (내 위치 중심)
       const mx = sx(me.pos.x), my = sy(me.pos.z);
-      sweep = (sweep + 0.035) % (Math.PI * 2);
+      sweep = (sweep + 0.1) % (Math.PI * 2);
       const rad = Math.min(W, H) * 0.36;
       const grad = g.createRadialGradient(mx, my, 2, mx, my, rad);
       grad.addColorStop(0, 'rgba(255,255,255,.16)');
@@ -181,7 +183,6 @@ export default function radar(ctx, arg) {
             : [h('li', { className: 'rdEmpty', textContent: '이 층에 감지된 다른 사원이나 간부가 없어요.' })]),
         );
       }
-      raf = requestAnimationFrame(draw);
     }
 
     body.replaceChildren(cv, legend, summary, nearList);

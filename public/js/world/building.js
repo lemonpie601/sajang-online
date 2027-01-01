@@ -240,7 +240,8 @@ function lightField(lights, cols, d, F) {
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4; for (let c = 0; c < 3; c++) { const v = at(i, j, c) * 0.4 + (at(i - 1, j, c) + at(i + 1, j, c) + at(i, j - 1, c) + at(i, j + 1, c)) * 0.15; O[k + c] = Math.min(255, Math.sqrt(Math.min(1, v / 2.2)) * 255); } O[k + 3] = 255; }
   const t = new THREE.DataTexture(O, W, D); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; void F;
   // at: [r, g, b]. 불 끈 방은 주변광이 줄어든 만큼 값에서 뺀다(음수가 될 수 있다)
-  return { tex: t, data: O, W, D, cell, x0: -WIDTH / 2 - m, z0: -d / 2 - m, rect: [-WIDTH / 2 - m, -d / 2 - m, W * cell, D * cell], at(x, z) { const i = Math.floor((x + WIDTH / 2 + m) / cell), j = Math.floor((z + d / 2 + m) / cell); if (i < 0 || j < 0 || i >= W || j >= D) return [0, 0, 0]; const k = (j * W + i) * 4, q = (1 - O[k + 3] / 255) * 0.62; return [(O[k] / 255) ** 2 - q, (O[k + 1] / 255) ** 2 - q, (O[k + 2] / 255) ** 2 - q]; } };
+  const out = [0, 0, 0];
+  return { tex: t, data: O, W, D, cell, x0: -WIDTH / 2 - m, z0: -d / 2 - m, rect: [-WIDTH / 2 - m, -d / 2 - m, W * cell, D * cell], at(x, z) { const i = Math.floor((x + WIDTH / 2 + m) / cell), j = Math.floor((z + d / 2 + m) / cell); if (i < 0 || j < 0 || i >= W || j >= D) { out[0] = out[1] = out[2] = 0; return out; } const k = (j * W + i) * 4, q = (1 - O[k + 3] / 255) * 0.62, r = O[k] / 255, g = O[k + 1] / 255, b = O[k + 2] / 255; out[0] = r * r - q; out[1] = g * g - q; out[2] = b * b - q; return out; } };
 }
 
 /* ---------- 방 전등 스위치 ---------- */

@@ -100,7 +100,8 @@ export function createTv(c) {
   const viewers = (s) => { const n = IDS.indexOf(s), t = performance.now(); let k = mine?.id === s || wall.activeId === s ? 1 : 0; for (const [id, w] of watching) if (w.n === n && t - w.at < 45_000 && people.get(id)?.f === TVS[s].f) k++; return k; };
   let sayT = 0, wallIdSent = null;
   function say(on) { clearInterval(sayT); const id = mine?.id || wallIdSent; if (!id) return; const n = IDS.indexOf(id), tell = () => !net.solo && net.send({ t: 'do', k: 'tubeon', n }); if (on) { tell(); sayT = setInterval(tell, 20_000); } else if (!net.solo) net.send({ t: 'do', k: 'tubeoff', n }); }
-  const wall = createWallTube({ G, camera, audio, space: c.space, fl: c.fl, views, shown, over, length: (s, v, n) => tv.length(s, v, n), sayWatch: (id) => { if (wallIdSent === id) return; if (wallIdSent && !mine) say(0); wallIdSent = id; if (id && !mine) say(1); } });
+  const liveTube = (id) => { const st = all.get(id); return st?.on && st.c === 'tube' && st.y && !hidden.has(st.y.by) ? st.y : null; };
+  const wall = createWallTube({ G, camera, audio, space: c.space, fl: c.fl, views, liveTube, over, length: (s, v, n) => tv.length(s, v, n), sayWatch: (id) => { if (wallIdSent === id) return; if (wallIdSent && !mine) say(0); wallIdSent = id; if (id && !mine) say(1); } });
 
   /* ── 바꾸기 ── */
   const spot = (s) => { const v = [...views].find((x) => x.id === s && x.fl === c.fl()); return v ? v.mesh.position : null; };

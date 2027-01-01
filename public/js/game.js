@@ -271,8 +271,16 @@ function updateMe(dt) {
   if (me.landed && Math.abs(me.pos.y) < 1.1) me.landed = false; if (transit > 0) transit -= dt; else if (!me.landed) for (const s of fl.stairs) if (me.pos.x > s.x0 && me.pos.x < s.x1 && me.pos.z > s.ze + 0.35 && Math.abs(me.pos.y - s.y) < 0.3) { takeStairs(s); break; }
 }
 const stepOf = () => (inCab() ? 'step_marble' : me.gy > 0.25 && !fl.ramps.some((r) => me.pos.x > r.x0 && me.pos.x < r.x1 && me.pos.z > r.z0 && me.pos.z < r.zEnd) ? 'step_wood' : room?.stair ? 'step_concrete' : room ? stepSound(room.f) : 'step_concrete');
-// 자리마다 다른 빛을 캐릭터에도 준다
-function lightAt(x, z) { const [r, g, b] = fl.lightmap.at(x, z), o = !!fl.F.roof && !room?.id?.match(/evhall|storage/), out = o || (fl.f === '1F' && z > fl.d / 2), base = out ? (night ? [0.36, 0.4, 0.56] : ph === 'dusk' ? [0.86, 0.72, 0.68] : [1, 1, 1]) : night ? [0.5, 0.48, 0.47] : [0.66, 0.65, 0.64], k = night ? 0.62 : 0.5; return [Math.min(1.04, base[0] + r * k), Math.min(1.03, base[1] + g * k), Math.min(1.02, base[2] + b * k)]; }
+// 자리마다 다른 빛을 캐릭터에도 준다 (배열 재사용으로 프레임당 GC 제거)
+const _lit = [0, 0, 0];
+function lightAt(x, z) {
+  const lm = fl.lightmap.at(x, z), o = !!fl.F.roof && !room?.id?.match(/evhall|storage/), out = o || (fl.f === '1F' && z > fl.d / 2), k = night ? 0.62 : 0.5;
+  let br, bg, bb;
+  if (out) { if (night) { br = 0.36; bg = 0.4; bb = 0.56; } else if (ph === 'dusk') { br = 0.86; bg = 0.72; bb = 0.68; } else { br = 1; bg = 1; bb = 1; } }
+  else if (night) { br = 0.5; bg = 0.48; bb = 0.47; } else { br = 0.66; bg = 0.65; bb = 0.64; }
+  _lit[0] = Math.min(1.04, br + lm[0] * k); _lit[1] = Math.min(1.03, bg + lm[1] * k); _lit[2] = Math.min(1.02, bb + lm[2] * k);
+  return _lit;
+}
 
 /* ---------- 카메라 ---------- */
 const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3, sway = 0; const snapCam = () => { camSnap = true; };

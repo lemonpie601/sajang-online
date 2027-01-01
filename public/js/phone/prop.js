@@ -106,80 +106,88 @@ export function createPhoneProp(c) {
     if (!net.solo) net.send({ t: 'do', k: 'snap', n: 0 });
   }
 
-  function update(dt, view) {
-    const { mat } = assets();
-    for (const e of [me, ...people.values()]) {
-      const v = e.ph, a = e.actor;
-      // 본인의 뷰파인더(G.lens)가 켜져 있을 때는 뷰파인더 자체 1인칭 셀카봉을 쓰므로 3인칭 모델은 숨긴다
-      const hideMe = e === me && (view === 1 || Boolean(G.lens));
-      if (!v || !a || !a.root.visible || hideMe || (e !== me && (e.f !== me.f || dead(e)))) {
-        const q = rigs.get(e);
-        if (q) q.root.visible = false;
-        continue;
-      }
-      const q = rigOf(e);
-      q.root.visible = true;
-      q.t += dt;
-      const isSelfie = v === 's' || v === 'v';
-      const isRec = v === 'r' || v === 'v';
-      const isCam = v !== 'p';
+  let sweepN = 0;
+  function updateOne(e, dt, view, mat) {
+    const v = e.ph, a = e.actor;
+    // 본인의 뷰파인더(G.lens)가 켜져 있을 때는 뷰파인더 자체 1인칭 셀카봉을 쓰므로 3인칭 모델은 숨긴다
+    const hideMe = e === me && (view === 1 || Boolean(G.lens));
+    if (!v || !a || !a.root.visible || hideMe || (e !== me && (e.f !== me.f || dead(e)))) {
+      const q = rigs.get(e);
+      if (q) q.root.visible = false;
+      return;
+    }
+    const q = rigOf(e);
+    q.root.visible = true;
+    q.t += dt;
+    const isSelfie = v === 's' || v === 'v';
+    const isRec = v === 'r' || v === 'v';
+    const isCam = v !== 'p';
 
-      q.screen.material = isRec ? mat.screenRec : isCam ? mat.screenCam : mat.screenPhone;
-      const blink = isRec && Math.sin(q.t * 8) > -0.25;
-      q.recFront.visible = blink;
-      q.recBack.visible = blink;
+    q.screen.material = isRec ? mat.screenRec : isCam ? mat.screenCam : mat.screenPhone;
+    const blink = isRec && Math.sin(q.t * 8) > -0.25;
+    q.recFront.visible = blink;
+    q.recBack.visible = blink;
 
-      if (q.flashT > 0) {
-        q.flashT = Math.max(0, q.flashT - dt * 5.5);
-        q.flash.visible = q.flashT > 0;
-        q.flash.position.set(0, 0.05, isSelfie ? 0.03 : -0.03);
-        const s = 0.5 + q.flashT * 1.4;
-        q.flash.scale.set(s, s, s);
-        q.flash.material.opacity = q.flashT * 0.9;
+    if (q.flashT > 0) {
+      q.flashT = Math.max(0, q.flashT - dt * 5.5);
+      q.flash.visible = q.flashT > 0;
+      q.flash.position.set(0, 0.05, isSelfie ? 0.03 : -0.03);
+      const s = 0.5 + q.flashT * 1.4;
+      q.flash.scale.set(s, s, s);
+      q.flash.material.opacity = q.flashT * 0.9;
+    } else {
+      q.flash.visible = false;
+    }
+
+    const h = e.heading ?? Math.PI;
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const rx = -fz, rz = fx; // 캐릭터의 오른손 방향
+    const sit = e.pose === 'sit' || e.s != null;
+    const hop = a.u?.uHop?.value || 0;
+    const moveAmt = e.move ? (e.move === 2 ? 1.35 : 1) : 0;
+    const bob = moveAmt ? Math.sin(q.t * 7.5) * 0.024 * moveAmt : Math.sin(q.t * 2.1) * 0.006;
+    const baseY = e.pos.y + (sit ? 0.68 : 0.90) + hop;
+
+    if (isSelfie) {
+      q.stick.visible = true;
+      const swayX = moveAmt ? Math.cos(q.t * 3.75) * 0.025 * moveAmt : Math.sin(q.t * 1.4) * 0.008;
+      const handY = e.pos.y + (sit ? 0.62 : 0.54) + hop;
+      hand.set(e.pos.x + rx * 0.21 + fx * 0.08, handY + bob * 0.25, e.pos.z + rz * 0.21 + fz * 0.08);
+      tip.set(e.pos.x + fx * 1.15 + rx * (0.20 + swayX), baseY + 0.44 + bob, e.pos.z + fz * 1.15 + rz * (0.20 + swayX));
+      const d = hand.distanceTo(tip);
+      q.stick.position.copy(hand);
+      q.stick.lookAt(tip);
+      const start = 0.17, end = Math.max(start + 0.08, d - 0.02), mid = start + (end - start) * 0.48;
+      const len1 = Math.max(0.04, mid - start), len2 = Math.max(0.04, end - mid + 0.02);
+      q.shaft1.scale.set(1, 1, len1); q.shaft1.position.z = start + len1 / 2;
+      q.shaft2.scale.set(1, 1, len2); q.shaft2.position.z = mid - 0.01 + len2 / 2;
+      q.clamp.position.z = end;
+
+      q.phone.position.copy(tip);
+      q.phone.lookAt(e.pos.x, baseY + 0.22, e.pos.z);
+    } else {
+      q.stick.visible = false;
+      if (isCam) {
+        // 뒷카메라 촬영: 눈높이 앞으로 들어 올려 뒷면 렌즈가 정면을 향한다
+        q.phone.position.set(e.pos.x + fx * 0.36 + rx * 0.04, baseY + 0.18 + bob * 0.5, e.pos.z + fz * 0.36 + rz * 0.04);
+        q.phone.lookAt(e.pos.x, baseY + 0.18, e.pos.z);
       } else {
-        q.flash.visible = false;
-      }
-
-      const h = e.heading ?? Math.PI;
-      const fx = Math.sin(h), fz = Math.cos(h);
-      const rx = -fz, rz = fx; // 캐릭터의 오른손 방향
-      const sit = e.pose === 'sit' || e.s != null;
-      const hop = a.u?.uHop?.value || 0;
-      const moveAmt = e.move ? (e.move === 2 ? 1.35 : 1) : 0;
-      const bob = moveAmt ? Math.sin(q.t * 7.5) * 0.024 * moveAmt : Math.sin(q.t * 2.1) * 0.006;
-      const baseY = e.pos.y + (sit ? 0.68 : 0.90) + hop;
-
-      if (isSelfie) {
-        q.stick.visible = true;
-        const swayX = moveAmt ? Math.cos(q.t * 3.75) * 0.025 * moveAmt : Math.sin(q.t * 1.4) * 0.008;
-        const handY = e.pos.y + (sit ? 0.62 : 0.54) + hop;
-        hand.set(e.pos.x + rx * 0.21 + fx * 0.08, handY + bob * 0.25, e.pos.z + rz * 0.21 + fz * 0.08);
-        tip.set(e.pos.x + fx * 1.15 + rx * (0.20 + swayX), baseY + 0.44 + bob, e.pos.z + fz * 1.15 + rz * (0.20 + swayX));
-        const d = hand.distanceTo(tip);
-        q.stick.position.copy(hand);
-        q.stick.lookAt(tip);
-        const start = 0.17, end = Math.max(start + 0.08, d - 0.02), mid = start + (end - start) * 0.48;
-        const len1 = Math.max(0.04, mid - start), len2 = Math.max(0.04, end - mid + 0.02);
-        q.shaft1.scale.set(1, 1, len1); q.shaft1.position.z = start + len1 / 2;
-        q.shaft2.scale.set(1, 1, len2); q.shaft2.position.z = mid - 0.01 + len2 / 2;
-        q.clamp.position.z = end;
-
-        q.phone.position.copy(tip);
-        q.phone.lookAt(e.pos.x, baseY + 0.22, e.pos.z);
-      } else {
-        q.stick.visible = false;
-        if (isCam) {
-          // 뒷카메라 촬영: 눈높이 앞으로 들어 올려 뒷면 렌즈가 정면을 향한다
-          q.phone.position.set(e.pos.x + fx * 0.36 + rx * 0.04, baseY + 0.18 + bob * 0.5, e.pos.z + fz * 0.36 + rz * 0.04);
-          q.phone.lookAt(e.pos.x, baseY + 0.18, e.pos.z);
-        } else {
-          // 사내폰 보기: 가슴 앞에서 화면이 얼굴 쪽을 향하게 살짝 눕혀 든다
-          q.phone.position.set(e.pos.x + fx * 0.27 + rx * 0.05, baseY - 0.02 + bob * 0.5, e.pos.z + fz * 0.27 + rz * 0.05);
-          q.phone.lookAt(e.pos.x, baseY + 0.42, e.pos.z);
-        }
+        // 사내폰 보기: 가슴 앞에서 화면이 얼굴 쪽을 향하게 살짝 눕혀 든다
+        q.phone.position.set(e.pos.x + fx * 0.27 + rx * 0.05, baseY - 0.02 + bob * 0.5, e.pos.z + fz * 0.27 + rz * 0.05);
+        q.phone.lookAt(e.pos.x, baseY + 0.42, e.pos.z);
       }
     }
-    for (const e of [...rigs.keys()]) if (e !== me && people.get(e.id) !== e) dropRig(e);
+  }
+
+  function update(dt, view) {
+    if (!me.ph && !rigs.size && !people.size) return;
+    const { mat } = assets();
+    updateOne(me, dt, view, mat);
+    for (const e of people.values()) if (e.ph || rigs.has(e)) updateOne(e, dt, view, mat);
+    if (rigs.size > 1 && ++sweepN >= 30) {
+      sweepN = 0;
+      for (const e of rigs.keys()) if (e !== me && people.get(e.id) !== e) dropRig(e);
+    }
   }
 
   const later = (f) => (m) => setTimeout(f, 0, m);

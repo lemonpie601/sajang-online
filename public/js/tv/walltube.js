@@ -36,7 +36,8 @@ export function quadMatrix3d(w, h0, x0, y0, x1, y1, x2, y2, x3, y3) {
 }
 
 export function createWallTube(c) {
-  const { G, camera, audio, space, fl, views, shown, over, length, sayWatch } = c;
+  const { G, camera, audio, space, fl, views, liveTube, over, length, sayWatch } = c;
+  const dlgEl = document.querySelector('#dlg');
 
   // 단일 지속형 DOM: iframe을 옮기거나 재생성하지 않고 wall <-> pip 모드만 CSS로 전환한다
   const slot = h('div', { className: 'twLiveSlot' });
@@ -59,7 +60,7 @@ export function createWallTube(c) {
   let player = null, ytReady = false, ytLoading = false;
   let activeId = null, activeVid = null, activeAt = 0, activeY = null;
   let mode = 'off'; // 'off' | 'wall' | 'pip'
-  let muted = false;
+  let muted = false, phOpenState = false;
   const dismissed = new Map(); // tvId -> `${v}@${at}` (영상 바뀌면 자동 해제)
   let toldLen = false, needsTap = false, ducked = false;
   let lastVol = -1, lastDriftAt = 0, lastOcclAt = 0, occlClear = false, lastWalled = false;
@@ -285,7 +286,7 @@ export function createWallTube(c) {
     const vw = innerWidth, vh = innerHeight;
     if (vw < 240 || vh < 180) return false;
     // 창(모달), 셀카 뷰파인더, 폰 전체화면(모바일)일 때는 벽 투영을 끄고 PiP로
-    if (document.querySelector('#dlg')?.open || G.lens || (G.phone?.on && vw < 700)) return false;
+    if (dlgEl?.open || G.lens || (G.phone?.on && vw < 700)) return false;
 
     const q = view.off;
     C.copy(q.position);
@@ -347,22 +348,24 @@ export function createWallTube(c) {
   }
 
   function update() {
+    if (document.hidden) return;
     const curFl = fl();
-    if (!curFl || !G.me?.prof || G.pc?.calm || document.querySelector('#dlg')?.classList.contains('tw')) {
+    if (!curFl || !G.me?.prof || G.pc?.calm || dlgEl?.classList.contains('tw')) {
       if (activeId) stop();
       return;
     }
 
-    // 현재 층에서 재생 중인 가장 가까운 유튜브 TV 1대만 고른다 (2층 TV 4대 동시 로드 방지)
+    // 현재 층에서 재생 중인 가장 가까운 유튜브 TV 1대만 고른다 (할당 0, 2층 TV 4대 동시 로드 방지)
     let bestView = null, bestY = null, bestDist = MAX_HEAR;
-    const t = clock();
+    let t = 0;
     for (const v of views) {
       if (v.fl !== curFl) continue;
-      const sh = shown(v.id);
-      if (!sh.on || sh.c !== 'tube' || !sh.y || over(sh.y, t)) continue;
-      if (dismissed.get(v.id) === keyOf(sh.y)) continue;
+      const y = liveTube(v.id);
+      if (!y) continue;
+      t ||= clock();
+      if (over(y, t) || dismissed.get(v.id) === keyOf(y)) continue;
       const d = v.off.position.distanceTo(camera.position);
-      if (d < bestDist) { bestDist = d; bestView = v; bestY = sh.y; }
+      if (d < bestDist) { bestDist = d; bestView = v; bestY = y; }
     }
 
     if (!bestView) {
@@ -379,7 +382,8 @@ export function createWallTube(c) {
     if (!onWall) {
       // 고개를 돌렸거나 벽 뒤에 있으면 구석 작은 화면(PiP)으로 이어 재생
       if (S) lastWalled = S.walled(camera.position.x, camera.position.z, bestView.off.position.x, bestView.off.position.z, bestView.off.position.y);
-      wrap.classList.toggle('phOpen', Boolean(G.phone?.on && innerWidth >= 700));
+      const phOpen = Boolean(G.phone?.on && innerWidth >= 700);
+      if (phOpen !== phOpenState) { phOpenState = phOpen; wrap.classList.toggle('phOpen', phOpen); }
       setMode('pip');
     }
 
