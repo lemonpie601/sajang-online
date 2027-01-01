@@ -2,7 +2,7 @@
 <style>html.x{}body{margin:0;background:#777;display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-items:flex-start}iframe{border:0;background:#fff}</style>
 <!-- 개발용. do=hud|bag|cafe|wb|talk|entry|gate|menu|emotes|ui:함수이름, night 밤, mouse 마우스, bg 3D를 못 켜는 브라우저에서 배경 그림 깔기. 여러 크기로 게임 화면의 단추 배치를 본다. 예: phone.html?s=412x915,360x640&do=talk
      do 를 쉼표로 여러 개 쓰면 크기마다 모두 연다. ui: 뒤에는 @단추글자 로 창 안의 단추까지 누를 수 있다. y=300 은 창 안을 내린 높이, sample 은 명함과 근무 기록 예시. 예: do=ui:settings,ui:personCard@신고
-     do=entry: tab=pics|look 처음 펼 탭, stamp 도장 찍힌 모습. do=gate: cards=3 사원증 장수, pic 올린 사원증 그림 예시, hold=reader|doors 찍는 도중에 멈춤, hold=bad 오류, hold=take 빼기
+     do=entry: tab=pics|look 처음 펼 탭, stamp 도장 찍힌 모습. do=gate: cards=3 사원증 장수, pic 올린 사원증 그림 예시, hold=reader|doors 찍는 도중에 멈춤, hold=bad 오류, hold=take 빼기, login 을 붙이면 아이디가 있는 사원증
      do=bag: 주머니. bag=one|open|empty|full|long 하나만 듦, 터치에서 칸을 편 모습, 물건은 있고 빈손, 네 칸 다 참, 이름이 긴 물건
      do=range: 말할 범위 목록이 펴진 모습
      do=phone: 사내폰 첫 화면. do=phone:texts 처럼 앱을 바로 연다. 앱마다의 예시 자료는 samples.js 에 있다. a=값 은 앱에 넘기는 값(JSON)
@@ -30,6 +30,7 @@ if (acts[0] === 'gate') [['한별', 'strategy', '3기', 'SC-03-017', { hairBack:
 const sampleCard = (w, h, bg, ink) => { const v = document.createElement('canvas'); v.width = w; v.height = h; const g = v.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); g.font = '700 44px sans-serif'; g.textAlign = 'center'; g.fillText('올린 그림 예시', w / 2, h / 2); return v.toDataURL('image/png'); };
 async function openGate(c, G) {
   const hold = q.get('hold') || ''; if (q.has('pic')) { const d = await load(c, 'localdb'); await d.setSprites({ card: sampleCard(540, 860, '#0b0b0d', '#d8dae0') }, 'me'); await d.setSprites({ card: sampleCard(860, 540, '#f2f2ee', '#22242a') }, 't0'); G.gate.open(); await new Promise((ok) => setTimeout(ok, 500)); }
+  if (q.has('login')) { (await load(c, 'net')).store.set({ login: 'moka_01', token: 'x', profile: { ...profile, id: 'a1' } }); G.gate.open(); }
   if (hold === 'bad') return G.gate.open({ text: '서버에 연결하지 못했어요. 잠시 뒤에 다시 찍어 주세요.' }); if (hold === 'take') return c.document.querySelector('#gOut').click(); if (!hold) return;
   G.gate.hold = hold; const st = c.document.createElement('style'); st.textContent = '#gate.open .gDoor{transition:none!important}#gate.open .gDoor.l{transform:translateX(-46%)!important}#gate.open .gDoor.r{transform:translateX(46%)!important}'; c.document.head.append(st); c.document.querySelector('.gCard').click();
 }

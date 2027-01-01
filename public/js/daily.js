@@ -1,7 +1,8 @@
-// 오늘의 근무 기록과 명함첩 (이 브라우저에만 저장)
+// 오늘의 근무 기록과 명함첩. 이 브라우저에 저장하고, 아이디가 있는 사원의 것은 records.js 가 로그인한 다른 기기와 맞춘다
 import { kst } from './time.js';
 import { DUTY } from './npc.js';
 import { store } from './net.js';
+import { cardsChanged } from './records.js';
 let log = null;
 export function today() {
   const k = kst(); if (log?.date === k.date) return log;
@@ -18,5 +19,5 @@ export const touch = () => save();
 export const setMemo = (m) => { today().memo = m; save(); };
 export const forCard = () => { const l = today(); return { ...l, rooms: l.rooms.slice(-6), duty: DUTY[kst().day] }; };
 export const cards = () => store.get().cards || [];
-export function keepCard(p) { const l = cards().filter((c) => c.id !== p.id), isNew = l.length === cards().length; l.unshift({ id: p.id, name: p.name, handle: p.handle, dept: p.dept, gen: p.gen, motto: p.motto, look: p.look, sp: p.sp, no: p.no, at: kst().date }); store.set({ cards: l.slice(0, 300) }); if (isNew) bump('cards'); return isNew; }
-export const dropCard = (id) => store.set({ cards: cards().filter((c) => c.id !== id) });
+export function keepCard(p) { const l = cards().filter((c) => c.id !== p.id), isNew = l.length === cards().length; l.unshift({ id: p.id, name: p.name, handle: p.handle, dept: p.dept, gen: p.gen, motto: p.motto, look: p.look, sp: p.sp, no: p.no, at: kst().date }); store.set({ cards: l.slice(0, 300) }); if (isNew) bump('cards'); cardsChanged(); return isNew; }
+export const dropCard = (id) => { store.set({ cards: cards().filter((c) => c.id !== id) }); cardsChanged(); };

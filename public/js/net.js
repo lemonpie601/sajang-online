@@ -7,11 +7,11 @@ const idOf = (s) => s.card || 'me', real = (s) => !!s.profile && (!!s.token || s
 const device = (s) => Object.fromEntries(DEVICE.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])); // 사람이 아니라 기기에 맞춘 값은 사원증을 바꿔도 따라간다
 let mine = null; try { mine = sessionStorage.getItem(TAB); } catch { /* 저장소를 못 쓰면 마지막에 쓴 사원증으로 */ }
 if (!mine || (idOf(read(KEY)) !== mine && !real(read(AT + mine)))) mine = idOf(read(KEY));
-const at = () => (idOf(read(KEY)) === mine ? KEY : AT + mine);
+const at = (id) => (idOf(read(KEY)) === id ? KEY : AT + id);
 export const store = {
   get card() { return mine; },
-  get() { return read(at()); },
-  set(patch) { const k = at(), was = read(k), v = { ...was, ...patch }; if (k === KEY || Object.keys(was).length) write(k, v); return v; }, // 다른 창에서 뺀 사원증을 되살리지 않는다
+  get(id = mine) { return read(at(id)); },
+  set(patch, id = mine) { const k = at(id), was = read(k), v = { ...was, ...patch }; if (k === KEY || Object.keys(was).length) write(k, v); return v; }, // 다른 창에서 뺀 사원증을 되살리지 않는다
   clear() { this.drop(mine); },
   // 이 브라우저의 사원증. 최근에 쓴 것부터
   list() {
@@ -20,12 +20,12 @@ export const store = {
   },
   // 이 사원증으로 바꾼다. 쓰던 것을 먼저 챙겨 두고, 챙기지 못하면 바꾸지 않는다
   use(id) {
-    const live = read(KEY), cur = idOf(live); if (cur !== id) { const next = read(AT + id), keep = device({ ...live, ...read(at()) }); if (!real(next) || (real(live) && !write(AT + cur, live)) || !write(KEY, { ...next, ...keep, card: id })) return false; wipe(AT + id); }
+    const live = read(KEY), cur = idOf(live); if (cur !== id) { const next = read(AT + id), keep = device({ ...live, ...read(at(mine)) }); if (!real(next) || (real(live) && !write(AT + cur, live)) || !write(KEY, { ...next, ...keep, card: id })) return false; wipe(AT + id); }
     if (!real(read(KEY))) return false; mine = id; return true;
   },
   // 새 사원이 쓸 빈 사원증. 사원증이 하나도 없으면 있는 자리를 그대로 쓴다
   fresh() {
-    const live = read(KEY), cur = idOf(live); if (!this.list().length) { mine = cur; return true; } const id = `c${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`, keep = device({ ...live, ...read(at()) });
+    const live = read(KEY), cur = idOf(live); if (!this.list().length) { mine = cur; return true; } const id = `c${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`, keep = device({ ...live, ...read(at(mine)) });
     if ((real(live) && !write(AT + cur, live)) || !write(KEY, { ...keep, card: id })) return false; mine = id; return true;
   },
   // 이 브라우저에서 뺀다. mine 은 그대로 두어, 창이 닫히기 전에 남은 기록이 다른 사원증에 섞이지 않게 한다

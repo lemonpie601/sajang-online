@@ -78,7 +78,7 @@ export function createViewfinder(G) {
   const lens = { cam, off };
   function open(front = false) {
     if (on || !G.me?.prof) return; if (G.boards.on) G.boards.stop(); on = true; floor = G.floor; prof = G.me.prof; posing = undefined; ratio = innerWidth > innerHeight ? '4:3' : '3:4'; G.release(); hud.classList.add('finding'); document.body.classList.add('finding'); el.hidden = false; layout(); thumb(null); flip(front);
-    photos.list().then((l) => { if (on && !last && l[0]) thumb(l[0]); }); if (!hinted) { hinted = true; toast(hud.classList.contains('touch') ? '화면을 끌어 방향을 맞추고 가운데 단추로 찍어요.' : '화면을 끌어 방향을 맞추고 Space로 찍어요.', 3200); }
+    photos.local().then((l) => { if (on && !last && l[0]) thumb(l[0]); }); if (!hinted) { hinted = true; toast(hud.classList.contains('touch') ? '화면을 끌어 방향을 맞추고 가운데 단추로 찍어요.' : '화면을 끌어 방향을 맞추고 Space로 찍어요.', 3200); }
   }
   function off() { if (!on) return; on = false; setPoses(false); el.hidden = true; hud.classList.remove('finding'); document.body.classList.remove('finding'); frame.classList.remove('go'); if (el.contains(document.activeElement)) document.activeElement.blur(); G.release(); G.lend(null); thumb(null); }
   return { open, off, shoot, flip, get on() { return on; }, get self() { return self; }, get rect() { return rect; } };

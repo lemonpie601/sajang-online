@@ -130,7 +130,7 @@ export async function pass(G) {
 }
 export function quit(G) {
   use(G); const solo = G.net.solo;
-  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '명함첩, 근무일지, 사진첩'] : ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '보관실에 남긴 기록', '명함첩과 사진첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
+  open('퇴사하기', [h('p', { className: 'lead', textContent: '퇴사하면 아래 기록이 모두 지워지고 되돌릴 수 없어요.' }), h('ul', { className: 'gone' }, ...(solo ? ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '명함첩, 근무일지, 사진첩'] : ['이름과 사원 정보', '올린 그림과 물건', '사내게시판에 쓴 글', '보관실에 남긴 기록', '근무일지, 명함첩, 사진첩']).map((t) => h('li', {}, icon('trash'), t))), note(solo ? '이 브라우저에 저장된 것만 지워요.' : '서버와 이 브라우저에서 함께 지워요.'),
     foot(h('button', { textContent: '계속 다니기', className: 'main', onclick: close }), h('button', { textContent: '모두 지우고 퇴사', onclick: (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '짐을 싸는 중'; Promise.resolve(G.quit()).finally(() => close()); } }))]);
 }
 export async function dayLog(G, { leaving = false } = {}) {

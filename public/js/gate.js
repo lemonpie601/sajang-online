@@ -3,6 +3,7 @@
 import { signOut, store } from './net.js';
 import * as db from './localdb.js';
 import { clear as clearPhotos } from './phone/photos.js';
+import { finish } from './records.js';
 import { Avatar } from './avatar.js';
 import { DEPTS } from './shared.js';
 import { paperUrl } from './cardtap.js';
@@ -74,13 +75,15 @@ export function setupGate(host) {
   function remove(c) {
     const n = c.profile.name, solo = c.profile.id === 'me', id = c.login, para = (textContent, className = '') => h('p', { className, textContent });
     const copy = async () => { toast(await copyText(c.token) ? '코드를 복사했어요. 다른 사람에게 보내지 마세요.' : '복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); };
-    const yes = async (e) => { e.currentTarget.disabled = true; if (c.token) signOut(c.token); store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
+    // 로그인한 사원의 기록은 먼저 서버에 마저 올린다. 못 올린 것이 있으면 알리고 한 번 더 묻는다
+    let sure = !id; const warn = h('p', { className: 'err', role: 'alert', hidden: true });
+    const yes = async (e) => { const b = e.currentTarget; b.disabled = true; if (!sure) { const was = b.textContent; b.textContent = '기록을 올리는 중'; const why = await finish(c.id); if (!b.isConnected) return; if (why) { sure = true; warn.hidden = false; warn.textContent = `${why} 지금 빼면 아직 올리지 못한 기록은 사라져요.`; b.textContent = '그래도 빼기'; b.disabled = false; return; } b.textContent = was; } if (c.token) signOut(c.token); store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
     openDlg('사원증 빼기', [
       para(solo ? `${n} 사원은 이 브라우저에만 저장돼 있어요. 빼면 캐릭터와 올린 그림, 근무일지, 명함첩, 사진첩이 모두 사라지고 되돌릴 수 없어요.` : `${n} 사원증을 이 브라우저에서만 빼요. 퇴사가 아니라서 캐릭터와 올린 그림은 서버에 그대로 있어요.`, 'lead'),
-      id && para(`다시 출근할 때는 ${id} 아이디와 비밀번호로 로그인하면 돼요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.`, 'note'),
+      id && para(`다시 출근할 때는 ${id} 아이디와 비밀번호로 로그인하면 돼요. 근무일지와 명함첩, 사진첩은 서버에 올려 두고 이 브라우저에서만 지워요. 로그인하면 다시 따라와요.`, 'note'),
       !solo && !id && para('다시 출근하려면 이어 하기 코드가 있어야 해요. 코드를 잃어버리면 이 사원으로 다시 들어올 수 없으니 먼저 복사해 두세요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.', 'note'),
       !solo && !id && h('div', { className: 'row' }, h('button', { type: 'button', onclick: copy }, icon('copy'), '이어 하기 코드 복사')),
-      h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', textContent: '그대로 두기', onclick: closeDlg }), h('button', { type: 'button', textContent: solo ? '모두 지우고 빼기' : id ? '로그아웃하고 빼기' : '이 브라우저에서 빼기', onclick: yes }))], { close: () => { if (api.on && !busy) focus(c.id); } });
+      warn, h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', textContent: '그대로 두기', onclick: closeDlg }), h('button', { type: 'button', textContent: solo ? '모두 지우고 빼기' : id ? '로그아웃하고 빼기' : '이 브라우저에서 빼기', onclick: yes }))], { close: () => { if (api.on && !busy) focus(c.id); } });
   }
 
   go.addEventListener('click', () => pick(cards[0]?.id));
