@@ -8,7 +8,7 @@ import { createFalls } from './falls.js';
 import { Fx } from './fx.js';
 import { kst } from './time.js';
 
-const MIRROR = { lite: { max: 256, k: 0.4, gap: 120, ms: 0, far: 18 }, low: { max: 384, k: 0.55, gap: 80, ms: 0, far: 22 }, mid: { max: 512, k: 0.65, gap: 55, ms: 0, far: 26 }, high: { max: 768, k: 0.85, gap: 24, ms: 0, far: 34 } }, FALLS = { lite: 6, low: 10, mid: 14, high: 34 };
+const MIRROR = { lite: { max: 224, k: 0.35, gap: 140, ms: 0, far: 14 }, low: { max: 256, k: 0.45, gap: 110, ms: 0, far: 16 }, mid: { max: 384, k: 0.55, gap: 80, ms: 0, far: 20 }, high: { max: 640, k: 0.8, gap: 28, ms: 0, far: 30 } }, FALLS = { lite: 4, low: 8, mid: 12, high: 30 };
 export function createGfx(host) {
   const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0, shadeSkip = 0, busyFrame = false; if (shade) shade.touch = touch;
   const real = () => !!settings.real;
@@ -29,7 +29,9 @@ export function createGfx(host) {
     apply() {
       const n = level(), q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
       mirrors.set({ ...MIRROR[mq], off: settings.mirror === false });
-      if (shade) shade.on = real(); if (reflect) { reflect.wide = q === 'high' ? 640 : 320; reflect.gap = q === 'high' ? 0 : 64; reflect.on = (q === 'high' && ease < 2) || n > 1; } if (fx) { const ao = n > 1, ms = q === 'high' ? 4 : 2; fx.setTaps(q === 'high' ? 7 : 5); if (!n || ao !== fx.ao || ms !== fx.ms) fx.dispose(); fx.on = n > 0; fx.ao = ao; fx.ms = ms; }
+      if (shade) shade.on = real();
+      if (reflect) { reflect.wide = q === 'high' ? 560 : 320; reflect.gap = q === 'high' ? 24 : 80; reflect.on = q === 'high' && ease < 2 && real(); }
+      if (fx) { const on = n > 0 && (q === 'high' || ease === 0), ao = q === 'high' && n > 1, ms = q === 'high' ? 4 : 0; fx.setTaps(q === 'high' ? 7 : 5); if (!on || ao !== fx.ao || ms !== fx.ms) fx.dispose(); fx.on = on; fx.ao = ao; fx.ms = ms; }
     },
     prep(f) { reflect?.prep(f); },
     floor(f, cars) { fl = f; mirrors.floor(fl, cars); },

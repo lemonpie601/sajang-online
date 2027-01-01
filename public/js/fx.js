@@ -41,7 +41,7 @@ export class Fx {
   make(w, h) {
     this.dispose(); this.w = w; this.h = h; const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
     this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
-    this.d = [4, 8, 16].map((k) => T(w / k, h / k, HF)); this.t = [4, 8].map((k) => T(w / k, h / k, HF));
+    this.d = (this.ao ? [4, 8, 16] : [4, 8]).map((k) => T(w / k, h / k, HF)); this.t = (this.ao ? [4, 8] : [4]).map((k) => T(w / k, h / k, HF));
   }
   dispose() { for (const t of [this.main, this.a, this.b, ...(this.d || []), ...(this.t || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.main = this.a = this.b = null; this.d = this.t = null; this.w = 0; }
   run(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }

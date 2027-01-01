@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MODE } from './materials.js';
 
-const V3 = THREE.Vector3, geo = new THREE.PlaneGeometry(1, 1), FAR = 8.5, PICK_MS = 110, IDLE_MS = 350;
+const V3 = THREE.Vector3, geo = new THREE.PlaneGeometry(1, 1), FAR = 6.5, PICK_MS = 140, IDLE_MS = 400;
 // 유리에 앉은 얼룩. 한 장을 그려 두고 거울마다 다른 데를 오려 쓴다. r 먼지와 뿌연 자국, g 걸레로 닦은 결, b 물방울 마른 자국, a 손자국
 let dirt = null; function grime() {
   if (dirt) return dirt; const n = 512, px = new Uint8Array(n * n * 4); let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, T = Math.PI * 2;
