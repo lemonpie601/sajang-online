@@ -52,7 +52,7 @@ export function createHide(c) {
   function show() { const s = h('p', { className: 'plSay' }), w = h('p', { className: 'plNote hideWho' }), go = btn('바로 시작', () => say('go'), true); open('물건 숨바꼭질', [s, w, rules(), h('div', { className: 'plBtns' }, go, btn('빠지기', off))], { live: true, say: s, who: w, go }); paint(); }
   function off() { if (!g?.in) return shut(); say('off'); skip = g.id; const on = g.ph !== 'open'; g = { id: g.id, ph: g.ph, f: g.f, until: g.until, n: g.who.length - 1, then: 180_000 }; clear(on); line(null); c.toast('숨바꼭질에서 빠졌어요.'); }
   // 판에서 나온다. keep 이면 놓인 물건은 그대로 둔다
-  function clear(keep) { shut(); drop(); bar.hidden = true; root.classList.remove('hiding', 'seeking'); if (view0) { G.setView(view0); view0 = 0; } home = null; names.clear(); if (!keep) { list = null; fakes.open(null); } for (const e of [me, ...people.values()]) if (e.stamp === '술래') e.stT = 0; }
+  function clear(keep) { shut(); drop(); bar.hidden = pick.hidden = true; root.classList.remove('hiding', 'seeking'); if (view0) { G.setView(view0); view0 = 0; } home = null; names.clear(); if (!keep) { list = null; fakes.open(null); } for (const e of [me, ...people.values()]) if (e.stamp === '술래') e.stT = 0; }
 
   /* 내 물건 */
   function drop() { if (my?.mesh) fakes.root.remove(my.mesh); my = null; me.disguise = false; fakes.skip = null; }
@@ -71,7 +71,7 @@ export function createHide(c) {
   /* 화면 아래의 단추: 숨은 쪽은 고정과 돌리기, 술래는 목숨과 찌르기 */
   const root = document.querySelector('#hud'), kbd = (k) => h('kbd', { textContent: k, 'aria-hidden': 'true' }), pick = h('div', { className: 'hidePick', hidden: true, role: 'group', 'aria-label': '변할 물건 고르기' });
   const bLock = h('button', { type: 'button', className: 'main', onclick: () => lock(!my?.lock) }), bTurn = h('button', { type: 'button', onclick: () => turn() }, '돌리기', kbd('R')), bSwap = h('button', { type: 'button', onclick: () => swap() }, '다른 물건으로', kbd('X')), bTwin = h('button', { type: 'button', className: 'twin', hidden: true, onclick: () => copy() }), bTaunt = h('button', { type: 'button', onclick: () => taunt() }, '도발', kbd('F')), bPoke = h('button', { type: 'button', className: 'main', onclick: () => poke() }, '찌르기', kbd('E')), hearts = h('p', { className: 'hideLives' });
-  const bar = h('section', { id: 'hideBar', hidden: true, 'aria-label': '숨바꼭질' }, pick, hearts, h('div', { className: 'hideBtns' }, bLock, bTurn, bTwin, bSwap, bTaunt, bPoke)), dot = h('i', { id: 'hideAim', 'aria-hidden': 'true' }), pen = h('i', { id: 'hidePen', 'aria-hidden': 'true' }); root.append(bar, dot, pen);
+  const bar = h('section', { id: 'hideBar', hidden: true, 'aria-label': '숨바꼭질' }, hearts, h('div', { className: 'hideBtns' }, bLock, bTurn, bTwin, bSwap, bTaunt, bPoke)), dot = h('i', { id: 'hideAim', 'aria-hidden': 'true' }), pen = h('i', { id: 'hidePen', 'aria-hidden': 'true' }); root.append(pick, bar, dot, pen);
   pen.innerHTML = '<svg viewBox="0 0 120 200"><path d="M52 24 60 2l8 22z" fill="#c9ccd3"/><path d="M50 24h20l6 120H44z" fill="#f4f4f6" stroke="#1b1b1d" stroke-width="3"/><path d="M50 24h20l2 30H48z" fill="#1b1b1d"/><path d="M44 144h32l4 56H40z" fill="#1b1b1d"/><path d="M78 60v60" stroke="#c9ccd3" stroke-width="5" stroke-linecap="round"/></svg>';
   const label = (b, text, k) => { if (b.dataset.t !== text) { b.dataset.t = text; b.replaceChildren(text, kbd(k)); } };
   function pad() {
