@@ -7,6 +7,34 @@ export const dirOf = (s, k) => { const c = typeof s === 'string' ? s[KEYS.indexO
 export const setDir = (s, k, v) => KEYS.map((q) => (q === k ? v : dirOf(s, q)) || '-').join('');
 export const DIR_RE = /^[lfr-]{1,24}$/;
 
+// 동작마다 올린 그림의 개별 크기(40~180%)와 좌우/위아래 위치(-80~80)를 한 줄 문자열로 저장한다
+export const ADJ_RE = /^([a-z0-9]{2,10}:\d{2,3},-?\d{1,3},-?\d{1,3}(;|$))*$/;
+export const DEF_ADJ = Object.freeze({ s: 100, x: 0, y: 0 });
+const clamp = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
+export function parseAdj(str) {
+  const out = {};
+  if (typeof str !== 'string' || !str || str.length > 360 || !ADJ_RE.test(str)) return out;
+  for (const part of str.split(';')) {
+    if (!part) continue;
+    const [k, vals] = part.split(':');
+    if (!KEYS.includes(k) || !vals) continue;
+    const [s, x, y] = vals.split(',');
+    const a = { s: clamp(s, 40, 180, 100), x: clamp(x, -80, 80, 0), y: clamp(y, -80, 80, 0) };
+    if (a.s !== 100 || a.x !== 0 || a.y !== 0) out[k] = a;
+  }
+  return out;
+}
+export function adjOf(str, k) { return parseAdj(str)[k] || DEF_ADJ; }
+export function setAdj(str, k, val) {
+  const map = parseAdj(str);
+  if (KEYS.includes(k)) {
+    const a = { s: clamp(val?.s, 40, 180, 100), x: clamp(val?.x, -80, 80, 0), y: clamp(val?.y, -80, 80, 0) };
+    if (a.s === 100 && a.x === 0 && a.y === 0) delete map[k];
+    else map[k] = a;
+  }
+  return KEYS.filter((q) => map[q]).map((q) => `${q}:${map[q].s},${map[q].x},${map[q].y}`).join(';');
+}
+
 const pixels = (img, H) => { const [w, h] = size(img), k = Math.min(1, H / h), c = mk(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height); return { c, g, w: c.width, h: c.height, id: g.getImageData(0, 0, c.width, c.height) }; };
 const skin = (r, g, b) => r > 185 && g > 130 && b > 100 && r > g + 8 && g > b + 3 && r - b < 110;
 const seen = new WeakMap();

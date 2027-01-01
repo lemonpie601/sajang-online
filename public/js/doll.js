@@ -48,6 +48,7 @@ export const cleanLook = (obj) => {
     else r[p.key] = Number.isInteger(v) && p.options.some((q) => q.v === v) ? v : DEFAULTS[p.key];
   }
   if (typeof o.dir === 'string' && /^[lfr-]{1,24}$/.test(o.dir)) r.dir = o.dir; // 올린 그림이 보는 쪽 (rear.js)
+  if (typeof o.adj === 'string' && o.adj.length <= 360 && /^([a-z0-9]{2,10}:\d{2,3},-?\d{1,3},-?\d{1,3}(;|$))*$/.test(o.adj)) r.adj = o.adj; // 올린 그림 개별 크기·위치 (rear.js)
   return r;
 };
 export const randomLook = (rnd = Math.random) => {

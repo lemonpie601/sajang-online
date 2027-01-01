@@ -1,6 +1,6 @@
 // 입사 신청서: 처음 들어올 때와 내용을 고칠 때 같이 쓴다
 import { DEPTS, GENS, HANDLE_RE, NO_RE, PAPERS, SPRITES, THINGS, THING_KINDS, passProblem } from './shared.js';
-import { dirOf, guessDir, setDir } from './rear.js';
+import { DEF_ADJ, adjOf, dirOf, guessDir, setAdj, setDir } from './rear.js';
 import { LOOK_PARTS, defaultLook, randomLook, cleanLook, drawDoll } from './doll.js';
 import { Avatar } from './avatar.js';
 import { store } from './net.js';
@@ -86,12 +86,13 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
   $('#goPics').addEventListener('click', () => { setTab('pics'); $('#pane-pics').scrollTop = 0; $('#tab-pics').focus(); });
 
   /* ── 미리보기 ── */
-  const cv = $('#stage'), g = cv.getContext('2d'), doll = mk(512, 768), dg = doll.getContext('2d'); let dollKey = '', loop = 0, t0 = 0, drawn = '';
+  const cv = $('#stage'), g = cv.getContext('2d'), doll = mk(512, 768), dg = doll.getContext('2d'); let dollKey = '', loop = 0, t0 = 0, drawn = '', drag = null, adjLock = 0, lastFlip = 1;
   const hasPics = () => frames.size > 0 || [...kept.keys()].some((k) => !gone.has(k));
   const showDoll = () => tab === 'look' || !hasPics();
-  const note = () => { const n = $('#stageNote'), on = tab === 'look' && hasPics(); n.hidden = !on; if (on) n.textContent = '사옥에서는 올린 그림이 보여요. 비우면 이 캐릭터로 다녀요.'; drawn = ''; angles.hidden = showDoll(); };
+  const canDrag = () => tab === 'pics' && !showDoll() && !peek && !!picOf(sel);
+  const note = () => { const n = $('#stageNote'), on = tab === 'look' && hasPics(); n.hidden = !on; if (on) n.textContent = '사옥에서는 올린 그림이 보여요. 비우면 이 캐릭터로 다녀요.'; drawn = ''; angles.hidden = showDoll(); cv.classList.toggle('canDrag', canDrag()); };
   const poseBtns = POSE_BTNS.map(([k, n]) => h('button', { type: 'button', textContent: n, 'aria-pressed': String(k === pose), onclick: () => setPose(k) })); $('#poses').append(...poseBtns);
-  function setPose(k) { pose = k; peek = null; t0 = performance.now(); drawn = ''; poseBtns.forEach((b, i) => { const on = POSE_BTNS[i][0] === k; b.setAttribute('aria-pressed', String(on)); if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }); }
+  function setPose(k) { pose = k; peek = null; t0 = performance.now(); drawn = ''; poseBtns.forEach((b, i) => { const on = POSE_BTNS[i][0] === k; b.setAttribute('aria-pressed', String(on)); if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: still.matches ? 'auto' : 'smooth' }); }); cv.classList.toggle('canDrag', canDrag()); }
   // 올린 그림을 앞, 옆, 뒤에서 본다. 옆에서는 실제로 왔다 갔다 걸어서 거꾸로 걷지 않는지 보인다
   let angle = 'front'; const angles = seg([['front', '앞'], ['side', '옆'], ['back', '뒤']], angle, (v) => { angle = v; if (v !== 'front') setPose('walk'); drawn = ''; }, '보는 쪽'); angles.id = 'angle'; angles.hidden = true; $('.booth').append(angles);
   // 증명사진과 사원증은 벽에 붙여 놓고 본다
@@ -99,25 +100,28 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
   function stage(now) {
     const w = cv.clientWidth, ht = cv.clientHeight; if (!w || !ht) return; const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(w * dpr), H = Math.round(ht * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; drawn = ''; }
     const paper = peek && exOf(peek); if (paper) return showPaper(paper, W, H, dpr);
-    const t = (now - t0) / 1000, own = !showDoll(), m = act(pose, still.matches ? (pose === 'jump' ? 0.55 : 0.4) : t, own); if (still.matches) Object.assign(m, { dx: 0, rot: 0, sy: 1, dy: pose === 'jump' ? m.dy : 0 });
+    const t = (now - t0) / 1000, own = !showDoll(), tuning = own && tab === 'pics' && (drag || now < adjLock), m = act(pose, still.matches ? (pose === 'jump' ? 0.55 : 0.4) : t, own); if (still.matches) Object.assign(m, { dx: 0, rot: 0, sy: 1, dy: pose === 'jump' ? m.dy : 0 });
+    if (tuning && picOf(sel)) { m.state = sel; if (drag || angle === 'front') Object.assign(m, { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 }); }
     const blink = !still.matches && t % 3.7 > 3.57;
-    let flip = 1, img = doll, top = 105, foot = 752, mid = 256, tall = 655; // 기본 캐릭터 그림 속 정수리, 발, 중심
-    if (own) { const from = angle === 'back' && /^(idle|walk1|walk2|run|jump|sit)$/.test(m.state) ? m.state : null, r = view.get(m.state, m.frame, false, from); img = r.img; if (r.own) { const f = refH(), q = r.k || 1, ih = img.naturalHeight || img.height; foot = ih - 6 * q; mid = (img.naturalWidth || img.width) / 2; tall = (f || ih / q - 12) * q; top = foot - tall; if (angle === 'side') { const u = still.matches ? 0.25 : (t / 7) % 1, go = u < 0.5 ? 1 : -1; if (!still.matches) m.dx += (u < 0.5 ? u * 4 - 1 : 3 - u * 4) * Math.max(0, (W / 2 - 56 * dpr) / ((H * 0.74) / tall)); flip = r.dir === 'f' ? 1 : r.dir === 'l' ? -go : go; } } }
+    let flip = 1, img = doll, top = 105, foot = 752, mid = 256, tall = 655, adj = DEF_ADJ; // 기본 캐릭터 그림 속 정수리, 발, 중심
+    if (own) { const from = angle === 'back' && /^(idle|walk1|walk2|run|jump|sit)$/.test(m.state) ? m.state : null, r = view.get(m.state, m.frame, false, from); img = r.img; if (r.own) { adj = r.adj || DEF_ADJ; const f = refH(), q = r.k || 1, ih = img.naturalHeight || img.height; foot = ih - 6 * q; mid = (img.naturalWidth || img.width) / 2; tall = (f || ih / q - 12) * q; top = foot - tall; if (angle === 'side') { const u = still.matches || drag ? 0.25 : (t / 7) % 1, go = u < 0.5 ? 1 : -1; if (!still.matches && !drag) m.dx += (u < 0.5 ? u * 4 - 1 : 3 - u * 4) * Math.max(0, (W / 2 - 56 * dpr) / ((H * 0.74) / tall)); flip = r.dir === 'f' ? 1 : r.dir === 'l' ? -go : go; } } }
+    lastFlip = flip;
     if (img === doll || img.isDoll) { const k = `${JSON.stringify(look)}${m.state}${m.frame}${blink}`; if (k !== dollKey) { dollKey = k; dg.clearRect(0, 0, 512, 768); drawDoll(dg, look, m.state, { frame: m.frame, blink }); } img = doll; }
-    if (still.matches) { const k = `${W}${H}${dollKey}${pose}${tab}${view.version}${own}${angle}${look.dir || ''}`; if (k === drawn) return; drawn = k; }
+    if (still.matches) { const k = `${W}${H}${dollKey}${pose}${tab}${view.version}${own}${angle}${look.dir || ''}${look.adj || ''}${tuning ? sel : ''}`; if (k === drawn) return; drawn = k; }
     // 증명사진 부스: 흰 벽, 키 재는 눈금, 바닥선
     const ground = H * 0.885, cm = (H * 0.74) / 170, y = (v) => ground - v * cm; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#eef0f3'; g.fillRect(0, 0, W, H); g.fillStyle = '#d9dce2'; g.fillRect(0, ground, W, H - ground); g.fillStyle = '#a9adb5'; g.fillRect(0, ground, W, Math.max(1, dpr));
     g.textBaseline = 'middle'; g.font = `600 ${Math.max(11, Math.min(15, ht / 32)) * dpr}px Cinzel,"Pretendard Variable",sans-serif`;
     for (let v = 10; v <= 190; v += 5) { const big = v % 50 === 0, ten = v % 10 === 0; if (y(v) < 6 * dpr) break; g.fillStyle = big ? '#c9ccd3' : '#e3e5ea'; if (ten) g.fillRect(0, Math.round(y(v)), W, Math.max(1, big ? dpr * 1.5 : dpr)); g.fillStyle = big ? '#3a3b42' : '#8b8e97'; g.fillRect(0, Math.round(y(v)), (big ? 22 : ten ? 14 : 8) * dpr, Math.max(1, dpr)); if (big) { g.textAlign = 'left'; g.fillText(String(v), 27 * dpr, y(v)); } }
+    const sc = own ? adj.s / 100 : 1, m2px = (170 / 1.58) * cm, ox = own ? (adj.x / 100) * 0.8 * m2px * (flip < 0 ? -1 : 1) : 0, oy = own ? (adj.y / 100) * 0.8 * m2px : 0;
     const k = (170 * cm) / tall, x = W / 2 + m.dx * k, lift = Math.max(0.55, 1 + m.dy / 260);
     g.fillStyle = 'rgba(17,17,17,.13)'; g.beginPath(); g.ellipse(W / 2, ground + 7 * cm, 30 * cm * lift, 5 * cm * lift, 0, 0, 7); g.fill();
-    g.save(); g.translate(x, ground + 7 * cm + m.dy * k * (own ? tall / 655 : 1)); g.rotate(m.rot); g.scale(k * m.sx * flip, k * m.sy); g.imageSmoothingQuality = 'high'; g.drawImage(img, -mid, -foot); g.restore();
+    g.save(); g.translate(x + ox, ground + 7 * cm - oy + m.dy * k * (own ? tall / 655 : 1)); g.rotate(m.rot); g.scale(k * sc * m.sx * flip, k * sc * m.sy); g.imageSmoothingQuality = 'high'; g.drawImage(img, -mid, -foot); g.restore();
   }
   const tick = (now) => { if (!loop) return; try { stage(now); } finally { loop = requestAnimationFrame(tick); } };
   const run = (on) => { cancelAnimationFrame(loop); loop = on ? requestAnimationFrame(tick) : 0; };
   // 올린 그림을 아바타에 바로 꽂아 준다
   function feed() {
-    view.look = look; view.dirs = look.dir || ''; view.images.clear();
+    view.look = look; view.dirs = look.dir || ''; view.adjs = look.adj || ''; view.images.clear();
     for (const [k, i] of kept) if (!gone.has(k)) view.images.set(k, { v: 1, img: i, ok: true });
     for (const [k, c] of frames) view.images.set(k, { v: 1, img: c, ok: true });
     view.version++; note(); $('#picsClear').hidden = !hasPics(); angles.hidden = showDoll(); paintSlots(); paintExtras();
@@ -156,7 +160,7 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
     while (queue.length) { const { p, v, c } = queue.shift(), [x, y, s, st = 'idle'] = CROP[p.key], q = c.getContext('2d'), k = c.width / s; q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, c.width, c.height); q.setTransform(k, 0, 0, k, -x * k, -y * k); drawDoll(q, { ...look, [p.key]: v }, st); if (performance.now() > until) break; }
     if (queue.length) qid = requestAnimationFrame(paintThumbs);
   }
-  $('#lookRandom').addEventListener('click', () => { look = { ...randomLook(), ...(look.dir && { dir: look.dir }) }; changed(); }); $('#lookReset').addEventListener('click', () => { look = { ...cleanLook(edit?.look || defaultLook()), ...(look.dir && { dir: look.dir }) }; changed(); });
+  $('#lookRandom').addEventListener('click', () => { look = { ...randomLook(), ...(look.dir && { dir: look.dir }), ...(look.adj && { adj: look.adj }) }; changed(); }); $('#lookReset').addEventListener('click', () => { look = { ...cleanLook(edit?.look || defaultLook()), ...(look.dir && { dir: look.dir }), ...(look.adj && { adj: look.adj }) }; changed(); });
 
   /* ── 그림 올리기 ── */
   const slots = new Map(STATES.map((k) => {
@@ -184,6 +188,7 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
     drawn = ''; for (const { k, label, c, pick, row, li } of paperSlots) { const i = exOf(k); paintPic(c, i); li.classList.toggle('full', !!i); li.classList.toggle('sel', peek === k); row.hidden = !i; pick.setAttribute('aria-label', `${label}${i ? ' 크게 보기' : ' 올리기'}`); }
     for (const { k, i, c, text, pick, li } of thingSlots) { const img = exOf(k); paintPic(c, img); li.classList.toggle('full', !!img); li.classList.toggle('sel', thingAt === k); text.textContent = img ? meta[k]?.n || `물건 ${i + 1}` : '물건 올리기'; pick.setAttribute('aria-expanded', String(thingAt === k)); }
     $('#thingN').textContent = `${THINGS.filter(exOf).length}/${THINGS.length}`;
+    cv.classList.toggle('canDrag', canDrag());
   }
   const picOf = (k) => frames.get(k) || (gone.has(k) ? null : kept.get(k)) || null;
   function paintSlots() {
@@ -192,11 +197,28 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
       if (i) { const w = i.naturalWidth || i.width, ht = i.naturalHeight || i.height, z = Math.min(140 / w, 140 / ht); q.imageSmoothingQuality = 'high'; q.drawImage(i, 72 - (w * z) / 2, 142 - ht * z, w * z, ht * z); }
     } tools();
   }
+  function syncAdjUi() {
+    const has = !!picOf(sel), box = $('#adjBox'); box.hidden = !has; cv.classList.toggle('canDrag', canDrag()); if (!has) return;
+    const a = adjOf(look.adj, sel); $('#adjS').value = a.s; $('#adjX').value = a.x; $('#adjY').value = a.y;
+    $('#adjSv').textContent = `${a.s}%`; $('#adjXv').textContent = a.x > 0 ? `+${a.x}` : String(a.x); $('#adjYv').textContent = a.y > 0 ? `+${a.y}` : String(a.y);
+    $('#adjReset').disabled = a.s === 100 && a.x === 0 && a.y === 0;
+    $('#adjAll').hidden = STATES.filter((k) => picOf(k)).length < 2;
+    fills();
+  }
+  function applyAdj(val, all = false) {
+    let a = look.adj || '';
+    if (all) { for (const k of STATES) if (picOf(k)) a = setAdj(a, k, val); }
+    else a = setAdj(a, sel, val);
+    look = { ...look }; if (a) look.adj = a; else delete look.adj;
+    if (sel !== 'back' && angle === 'back') { angle = 'front'; angles.querySelector('[value=front]').checked = true; }
+    view.look = look; view.adjs = look.adj || ''; view.version++; drawn = ''; adjLock = performance.now() + 1400; syncAdjUi();
+  }
   function tools() {
-    const p = pics.get(sel), box = $('#cutTools'); box.hidden = !picOf(sel) && !p; if (box.hidden) return; $('#cutTitle').textContent = SPRITES[sel]; const flat = p && !p.alpha;
+    const p = pics.get(sel), box = $('#cutTools'); box.hidden = !picOf(sel) && !p; cv.classList.toggle('canDrag', canDrag()); if (box.hidden) return; $('#cutTitle').textContent = SPRITES[sel]; const flat = p && !p.alpha;
     $('#cutMode').hidden = !flat; $('#tolRow').hidden = !(flat && p.mode === 'cut'); $('#zoomRow').hidden = $('#posRow').hidden = !(flat && p.mode === 'photo'); $('#cutAll').hidden = !flat || [...pics.values()].filter((x) => !x.alpha).length < 2;
     { const i = picOf(sel), now = dirOf(look.dir, sel) || (i && guessDir(i)) || 'r'; dirSeg.hidden = !i || sel === 'back'; dirSeg.querySelectorAll('input').forEach((x) => { x.checked = x.value === now; }); }
-    if (flat) { form.querySelector(`[name=cut][value=${p.mode}]`).checked = true; $('#tol').value = p.tol; $('#pz').value = p.zoom; $('#py').value = p.py; fills(); }
+    if (flat) { form.querySelector(`[name=cut][value=${p.mode}]`).checked = true; $('#tol').value = p.tol; $('#pz').value = p.zoom; $('#py').value = p.py; }
+    syncAdjUi(); if (flat) fills();
   }
   const auto = new Set(); // 이미 따로 고른 그림. 처음 고른 쪽은 아직 안 고른 다른 그림에도 같이 쓴다
   const dirSeg = h('div', { className: 'field', id: 'dirRow' }, '그림이 보는 쪽', seg([['l', '왼쪽'], ['f', '정면'], ['r', '오른쪽']], 'r', (v) => { let d = setDir(look.dir, sel, v); for (const k of STATES) if (k !== 'back' && picOf(k) && !dirOf(look.dir, k) && !auto.has(k)) d = setDir(d, k, v); auto.add(sel); look = { ...look, dir: d }; view.dirs = look.dir; angle = 'side'; angles.querySelector('[value=side]').checked = true; setPose(poseOf(sel)); }, '그림이 보는 쪽'), h('small', { textContent: '왼쪽 미리보기에서 앞으로 걷는지 보면서 골라 주세요. 거꾸로 걸으면 반대쪽을 누르면 돼요.' })); $('#cutTitle').after(dirSeg);
@@ -207,9 +229,9 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
     select(k); if (!picOf(k) && !pics.has(k)) choose(k);
   }
   function select(k) { sel = k; setPose(poseOf(k)); paintSlots(); paintExtras(); }
-  function drop(k) { pics.delete(k); if (kept.has(k)) gone.add(k); sel = k; compose(); }
+  function drop(k) { pics.delete(k); if (kept.has(k)) gone.add(k); if (look.adj) { const a = setAdj(look.adj, k, DEF_ADJ); look = { ...look }; if (a) look.adj = a; else delete look.adj; } sel = k; compose(); }
   $('#picsMany').addEventListener('click', () => choose(null)); $('#picChange').addEventListener('click', () => choose(sel));
-  $('#picsClear').addEventListener('click', () => { pics.clear(); for (const k of kept.keys()) gone.add(k); compose(); });
+  $('#picsClear').addEventListener('click', () => { pics.clear(); for (const k of kept.keys()) gone.add(k); if (look.adj) { look = { ...look }; delete look.adj; } compose(); });
   file.addEventListener('change', () => { const l = [...file.files]; file.value = ''; take(l, target); });
   function cut(p) { // 배경을 지우거나 사진 카드로 만든다
     if (p.alpha) p.c = p.raw; else if (p.mode === 'cut') { p.c = studio.removeBackground(p.raw, p.tol); p.c.fit = p.raw.fit; } else p.c = studio.photoCard(studio.cropPhoto(p.raw, { x: 0.5, y: p.py, scale: p.zoom }));
@@ -223,9 +245,29 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
     try { const r = studio.frameSet(list, stay ? base : null); frames = r.map; frameBase = list.length ? r.base : null; const c = [...frames.values()][0], now = c ? `${c.width}x${c.height}:${r.base.k}` : ''; if (now !== fit) { fit = now; for (const k of STATES) sent.delete(k); } } catch (e) { err(e.message); }
     feed();
   }
-  const fills = () => { for (const id of ['#tol', '#pz', '#py']) { const e = $(id); e.style.setProperty('--v', `${((e.value - e.min) / (e.max - e.min)) * 100}%`); } };
+  const fills = () => { for (const id of ['#tol', '#pz', '#py', '#adjS', '#adjX', '#adjY']) { const e = $(id); e.style.setProperty('--v', `${((e.value - e.min) / (e.max - e.min)) * 100}%`); } };
   const redo = () => { const p = pics.get(sel); if (!p || p.alpha) return; p.mode = form.querySelector('[name=cut]:checked')?.value || 'cut'; p.tol = +$('#tol').value; p.zoom = +$('#pz').value; p.py = +$('#py').value; sent.delete(sel); try { cut(p); err(''); } catch (e) { err(e.message); } compose(); };
   for (const id of ['#tol', '#pz', '#py']) { let r = 0; $(id).addEventListener('input', () => { cancelAnimationFrame(r); r = requestAnimationFrame(redo); }); }
+  const readAdj = () => ({ s: +$('#adjS').value, x: +$('#adjX').value, y: +$('#adjY').value });
+  for (const [id, key, def] of [['#adjS', 's', 100], ['#adjX', 'x', 0], ['#adjY', 'y', 0]]) {
+    $(id).addEventListener('input', () => applyAdj(readAdj()));
+    $(id).addEventListener('dblclick', () => applyAdj({ ...readAdj(), [key]: def }));
+  }
+  $('#adjReset').addEventListener('click', () => applyAdj(DEF_ADJ));
+  $('#adjAll').addEventListener('click', () => { applyAdj(readAdj(), true); toast('모든 동작에 같은 크기와 위치를 적용했어요.'); });
+  cv.addEventListener('pointerdown', (e) => {
+    if (!canDrag() || e.button > 0) return;
+    const a = adjOf(look.adj, sel);
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, s: a.s, x: a.x, y: a.y, flip: lastFlip < 0 ? -1 : 1 };
+    cv.classList.add('dragging'); cv.setPointerCapture?.(e.pointerId);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const ht = cv.clientHeight || 1, m2px = (ht * 0.74) / 1.58, step = 100 / (0.8 * m2px);
+    applyAdj({ s: drag.s, x: drag.x + (e.clientX - drag.x0) * step * drag.flip, y: drag.y - (e.clientY - drag.y0) * step });
+  });
+  const endDrag = (e) => { if (!drag || (e && e.pointerId !== drag.id)) return; drag = null; cv.classList.remove('dragging'); };
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
   form.querySelectorAll('[name=cut]').forEach((r) => r.addEventListener('change', redo));
   $('#cutAll').addEventListener('click', () => { const s = pics.get(sel); for (const [k, p] of pics) if (p !== s && !p.alpha) { Object.assign(p, { mode: s.mode, tol: s.tol, zoom: s.zoom, py: s.py }); sent.delete(k); try { cut(p); } catch { /* 이 그림만 그대로 둔다 */ } } compose(); toast('같은 방법으로 다듬었어요.'); });
   // 이름으로 못 알아본 그림은 어느 칸인지 물어본다
@@ -299,7 +341,7 @@ export function setupEntry({ net, needCode, onDone, onLogin }) {
     if (i) { const w = i.naturalWidth || i.width, ht = i.naturalHeight || i.height, c = mk(w, ht); c.getContext('2d').drawImage(i, 0, 0); const b = studio.bounds(c), s = store.get().spriteBase; if (b) base = s?.H === ht ? { ...s, H: ht } : { figH: b.h, H: ht, size: '-', k: 1, cx: 0, real: 0, from: k0 }; }
     compose();
   }
-  function close() { openId++; root.hidden = true; document.body.classList.remove('entering'); form.classList.remove('stamped'); run(false); asking = []; pics.clear(); frames = new Map(); ex.clear(); }
+  function close() { openId++; root.hidden = true; document.body.classList.remove('entering'); form.classList.remove('stamped'); run(false); drag = null; adjLock = 0; cv.classList.remove('dragging', 'canDrag'); asking = []; pics.clear(); frames = new Map(); ex.clear(); }
   setTab('info'); sync();
   return {
     // profile이 있으면 고치기, 없으면 새 입사. at: 처음 펼 탭 'info' | 'pics' | 'look'. goBack: 새 입사를 그만두면 돌아갈 곳(사원증 화면)

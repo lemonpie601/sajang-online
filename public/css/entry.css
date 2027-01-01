@@ -161,6 +161,15 @@
 #cutTools,#thingEdit{background:var(--wash);border-radius:var(--R);padding:18px 20px 20px;margin-top:18px;display:grid;gap:12px;min-width:0}
 #cutTools legend{float:left;font:900 17px/1.4 var(--serif)}
 #cutTools .slide,#thingEdit .slide{grid-template-columns:92px minmax(0,1fr)}
+#cutTools .slide.val{grid-template-columns:92px minmax(0,1fr) 48px}
+#cutTools .slide.val output{text-align:right;font-size:13.5px;font-weight:700;color:var(--soft);font-variant-numeric:tabular-nums}
+#adjBox{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--hair)}
+#adjBox[hidden]{display:none}
+.adjHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.adjHead span{font-size:14px;font-weight:800;color:var(--ink)}
+.adjHead small{font-size:12.5px;color:var(--soft)}
+#stage.canDrag{cursor:grab;touch-action:none}
+#stage.canDrag.dragging{cursor:grabbing}
 #cutTools .seg,#thingEdit .seg{background:var(--paper)}
 #cutTools .row button,#thingEdit .row button{min-height:44px}
 #thingEdit .thingPic canvas{background:var(--tile)}
