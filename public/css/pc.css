@@ -1,58 +1,179 @@
-/* ── 사내 컴퓨터 ── 창(dialog)을 모니터처럼 쓴다. 검은 에나멜 테두리, 은색 가는 선. 폰 모양은 넣지 않는다. 안의 앱은 phone.css 와 post.css */
-dialog.pc{width:min(1120px,96vw);height:min(720px,92vh);height:min(720px,92dvh);max-height:none;padding:11px 11px 24px;border:1px solid #6d6f78;border-radius:14px;background:#08080a}
+/* ── 사내 컴퓨터 ── 창(dialog)을 모니터처럼 쓴다. 검은 에나멜 테두리, 은색 가는 선. 안에는 바탕화면과 움직이는 창이 있다. 앱의 모양은 phone.css, post.css, cctv.css, pc-apps.css */
+dialog.pc{width:min(1320px,97vw);height:min(840px,95vh);height:min(840px,95dvh);max-height:none;padding:11px 11px 24px;border:1px solid #6d6f78;border-radius:14px;background:#08080a}
 dialog.pc[open]{animation:dimIn .08s linear}
 /* 아래 테두리 한가운데의 별 하나 */
 dialog.pc::after{content:"";position:absolute;left:50%;bottom:7px;width:10px;height:10px;margin-left:-5px;background:var(--silver);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
 dialog.pc>header{display:none}
 .pc #dlgBody{padding:0;overflow:hidden}
 .pc #dlgBody::after{display:none}
-.pcScreen{--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);height:100%;display:grid;grid-template:"bar bar" 50px "menu view" minmax(0,1fr)/212px minmax(0,1fr);overflow:hidden;border-radius:5px;background:#101114;animation:pcOn .2s var(--ease)}
-/* 켜질 때: 가운데 가는 줄에서 화면이 펴진다 */
+.pcScreen{--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:5px;background:#101114;animation:pcOn .2s var(--ease);user-select:none;-webkit-user-select:none}
+.pcScreen :is(input,textarea,.ptBody){user-select:text;-webkit-user-select:text}
+/* 포인터: 모양은 pc/pointer.js. 글칸 위에서는 원래의 글 커서를 쓴다 */
+.pcScreen,.pcScreen .dvView{cursor:var(--cur,default)}
+.pcScreen :is(button,a,summary,select,label){cursor:var(--curGo,pointer)}
+.pcScreen :is(input:not([type]),input[type=text],input[type=search],textarea){cursor:text}
+/* 켜질 때: 가운데 가는 줄에서 화면이 펴지고 이름이 잠깐 떴다 사라진다 */
 @keyframes pcOn{from{clip-path:inset(49.6% 0)}to{clip-path:inset(0)}}
-.pcBar{grid-area:bar;display:flex;align-items:center;gap:14px;padding:0 6px 0 20px;border-bottom:1px solid var(--rim);background:#0b0b0e}
-.pcBar p{flex:1;min-width:0;display:flex;align-items:center;gap:9px;white-space:nowrap}
-.pcBar p .ic{width:11px;height:11px;color:var(--silver)}
-.pcBar b{font:900 15.5px/1.3 var(--serif)}
-.pcBar span{min-width:0;padding-left:4px;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;color:var(--soft)}
-.pcBar time{font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
-.pcBar button{flex:none;min-height:44px;padding-inline:14px;border-color:transparent;background:none}
-.pcBar button:hover{border-color:transparent;background:var(--in)}
-.pcMenu{grid-area:menu;display:flex;flex-direction:column;gap:4px;overflow:auto;padding:12px 10px;border-right:1px solid var(--rim)}
-.pcMenu button{flex:none;justify-content:flex-start;gap:12px;min-height:54px;padding:0 14px;border-color:transparent;background:none;font-size:15.5px;text-align:left}
-.pcMenu button:hover{border-color:transparent;background:rgba(201,204,211,.08)}
-.pcMenu button[aria-current=page]{border-color:var(--rim);background:var(--in);font-weight:750}
-.pcMenu .ic{width:22px;height:22px}
-.pcMenu span{flex:1}
-.pcMenu em{min-width:20px;padding:0 6px;border-radius:10px;background:var(--ink);color:var(--paper);font:700 12px/20px var(--sans);text-align:center}
-.pcScreen>.dvShell{grid-area:view;min-width:0}
-.pcScreen .dvHead{padding-inline:10px}
-.pcScreen .dvShell:is([data-app=log],[data-app=notice]) .dvView{padding:20px 24px 26px}
+.pcBoot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:16px;background:#08080a;color:#f4f4f6;font:900 25px/1.3 var(--serif);letter-spacing:.08em;pointer-events:none;animation:pcBoot .75s linear forwards}
+.pcBoot .ic{width:44px;height:44px;color:var(--silver);animation:pcStar .75s var(--ease)}
+@keyframes pcBoot{0%,62%{opacity:1}100%{opacity:0}}
+@keyframes pcStar{from{rotate:-90deg;scale:.3}}
+.pcScreen.drag :is(iframe,.dvView){pointer-events:none}
+.pcScreen.drag,.pcScreen.drag *{cursor:grabbing!important}
+
+/* 윗줄: 별(바탕화면 보기), 열린 창의 찾아보기 표, 이름과 시각, 끄기 */
+.pcBar{flex:none;position:relative;z-index:3;display:flex;align-items:stretch;gap:4px;height:46px;padding:0 4px 0 6px;background:#0b0b0e;border-bottom:1px solid var(--rim)}
+.pcBar button{min-height:0;border:0;border-radius:0;background:none}
+.pcBar button:hover{background:var(--in)}
+.pcBar button:focus-visible{outline-offset:-3px}
+.pcHome{flex:none;gap:9px;padding:0 14px 0 12px}
+.pcHome .ic{width:13px;height:13px;color:var(--silver);transition:rotate .3s var(--ease)}
+.pcHome:hover .ic{rotate:90deg}
+.pcHome b{font:900 15.5px/1.3 var(--serif)}
+.pcTabs{flex:1;min-width:0;display:flex;align-items:flex-end;gap:3px;overflow:hidden;padding:0 8px;border-left:1px solid var(--in)}
+.pcTabs button{flex:0 1 142px;min-width:42px;justify-content:flex-start;gap:8px;height:37px;padding:0 12px;border:1px solid var(--rim);border-bottom:0;border-radius:7px 7px 0 0;background:#17181d;font-size:13.5px;color:#cfd1d8}
+.pcTabs button:active{transform:none}
+.pcTabs button[aria-current=true]{height:40px;background:#f4f4f6!important;border-color:#f4f4f6;color:#111114}
+.pcTabs button.low{height:31px;background:none;border-style:dashed;border-bottom:0;color:var(--soft)}
+.pcTabs .ic{width:17px;height:17px}
+.pcTabs span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcBar>span{align-self:center;max-width:210px;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;color:var(--soft)}
+.pcBar>time{align-self:center;display:flex;align-items:baseline;gap:8px;padding:0 8px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pcBar>time small{font-size:13px;font-weight:600;color:var(--soft)}
+.pcOff{flex:none;gap:7px;padding:0 13px}
+.pcOff .ic{width:17px;height:17px}
+
+/* 바탕화면 */
+.pcDesk{flex:1;min-height:0;position:relative;overflow:hidden;background:#101114 center/cover no-repeat;isolation:isolate}
+.pcIcons li{position:absolute;left:0;top:0;width:92px}
+.pcIcons li:not(.lift){transition:translate .2s var(--ease)}
+.pcIcons li.lift{z-index:2}
+.pcIcons li.lift .tile{scale:1.08;border-color:#fff;box-shadow:0 14px 22px -8px rgba(0,0,0,.8)}
+.pcIcons button{width:100%;flex-direction:column;gap:6px;min-height:0;padding:7px 2px 6px;border:1px solid transparent;border-radius:9px;background:none;color:#fff;font-size:13.5px;font-weight:650;line-height:1.3;touch-action:none}
+.pcIcons button:hover{background:rgba(12,12,15,.42);border-color:rgba(255,255,255,.3)}
+.pcIcons button:active{transform:none}
+.pcIcons button:active .tile{scale:.94}
+.pcIcons .tile{width:54px;height:54px;border-radius:14px;transition:scale .14s var(--ease),border-color .14s}
+.pcIcons .tile .ic{width:26px;height:26px}
+.pcIcons button>span{max-width:100%;padding:0 5px 1px;border-radius:4px;text-shadow:0 1px 2px #000,0 0 5px rgba(0,0,0,.85)}
+.bright .pcIcons button>span{background:rgba(12,12,15,.82);text-shadow:none}
+.pcGhost{position:absolute;left:0;top:0;z-index:1;background:rgba(244,244,246,.16);border:2px solid var(--silver);border-radius:8px;pointer-events:none}
+
+/* 창 */
+.pcWins{position:absolute;inset:0;pointer-events:none}
+.pcWin{position:absolute;left:0;top:0;display:flex;overflow:hidden;border:1px solid #6d6f78;border-radius:10px;background:#101114;box-shadow:0 18px 40px -14px rgba(0,0,0,.85),0 2px 8px rgba(0,0,0,.5);pointer-events:auto;animation:pcWin .15s var(--ease)}
+.pcWin:focus{outline:0}
+.pcWin.front{border-color:#a9abb3;box-shadow:0 26px 54px -14px rgba(0,0,0,.95),0 3px 12px rgba(0,0,0,.6)}
+.pcWin.snap{border-radius:0}
+.pcWin.bye{opacity:0;scale:.97;transition:opacity .1s,scale .1s;pointer-events:none}
+@keyframes pcWin{from{opacity:0;scale:.965}}
+.pcWin>.dvShell{min-width:0}
+.pcWin .dvHead{min-height:44px;gap:0;padding:0 4px 0 13px;background:linear-gradient(#1d1e24,#15161a);touch-action:none}
+.pcWin:not(.front) .dvHead{background:#131418}
+.pcWin:not(.front) .dvHead :is(h2,.ic){color:#a9abb3}
+.pcWin .dvHead>.ic{flex:none;width:18px;height:18px;margin-right:2px;color:var(--silver)}
+.pcWin .dvHead h2{padding-left:8px;font-size:16.5px}
+.pcWin .dvHead button{width:42px;min-height:40px}
+.pcWin .dvBack{order:-1;margin-left:-9px;margin-right:4px}
+.pcWin .dvHead button .ic{width:19px;height:19px}
+.pcCtl{flex:none;display:flex;margin-left:4px;padding-left:4px;border-left:1px solid var(--in)}
+.pcCtl button:last-child:hover{background:#f4f4f6;color:#111114}
+.pcWin .dvShell:is([data-app=log],[data-app=notice],[data-app=wall]) .dvView{padding:18px 22px 24px}
+/* 가장자리: 잡아서 크기를 바꾼다 */
+.pcRz{position:absolute;z-index:5;touch-action:none}
+.pcRz:is(.n,.s){left:12px;right:12px;height:6px;cursor:ns-resize}.pcRz:is(.e,.w){top:12px;bottom:12px;width:6px;cursor:ew-resize}
+.pcRz.n{top:-1px}.pcRz.s{bottom:-1px}.pcRz.e{right:-1px}.pcRz.w{left:-1px}
+.pcRz:is(.ne,.nw,.se,.sw){width:14px;height:14px}.pcRz.ne{right:-1px;top:-1px;cursor:nesw-resize}.pcRz.sw{left:-1px;bottom:-1px;cursor:nesw-resize}.pcRz.nw{left:-1px;top:-1px;cursor:nwse-resize}.pcRz.se{right:-1px;bottom:-1px;width:18px;height:18px;cursor:nwse-resize}
+.pcWin.snap .pcRz{display:none}
 .pcScreen ::-webkit-scrollbar{width:11px;height:11px}
 .pcScreen ::-webkit-scrollbar-track{background:none}
 .pcScreen ::-webkit-scrollbar-thumb{background:#5e6069;background-clip:padding-box;border:3px solid transparent;border-radius:6px}
 .pcScreen ::-webkit-scrollbar-thumb:hover{background:var(--silver);background-clip:padding-box}
-/* 폰에서는 화면을 다 쓰고 메뉴가 위 한 줄로 간다 */
+
+/* 배경 바꾸기 */
+.pwGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pwGrid button{width:100%;flex-direction:column;gap:0;padding:0;overflow:hidden;border-color:var(--rim);background:#17181c;font-size:13.5px}
+.pwGrid i{width:100%;aspect-ratio:16/9;background:#26272d center/cover no-repeat}
+.pwGrid span{padding:8px 6px 9px}
+.pwGrid button:hover{border-color:var(--silver)}
+.pwGrid button[aria-pressed=true]{outline:2px solid #f4f4f6;outline-offset:1px;background:#f4f4f6;color:#111114}
+.pw h3{display:flex;align-items:center;gap:8px;margin:24px 0 10px;font:900 16px/1.4 var(--serif)}
+.pw h3 .ic{width:18px;height:18px}
+.pwGrid:empty{display:none}
+.pw .note{margin-top:10px}
+@media (prefers-reduced-motion:reduce){.pcScreen,.pcWin,.pcBoot,.pcBoot .ic{animation-duration:.01s}}
+
+/* 폰에서는 화면을 다 쓰고, 창도 바탕화면을 꽉 채운다. 열린 창은 윗줄의 그림으로 오간다 */
 @media (max-width:759px),(max-height:520px){
   dialog.pc{width:100vw;height:calc(100dvh - var(--kb) - var(--vt));margin:0;padding:var(--st) var(--sr) var(--sb) var(--sl);border:0;border-radius:0}
   dialog.pc::after{display:none}
-  .pcScreen{border-radius:0;grid-template:"bar" 46px "menu" auto "view" minmax(0,1fr)/minmax(0,1fr)}
-  .pcBar{padding-left:16px}
-  .pcMenu{flex-direction:row;gap:0;padding:0 4px;border-right:0;border-bottom:1px solid var(--rim)}
-  .pcMenu button{position:relative;flex:1 0 auto;flex-direction:column;justify-content:center;gap:3px;min-height:58px;padding:0 6px;border-radius:0;font-size:13px}
-  .pcMenu button:focus-visible{outline-offset:-3px}
-  .pcMenu button[aria-current=page]{border-color:transparent;box-shadow:inset 0 -2px var(--ink)}
-  .pcMenu span{flex:none}
-  .pcMenu em{position:absolute;top:4px;left:calc(50% + 8px)}
-  .pcScreen .dvShell:is([data-app=log],[data-app=notice]) .dvView{padding:14px 16px 20px}
+  .pcScreen{border-radius:0}
+  .pcBar{height:48px;padding-right:2px}
+  .pcHome{padding:0 13px}
+  .some .pcHome b{display:none}
+  .pcDesk{background-position:71% center}
+  .pcHome .ic{width:17px;height:17px}
+  .pcBar>span,.pcBar>time small,.pcOff span,.pcTabs span{display:none}
+  .pcTabs{padding:0 4px;overflow-x:auto;scrollbar-width:none}
+  .pcTabs::-webkit-scrollbar{display:none}
+  .pcTabs button{flex:0 0 46px;justify-content:center;padding:0}
+  .pcTabs button,.pcTabs button[aria-current=true],.pcTabs button.low{height:42px}
+  .pcTabs .ic{width:20px;height:20px}
+  .pcOff{width:48px;padding:0}
+  .pcOff .ic{width:20px;height:20px}
+  .pcIcons{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:16px 4px;max-height:100%;overflow:auto;padding:22px 12px}
+  .pcIcons li{position:static;width:auto;translate:none!important}
+  .pcIcons button{touch-action:auto}
+  .pcIcons .tile{width:62px;height:62px;border-radius:17px}
+  .pcWin,.pcWin.snap{inset:0;width:auto!important;height:auto!important;translate:none!important;border:0;border-radius:0;box-shadow:none}
+  .pcRz,.pcCtl button:nth-child(2){display:none}
+  .pcWin .dvHead{min-height:48px;padding-right:2px}
+  .pcWin .dvHead button{width:46px;min-height:46px}
+  .pcWin .dvHead button .ic{width:21px;height:21px}
+  .pcWin .dvShell:is([data-app=log],[data-app=notice],[data-app=wall]) .dvView{padding:14px 16px 20px}
 }
-/* 눕힌 폰: 메뉴와 시각, 끄기를 한 줄에 */
-@media (max-height:520px){
-  .pcScreen{grid-template:"menu bar" 46px "view view" minmax(0,1fr)/minmax(0,1fr) auto}
-  .pcBar{padding-left:14px;border-bottom:1px solid var(--rim)}
-  .pcBar p{display:none}
-  .pcMenu{background:#0b0b0e}
-  .pcMenu button{flex:0 1 auto;flex-direction:row;gap:7px;min-height:45px;padding:0 13px;font-size:14px}
-  .pcMenu .ic{width:18px;height:18px}
-  .pcMenu em{position:static}
+/* 눕힌 폰 */
+@media (max-height:520px){.pcBar{height:42px}.pcTabs button,.pcTabs button[aria-current=true],.pcTabs button.low{height:36px}.pcWin .dvHead{min-height:42px}.pcWin .dvHead button{min-height:40px}.pcIcons{grid-template-columns:repeat(auto-fill,88px);justify-content:center;padding:12px;gap:8px 6px}.pcIcons .tile{width:52px;height:52px}}
+
+/* ── 유튜브 창 ── 창이 넓으면 왼쪽에 재생기, 오른쪽에 목록. 재생기 위에는 아무것도 얹지 않는다 */
+.yt{container-type:size;display:flex;flex-direction:column;min-width:0;background:#0c0c0f}
+.ytFind{flex:none;display:flex;gap:8px;padding:10px 12px}
+.ytFind input{flex:1;min-width:0;min-height:44px;padding:8px 13px;border:1px solid var(--line);border-radius:var(--r);background:#17181c;color:var(--ink);font-size:16px}
+.ytFind button{min-width:92px;min-height:44px}
+.yt>.err{flex:none;margin:0 12px 10px}
+.ytBody{flex:1;min-height:0;display:flex;flex-direction:column}
+.ytMain{flex:none;display:flex;flex-direction:column;min-width:0}
+.ytStage{width:min(100%,calc((100cqh - 200px)*16/9));min-width:200px;margin-inline:auto;aspect-ratio:16/9;background:#000}
+.ytStage iframe,.ytStage>div{display:block;width:100%;height:100%;border:0}
+.ytInfo{display:flex;align-items:center;gap:6px;padding:9px 12px}
+.ytInfo p{flex:1;min-width:0}
+.ytInfo :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ytInfo small{color:var(--soft);font-size:13.5px}
+.ytInfo button{flex:none;min-height:42px;padding-inline:12px;font-size:14px}
+.ytInfo button[aria-pressed=true]{background:#f4f4f6;color:#111114}
+.ytSide{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 14px;border-top:1px solid var(--in)}
+.ytTabs{position:sticky;top:0;z-index:1;display:flex;gap:2px;margin-inline:-12px;padding:4px 8px;background:#0c0c0f}
+.ytTabs button{min-height:42px;padding-inline:12px;border:0;background:none;font-size:14px;color:var(--soft)}
+.ytTabs button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -2px var(--ink);border-radius:0}
+.ytList{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding-top:8px}
+.ytList li>button{width:100%;height:100%;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;padding:0 0 9px;border-color:transparent;background:none;text-align:left;overflow:hidden}
+.ytList li>button:hover{background:var(--in);border-color:var(--rim)}
+.ytList li.on>button{border-color:#f4f4f6}
+.ytList img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#26272d;border-radius:5px}
+.ytList li span{padding:0 7px;min-width:0}
+.ytList li,.ytList li>button{min-width:0}
+.ytList b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px;line-height:1.4}
+.ytList small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--soft)}
+.ytList .note{grid-column:1/-1;padding:26px 6px}
+.ytSide>.note{margin-top:16px}
+@container (min-width:720px){
+  .yt.playing .ytBody{flex-direction:row}
+  .ytMain{flex:1}
+  .ytMain .ytStage{width:min(100%,calc((100cqh - 130px)*16/9))}
+  .yt.playing .ytSide{flex:0 0 272px;border-top:0;border-left:1px solid var(--in)}
+  .yt.playing .ytList{grid-template-columns:minmax(0,1fr);gap:4px}
+  .yt.playing .ytList li>button{flex-direction:row;padding:6px;gap:6px}
+  .yt.playing .ytList img{flex:none;width:108px}
+  .yt.playing .ytTabs button{padding-inline:8px;font-size:13.5px}
 }
-@media (max-width:620px) and (max-height:520px){.pcMenu .ic{display:none}.pcMenu button{padding-inline:10px}}
+@container (max-width:520px){.ytInfo button span{display:none}.ytInfo button{width:44px;padding:0}.ytList{grid-template-columns:minmax(0,1fr)}.ytList li>button{flex-direction:row;padding:6px;gap:6px}.ytList img{flex:none;width:124px}}

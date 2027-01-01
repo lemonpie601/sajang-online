@@ -1,0 +1,187 @@
+/* ── 사내 컴퓨터의 작은 앱 셋: 메모장, 그림판, 반려 찾기 ── js/pc/ 의 memo.js, paint.js, mines.js
+   창마다 크기가 다르므로 화면 크기가 아니라 앱이 놓인 자리의 크기(@container)로 배치를 고른다. 종이와 메모지만 밝고 나머지는 검은 바탕에 은색 선 */
+.pmMemo,.pmPaint,.pmMine{--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);container-type:size;position:relative;min-width:0;overflow:hidden;background:#101114;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+/* ── 메모장 ── */
+.pmMemo{display:flex;flex-direction:column}
+.pmMemo .c0{--c:#f8f8f5}.pmMemo .c1{--c:#f3eac0}.pmMemo .c2{--c:#f0dcdd}.pmMemo .c3{--c:#d8e4ec}
+.pmMemoBoard{flex:1;min-height:0;position:relative;isolation:isolate;background:radial-gradient(circle,rgba(201,204,211,.17) 1px,transparent 1.4px) 0 0/22px 22px}
+/* 끄는 동안은 메모가 아래 줄 위로 지나간다 */
+.pmMemo.drag .pmMemoBoard{z-index:2}
+.pmMemo.drag,.pmMemo.drag *{cursor:grabbing!important}
+.pmMemoHint{position:absolute;inset:0;display:grid;place-content:center;padding:20px;text-align:center;color:var(--soft);font-weight:600;pointer-events:none}
+.pmMemoNote{--w:clamp(148px,27cqw,220px);--h:clamp(134px,35cqh,208px);position:absolute;left:calc((100% - var(--w))*var(--x));top:calc((100% - var(--h))*var(--y));width:var(--w);height:var(--h);display:flex;flex-direction:column;rotate:calc(var(--r)*1deg);border-radius:1px;color:#1b1b1f;
+  background:linear-gradient(315deg,rgba(0,0,0,.13) 11px,transparent 11.6px),var(--c);box-shadow:0 1px 1px rgba(0,0,0,.45),0 9px 16px -9px rgba(0,0,0,.75);transition:rotate .16s var(--ease),scale .16s var(--ease),opacity .16s,box-shadow .16s}
+.pmMemoNote:focus-within{rotate:0deg;outline:1.5px solid var(--silver);outline-offset:2px}
+.pmMemoNote.lift{rotate:0deg;scale:1.04;outline:0;box-shadow:0 2px 2px rgba(0,0,0,.35),0 22px 26px -12px rgba(0,0,0,.8)}
+.pmMemoNote.over{scale:.6;opacity:.85}
+.pmMemoNote.bye{scale:.2;opacity:0;pointer-events:none}
+.pmMemoTop{--bar:30px;flex:none;display:flex;height:var(--bar);background:rgba(0,0,0,.065);cursor:grab;touch-action:none}
+.pmMemoNote button{--ink:#1b1b1f;--paper:transparent;--wash:rgba(0,0,0,.09);min-height:0;height:var(--bar);padding:0;border:0;border-radius:0;touch-action:none}
+.pmMemoNote button:focus-visible{outline-offset:-3px}
+.pmMemoNote button:active{transform:none}
+.pmMemoGrip{flex:1;min-width:0;cursor:inherit}
+/* 잡는 자리라는 표시 */
+.pmMemoGrip::before{content:"";width:22px;height:5px;margin-right:auto;margin-left:10px;border-block:1.5px solid rgba(0,0,0,.28)}
+.pmMemoDye,.pmMemoOff{flex:none;width:var(--bar);opacity:0;pointer-events:none}
+.pmMemoNote:is(.on,:focus-within) :is(.pmMemoDye,.pmMemoOff){opacity:1;pointer-events:auto}
+@media (hover:hover){.pmMemoNote:hover :is(.pmMemoDye,.pmMemoOff){opacity:1;pointer-events:auto}}
+.pmMemo .pmMemoNote .ic{width:17px;height:17px}
+.pmMemoDye i{width:15px;height:15px;border:1.5px solid #1b1b1f;border-radius:50%;background:linear-gradient(90deg,#1b1b1f 50%,transparent 0)}
+.pmMemoNote .pmMemoText{flex:1;min-height:0;width:100%;padding:7px 11px 9px;border:0;border-radius:0;background:none;color:inherit;font:500 14.5px/1.5 var(--sans);resize:none;user-select:text;-webkit-user-select:text;scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.3) transparent}
+.pmMemoNote .pmMemoText:focus-visible{outline:0}
+.pmMemoText::placeholder{color:rgba(0,0,0,.5)}
+.pmMemoText::selection{background:#1b1b1f;color:#fff}
+.pmMemoTray{flex:none;position:relative;z-index:1;display:flex;align-items:center;gap:12px;height:70px;padding:0 12px 4px 14px;border-top:1px solid var(--rim);background:#17181c}
+.pmMemoPads{display:flex;gap:9px}
+/* 낱장이 쌓인 묶음 */
+.pmMemoPad{--ink:#1b1b1f;--paper:var(--c);--wash:var(--c);width:44px;min-height:44px;padding:0;border:0;border-radius:1px;color:rgba(0,0,0,.55);box-shadow:0 1px 0 #77776f,0 3px 0 var(--c),0 4px 0 #77776f,0 6px 0 var(--c),0 12px 10px -5px #000;cursor:grab;touch-action:none}
+.pmMemoPad.c0{rotate:-1.5deg}.pmMemoPad.c2{rotate:1deg}.pmMemoPad.c3{rotate:-.6deg}
+@media (hover:hover){.pmMemoPad:hover{transform:translateY(-2px);color:#000}}
+.pmMemoPad:focus-visible{outline-color:#f4f4f6;outline-offset:4px}
+.pmMemoPad.out{opacity:.4}
+.pmMemoCount{color:var(--soft);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pmMemoBin{flex:none;flex-direction:column;gap:2px;width:56px;height:56px;margin-left:auto;padding:0;border-color:transparent;background:none;transition:scale .14s var(--ease),border-color .14s}
+.pmMemoBin:hover{background:var(--in);border-color:transparent}
+.pmMemoBin .lid{width:30px;height:5px;border-radius:2px;background:var(--silver);transform-origin:3px 100%;transition:rotate .14s var(--ease)}
+.pmMemoBin .can{width:25px;height:25px;background:repeating-linear-gradient(90deg,#7c7f88 0 2px,#b6b9c1 2px 5px);clip-path:polygon(0 0,100% 0,88% 100%,12% 100%)}
+.pmMemoBin.full .lid{rotate:-9deg}
+.pmMemoBin.open{scale:1.14;border-color:var(--silver);background:var(--in)}
+.pmMemoBin.open .lid{rotate:-38deg}
+@container (max-width:379px){.pmMemoPads{gap:6px}.pmMemoPad{width:40px}.pmMemoBin{width:48px}.pmMemoTray{gap:8px;padding-inline:10px 6px}}
+/* 손가락: 윗줄과 단추를 키우고, 쓰는 동안 그 메모가 넓어진다. 글씨가 16px 보다 작으면 아이폰이 화면을 당긴다 */
+@media (pointer:coarse){
+  .pmMemoTop{--bar:44px}
+  .pmMemoNote{--w:clamp(156px,27cqw,230px);--h:clamp(158px,36cqh,220px)}
+  .pmMemoNote .pmMemoText{font-size:16px;line-height:1.45}
+  .pmMemoNote:has(.pmMemoText:focus){--w:min(100cqw - 28px,300px);--h:clamp(130px,100cqh - 96px,220px)}
+  .pmMemo .pmMemoNote .ic{width:20px;height:20px}
+  .pmMemoDye i{width:18px;height:18px}
+}
+
+/* ── 그림판 ── 좁으면 종이 아래로 도구가 줄줄이, 넓으면 종이 양옆에 선다 */
+.pmPaint{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.pmPaintIn{--k:34px;min-height:0;display:grid;grid-template:"stage stage" minmax(0,1fr) "tools tools" auto "stamps stamps" auto "nibs edit" auto "inks inks" auto "acts acts" auto/4fr 3fr;gap:5px 0;padding:8px}
+.pmPaintL,.pmPaintR{display:contents}
+.pmPaintStage{grid-area:stage;position:relative;min-width:0;min-height:0}
+:is(.pmPaintPaper,.pmPaintOver){position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%}
+.pmPaintPaper{background:#fff;box-shadow:0 0 0 1px #6d6f78,0 10px 24px -10px #000;cursor:crosshair;touch-action:none}
+.pmPaintPaper:focus-visible{outline-offset:3px}
+.pmPaintStage.bare .pmPaintPaper{cursor:none}
+.pmPaintOver{pointer-events:none}
+.pmPaintSet{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.pmPaintSet.tools{grid-area:tools}.pmPaintSet.stamps{grid-area:stamps}
+.pmPaintSet.nibs{grid-area:nibs;grid-template-columns:repeat(4,minmax(0,1fr));padding-right:2px}
+.pmPaintSet.edit{grid-area:edit;grid-template-columns:repeat(3,minmax(0,1fr))}
+.pmPaintSet button{min-height:var(--k);padding:0;border-color:transparent;background:none}
+.pmPaint .ic{width:21px;height:21px}
+.pmPaint .flip .ic{scale:-1 1}
+@media (hover:hover){.pmPaintSet button:hover:not(:disabled){background:var(--in);border-color:transparent}}
+.pmPaint .pmPaintSet button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pmPaintSet button:disabled{background:none;border-color:transparent;color:#5e6069}
+.pmPaintSet.stamps button{touch-action:none;cursor:grab}
+.pmPaintSet.stamps canvas{width:28px;height:28px}
+.pmPaintSet.stamps button[aria-pressed=true] canvas{filter:invert(1)}
+.pmPaintSet .nib{border-radius:50%;background:currentColor;width:4px;height:4px}
+.pmPaintSet .nib.n1{width:8px;height:8px}.pmPaintSet .nib.n2{width:13px;height:13px}.pmPaintSet .nib.n3{width:19px;height:19px}
+.pmPaintInks{grid-area:inks;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.pmPaintInks button{min-height:var(--k);padding:0;border:0;background:none!important}
+.pmPaintBall{flex:none;width:23px;height:23px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);transition:scale .12s var(--ease)}
+@media (hover:hover){.pmPaintInks :is(button,label):hover .pmPaintBall{scale:1.14}}
+:is(.pmPaintInks button[aria-pressed=true],.pmPaintMix.on) .pmPaintBall{outline:2px solid var(--ink);outline-offset:3px}
+.pmPaintMix{position:relative;grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:9px;min-height:var(--k);border-radius:var(--r);font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer}
+.pmPaintMix input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer}
+.pmPaintMix:focus-within:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+:is(.pmPaintActs,.pmPaintAsk){grid-area:acts;display:flex;align-items:stretch;gap:6px;min-height:44px;padding-top:7px;border-top:1px solid var(--rim)}
+:is(.pmPaintActs,.pmPaintAsk) button{flex:1 1 0;min-width:0;min-height:38px;padding:3px 5px;gap:5px;font-size:13.5px;line-height:1.25;white-space:nowrap}
+.pmPaintAsk p{flex:1.5 1 0;align-self:center;font-size:14.5px;font-weight:700}
+.pmPaint .pmPaintActs .ic{width:18px;height:18px}
+/* 종이 밖에서 도장을 들고 가는 동안 */
+.pmPaintCarry{position:absolute;left:-29px;top:-46px;z-index:3;width:58px;height:58px;pointer-events:none;filter:drop-shadow(0 8px 6px rgba(0,0,0,.6))}
+.pmPaintCarry canvas{display:block;width:100%;height:100%}
+/* 세 단추의 이름이 한 줄에 안 들어가면 그림 밑에 쓴다 */
+@container (max-width:459px){:is(.pmPaintActs,.pmPaintAsk) button{min-height:46px}.pmPaintActs button{flex-direction:column;gap:2px;font-size:12.5px;letter-spacing:-.02em}}
+@container (min-width:560px){
+  .pmPaintIn{grid-template:"left stage right" minmax(0,1fr) "left inks right" auto "left acts right" auto/auto minmax(0,1fr) auto;gap:10px 12px;padding:12px}
+  .pmPaintL,.pmPaintR{display:flex;flex-direction:column;gap:9px;min-height:0;margin:-4px;padding:4px;overflow-y:auto;scrollbar-width:none}
+  .pmPaintL{grid-area:left}.pmPaintR{grid-area:right}
+  .pmPaintSet:is(.tools,.stamps,.nibs,.edit){grid-area:auto;grid-template-columns:repeat(2,var(--k));padding:0}
+  .pmPaintSet:is(.nibs,.edit){padding-top:9px;border-top:1px solid var(--rim)}
+  .pmPaintInks{grid-template-columns:repeat(12,minmax(0,1fr)) auto;justify-self:center;width:100%;max-width:620px}
+  .pmPaintMix{grid-column:auto;padding-inline:6px}
+  :is(.pmPaintActs,.pmPaintAsk){justify-content:center;padding-top:9px}
+  :is(.pmPaintActs,.pmPaintAsk) button{flex:0 1 150px}
+  .pmPaintAsk p{flex:none;margin-right:10px}
+}
+@container (min-width:560px) and (max-width:679px){.pmPaintMix span{display:none}}
+@container (min-width:860px) and (min-height:500px){.pmPaintIn{--k:42px}.pmPaint .ic{width:23px;height:23px}.pmPaintBall{width:26px;height:26px}.pmPaintSet.stamps canvas{width:33px;height:33px}}
+@media (pointer:coarse){
+  .pmPaintIn{--k:44px!important}
+  @container (min-width:460px){:is(.pmPaintActs,.pmPaintAsk) button{min-height:44px}}
+  .pmPaintBall{width:27px;height:27px}
+  @container (min-width:560px){.pmPaintInks{display:flex;flex-wrap:wrap;justify-content:center;max-width:none}.pmPaintInks :is(button,label){min-width:44px}}
+}
+
+/* ── 반려 찾기 ── */
+.pmMine{display:flex;flex-direction:column}
+.pmMineHead{flex:none;display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 10px;border-bottom:1px solid var(--rim)}
+.pmMineSizes{display:flex;margin-right:auto;border:1px solid var(--rim);border-radius:var(--r);overflow:hidden}
+.pmMineSizes button{min-height:36px;padding:0 11px;border:0;border-radius:0;background:none;font-size:14px;white-space:nowrap}
+.pmMineSizes button+button{border-left:1px solid var(--rim)}
+.pmMineSizes button:focus-visible{outline-offset:-3px}
+@media (hover:hover){.pmMineSizes button:hover{background:var(--in)}}
+.pmMineSizes button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.pmMineHead p{flex:none;display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--soft);white-space:nowrap}
+.pmMineHead p b{min-width:1.3em;color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+.pmMineHead p:nth-of-type(2) b{min-width:2.5em;text-align:right}
+.pmMineHead p .ic{width:18px;height:18px}
+.pmMineNew{flex:none;width:40px;min-height:40px;padding:0;border-color:transparent;background:none}
+@container (max-width:519px){.pmMineHead{gap:8px;padding-inline:8px}.pmMineHead p span{display:none}}
+@container (min-width:520px){.pmMineHead p .ic{display:none}.pmMineHead{gap:18px;padding-inline:14px}}
+.pmMineField{flex:1;min-height:0;container-type:size;position:relative;display:grid;place-content:center;margin:8px;touch-action:none}
+.pmMineGrid{--s:min(100cqw/var(--w),100cqh/var(--h),58px);display:grid;grid-template-columns:repeat(var(--w),var(--s));grid-auto-rows:var(--s)}
+@container (orientation:portrait){.pmMineGrid{--s:min(100cqw/var(--h),100cqh/var(--w),58px);grid-template:repeat(var(--w),var(--s))/none;grid-auto-columns:var(--s);grid-auto-flow:column}}
+/* 닫힌 서류는 이름표가 붙은 검은 철, 펼친 서류는 종이 */
+.pmMineGrid .pmMineC{--shut:linear-gradient(#8b8e98,#8b8e98) 22% 22%/38% 2px no-repeat,linear-gradient(#5c5f69,#5c5f69) 20% 36%/24% 2px no-repeat,linear-gradient(160deg,#3a3b44,#26272d);--page:#efeee9;min-width:0;min-height:0;width:calc(var(--s) - 2px);height:calc(var(--s) - 2px);margin:1px;padding:0;gap:0;border:1px solid #565963;border-radius:2px;background:var(--shut);font:750 calc(var(--s)*.5)/1 var(--sans);font-variant-numeric:tabular-nums;touch-action:none;transition:none}
+.pmMineGrid .pmMineC:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+@media (hover:hover){.pmMineGrid:not(.over) .pmMineC:not(.open):hover{--shut:linear-gradient(#b9bcc5,#b9bcc5) 22% 22%/38% 2px no-repeat,linear-gradient(#7d808a,#7d808a) 20% 36%/24% 2px no-repeat,linear-gradient(160deg,#4a4c56,#34353d);background:var(--shut);border-color:var(--silver)}}
+@media (hover:none){.pmMineGrid .pmMineC:not(.open):hover{background:var(--shut)}}
+.pmMineGrid .pmMineC.lean{background:#4a4c56;border-color:#4a4c56}
+.pmMineGrid .pmMineC.open{background:var(--page);border-color:#c9c8c1;color:#1b1b1f;cursor:default}
+.pmMineGrid .pmMineC.open:not([class*=" n"],.bad){--page:#cfcec8;border-color:#bdbcb5}
+.pmMineGrid .pmMineC.open:focus-visible{outline-color:#1b1b1f}
+.pmMineGrid .pmMineC.n1{color:#35507f}.pmMineGrid .pmMineC.n2{color:#3f6b45}.pmMineGrid .pmMineC.n3{color:#8a4b1f}.pmMineGrid .pmMineC.n4{color:#5a3a70}
+/* 붉은 도장 */
+.pmMineC i{display:grid;place-content:center;width:80%;height:80%;border:calc(var(--s)*.055) solid currentColor;border-radius:50%;color:#ec5f54;font:900 calc(var(--s)*.27)/1 var(--serif);letter-spacing:-.05em;white-space:nowrap;rotate:-13deg}
+.pmMineC.bad i{color:#b3261e}
+.pmMineGrid .pmMineC.hit{--page:#f6d3cf;border-color:#b3261e}
+.pmMineC.wrong i{opacity:.45}
+.pmMineC.wrong{position:relative}
+.pmMineC.wrong::after{content:"";position:absolute;inset:12%;background:linear-gradient(45deg,transparent 46%,#f4f4f6 46% 54%,transparent 54%)}
+.pmMineC.turn{animation:pmMineTurn .2s var(--d,0ms) backwards}
+.pmMineC i.pop{animation:pmMineStamp .15s var(--ease) backwards}
+.pmMineC.bad i.pop{animation-delay:calc(var(--d,0ms) + 100ms)}
+@keyframes pmMineTurn{0%{scale:1 1;background:var(--shut);color:transparent}49%{scale:.05 1;background:var(--shut);color:transparent}51%{scale:.05 1;background:var(--page)}100%{scale:1 1}}
+@keyframes pmMineStamp{from{scale:1.9;opacity:0}60%{scale:.94;opacity:1}}
+/* 이겼을 때 내려찍는 승인 도장. 붉은색은 반려에만 쓰므로 검은 도장이다 */
+.pmMineSeal{--d:min(62cqmin,270px);position:absolute;inset:0;width:var(--d);height:var(--d);margin:auto;display:grid;place-content:center;border:calc(var(--d)*.035) solid #111114;border-radius:50%;background:#fbfbf8;box-shadow:0 0 0 calc(var(--d)*.02) #fbfbf8,0 24px 40px -12px rgba(0,0,0,.7);color:#111114;rotate:-12deg;pointer-events:none}
+.pmMineSeal::before{content:"";position:absolute;inset:5%;border:calc(var(--d)*.012) solid #111114;border-radius:50%}
+.pmMineSeal span{margin-right:-.06em;font:900 calc(var(--d)*.33)/1.1 var(--serif);letter-spacing:.06em}
+.pmMineSeal.go{animation:pmMineSeal .34s .3s cubic-bezier(.3,0,.5,1) backwards}
+@keyframes pmMineSeal{from{scale:2.3;opacity:0}45%{opacity:1}72%{scale:.95}}
+.pmMineFoot{flex:none;display:flex;align-items:center;gap:8px;min-height:62px;padding:8px 10px;border-top:1px solid var(--rim)}
+.pmMineFoot button{flex:1 1 0;max-width:180px;min-height:44px;padding:4px 10px;white-space:nowrap}
+.pmMineFoot:not(.end) button:not([aria-pressed=true]){background:none}
+@media (hover:hover){.pmMineFoot:not(.end) button:not([aria-pressed=true]):hover{background:var(--in)}}
+.pmMineBest{flex:none;display:grid;justify-items:end;margin-left:auto;padding-left:6px;font-size:12.5px;line-height:1.35;color:var(--soft);white-space:nowrap}
+.pmMineBest b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.pmMineFoot.end p{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;padding-left:4px;line-height:1.35}
+.pmMineFoot.end p b{font:900 17px/1.35 var(--serif)}
+.pmMineFoot.end p span{font-size:13.5px;color:var(--soft)}
+.pmMineFoot.end button{flex:0 0 auto;min-width:128px}
+@container (min-width:520px){.pmMineFoot{padding-inline:14px}}
+@container (max-width:379px){.pmMineFoot button{gap:6px;padding-inline:6px;font-size:14px}}
+/* 낮은 창에서는 위아래 줄을 줄여 판에 자리를 준다 */
+@container (max-height:460px){.pmMineHead{min-height:46px;padding-block:3px}.pmMineFoot{min-height:52px;padding-block:3px}.pmMineField{margin-block:5px}}
+@media (pointer:coarse){.pmMineSizes button{min-height:44px;padding-inline:10px}.pmMineNew{width:44px;min-height:44px}}
+@media (prefers-reduced-motion:reduce){.pmMine *{animation:none!important}}

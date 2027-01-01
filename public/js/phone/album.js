@@ -30,7 +30,7 @@ function grid({ G, go, back, sfx, wide }, list, to) {
     } catch (x) { toast(x.message); busy = false; }
   };
   const urls = [], shoot = () => { sfx('ui_click'); go('camera'); };
-  if (!list.length) return { el: h('div', { className: 'blank' }, icon('image'), h('strong', { textContent: '아직 찍은 사진이나 동영상이 없어요' }), h('p', { textContent: '사옥 구석구석을 찍거나 셀카봉으로 브이로그를 남겨 보세요.' }), h('button', { type: 'button', className: 'main', onclick: shoot }, icon('camera'), '카메라 열기')) };
+  if (!list.length) return { el: h('div', { className: 'blank' }, icon('image'), h('strong', { textContent: '아직 찍은 사진이나 동영상이 없어요' }), h('p', { textContent: '사옥 구석구석을 찍거나 셀카봉으로 브이로그를 남겨 보세요.' }), !wide && h('button', { type: 'button', className: 'main', onclick: shoot }, icon('camera'), '카메라 열기')) };
   const pic = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }); };
   const cells = new Map();
   const cell = (p) => {
@@ -47,10 +47,10 @@ function grid({ G, go, back, sfx, wide }, list, to) {
   const note = h('p', { className: 'note', textContent: `${summary} ${store.get().login ? '사진은 로그인한 기기에서 따라오고, 동영상은 이 브라우저에만 저장돼요.' : '이 브라우저에만 저장돼요.'} 사진은 ${limit}장이 넘으면 오래된 것부터 지워져요.` });
   load(list.filter((p) => p.kind !== 'video'), (p) => { if (on && p.blob) cells.get(p.id)?.replaceChildren(pic(p.blob)); }, () => on)
     .then((bad) => { if (on && bad) note.textContent = `사진 ${bad}장을 아직 받지 못했어요. 잠시 뒤에 다시 열어 주세요.`; });
-  return { title: to ? '보낼 사진·동영상 고르기' : undefined, el: h('div', { className: wide ? 'alb wide' : 'alb' }, h('ul', { className: 'albGrid' }, ...list.map(cell)), note), acts: [['camera', '카메라 열기', shoot]], close() { on = false; for (const u of urls) URL.revokeObjectURL(u); } };
+  return { title: to ? '보낼 사진·동영상 고르기' : undefined, el: h('div', { className: wide ? 'alb wide' : 'alb' }, h('ul', { className: 'albGrid' }, ...list.map(cell)), note), acts: wide ? [] : [['camera', '카메라 열기', shoot]], close() { on = false; for (const u of urls) URL.revokeObjectURL(u); } };
 }
 
-async function one({ G, go, sfx }, arg, list, i) {
+async function one({ G, go, sfx, wide }, arg, list, i) {
   const p = list[i], isVid = p.kind === 'video';
   if (!isVid && !p.blob) await load([p]);
   const url = URL.createObjectURL(p.blob || new Blob());
@@ -101,6 +101,7 @@ async function one({ G, go, sfx }, arg, list, i) {
     share = tweetRow(G, { get: () => cv, kind: 'photo', text: () => `사장컴퍼니 온라인 사옥에서 찍은 사진\n${signed(G.me.prof)}` });
     const text = !G.net.solo && h('button', { type: 'button', onclick: async () => { text.disabled = true; try { G.inbox.hand = await shrink(p.blob); sfx('ui_click'); go('texts', { pick: true, clip: true }); } catch (x) { toast(x.message); text.disabled = false; } } }, icon('talk'), '문자로 보내기');
     note = h('p', { className: 'note', textContent: G.net.solo ? '다른 사원이 찍혔다면 올리기 전에 먼저 물어봐 주세요.' : '트윗에 사진과 링크가 같이 들어가요. 다른 사원이 찍혔다면 먼저 물어봐 주세요.' });
+    if (wide) share.append(h('button', { type: 'button', onclick: () => { sfx('ui_click'); G.pc.wall(cv); } }, icon('wall'), '배경으로 쓰기'));
     if (text) share.append(text);
     if (!p.blob) { share.hidden = true; note.textContent = '이 사진을 아직 받지 못했어요. 잠시 뒤에 다시 열어 주세요.'; }
   }
