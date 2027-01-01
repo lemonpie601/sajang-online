@@ -22,7 +22,7 @@ const dayOf = (at) => { const k = kst(at); return `${k.y === kst().y ? '' : `${k
 const row = (p, pic, sub, end, onclick) => h('li', {}, h('button', { type: 'button', 'data-id': p?.id || '', onclick }, pic, h('span', { className: 't' }, h('b', {}, p?.name || GONE, p && h('i', { textContent: badge(p) })), sub), h('span', { className: 's' }, ...end)));
 const groupRow = (g, pic, sub, end, onclick) => h('li', {}, h('button', { type: 'button', 'data-id': g.id, onclick }, pic, h('span', { className: 't' }, h('b', {}, g.name, h('em', { className: 'txCnt', textContent: String(g.members?.length || 0) })), sub), h('span', { className: 's' }, ...end)));
 
-function contactsOf(G, exclude = new Set()) {
+export function contactsOf(G, exclude = new Set()) {
   const shown = (p) => p?.id && p.id !== G.me.id && p.id !== G.me.prof?.id && !G.hidden.has(p.id) && !exclude.has(p.id);
   const byName = (a, b) => a.p.name.localeCompare(b.p.name, 'ko');
   const on = [...G.people.values()].map((e) => ({ p: e.prof, f: e.f })).filter((x) => shown(x.p)).sort(byName);

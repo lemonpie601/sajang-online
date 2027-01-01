@@ -13,7 +13,7 @@ import { pointers } from './pc/pointer.js';
 
 // 창의 처음 크기와 가장 작은 크기. rest: 내리면 멈춘다(CCTV 는 한 번에 한 곳만 그린다)  top: 늘 다른 창 위에 있다(유튜브 재생기는 가리면 안 된다)  full: 바깥에서 바로 열면 꽉 채운다(벽에 걸린 게시판)
 const WIN = {
-  board: { w: 900, h: 560, full: true }, tube: { w: 940, h: 580, min: [360, 340], top: true }, cctv: { w: 920, h: 520, min: [480, 300], rest: true }, album: { w: 720, h: 540 }, memo: { w: 680, h: 500 }, paint: { w: 920, h: 620, min: [420, 380] },
+  board: { w: 900, h: 560, full: true }, mail: { w: 900, h: 580, min: [330, 340] }, tube: { w: 940, h: 580, min: [360, 340], top: true }, cctv: { w: 920, h: 520, min: [480, 300], rest: true }, album: { w: 720, h: 540 }, memo: { w: 680, h: 500 }, paint: { w: 920, h: 620, min: [420, 380] },
   mines: { w: 580, h: 600, min: [340, 400] }, log: { w: 520, h: 600 }, notice: { w: 580, h: 480 }, wall: { w: 620, h: 500 },
 };
 const ICONS = Object.keys(WIN), CELL = [100, 104], MIN = [320, 260], SMALL = '(max-width:759px),(max-height:520px)', lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -105,14 +105,14 @@ export function createPc(G) {
   function open(id, arg) {
     const p = G.me?.prof; if (!p) return; if (on) { if (APPS[id]) start(id, arg); return; } use(G); G.release?.(); pointers(screen);
     icons.replaceChildren(...ICONS.filter((k) => APPS[k]).map(tile)); who.textContent = `${p.rank === 'trainee' ? '예비사원' : badge(p)} ${p.name}`; const tick = () => { const k = kst(), [, m, d] = k.date.split('-').map(Number); time.replaceChildren(h('small', { textContent: `${m}월 ${d}일` }), k.hm); }; tick();
-    hang(desk); openWindow('사내 컴퓨터', screen, { kind: 'pc', sound: null, close: off }); on = true; clock = setInterval(tick, 1000); sfx('switch'); count('board', G.posts.count); spread(); ro.observe(desk); mark();
+    hang(desk); openWindow('사내 컴퓨터', screen, { kind: 'pc', sound: null, close: off }); on = true; clock = setInterval(tick, 1000); sfx('switch'); count('board', G.posts.count); count('mail', G.mail.unread()); spread(); ro.observe(desk); mark();
     const boot = h('p', { className: 'pcBoot', 'aria-hidden': 'true', onanimationend: (e) => { if (e.target === boot) boot.remove(); } }, icon('star'), '사장컴퍼니'); screen.querySelector('.pcBoot')?.remove(); if (!APPS[id]) screen.append(boot);
     const back = slept, same = back.find((x) => x.id === id); slept = [];
     for (const s of back) { if (!APPS[s.id] || s === same) continue; const w = make(s.id, s); room.append(w.el); place(w); if (s.min || APPS[id]) { w.min = true; w.el.hidden = true; } else raise(w); } mark();
     if (APPS[id]) start(id, same && arg === undefined ? same.arg : arg, { full: !same && WIN[id]?.full, was: same && { ...same, arg: arg === undefined ? same.arg : arg } }); else if (front) front.el.focus({ preventScroll: true }); else icons.querySelector('button')?.focus({ preventScroll: true });
   }
   const pc = {
-    calm: false, open, close: () => { if (on) close(); }, count, get on() { return on; }, get app() { return on && front ? front.id : null; }, get shell() { return { arg: front?.shell.arg }; },
+    calm: false, open, has: (id) => !!WIN[id], close: () => { if (on) close(); }, count, get on() { return on; }, get app() { return on && front ? front.id : null; }, get shell() { return { arg: front?.shell.arg }; },
     tell(name, data) { if (on) for (const w of wins.values()) if (w.live) w.shell.tell(name, data); },
     wall(c) { keepWall(c); if (on) hang(desk); toast('바탕화면을 바꿨어요.'); }, paper() { if (on) hang(desk); },
   };
