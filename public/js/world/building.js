@@ -48,18 +48,20 @@ function doorLeaf(kind, w, h) {
     // 경첩이 원점, 문은 +X 쪽
     const cx = w / 2, T = 0.042;
     if (kind === 'gate') {
-      // 공항·사옥 스피드게이트 강화유리 날개: 경첩 쪽 스테인리스 클램프 + 반투명 안전 띠
-      b.box('glass:#cde6f5', Math.max(0.08, w - 0.03), h, 0.014, cx + 0.015, 0, 0);
-      b.box('chrome:#d5d9df', 0.055, h * 0.24, 0.036, 0.028, h * 0.16, 0, { r: 0.004 });
-      b.box('chrome:#d5d9df', 0.055, h * 0.24, 0.036, 0.028, h * 0.62, 0, { r: 0.004 });
-      b.box('chrome:#c8ccd2', w, 0.016, 0.02, cx, h - 0.008, 0);
-      b.box('chrome:#c8ccd2', 0.014, h, 0.018, w - 0.007, 0, 0);
-      b.decal(Math.max(0.1, w - 0.08), 0.16, (g, W, H) => {
-        g.fillStyle = 'rgba(255,255,255,.86)';
-        g.fillRect(0, H * 0.32, W, H * 0.16);
-        g.fillStyle = 'rgba(56,189,248,.9)';
-        g.fillRect(0, H * 0.56, W, H * 0.1);
-      }, cx + 0.01, h * 0.58, 0.0085, { ppm: 160 });
+      // 공항 e-Gate 풀사이즈 강화유리 스윙 도어: 스테인리스 힌지 클램프 + 투명 강화유리 + 공항 안전 띠
+      b.box('glass:#d8eef9', Math.max(0.08, w - 0.03), h, 0.014, cx + 0.015, 0, 0);
+      b.box('chrome:#d5d9df', 0.06, h * 0.22, 0.038, 0.03, h * 0.14, 0, { r: 0.004 });
+      b.box('chrome:#d5d9df', 0.06, h * 0.22, 0.038, 0.03, h * 0.62, 0, { r: 0.004 });
+      b.box('chrome:#cfd4da', w, 0.016, 0.02, cx, h - 0.008, 0);
+      b.box('chrome:#cfd4da', 0.014, h, 0.018, w - 0.007, 0, 0);
+      b.decal(Math.max(0.12, w - 0.08), 0.22, (g, W, H) => {
+        g.fillStyle = 'rgba(255,255,255,.88)';
+        g.fillRect(0, H * 0.26, W, H * 0.16);
+        g.fillStyle = 'rgba(56,189,248,.92)';
+        g.fillRect(0, H * 0.52, W, H * 0.1);
+        g.fillStyle = 'rgba(255,255,255,.55)';
+        g.fillRect(0, H * 0.7, W, H * 0.08);
+      }, cx + 0.01, h * 0.56, 0.0085, { ppm: 160 });
       return;
     }
     if (kind === 'glass' || kind === 'auto') { const M = 'gloss:#1f2023'; b.box('glass:#e2e8ec', w - 0.08, h - 0.16, 0.012, cx, 0.1, 0); b.box(M, w, 0.1, T, cx, 0, 0); b.box(M, w, 0.06, T, cx, h - 0.06, 0); for (const x of [0.02, w - 0.02]) b.box(M, 0.04, h, T, x, 0, 0); if (kind === 'glass') for (const s of [-1, 1]) { b.cyl('metal:#c4c7ca', 0.014, 0.014, 0.9, w - 0.12, 0.65, s * 0.055, { seg: 10 }); for (const y of [0.72, 1.46]) b.cyl('metal:#c4c7ca', 0.008, 0.008, 0.05, w - 0.12, y, s * 0.03, { rx: HP, seg: 6 }); } b.decal(w - 0.1, 0.12, (g, W, H) => { g.fillStyle = 'rgba(235,240,238,.75)'; for (let i = 0; i < W; i += 14) g.fillRect(i, H * 0.3, 7, H * 0.4); }, cx, 1.15, 0.008, { ppm: 100 }); return; }
@@ -105,63 +107,92 @@ export function* buildSteps(f, { logo = null } = {}) {
       if (!p) break; u = p.e; const W = p.e - p.a, mid = (p.a + p.e) / 2, FR = 'gloss:#1d1e21';
       const jamb = (y, h, mat, dep = t + 0.03) => { for (const q of [p.a, p.e]) boxA(ax, mat, q + (q === p.a ? 0.03 : -0.03), 0.06, y, h, c, dep, { r: 0.004 }); };
       if (p.k === 'door' || p.k === 'arch' || p.k === 'auto' || p.k === 'gate') {
-        const h = p.k === 'door' ? DOOR_H : 2.5; solid(p.a, p.e, h, H); flat(b, 'plaster:#d4d5d8', ...(ax === 'x' ? [p.a, c - t / 2, p.e, c + t / 2] : [c - t / 2, p.a, c + t / 2, p.e]), h, false, 0.8); hit(ax, p.a, p.e, c, t, h, H - h + 3);
-        const wood = p.k === 'arch' ? 'chrome:#b9bdc3' : p.kind === 'wood' ? 'timber:#1f1f21' : p.kind === 'exec' ? 'timber:#1b1b1d' : FR; jamb(0, h, wood); boxA(ax, wood, mid, W, h - 0.06, 0.06, c, t + 0.03, { r: 0.004 }); if (p.k !== 'arch') boxA(ax, 'metal:#8d9093', mid, W, 0, 0.012, c, 0.12);
+        const h = p.k === 'door' ? DOOR_H : 2.5;
         if (p.k === 'gate') {
-          // 공항식 사원증 스피드게이트 (3개 통로 + 4개 단말기 기둥 + 양방향 RFID 리더기 + 스윙 유리 날개)
-          const inner = W - 0.12, lanes = Math.max(2, Math.min(3, Math.floor(inner / 1.05))), pw = 0.22, pd = 1.24, ph = 0.98, laneW = (inner - (lanes + 1) * pw) / lanes, flapH = 1.06;
-          // 상단 게이트 안내 간판 (양면)
+          // 공항식 터미널 보안 게이트: 위쪽은 두꺼운 벽 대신 탁 트인 유리 트랜섬 + 매달린 갠트리 아치와 통로 번호판(01~04)
+          hit(ax, p.a, p.e, c, t, h, H - h + 3, { glass: 1 });
+          jamb(0, H, 'chrome:#c8ccd2', t + 0.02);
+          boxA(ax, 'gloss:#14161a', mid, W, h - 0.18, 0.28, c, 0.24, { r: 0.008 });
+          boxA(ax, 'chrome:#d5d9df', mid, W + 0.02, h - 0.19, 0.022, c, 0.26);
+          boxA(ax, 'chrome:#d5d9df', mid, W + 0.02, h + 0.09, 0.022, c, 0.26);
+          boxA(ax, 'glass:#d6e2e8', mid, W - 0.08, h + 0.11, Math.max(0.05, H - h - 0.12), c, 0.014);
+          boxA(ax, 'metal:#8d9093', mid, W, 0, 0.01, c, 0.18);
+          const inner = W - 0.12, lanes = Math.max(2, Math.min(4, Math.floor(inner / 1.25))), pw = 0.24, pd = 1.38, ph = 1.04, laneW = (inner - (lanes + 1) * pw) / lanes, flapH = 1.22;
+          // 갠트리 양면 상단 메인 헤더 + 각 통로 바로 위 01~04 게이트 번호판
           for (const sd of [-1, 1]) {
-            b.at(ax === 'x' ? mid : c + sd * (t / 2 + 0.02), h - 0.24, ax === 'x' ? c + sd * (t / 2 + 0.02) : mid, ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP, () => {
-              b.box('gloss:#14161a', Math.min(W - 0.2, 2.5), 0.18, 0.028, 0, 0, 0, { r: 0.004 });
-              b.decal(Math.min(W - 0.28, 2.42), 0.14, (g2, ww, hh) => {
-                g2.fillStyle = '#14161a'; g2.fillRect(0, 0, ww, hh);
-                g2.fillStyle = '#38bdf8'; g2.fillRect(0, hh - 5, ww, 5);
-                g2.fillStyle = '#f8fafc'; g2.textBaseline = 'middle'; g2.textAlign = 'center';
-                g2.font = `800 ${Math.round(hh * 0.44)}px ${FONT}`;
-                g2.fillText('ACCESS GATE · 사원증 태그 출입구', ww / 2, hh * 0.46, ww * 0.94);
-              }, 0, 0.09, 0.0155, { ppm: 280, glow: 1 });
+            const gz = c + sd * 0.128, gry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP;
+            b.at(ax === 'x' ? mid : gz, h - 0.04, ax === 'x' ? gz : mid, gry, () => {
+              b.decal(W - 0.24, 0.22, (g2, ww, hh) => {
+                g2.fillStyle = '#101319'; g2.fillRect(0, 0, ww, hh);
+                g2.fillStyle = '#38bdf8'; g2.fillRect(0, hh - 4, ww, 4);
+                g2.fillStyle = '#94a3b8'; g2.textAlign = 'left'; g2.textBaseline = 'middle';
+                g2.font = `700 ${Math.round(hh * 0.22)}px ${FONT}`;
+                g2.fillText('SAJANG TERMINAL · AUTOMATED ID GATE', 18, hh * 0.28);
+                g2.fillStyle = '#f8fafc'; g2.font = `800 ${Math.round(hh * 0.34)}px ${FONT}`;
+                g2.fillText(sd > 0 ? '출근 보안 검색대 · 사원증을 태그해 주세요' : '로비 출구 게이트 · 사원증 태그', 18, hh * 0.68);
+                g2.fillStyle = '#22c55e'; g2.textAlign = 'right'; g2.font = `800 ${Math.round(hh * 0.28)}px ${FONT}`;
+                g2.fillText('AUTO GATE OPEN', ww - 18, hh * 0.52);
+              }, 0, 0, 0.004, { ppm: 260, glow: 1 });
             });
           }
-          // 4개 스테인리스 스피드게이트 본체(기둥) + RFID 리더기 + 전면 방향 표시
+          // 스테인리스 공항 e-Gate 본체 기둥 (5개) + 양면 RFID 태그 패드 + 전면 화살표 LED
           for (let i = 0; i <= lanes; i++) {
             const u = p.a + 0.06 + pw / 2 + i * (pw + laneW), px = ax === 'x' ? u : c, pz = ax === 'x' ? c : u;
             b.at(px, 0, pz, ax === 'x' ? 0 : HP, () => {
               b.box('gloss:#181a1f', pw - 0.02, 0.07, pd - 0.04, 0, 0, 0);
-              b.box('chrome:#cfd4da', pw, ph - 0.12, pd, 0, 0.07, 0, { r: 0.02 });
-              b.box('gloss:#14161a', pw - 0.04, ph - 0.22, pd - 0.12, 0, 0.13, 0, { r: 0.012 });
-              b.box('gloss:#101216', pw + 0.01, 0.055, pd + 0.02, 0, ph - 0.055, 0, { r: 0.016 });
+              b.box('chrome:#d4d8de', pw, ph - 0.12, pd, 0, 0.07, 0, { r: 0.024 });
+              b.box('gloss:#14161a', pw - 0.045, ph - 0.24, pd - 0.14, 0, 0.14, 0, { r: 0.012 });
+              b.box('gloss:#0f1115', pw + 0.012, 0.055, pd + 0.02, 0, ph - 0.055, 0, { r: 0.018 });
+              b.box('glow:#38bdf8', pw + 0.006, 0.012, pd - 0.16, 0, 0.072, 0);
               for (const sd of [-1, 1]) {
-                // 상단 사원증 RFID 태그 패드
-                b.box('gloss:#0f172a', pw - 0.05, 0.014, 0.2, 0, ph - 0.002, sd * (pd / 2 - 0.15), { r: 0.004 });
-                b.decal(pw - 0.07, 0.16, (g2, ww, hh) => {
+                // 상단 사원증 RFID 리더기
+                b.box('gloss:#0f172a', pw - 0.05, 0.016, 0.22, 0, ph - 0.002, sd * (pd / 2 - 0.16), { r: 0.004 });
+                b.decal(pw - 0.07, 0.18, (g2, ww, hh) => {
                   g2.fillStyle = '#0f172a'; g2.fillRect(0, 0, ww, hh);
                   g2.strokeStyle = '#38bdf8'; g2.lineWidth = 5; g2.strokeRect(8, 8, ww - 16, hh - 16);
                   g2.fillStyle = '#e0f2fe'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-                  g2.font = `800 ${Math.round(ww * 0.26)}px ${FONT}`; g2.fillText('ID', ww / 2, hh * 0.38);
-                  g2.fillStyle = '#38bdf8'; g2.font = `700 ${Math.round(ww * 0.17)}px ${FONT}`; g2.fillText('TAG', ww / 2, hh * 0.7);
-                }, 0, ph + 0.013, sd * (pd / 2 - 0.15), { rx: -HP, ppm: 360, glow: 1 });
-                // 앞/뒤 진입 LED 화살표 표시등
-                b.at(0, 0.72, sd * (pd / 2 + 0.004), sd > 0 ? 0 : Math.PI, () => {
-                  b.decal(pw - 0.06, 0.18, (g2, ww, hh) => {
+                  g2.font = `900 ${Math.round(ww * 0.28)}px ${FONT}`; g2.fillText('ID', ww / 2, hh * 0.36);
+                  g2.fillStyle = '#38bdf8'; g2.font = `800 ${Math.round(ww * 0.18)}px ${FONT}`; g2.fillText('TAG', ww / 2, hh * 0.7);
+                }, 0, ph + 0.015, sd * (pd / 2 - 0.16), { rx: -HP, ppm: 360, glow: 1 });
+                // 진입 LED 화살표
+                b.at(0, 0.74, sd * (pd / 2 + 0.004), sd > 0 ? 0 : Math.PI, () => {
+                  b.decal(pw - 0.06, 0.2, (g2, ww, hh) => {
                     g2.fillStyle = '#0b0e14'; g2.fillRect(0, 0, ww, hh);
-                    g2.fillStyle = '#22c55e'; g2.beginPath(); g2.moveTo(ww / 2, hh * 0.18); g2.lineTo(ww * 0.8, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.84); g2.lineTo(ww * 0.38, hh * 0.84); g2.lineTo(ww * 0.38, hh * 0.54); g2.lineTo(ww * 0.2, hh * 0.54); g2.closePath(); g2.fill();
+                    g2.fillStyle = '#22c55e'; g2.beginPath(); g2.moveTo(ww / 2, hh * 0.16); g2.lineTo(ww * 0.82, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.54); g2.lineTo(ww * 0.62, hh * 0.86); g2.lineTo(ww * 0.38, hh * 0.86); g2.lineTo(ww * 0.38, hh * 0.54); g2.lineTo(ww * 0.18, hh * 0.54); g2.closePath(); g2.fill();
                   }, 0, 0, 0.004, { ppm: 280, glow: 1 });
                 });
               }
-              b.collide(pw + 0.02, pd, 0, 0, { h: 1.05 });
+              b.collide(pw + 0.02, pd, 0, 0, { h: 1.08 });
             });
           }
-          // 3개 통로 각각에 양쪽 스윙 강화유리 날개 + 상태 LED 바 부착
+          // 4개 통로: 상단 통로 번호판(01~04) + 양쪽 강화유리 스윙 도어 + 상태 LED 바
           for (let j = 0; j < lanes; j++) {
             const lu0 = p.a + 0.06 + pw + j * (pw + laneW), lu1 = lu0 + laneW, lu = (lu0 + lu1) / 2, wingW = laneW / 2 - 0.018;
+            const num = String(j + 1).padStart(2, '0');
+            for (const sd of [-1, 1]) {
+              const sz = c + sd * 0.08, sry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP;
+              b.at(ax === 'x' ? lu : sz, h - 0.41, ax === 'x' ? sz : lu, sry, () => {
+                for (const rx of [-0.14, 0.14]) b.cyl('chrome:#cfd4da', 0.008, 0.008, 0.05, rx, 0.19, 0, { seg: 8 });
+                b.box('gloss:#14161a', 0.46, 0.2, 0.024, 0, 0, 0, { r: 0.005 });
+                b.decal(0.42, 0.17, (g2, ww, hh) => {
+                  g2.fillStyle = '#0f172a'; g2.fillRect(0, 0, ww, hh);
+                  g2.fillStyle = '#22c55e'; g2.fillRect(0, 0, 8, hh);
+                  g2.fillStyle = '#f8fafc'; g2.textBaseline = 'middle'; g2.textAlign = 'left';
+                  g2.font = `900 ${Math.round(hh * 0.56)}px ${FONT}`; g2.fillText(num, 18, hh * 0.52);
+                  g2.fillStyle = '#38bdf8'; g2.textAlign = 'right'; g2.font = `800 ${Math.round(hh * 0.28)}px ${FONT}`;
+                  g2.fillText('GATE', ww - 14, hh * 0.34);
+                  g2.fillStyle = '#4ade80'; g2.font = `800 ${Math.round(hh * 0.3)}px ${FONT}`;
+                  g2.fillText('↓ OPEN', ww - 14, hh * 0.72);
+                }, 0, 0.1, 0.0135, { ppm: 360, glow: 1 });
+              });
+            }
             const g = new THREE.Group();
             const ledMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
-            const ledGeo = new THREE.BoxGeometry(0.018, 0.016, pd - 0.36);
+            const ledGeo = new THREE.BoxGeometry(0.02, 0.018, pd - 0.38);
             for (const s of [-1, 1]) {
               const bar = new THREE.Mesh(ledGeo, ledMat);
-              const bu = lu + s * (laneW / 2 + 0.006);
-              bar.position.set(ax === 'x' ? bu : c, ph + 0.006, ax === 'x' ? c : bu);
+              const bu = lu + s * (laneW / 2 + 0.008);
+              bar.position.set(ax === 'x' ? bu : c, ph + 0.008, ax === 'x' ? c : bu);
               if (ax !== 'x') bar.rotation.y = HP;
               g.add(bar);
             }
@@ -176,16 +207,20 @@ export function* buildSteps(f, { logo = null } = {}) {
             }
             b.dynamic.push(g); doors.push(door);
           }
-        } else if (p.k !== 'arch') {
+        } else {
+        solid(p.a, p.e, h, H); flat(b, 'plaster:#d4d5d8', ...(ax === 'x' ? [p.a, c - t / 2, p.e, c + t / 2] : [c - t / 2, p.a, c + t / 2, p.e]), h, false, 0.8); hit(ax, p.a, p.e, c, t, h, H - h + 3);
+        const wood = p.k === 'arch' ? 'chrome:#b9bdc3' : p.kind === 'wood' ? 'timber:#1f1f21' : p.kind === 'exec' ? 'timber:#1b1b1d' : FR; jamb(0, h, wood); boxA(ax, wood, mid, W, h - 0.06, 0.06, c, t + 0.03, { r: 0.004 }); if (p.k !== 'arch') boxA(ax, 'metal:#8d9093', mid, W, 0, 0.012, c, 0.12);
+        if (p.k !== 'arch') {
           const kind = p.k === 'auto' ? 'auto' : p.kind, inner = W - 0.12, two = kind === 'auto' || kind === 'double', lw = two ? inner / 2 : inner, g = new THREE.Group(), door = { x: ax === 'x' ? mid : c, z: ax === 'x' ? c : mid, ax, w: W, kind, open: 0, want: 0, lock: p.lock || null, card: p.card, leaves: [], stair: p.stair, id: doors.length };
           for (let i = 0; i < (two ? 2 : 1); i++) { const hinge = new THREE.Group(), m = doorLeaf(kind, lw, h - 0.075); const pos = i ? p.e - 0.06 : p.a + 0.06; hinge.position.set(ax === 'x' ? pos : c, 0.012, ax === 'x' ? c : pos); hinge.rotation.y = (ax === 'x' ? 0 : -HP) + (i ? Math.PI : 0); hinge.add(m); g.add(hinge); door.leaves.push({ hinge, base: hinge.rotation.y, pos: hinge.position.clone(), sign: i ? -1 : 1, lw }); }
           b.dynamic.push(g); doors.push(door); if (p.lock) hit(ax, p.a, p.e, c, 0.1, 0, h);
           const sA = roomAt(ax === 'x' ? mid : c - 0.4, ax === 'x' ? c - 0.4 : mid), sB = roomAt(ax === 'x' ? mid : c + 0.4, ax === 'x' ? c + 0.4 : mid);
-          const hallish = (r) => r && /hall|lobby|roof|board|evhall/.test(r.id), dest = hallish(sA) && !hallish(sB) ? [sB, -1] : hallish(sB) && !hallish(sA) ? [sA, 1] : null;
+          const hallish = (r) => r && /hall|lobby|roof|board|evhall|vestibule/.test(r.id), dest = hallish(sA) && !hallish(sB) ? [sB, -1] : hallish(sB) && !hallish(sA) ? [sA, 1] : null;
           if (dest && dest[0]) { const [r, sd] = dest; door.hall = sd; const ry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : sd * HP, off = c + sd * (t / 2 + 0.012), free = (u) => signRoom(F, X, Z, ax, c, sd, t, u - 0.27, u + 0.27), left = p.a - (p.card ? 0.66 : 0.36), over = !free(p.e + 0.36) && !free(left), su = free(p.e + 0.36) ? p.e + 0.36 : over ? mid : left; const place = (u, y, fn) => b.at(ax === 'x' ? u : off, y, ax === 'x' ? off : u, ry, fn);
             if (p.sign) { place(su - 0.06, 0.15, () => PROPS.restSign(b, { kind: p.sign })); }
             else place(su, over ? h + 0.3 : 1.56, () => { b.box('chrome:#c4c8cd', 0.512, 0.202, 0.01, 0, -0.101, 0.002, { r: 0.002 }); b.box('gloss:#131416', 0.5, 0.19, 0.014, 0, -0.095, 0.004, { r: 0.003 }); const line = PALS[r.pal]?.line || '#c9ccd1'; b.decal(0.48, 0.17, (g2, w, hh) => { g2.fillStyle = '#131416'; g2.fillRect(0, 0, w, hh); g2.fillStyle = line; g2.fillRect(w * 0.05, hh * 0.62, w * 0.9, 4); g2.fillStyle = '#f6f7f8'; g2.textBaseline = 'middle'; let s = hh * 0.46; g2.font = `800 ${s}px ${FONT}`; const nm = p.name || r.name; while (g2.measureText(nm).width > w * 0.9) { s -= 2; g2.font = `800 ${s}px ${FONT}`; } g2.fillText(nm, w * 0.05, hh * 0.38); g2.fillStyle = '#c2c5ca'; g2.font = `600 ${hh * 0.17}px ${FONT}`; g2.fillText(p.name ? '' : r.en || '', w * 0.05, hh * 0.8, w * 0.9); }, 0, 0, 0.0125, { ppm: 420 }); });
             if (p.card) place(p.a - 0.22, 0, () => PROPS.cardReader(b, {})); }
+        }
         }
       } else {
         const g = p.k === 'glass', sill = p.sill ?? (g ? 0 : 0.9), head = g ? 2.5 : p.head ?? Math.min(H - 0.35, 2.62), wh = head - sill; if (sill > 0) solid(p.a, p.e, 0, sill); solid(p.a, p.e, head, H); hit(ax, p.a, p.e, c, t, 0, H + 3, { glass: 1 });

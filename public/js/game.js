@@ -126,8 +126,8 @@ function useFloor(f) {
 function refreshColliders() {
   const gates = (fl?.doors || []).filter((d) => d.kind === 'gate' && d.open < 0.45).map((d) => (
     d.ax === 'x'
-      ? { x: d.x, z: d.z, hw: d.w / 2 + 0.04, hd: 0.14, y0: 0, h: 1.25, ry: 0 }
-      : { x: d.x, z: d.z, hw: 0.14, hd: d.w / 2 + 0.04, y0: 0, h: 1.25, ry: 0 }
+      ? { x: d.x, z: d.z, hw: d.w / 2 + 0.04, hd: 0.14, y0: 0, h: 1.35, ry: 0 }
+      : { x: d.x, z: d.z, hw: 0.14, hd: d.w / 2 + 0.04, y0: 0, h: 1.35, ry: 0 }
   ));
   space.setExtra([...lifts.colliders(), ...gates]);
 }
@@ -308,7 +308,7 @@ function updateDoors(dt) {
       continue;
     }
     const r = d.kind === 'auto' ? 2.3 : d.kind === 'stall' ? 0.95 : 1.25; let near = null; if (!d.lock) for (const p of doorWho) if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < r + (d.want ? 0.35 : 0)) { near = p; break; } else ; else if (Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 0.8 && !(d.told > time)) { d.told = time + 6; audio.play('door_locked', d); hud.toast(d.lock); }
-    const w = near ? 1 : 0; if (w !== d.want) { d.want = w; const S = { auto: ['autodoor_open', 'autodoor_close'], stall: ['stall_open', 'stall_latch'] }[d.kind] || ['door_open', 'door_close']; if (w) { audio.play(S[0], d); if (d.kind !== 'auto') { const l = d.leaves[0], front = d.ax === 'x' ? near.z - d.z : near.x - d.x; d.dir = l.only || (d.ax === 'x' ? (front > 0 ? 1 : -1) : (front > 0 ? 1 : -1)); } if (d.card && near === me.pos) { const side = Math.sign(d.ax === 'x' ? near.z - d.z : near.x - d.x); if (side === (d.hall || side) && !(d.grace > time)) tapCard(); d.grace = time + 8; } if (d.kind === 'auto' && me.f === '1F' && near === me.pos && !tapped && me.pos.z > d.z) gate(); } else if (d.open > 0.4) setTimeout(() => audio.play(S[1], d), d.kind === 'auto' ? 0 : 260); }
+    const w = near ? 1 : 0; if (w !== d.want) { d.want = w; const S = { auto: ['autodoor_open', 'autodoor_close'], stall: ['stall_open', 'stall_latch'] }[d.kind] || ['door_open', 'door_close']; if (w) { audio.play(S[0], d); if (d.kind !== 'auto') { const l = d.leaves[0], front = d.ax === 'x' ? near.z - d.z : near.x - d.x; d.dir = l.only || (d.ax === 'x' ? (front > 0 ? 1 : -1) : (front > 0 ? 1 : -1)); } if (d.card && near === me.pos) { const side = Math.sign(d.ax === 'x' ? near.z - d.z : near.x - d.x); if (side === (d.hall || side) && !(d.grace > time)) tapCard(); d.grace = time + 8; } } else if (d.open > 0.4) setTimeout(() => audio.play(S[1], d), d.kind === 'auto' ? 0 : 260); }
     if (Math.abs(d.open - d.want) < 0.001) continue; d.open = Math.max(0, Math.min(1, d.open + (d.want ? dt / (d.kind === 'auto' ? 0.9 : 0.42) : -dt / (d.kind === 'auto' ? 1.1 : 0.6)))); const e = d.open * d.open * (3 - 2 * d.open);
     for (const l of d.leaves) if (d.kind === 'auto') { const s = -l.sign * l.lw * 0.93 * e; if (d.ax === 'x') l.hinge.position.x = l.pos.x + s; else l.hinge.position.z = l.pos.z + s; } else l.hinge.rotation.y = l.base + (d.dir || 1) * l.sign * 1.5 * e;
   }
