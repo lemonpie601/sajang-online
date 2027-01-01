@@ -1,6 +1,6 @@
 /* ── 게임 화면 ── 3D 위에 뜬 것은 낮밤 없이 검은 판에 은색 가는 선(.dark). 위쪽은 차례로 쌓고, 아래쪽은 자리를 고정한다 */
 #hud{--gap:12px;--plate:rgba(13,13,16,.92);--rim:rgba(201,204,211,.34);--in:rgba(201,204,211,.16);position:fixed;inset:var(--vt) 0 var(--kb);z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px;padding:calc(var(--gap) + var(--st)) calc(var(--gap) + var(--sr)) 0 calc(var(--gap) + var(--sl))}
-#hud button,#hud input,#hud aside,#emotes,#hStick{pointer-events:auto}
+#hud button,#hud input,#hud aside,#emotes{pointer-events:auto}
 /* 판 하나의 모양. 판 안의 단추는 테두리 없이 얹힌다 */
 .hSign,#hMenuBtn,#banner,#hNet,.hTodo,#hItem,.hTools,#say,#hActs,#hTalk,#hOffer,#emotes{background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);box-shadow:var(--lift)}
 #hud :is(#hNet,.hTodo,#hItem,#say,#hActs,#tkReplies,#hMenuNav,#hPeople) button,#tkClose,#hMenuClose{background:none;border:0;border-radius:0}
@@ -241,13 +241,15 @@ dialog>header .kHint{margin-left:auto}
 .legal{font-size:12px;line-height:1.5;color:var(--soft);margin-top:auto;padding-top:20px}
 
 /* 터치 */
-#hLook,#hStick,.hThumbs{display:none}
+#hLook,#hMove,#hStick,.hThumbs{display:none}
+.touch #hMove{display:block;position:absolute;inset:0 50% 0 0;pointer-events:auto;touch-action:none}
 .touch #hLook{display:block;position:absolute;inset:0 0 0 50%;pointer-events:auto;touch-action:none}
-.touch>:not(#hLook){z-index:1}
+.touch>:not(#hLook,#hMove){z-index:1}
 #hud.touch>.hMid{z-index:3}.touch>#emotes{z-index:4}.touch>#hOffer{z-index:5}.touch>#hMenu{z-index:6}
 .touch :is(#hNetBtn,#hTasksBtn){min-height:44px}
 .touch #chatlog{bottom:calc(196px + var(--sb))}
-.touch #hStick{display:block;position:absolute;left:calc(14px + var(--sl));bottom:calc(68px + var(--sb));width:116px;height:116px;border:1px solid var(--silver);border-radius:50%;background:rgba(13,13,16,.55);box-shadow:inset 0 0 0 7px rgba(13,13,16,.3);touch-action:none;z-index:2}
+.touch #hStick{display:block;position:absolute;left:calc(14px + var(--sl));bottom:calc(68px + var(--sb));width:116px;height:116px;border:1px solid var(--silver);border-radius:50%;background:rgba(13,13,16,.55);box-shadow:inset 0 0 0 7px rgba(13,13,16,.3);pointer-events:none;touch-action:none;opacity:.52;transition:opacity .14s ease;z-index:2}
+.touch #hStick.on{opacity:1;border-color:#e6e8ee;background:rgba(13,13,16,.68);box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 0 0 6px rgba(13,13,16,.28)}
 #hNub{position:absolute;inset:31px;display:grid;place-items:center;border-radius:50%;background:#17181c;border:1px solid var(--silver);box-shadow:0 5px 12px -3px rgba(0,0,0,.6);color:var(--silver)}
 #hNub .ic{width:15px;height:15px}
 #hStick.run{border-width:3px;border-color:#fff}
@@ -350,7 +352,7 @@ dialog>header .kHint{margin-left:auto}
 /* 짧은 세로 화면: 단추를 낮추지 않고 설명 줄과 틈만 줄인다 */
 @media (max-width:559px) and (max-height:719px){.touch #hActs{gap:6px;bottom:calc(148px + var(--sb))}#hud.touch #hActs button.sel{min-height:54px}.touch #hActs small{display:none}#hud.touch #tkReplies[data-n="5"] button{min-height:46px}}
 /* 터치로 글을 쓰는 동안에는 조작 버튼을 치운다. 화면 자판이 올라오면 높이가 얼마 없다 */
-.touch.talking #hStick,.touch.talking .hThumbs,.touch.talking #hActs,.touch.talking #hTalk{display:none}
+.touch.talking #hMove,.touch.talking #hStick,.touch.talking .hThumbs,.touch.talking #hActs,.touch.talking #hTalk{display:none}
 .touch.talking #chatlog{bottom:calc(66px + var(--sb))}
 @media (max-height:430px){.touch.talking .hMid,.touch.talking #banner{display:none}}
 .kbLow .touch.talking :is(.hMid,#banner){display:none}
@@ -421,6 +423,7 @@ dialog>header .kHint{margin-left:auto}
   #hud.chatting #say{width:var(--cw)}
   .chatting .hMid{padding-left:calc(var(--cw) + 8px)}
   #hud.chatting:not(.touch) #hTalk{left:max(calc(50% - 380px),calc(var(--cw) + 24px + var(--sl)))}
+  .touch.chatting #hMove{left:calc(var(--cw) + var(--sl))}
   .touch.chatting #hStick{left:calc(var(--cw) + 28px + var(--sl))}
 }
 @media (min-width:700px) and (max-width:999px) and (min-height:521px){
@@ -435,7 +438,7 @@ dialog>header .kHint{margin-left:auto}
   .touch #hChat header{min-height:54px;padding-top:8px;touch-action:none}
   .touch #hChat header::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
   #hud.touch #hcClose{top:7px}
-  .touch.chatting :is(#hStick,.hThumbs,#hActs){display:none}
+  .touch.chatting :is(#hMove,#hStick,.hThumbs,#hActs){display:none}
   .touch.chatting #hLook{inset:0 0 62%}
   .touch.chatting.talking #hChat{height:calc(100% - 64px - var(--st))}
   #hud.chatting #say{width:auto}
@@ -453,6 +456,7 @@ dialog>header .kHint{margin-left:auto}
   .chatting .hTools,.touch.chatting :is(.hThumbs,#hActs){display:none}
   .chatting #banner{margin-right:var(--cw);max-width:calc(100% - var(--cw))}
   #hud.chatting:not(.touch) #hTalk{right:calc(var(--cw) + 12px)}
+  .touch.chatting #hMove{inset:0 auto 0 0;width:140px}
   .touch.chatting #hLook{inset:0 var(--cw) 0 140px}
   .touch.chatting #hOffer{right:var(--cw)}
   .chatting~#toast{left:calc(50% - min(170px,23vw));max-width:min(420px,calc(54vw - 24px))}

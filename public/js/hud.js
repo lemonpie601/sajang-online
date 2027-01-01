@@ -256,14 +256,70 @@ export function createHud(G, handlers = {}) {
     const step = () => { const p = todo.shift(); if (!p || shown !== mine) return; const g = p.c.getContext('2d'), { img } = a.get(p.k), f = img.isDoll ? img : figure(a, p.k), side = img.isDoll ? 480 : Math.max(f.width, f.height * 0.66), k = TILE / side; g.clearRect(0, 0, TILE, TILE); g.imageSmoothingQuality = 'high'; g.drawImage(f, (TILE - f.width * k) / 2, img.isDoll ? -36 * k : 2, f.width * k, f.height * k); requestAnimationFrame(step); }; step();
   });
 
-  /* 터치 조작 */
-  const stick = $('#hStick'), nub = $('#hNub'); let sid = null, run = false, last = '0,0';
+  /* 터치 조작: 왼쪽 반 아무 곳이나 누르면 손가락 위치로 조이스틱이 이동(플로팅 조이스틱) */
+  const movePad = $('#hMove'), stick = $('#hStick'), nub = $('#hNub');
+  let sid = null, stickSt = null, run = false, last = '0,0';
   const move = (x, y, r) => { const k = `${x.toFixed(2)},${y.toFixed(2)}`; if (k !== last) { last = k; on('onMove', +x.toFixed(3), +y.toFixed(3)); } if (r !== run) { run = r; stick.classList.toggle('run', r); on('onRun', r); } };
-  const steer = (e) => { const r = stick.getBoundingClientRect(), R = r.width / 2 || 60; let dx = (e.clientX - r.left - R) / R, dy = (e.clientY - r.top - R) / R; const d = Math.hypot(dx, dy), k = d > 1 ? 1 / d : 1; dx *= k; dy *= k; nub.style.transform = `translate(${dx * R * 0.62}px,${dy * R * 0.62}px)`; if (d < 0.16) return move(0, 0, false); const m = Math.min(1, d / 0.75) / Math.hypot(dx, dy); move(dx * m, -dy * m, d > 0.95); };
-  const drop = (e) => { if (sid === null || (e && e.pointerId !== sid)) return; sid = null; nub.style.transform = ''; move(0, 0, false); };
-  stick.addEventListener('pointerdown', (e) => { if (sid !== null) return; e.preventDefault(); sid = e.pointerId; stick.setPointerCapture?.(sid); closeAll(); msg.blur(); steer(e); });
-  stick.addEventListener('pointermove', (e) => { if (e.pointerId === sid) steer(e); });
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(t, drop); addEventListener('blur', () => drop());
+  const placeStick = (cx, cy, R) => {
+    const hr = root.getBoundingClientRect();
+    const x = Math.max(hr.left + R + 8, Math.min(hr.right - R - 8, cx));
+    const y = Math.max(hr.top + R + 8, Math.min(hr.bottom - R - 8, cy));
+    stick.style.left = `${x - hr.left - R}px`;
+    stick.style.top = `${y - hr.top - R}px`;
+    stick.style.bottom = 'auto';
+    return [x, y];
+  };
+  const steer = (e) => {
+    if (!stickSt) return;
+    const R = stickSt.R;
+    let ox = e.clientX - stickSt.cx, oy = e.clientY - stickSt.cy;
+    if (!stickSt.far && Math.hypot(e.clientX - stickSt.sx, e.clientY - stickSt.sy) >= 7) stickSt.far = true;
+    const dist = Math.hypot(ox, oy);
+    // 엄지를 링 바깥으로 크게 밀면 중심도 손가락을 따라 부드럽게 이동해 방향 전환이 편함
+    const pull = R * 1.15;
+    if (dist > pull) {
+      const shift = (dist - pull) / dist;
+      const [nx, ny] = placeStick(stickSt.cx + ox * shift, stickSt.cy + oy * shift, R);
+      stickSt.cx = nx; stickSt.cy = ny;
+      ox = e.clientX - nx; oy = e.clientY - ny;
+    }
+    let dx = ox / R, dy = oy / R;
+    const d = Math.hypot(dx, dy), k = d > 1 ? 1 / d : 1;
+    dx *= k; dy *= k;
+    nub.style.transform = `translate(${dx * R * 0.62}px,${dy * R * 0.62}px)`;
+    if (d < 0.14) return move(0, 0, false);
+    const m = Math.min(1, d / 0.72) / Math.hypot(dx, dy);
+    move(dx * m, -dy * m, d > 0.92);
+  };
+  const drop = (e) => {
+    if (sid === null || (e && e.pointerId !== sid)) return;
+    const st = stickSt, isUp = e?.type === 'pointerup';
+    sid = null; stickSt = null;
+    stick.classList.remove('on');
+    stick.style.left = ''; stick.style.top = ''; stick.style.bottom = '';
+    nub.style.transform = '';
+    move(0, 0, false);
+    // 드래그 없이 왼쪽 화면을 짧게 탭한 경우엔 오브젝트/사원 클릭으로 전달
+    if (isUp && st && !st.far && performance.now() - st.at <= 320) {
+      if (handlers.onTap) on('onTap', e.clientX, e.clientY);
+      else $('#view')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
+    }
+  };
+  movePad?.addEventListener('pointerdown', (e) => {
+    if (sid !== null) return;
+    e.preventDefault();
+    sid = e.pointerId;
+    movePad.setPointerCapture?.(sid);
+    closeAll(); msg.blur();
+    const R = (stick.offsetWidth || 100) / 2;
+    const [cx, cy] = placeStick(e.clientX, e.clientY, R);
+    stickSt = { sx: e.clientX, sy: e.clientY, cx, cy, R, at: performance.now(), far: false };
+    stick.classList.add('on');
+    nub.style.transform = '';
+  });
+  movePad?.addEventListener('pointermove', (e) => { if (e.pointerId === sid) steer(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) movePad?.addEventListener(t, drop);
+  addEventListener('blur', () => drop());
   const pad = $('#hLook'); let look = null;
   pad.addEventListener('pointerdown', (e) => { closeAll(); msg.blur(); if (look) return; look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, at: performance.now(), far: false }; pad.setPointerCapture?.(e.pointerId); });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId !== look?.id) return; if (!look.far && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 8) return; look.far = true; on('onLook', e.clientX - look.x, e.clientY - look.y); look.x = e.clientX; look.y = e.clientY; });

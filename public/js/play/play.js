@@ -64,7 +64,7 @@ export function createPlay(x) {
     if (!box.hidden) { const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code), l = m && [...box.querySelectorAll('.plRow,.plMoves button')][+m[1] - 1]; if (m) { e.stopImmediatePropagation(); e.preventDefault(); l?.click(); } return; }
     for (const g of games) if (g.key?.(e)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
   }, true);
-  document.querySelector('#view').addEventListener('pointerdown', () => menu(false)); document.querySelector('#hLook').addEventListener('pointerdown', () => menu(false));
+  document.querySelector('#view').addEventListener('pointerdown', () => menu(false)); document.querySelector('#hLook').addEventListener('pointerdown', () => menu(false)); document.querySelector('#hMove')?.addEventListener('pointerdown', () => menu(false));
 
   /* 한 판 하자고 묻기. 가린 사원과 받지 않기로 한 때에는 조용히 사양한다 */
   function asked({ from, ms }, text, say) { const e = people.get(from); if (!e || hidden.has(from) || muted()) return say(false); snd('chat_pop'); return hud.offer({ name: e.prof.name, text, yes: '할래요', no: '다음에', ms: ms - 800, onYes: () => say(true), onNo: () => say(false) }); }

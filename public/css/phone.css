@@ -91,7 +91,7 @@ dialog>#phPing{position:fixed;top:calc(12px + var(--vt) + var(--st));right:calc(
 /* 세로 폰: 화면을 다 쓴다 */
 @media (max-width:559px),(max-width:699px) and (min-height:521px){
   #phone{inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;box-shadow:none;z-index:8}
-  .phoning :is(.hTop,.hMid,#hStick,#chatlog,#say){visibility:hidden}
+  .phoning :is(.hTop,.hMid,#hMove,#hStick,#chatlog,#say){visibility:hidden}
   .phScreen{border-radius:0;padding:var(--st) 0 0}
   .kbOpen .phScreen{padding-top:calc(var(--st) - var(--spare,0px))}
   .phHome{height:calc(34px + var(--sb));padding-bottom:var(--sb)}

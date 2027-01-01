@@ -1,6 +1,6 @@
 /* ── 화이트보드에 그리는 동안 ── 판 위에 겹친 그림판, 펜 굵기 고리, 도구. 마우스면 도구가 위에, 터치면 엄지 쪽인 아래에 있다 */
 .drawing #view{cursor:crosshair}
-.drawing :is(.hTop,.hMid,#hActs,#hTick,#hCross,#hStick,.hThumbs,#hLook,#hTalk),.drawing .touch :is(#say,#chatlog){display:none!important}
+.drawing :is(.hTop,.hMid,#hActs,#hTick,#hCross,#hMove,#hStick,.hThumbs,#hLook,#hTalk),.drawing .touch :is(#say,#chatlog){display:none!important}
 .drawing #tags .nm{visibility:hidden}
 .drawing #banner{position:absolute;top:auto;bottom:calc(66px + var(--gap) + var(--sb));left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 24px))}
 #wbHold{position:fixed;z-index:1;pointer-events:none}
