@@ -143,6 +143,7 @@ export function createBox(host) {
 
   /* ── 글쇠와 휠 ── */
   root.addEventListener('wheel', (e) => { const s = top(); if (!s || (s.free && s.page.scrollHeight > s.page.clientHeight + 2)) return; e.preventDefault(); const now = performance.now(), d = e.deltaY || e.deltaX; if (now - wheelAt < 100 || Math.abs(d) < 6 || busy) return; wheelAt = now; s.move(Math.sign(d)); }, { passive: false });
+  root.addEventListener('dragstart', (e) => e.preventDefault());
   root.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'TEXTAREA') { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); root.focus({ preventScroll: true }); } return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const s = top(), k = e.code; if (!s) return; const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if (k === 'Escape') { stop(); return s.esc(); } const side = { ArrowRight: 1, KeyD: 1, ArrowLeft: -1, KeyA: -1 }[k], up = { ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 }[k]; if (side && s.side) { stop(); return s.side(side); } if (side || up) { stop(); return s.move(side || up); } if (s.num && /^(Digit|Numpad)\d$/.test(k)) { stop(); return s.num(+k.at(-1)); }

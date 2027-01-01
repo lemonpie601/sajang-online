@@ -277,7 +277,8 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥
 - 책 한 권 더하기: `titles.js`, `catalog.js`, `cover.js`에 하나씩, `public/read/<번호>.txt`. 실제 책, 상표, 노랫말, 남의 캐릭터는 쓰지 않는다
 - 글: 빈 줄로 문단을 나눈다. `# 제목` `## 작은 제목` `^ 머리말` `> 크게 뽑은 말` `~ 작은 글` `- 항목` `1. 번호` `| 표 | 줄 |`(첫 줄이 머리) `---` 가로줄, `===` 다음 쪽부터. `[그림:이름] 설명`(`PICS`나 물건 이름) `[사진:간부 id] 설명` `[메모:쓴 이] 붙인 쪽지` `[낙서] 손글씨` `[도장:글] 옆말` `[가운데] 가운데 줄` `[빈줄:3]` 직접 적는 줄. 글 안에서 `**굵게**` `==형광펜==` `~~그은 말~~`
 - 책갈피, 다 읽은 표시, 빈 줄에 적은 말은 이 기기(`sajang-read`)에만 남는다
-- 미리 보기: `test/phone.html?do=read:r_ghost&p=3`, `do=shelf:0`, `do=covers`, `do=readcheck`(모든 책을 그 크기로 나눠 넘치는 쪽을 찾는다)
+- 미리 보기: `test/phone.html?do=read:r_ghost&p=3`, `do=shelf:0`, `do=covers`, `do=readcheck`(모든 책을 그 크기로 나눠 넘치는 쪽을 찾는다), `do=readplay`(빨리 누르기, 끌기, 휠, 눈금, 글쇠를 차례로 눌러 보는 시험), `do=readlock`(1인칭에서 마우스가 풀리고 다시 붙는지)
+- 넘기기: 누르기, 끌기, 휠 한 칸, 방향키, E. 주머니에 넣기는 F. 넘어가는 중에 누른 것도 세어 두고 따라간다(`want`). `.rdBook`에 `filter`를 걸면 입체가 납작해진다. 책이나 서랍을 보는 동안 뒤의 3D는 1초에 한 번만 그린다(`game.js`의 `behind`)
 
 ### 여닫는 소품 (`public/js/open/`, `public/open/`)
 

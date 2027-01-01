@@ -10,6 +10,12 @@ import { openBook, readyCover } from './cover.js';
 export const FONTS = ['gowun-batang@5', 'nanum-pen-script@5'].map((n) => `https://cdn.jsdelivr.net/npm/@fontsource/${n}/400.css`);
 export const sheet = (href, ms) => new Promise((ok) => { const l = h('link', { rel: 'stylesheet', href }), end = () => ok(l); l.onload = l.onerror = end; document.head.append(l); setTimeout(end, ms); });
 
+// 누르던 단추가 꺼지거나 사라지면 글쇠가 창 밖으로 샌다. 창이 열려 있는 동안에는 보고 있는 화면으로 돌려준다. box: 화면을 담은 칸, on: 열려 있나
+export const keysTo = (box, on) => addEventListener('keydown', (e) => {
+  const root = box(); if (!on() || !root || root.contains(e.target) || e.ctrlKey || e.metaKey || e.altKey) return; root.focus({ preventScroll: true });
+  const k = new KeyboardEvent('keydown', { code: e.code, key: e.key, repeat: e.repeat, shiftKey: e.shiftKey, bubbles: true, cancelable: true }); e.stopImmediatePropagation(); if (!root.dispatchEvent(k)) e.preventDefault();
+}, true);
+
 export function createRead(c) {
   const { G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired } = c, hold = h('div', { className: 'rdHold' }), books = new Map(), V = new THREE.Vector3(); let on = false, mods = null, reader = null, shelf = null, back = null, turnAt = 0, my = 0;
   hold.style.cssText = 'display:flex;flex:1;min-width:0;height:100%';
@@ -18,6 +24,7 @@ export function createRead(c) {
     reader = r.createReader({ sfx, lite, turned() { const now = performance.now(); if (now - turnAt > 700 && !net.solo) { turnAt = now; net.send({ t: 'do', k: 'page', n: 0 }); } }, take(id) { if (G.IA.full && !me.i) { hud.toast('주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.', 2600); return false; } G.hold(id); return true; } });
     shelf = s.createShelf({ sfx, who: (id) => [...people.values()].filter((e) => e.rd === id && e.f === me.f && !dead(e)).map((e) => e.prof.name) });
   }).catch((e) => { mods = null; throw e; }));
+  keysTo(() => hold.firstChild, () => on);
   // 지금 읽는 책을 모두에게 알린다. 자리만 어두워지고 남들에게는 펼친 책이 보인다
   function tell(id) { if ((me.rd || null) === id) return; me.rd = id; if (!net.solo) net.send({ t: 'read', i: id }); }
   function off() { on = false; my++; back = null; reader?.reset(); shelf?.reset(); hold.replaceChildren(); tell(null); }
