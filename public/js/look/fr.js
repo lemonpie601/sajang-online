@@ -179,7 +179,7 @@ export const SIGHT = [null,
   { at: [0.04, 0.07], d: 4.6, el: 0, fov: 17, w: [0.84, 0.48], hit: [0.12, 0.03], r: 0.24, near: [15, 17, 13], f: 0.5, t: '유리벽에 비친 우리 사옥이다.', sfx: 'switch' }];
 export const scopeView = { i: 0, x: 0, y: 0, vx: 0, vy: 0, f: 0, hold: 0, seen: 0, fov: 20 };
 const scope = hands({
-  sheet: 512, key: (c) => phase(c.k.h), zoom: [0.55, 1.3],
+  sheet: 512, remake: (c) => phase(c.k.h), zoom: [0.55, 1.3],
   views: [{ t: '옥상 망원경', at: [0, 1.06, 0], d: 1.3, az: 34, el: 16, fov: 46, free: 80, solo: 1, noreset: 1, show: (c) => enterScope(c, 0), do: { label: '들여다보기', sfx: ['pick_up', { gain: 0.5 }], run: (c) => c.state.hand.view(1 + floor(Math.random() * 5)) } }, ...SIGHT.slice(1).map((q, k) => ({ t: '옥상 망원경', mask: 1, cut: 1, solo: 1, noreset: 1, az: 0, el: q.el, d: q.d, fov: q.fov, at: [...q.at, q.z || 0], h: (c) => (matchMedia('(pointer:coarse)').matches ? '' : '끌어서 둘러보기, 휠로 초점'), show: (c) => enterScope(c, k + 1), do: { label: '눈 떼기', sfx: ['put_down', { gain: 0.5 }], run: (q2) => q2.state.hand.view(0) } }))],
   make(b, c, H) {
     const A = AIR[phase(c.k.h)], G = 'metal:#b8935a', D = 'metal:#54565c', V = scopeView; let knob = null, cap = null;

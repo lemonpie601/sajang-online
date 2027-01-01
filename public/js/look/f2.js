@@ -1,5 +1,6 @@
 // 2층 구경거리 속에 든 것. 쓰는 법은 docs/SPEC.md 의 '구경거리'
 import * as THREE from 'three';
+import map from './h/map.js';
 import { KIT } from '../world/props_a.js';
 import { rng } from '../world/textures.js';
 const { txt, fill, oval, rr, cb, stamp, skin, region, pipe, leaf, disc, once } = KIT;
@@ -79,95 +80,6 @@ const proto = {
     { t: '어제 달력', s: '넘기면 하루 전이 나온다.\n내일이 나오는 쪽은 만들지 않았다.', at: [PC[3], 0.9, -0.02], d: 0.5, el: 15, az: -5, do: { k: 'cal', label: '어제로 넘기기', sfx: ['page', { gain: 0.8 }], run: (q) => { const n = tap(q, 'cal') % (DAYS + 1), d = dayOf(q, -1 - n); return n === 0 ? '후루룩 돌아와 다시 어제가 되었다.\n오늘은 끝내 나오지 않았다.' : n === DAYS ? '넘길 어제가 다 떨어졌다.\n그 앞은 기록관리부에 문의하라고 적혀 있다.' : `${d.m}월 ${d.d}일 ${d.w}요일.\n${['이날도 어제였다.', '이날의 할 일은 이날에 두고 왔다.', '무엇을 했는지 잠깐 생각했다. 생각나지 않았다.', '이미 지난 날이라 결재가 필요 없다.', '이날 점심은 맛있었던 것 같다.', '달력이 가벼워졌다. 해야 할 일은 그대로다.'][n - 1]}`; } } },
   ],
 };
-
-/* ── 2. 점심 작전 지도 ── */
-const MT = 0.8, MY = MT + 0.016, LH = 0.0085;
-// 등고선 판: [가운데 x, z, 반지름, 층 수, 찌그러진 정도]
-const HILLS = [[0.1, -0.17, 0.235, 6, 1.3], [0.05, 0.175, 0.125, 2, 4.1], [-0.6, -0.3, 0.15, 3, 2.2], [0.66, -0.02, 0.1, 1, 0.4]];
-const blobR = (h, k, a) => h[2] * (1 - k * 0.155) * (1 + 0.16 * sin(a * 2 + h[4]) + 0.08 * sin(a * 3 + h[4] * 2.7) + 0.05 * cos(a * 5 + h[4]));
-const groundAt = (x, z) => { let y = 0; for (const h of HILLS) for (let k = 0; k < h[3]; k++) { const dx = x - h[0] - k * 0.006, dz = z - h[1] + k * 0.004; if (Math.hypot(dx, dz) < blobR(h, k, Math.atan2(-dz, dx))) y = Math.max(y, (k + 1) * LH); } return y; };
-const WAY = [[-0.66, -0.1], [-0.6, 0.02], [-0.5, 0.09], [-0.34, 0.1], [-0.2, 0.105], [-0.08, 0.16], [0.06, 0.19], [0.2, 0.18], [0.33, 0.125], [0.46, 0.115]], D0 = 0.3;
-// 길을 같은 간격으로 나눈 점들. 언덕 높이는 앞뒤와 섞어 부드럽게
-const road = once('look-lunch-road', () => { const c = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => new THREE.Vector3(x, 0, z))), N = 160, p = c.getSpacedPoints(N), y = p.map((q) => groundAt(q.x, q.z)); return { N, L: c.getLength(), x: p.map((q) => q.x), z: p.map((q) => q.z), y: y.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += y[clamp(i + k, 0, N)]; return s / 9; }) }; });
-const onRoad = (g, d, side, turn, hop) => { const f = clamp(d / road.L) * road.N, i = Math.min(road.N - 1, f | 0), u = f - i, dx = road.x[i + 1] - road.x[i], dz = road.z[i + 1] - road.z[i], a = Math.atan2(dx, dz); g.position.set(lerp(road.x[i], road.x[i + 1], u) + cos(a) * side, lerp(road.y[i], road.y[i + 1], u) + hop, lerp(road.z[i], road.z[i + 1], u) - sin(a) * side); g.rotation.y = a + turn; };
-const OUT = 6.4, EAT = 2.2, BACK = 5.4, MARCH = OUT + EAT + BACK;
-// 부대원 i 가 지금 어디에 있나
-const march = (g, s, i, side) => {
-  const t = ago(s, 'march'), lag = i * 0.036, k = Math.min(0.9, i * 0.12), u = t < OUT ? ease(t / OUT) * 0.35 + clamp(t / OUT) * 0.65 : t < OUT + EAT ? 1 : t < MARCH ? 1 - clamp((t - OUT - EAT) / BACK) : 0, moving = t < OUT || (t > OUT + EAT && t < MARCH);
-  const turn = t < OUT + EAT - 0.5 ? 0 : t < MARCH ? PI * ease((t - OUT - EAT + 0.5) / 0.5) : PI * (1 - ease((t - MARCH - k * 0.3) / 0.5)), eat = t > OUT + 0.3 && t < OUT + EAT - 0.6;
-  onRoad(g, D0 - lag + (road.L - D0) * u, side, turn, moving ? Math.abs(sin(t * 9 + i * 0.8)) * 0.0055 : 0); g.rotation.x = eat ? 0.5 * Math.max(0, sin((t - OUT) * 7 + i)) : 0; g.rotation.z = moving ? sin(t * 9 + i * 0.8) * 0.09 : 0;
-};
-const spoon = (q, lead) => q.at(0, 0, 0, -1.05, () => { q.lathe(BLACK, [[0, 0], [0.0125, 0], [0.0125, 0.002], [0.0095, 0.005], [0, 0.005]], 0, 0, 0, { seg: 14 }); q.box(CHROME, 0.0032, 0.05, 0.0014, 0, 0.004, 0); q.box(CHROME, 0.0044, 0.014, 0.0015, 0, 0.004, 0); q.ball(CHROME, 0.0115, 0, 0.063, 0.001, { sx: 0.82, sy: 1.22, sz: 0.3, seg: 11, segV: 8 }); q.ball('metal:#8f939a', 0.0085, 0, 0.0635, 0.0022, { sx: 0.82, sy: 1.22, sz: 0.3, seg: 9, segV: 6 }); if (lead) { q.cyl(CHROME, 0.0007, 0.0007, 0.05, 0.0105, 0.004, 0, { seg: 5 }); q.extrude('paper:' + RED, [[0, 0], [0.021, 0.0055], [0, 0.011]], 0.0006, 0.0108, 0.043, 0); } });
-const sticks = (q) => q.at(0, 0, 0, -1.05, () => { q.lathe(BLACK, [[0, 0], [0.0125, 0], [0.0125, 0.002], [0.0095, 0.005], [0, 0.005]], 0, 0, 0, { seg: 14 }); for (const s of [-1, 1]) { q.cyl('timber:#3a2a22', 0.0019, 0.0011, 0.076, s * 0.0036, 0.004, 0, { seg: 7, rz: s * -0.035 }); q.cyl('gloss:' + RED, 0.002, 0.002, 0.007, s * 0.0049, 0.074, 0, { seg: 7, rz: s * -0.035 }); } });
-const fork = (q) => { q.lathe('gloss:#6d7077', [[0, 0], [0.0125, 0], [0.0125, 0.002], [0.0095, 0.005], [0, 0.005]], 0, 0, 0, { seg: 14 }); q.box('metal:#9a9da4', 0.0034, 0.046, 0.0014, 0, 0.004, 0); q.box('metal:#9a9da4', 0.0135, 0.007, 0.0014, 0, 0.05, 0); for (const x of [-1, 0, 1]) q.box('metal:#9a9da4', 0.0024, 0.021, 0.0013, x * 0.0054, 0.056, 0); };
-const peg = (q) => q.lathe('timber:#d9bd8c', [[0, 0], [0.0062, 0], [0.0055, 0.003], [0.0032, 0.008], [0.0026, 0.012], [0.0045, 0.0135], [0.0044, 0.018], [0.002, 0.0215], [0, 0.022]], 0, 0, 0, { seg: 9 });
-// 건물: [x, z, 폭, 깊이, 높이]
-const HOUSES = [[-0.42, -0.08, 0.085, 0.07, 0.075], [-0.42, -0.2, 0.07, 0.08, 0.05], [-0.35, -0.31, 0.12, 0.06, 0.085], [-0.2, -0.29, 0.055, 0.06, 0.12], [-0.19, -0.03, 0.06, 0.07, 0.06], [-0.45, 0.31, 0.09, 0.07, 0.055], [-0.62, 0.17, 0.07, 0.05, 0.04], [-0.21, 0.24, 0.07, 0.06, 0.09], [0.42, -0.3, 0.11, 0.07, 0.1], [0.4, -0.12, 0.07, 0.06, 0.065], [0.24, 0.31, 0.09, 0.05, 0.05], [0.36, 0.26, 0.06, 0.06, 0.08], [0.58, -0.32, 0.06, 0.055, 0.06], [-0.12, 0.33, 0.06, 0.05, 0.045]];
-const shop = (b, x, z, w, d, h, t, o = {}) => b.at(x, MY + (o.y || 0), z, o.ry || 0, () => { b.box('paint:#efeeea', w, h, d, 0, 0, 0); b.extrude(o.roof || 'paint:#3a3c42', [[-d / 2 - 0.006, 0], [d / 2 + 0.006, 0], [0, h * 0.5]], w + 0.012, 0, h, 0, { ry: HP }); b.box('paint:#2a2b30', w * 0.24, h * 0.58, 0.002, -w * 0.24, 0, d / 2); b.box('paint:#c9ccd1', w * 0.34, h * 0.32, 0.002, w * 0.2, h * 0.24, d / 2); const sh = Math.min(0.022, w * 0.26); b.box(DARK, w * 0.96, sh + 0.003, 0.003, 0, h * 0.72, d / 2 + 0.004); b.decal(w * 0.93, sh, (g, W, H) => { fill(g, o.bg || INK, 0, 0, W, H); txt(g, t, W / 2, H * 0.54, H * 0.74, o.fg || '#fff', { w: 900, max: W * 0.9 }); }, 0, h * 0.72 + sh / 2 + 0.0015, d / 2 + 0.0059, { ppm: 2600 }); });
-const QN = 9, queueAt = (g, f) => { const a = clamp(f, -1, QN + 1) * 0.0195; let x, z; if (f < 0) { x = 0.485; z = 0.1 + f * 0.03; } else if (a < 0.05) { x = 0.485 + a * 0.9; z = 0.1 + a * 0.5; } else { x = 0.53 + (a - 0.05) * 0.98; z = 0.125 + sin((a - 0.05) * 22) * 0.012; } g.position.set(x, groundAt(x, z), z); };
-const map = {
-  page: 2048,
-  make(b) {
-    const r = rng(27); cb(b, 'timber:#4a3324', 1.52, 0.014, 0.82, 0, MT, 0, { r: 0.004 }); b.box('paint:#dedcd4', 1.47, 0.0165, 0.77, 0, MT, 0);
-    for (const s of [-1, 1]) { cb(b, 'timber:#4a3324', 1.52, 0.012, 0.022, 0, MT + 0.012, s * 0.399, { r: 0.003 }); cb(b, 'timber:#4a3324', 0.022, 0.012, 0.776, s * 0.749, MT + 0.012, 0, { r: 0.003 }); }
-    // 바닥 그림: 길, 격자, 횡단보도, 등고선 바깥 줄
-    b.decal(1.47, 0.77, (g, W, H) => {
-      const X = (x) => (x + 0.735) / 1.47 * W, Z = (z) => (z + 0.385) / 0.77 * H, k = W / 1.47; fill(g, '#cbc9bf', 0, 0, W, H); for (let i = 0; i < 900; i++) fill(g, r() < 0.5 ? 'rgba(255,255,255,.25)' : 'rgba(90,90,80,.07)', r() * W, r() * H, 1 + r() * 3, 1 + r() * 2);
-      g.lineCap = 'round'; g.lineJoin = 'round'; const way = (P, w, col) => { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); P.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](X(x), Z(z))); g.stroke(); };
-      const R = [[[-0.8, 0.12], [-0.3, 0.12], [-0.12, 0.12]], [[-0.285, -0.5], [-0.285, 0.5]], [[0.3, 0.06], [0.8, 0.075]], [[0.3, -0.21], [0.8, -0.21]], [[0.325, -0.5], [0.325, 0.5]], [[-0.8, -0.16], [-0.54, -0.15], [-0.285, -0.14]], [[-0.12, 0.12], [0.02, 0.29], [0.325, 0.22]]]; for (const p of R) way(p, 0.058, '#a9a79d'); for (const p of R) way(p, 0.049, '#efeee8'); g.setLineDash([k * 0.012, k * 0.012]); for (const p of R.slice(0, 5)) way(p, 0.0016, '#b9b7ae'); g.setLineDash([]);
-      for (let i = 0; i < 5; i++) fill(g, '#8d8c86', X(-0.262 + i * 0.0), Z(0.086 + i * 0.013), k * 0.032, k * 0.0065); for (let i = 0; i < 5; i++) fill(g, '#8d8c86', X(-0.338), Z(0.086 + i * 0.013), k * 0.032, k * 0.0065);
-      g.strokeStyle = 'rgba(60,60,66,.2)'; g.lineWidth = 1; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(W * i / 12, 0); g.lineTo(W * i / 12, H); g.stroke(); } for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(0, H * i / 6); g.lineTo(W, H * i / 6); g.stroke(); }
-      for (let i = 0; i < 12; i++) for (const y of [0.018, 0.982]) txt(g, '가나다라마바사아자차카타'[i], W * (i + 0.5) / 12, H * y, k * 0.016, '#6a6a6c', { w: 800 }); for (let i = 0; i < 6; i++) for (const x of [0.009, 0.991]) txt(g, i + 1, W * x, H * (i + 0.5) / 6, k * 0.016, '#6a6a6c', { w: 800 });
-      g.strokeStyle = 'rgba(200,53,44,.55)'; g.lineWidth = k * 0.0035; g.setLineDash([k * 0.011, k * 0.009]); g.beginPath(); road.x.forEach((x, i) => { if (i > 18) g[i > 19 ? 'lineTo' : 'moveTo'](X(x), Z(road.z[i])); }); g.stroke(); g.setLineDash([]);
-      // 건물과 언덕의 그림자
-      g.fillStyle = 'rgba(40,40,46,.2)'; for (const [x, z, w, d, h] of HOUSES) g.fillRect(X(x - w / 2 + 0.004), Z(z - d / 2 + 0.006), (w + h * 0.22) * k, (d + h * 0.12) * k); for (const h of HILLS) { g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 2 * PI, q = blobR(h, 0, a) * 1.03; g.lineTo(X(h[0] + 0.006 + cos(a) * q), Z(h[1] + 0.008 - sin(a) * q)); } g.fill(); }
-      txt(g, '횡단보도 (신호 90초)', X(-0.3), Z(0.176), k * 0.0135, '#4a4b50', { w: 800 }); txt(g, '뒷산', X(0.36), Z(-0.05), k * 0.015, '#6a6a6c', { w: 700 }); txt(g, '옆 건물', X(0.6), Z(-0.155), k * 0.016, '#6a6a6c', { w: 800 });
-    }, 0, MY + 0.0008, 0, { ppm: 680, rx: -HP });
-    // 등고선 땅
-    const TONE = ['#a9b09f', '#b9bfae', '#c9cdbe', '#d8dbce', '#e6e8dd', '#f4f5ee']; for (const h of HILLS) for (let k = 0; k < h[3]; k++) b.extrude('paint:' + TONE[Math.min(5, k + (h[3] < 3 ? 1 : 0))], Array.from({ length: 34 }, (_, i) => { const a = i / 34 * 2 * PI, q = blobR(h, k, a); return [cos(a) * q, sin(a) * q]; }), LH, h[0] + k * 0.006, MY + LH * (k + 0.5), h[1] - k * 0.004, { rx: -HP });
-    for (let i = 0; i < 24; i++) { const a = r() * 6.28, q = 0.06 + r() * 0.15, x = 0.1 + cos(a) * q, z = -0.17 + sin(a) * q * 0.85, y = MY + groundAt(x, z), h = 0.022 + r() * 0.014; b.cyl('timber:#8a6a48', 0.0009, 0.0009, 0.01, x, y, z, { seg: 5 }); b.cyl(i % 4 ? 'paint:#8c9a84' : 'paint:#6f7f69', 0.0008, 0.0082, h, x, y + 0.007, z, { seg: 8 }); }
-    // 건물들
-    HOUSES.forEach(([x, z, w, d, h], i) => b.at(x, MY + groundAt(x, z), z, 0, () => { b.box(i % 3 ? 'paint:#efeeea' : 'paint:#dddcd6', w, h, d, 0, 0, 0); b.box('paint:#b5b5b0', w + 0.004, 0.003, d + 0.004, 0, h, 0); b.box('paint:#d3d2cc', w * 0.3, 0.008, d * 0.3, w * 0.18, h + 0.003, -d * 0.1); stamp(b, 'win', 160, 160, (g, W) => { fill(g, i % 2 ? '#efeeea' : '#efeeea', 0, 0, W, W); for (let a = 0; a < 4; a++) for (let e = 0; e < 4; e++) fill(g, (a * 3 + e * 5) % 7 ? '#8f949c' : '#c9ccd1', 10 + a * 38, 12 + e * 38, 24, 24); }, w * 0.96, h * 0.94, 0, h * 0.48, d / 2 + 0.0008); }));
-    // 사옥
-    b.at(-0.62, MY, -0.135, 0, () => { const y = groundAt(-0.62, -0.135); b.box(BLACK, 0.12, 0.012 + y, 0.09, 0, 0, 0); b.box('gloss:#e9e9ec', 0.108, 0.118, 0.078, 0, 0.012 + y, 0); b.box(BLACK, 0.114, 0.004, 0.084, 0, 0.13 + y, 0); b.box('timber:#a9774a', 0.09, 0.003, 0.06, 0, 0.134 + y, 0); b.decal(0.1, 0.112, (g, W, H) => { fill(g, '#e9e9ec', 0, 0, W, H); for (let e = 0; e < 5; e++) for (let a = 0; a < 6; a++) fill(g, e === 4 ? '#17181b' : e === 2 ? '#ffd98a' : '#2c3441', W * (0.05 + a * 0.155), H * (0.05 + e * 0.19), W * 0.115, H * 0.13); }, 0, 0.071 + y, 0.0395, { ppm: 1700, glow: 0 }); b.decal(0.07, 0.016, (g, W, H) => { fill(g, INK, 0, 0, W, H); txt(g, '우리 사옥', W / 2, H * 0.54, H * 0.7, '#fff', { w: 900 }); }, 0, 0.007 + y, 0.0455, { ppm: 2600 }); });
-    shop(b, 0.485, 0.055, 0.115, 0.062, 0.052, '국밥', { bg: RED, roof: 'paint:#2a2b30' }); shop(b, 0.62, 0.04, 0.075, 0.05, 0.04, '분식', { y: groundAt(0.62, 0.04) }); shop(b, 0.42, -0.02, 0.06, 0.04, 0.035, '김밥');
-    // 국밥집 앞 솥과 김
-    b.at(0.552, MY, 0.093, 0, () => { b.cyl('paint:#5b5c63', 0.013, 0.013, 0.008, 0, 0, 0, { seg: 14 }); b.lathe('gloss:#2a2b30', [[0, 0], [0.011, 0.002], [0.015, 0.008], [0.0155, 0.013], [0.0135, 0.013], [0.012, 0.009], [0, 0.008]], 0, 0.008, 0, { seg: 18 }); b.cyl('paint:#e9dcc4', 0.0128, 0.0128, 0.001, 0, 0.018, 0, { seg: 14 }); });
-    for (let i = 0; i < 4; i++) b.at(0.552, MY + 0.022, 0.093, 0, () => part(b, 32, (q) => q.ball('paper:#ffffff', 0.0058, 0, 0, 0, { seg: 9, segV: 7, sy: 0.8 }), (g, s) => { const u = (s.t * 0.28 + i / 4) % 1; g.position.set(sin(u * 5 + i) * 0.004, u * 0.06, 0); g.scale.setScalar(sin(u * PI) * (0.6 + u)); }));
-    // 붉은 실과 핀
-    const pin = (x, z, h = 0.034) => { const y = MY + groundAt(x, z); b.cyl('metal:#b9bdc4', 0.0007, 0.0007, h, x, y, z, { seg: 5 }); b.ball('gloss:' + RED, 0.0052, x, y + h, z, { seg: 12, segV: 8 }); return [x, y + h, z]; }, P = [[-0.555, -0.03], [-0.4, 0.062], [-0.215, 0.068], [-0.06, 0.105], [0.1, 0.14], [0.27, 0.125], [0.405, 0.075]].map(([x, z]) => pin(x, z)), T = []; P.forEach((p, i) => { T.push(p); const n = P[i + 1]; if (n) for (const u of [0.3, 0.5, 0.7]) T.push([lerp(p[0], n[0], u), lerp(p[1], n[1], u) - 0.011 * sin(u * PI), lerp(p[2], n[2], u)]); }); b.tube('fabric:' + RED, T, 0.0013, { n: 72, seg: 5, tension: 0.4 });
-    // 깃발들
-    flag(b, 0.545, MY + 0.05, 0.062, '줄 40분', { w: 0.082, h: 0.075, bg: RED, fg: '#fff' }); flag(b, -0.235, MY, 0.155, '비 오면 후퇴', { w: 0.092, h: 0.082 }); flag(b, 0.13, MY + LH * 6, -0.185, '지름길 아님', { w: 0.084, h: 0.07 }); flag(b, 0.635, MY, 0.235, '신메뉴 미확인', { w: 0.092, h: 0.105 }); flag(b, -0.545, MY, -0.09, '11:57 출발', { w: 0.082, h: 0.09 }); flag(b, 0.555, MY, -0.265, '옆 건물 부대', { w: 0.088, h: 0.098, bg: '#5d6068', fg: '#fff' });
-    // 후퇴용 종이 우산
-    b.tf(-0.175, MY, 0.16, { rz: -0.12 }, () => { b.cyl('timber:#c9a46a', 0.0012, 0.0012, 0.075, 0, 0, 0, { seg: 6 }); b.cyl('paper:' + RED, 0.0006, 0.034, 0.016, 0, 0.058, 0, { seg: 12, open: true }); b.cyl('paper:#e9a49e', 0.034, 0.0006, 0.0159, 0, 0.0575, 0, { seg: 12, open: true, rx: PI }); });
-    // 부대
-    for (let i = 0; i < 6; i++) b.at(0, MY + 0.001, 0, 0, () => part(b, 32, (q) => (i === 1 || i === 4 ? sticks(q) : spoon(q, i === 0)), (g, s) => { march(g, s, i, i === 0 ? 0 : (i % 2 ? 1 : -1) * 0.011); if (!i && s.on) { const st = s.c.state, t = ago(s, 'march'), k = t < MARCH ? Math.floor(t / 0.35) : -1; if (k !== st.beat) { st.beat = k; if (k >= 0 && (t < OUT || t > OUT + EAT)) s.c.play('clock_tick', { gain: 0.22 }); if (t > OUT && !st.ate && t < OUT + 1) { st.ate = 1; s.c.play('cup', { gain: 0.5 }); } if (t > OUT + EAT) st.ate = 0; } } }));
-    // 줄 선 사람들
-    for (let i = 0; i <= QN; i++) b.at(0, MY + 0.0005, 0, 0, () => part(b, 32, peg, (g, s) => { const t = ago(s, 'line'), a = i - 1, u = ease((t - i * 0.09) / 0.45); if (t > 3) { queueAt(g, Math.max(0, a)); g.scale.setScalar(i ? 1 : 0.0001); return; } const f = i ? a + 1 - u : -u; queueAt(g, f); g.position.y += sin(clamp((t - i * 0.09) / 0.45) * PI) * 0.005; g.scale.setScalar(!i ? Math.max(0.0001, 1 - ease((u - 0.5) * 2)) : i === QN ? Math.max(0.0001, u) : 1); }));
-    // 옆 건물의 포크 부대
-    for (let i = 0; i < 5; i++) { const x = 0.6 + (i % 3) * 0.034 - (i > 2 ? -0.017 : 0), z = -0.2 + (i > 2 ? 0.032 : 0); b.at(x, MY, z, -0.5, () => part(b, 32, fork, (g, s) => { const t = ago(s, 'fork') - i * 0.07, u = t < 0 || t > 3.2 ? 0 : t < 1.4 ? t / 1.4 : t < 2.1 ? 1 : 1 - ease((t - 2.1) / 0.5); g.position.set(0, u > 0 && t < 1.4 ? Math.abs(sin(t * 11)) * 0.004 : 0, u * 0.07); g.rotation.y = t > 1.5 && t < 2.1 ? sin((t - 1.5) * 10) * 0.5 : 0; })); }
-    // 신메뉴: 상자로 덮어 두었다
-    const nx = 0.575, nz = 0.265; b.cyl('paint:#bdbbb2', 0.05, 0.05, 0.002, nx, MY, nz, { seg: 28 }); b.at(nx, MY + 0.002, nz, 0.25, () => {
-      const inside = [(q) => { q.lathe('gloss:#e9e9ec', [[0, 0], [0.009, 0], [0.011, 0.002], [0.021, 0.013], [0.0195, 0.013], [0.01, 0.004], [0, 0.004]], 0, 0, 0, { seg: 20 }); }, (q) => { q.lathe('gloss:#e9e9ec', [[0, 0], [0.012, 0], [0.024, 0.005], [0.0225, 0.005], [0.011, 0.002], [0, 0.002]], 0, 0, 0, { seg: 20 }); for (let i = 0; i < 7; i++) q.ball(i % 3 ? 'paint:#7d9a5e' : 'paint:#c8352c', 0.0062, cos(i * 2.4) * 0.0095, 0.007 + (i % 2) * 0.004, sin(i * 2.4) * 0.0095, { seg: 8, segV: 6 }); }, (q) => q.tf(0, 0.004, 0, { rz: 1.4 }, () => spoon(q))];
-      inside.forEach((f, i) => part(b, 32, f, (g, s) => { const n = Math.max(1, times(s, 'box')); g.scale.setScalar((n - 1) % 3 === i ? 1 : 0.0001); if (i === 2) g.rotation.y = sin(s.t * 14) * 0.05; }));
-      part(b, 256, (q) => { const m = 'paper:#c9a878', w = 0.064, h = 0.05; for (const s of [-1, 1]) { q.box(m, w, h, 0.0016, 0, 0, s * w / 2); q.box(m, 0.0016, h, w, s * w / 2, 0, 0); } q.box(m, w + 0.0016, 0.0016, w + 0.0016, 0, h, 0); q.box('paper:#e2cfa6', 0.014, 0.0008, w + 0.003, 0, h + 0.0014, 0); for (const [z, ry] of [[w / 2 + 0.0012, 0], [-w / 2 - 0.0012, PI]]) q.decal(0.058, 0.044, (g, W, H) => { fill(g, '#c9a878', 0, 0, W, H); txt(g, '?', W / 2, H * 0.54, H * 0.95, INK, { w: 900 }); }, 0, h / 2, z, { ppm: 1800, ry }); }, (g, s) => { const t = ago(s, 'box'), u = t < 3 ? ease(t / 0.45) : 1 - ease((t - 3) / 0.4); g.position.set(0, u * 0.055, -u * 0.03); g.rotation.x = -u * 0.75 + (t > 2.2 && t < 3 ? sin(t * 40) * 0.03 : 0); });
-    });
-    // 지휘봉과 명령서
-    b.tf(0.02, MT + 0.012, 0.424, { ry: 0.03 }, () => { b.cyl('timber:#8a5a36', 0.0042, 0.0055, 0.62, 0, -0.302, 0, { rz: HP, seg: 10 }); b.box('timber:#4a3324', 0.012, 0.007, 0.075, 0.312, 0.003, 0); b.ball('gloss:#2a2b30', 0.008, -0.312, 0.008, 0, { seg: 12, segV: 8 }); });
-    b.tf(-0.635, MY + 0.002, 0.3, { ry: 0.12 }, () => { b.box('paper:#fbfaf6', 0.17, 0.0016, 0.118, 0, 0, 0); b.decal(0.166, 0.114, (g, W, H) => { fill(g, '#fbfaf6', 0, 0, W, H); txt(g, '작전 명령', W * 0.06, H * 0.14, H * 0.15, INK, { w: 900, a: 'left' }); fill(g, INK, W * 0.06, H * 0.24, W * 0.88, H * 0.012); lines(g, ['11:57  엘리베이터 앞 집결', '12:04  횡단보도 통과', '12:10  착석. 특 두 그릇', '12:55  흔적 없이 복귀'], W * 0.06, H * 0.36, H * 0.095, H * 0.15, '#33343a', { w: 700, a: 'left' }); }, 0, 0.0022, 0, { ppm: 1500, rx: -HP }); });
-  },
-  items: () => {
-    const go = { k: 'march', label: '진군시키기', sfx: ['paper', { gain: 0.6 }], run: (c) => { const h = c.state.h?.march; if (h && (performance.now() - h.at) / 1000 < MARCH) return '이미 가고 있다.\n점심에는 중간에 명령을 바꾸지 않는다.'; tap(c, 'march'); }, say: ['숟가락 부대가 출발했다.\n횡단보도에서 신호 한 번, 언덕에서 숨 한 번.', '두 번째 진군이다.\n젓가락은 늘 짝을 맞춰 걷는다.', '대장 숟가락이 앞장선다.\n뒤에서는 벌써 메뉴를 바꾸자는 말이 나온다.', '다녀오는 데 14초.\n실제로는 1시간 12분이 걸린다.'] };
-    return [
-      { t: '점심 작전 지도', s: '사옥에서 국밥집까지, 붉은 실이 정한 길이다.\n전략기획실에서 가장 자주 고쳐 그리는 문서다.', at: [0, MY, 0.03], d: 1.66, el: 44, az: -5, do: go },
-      { t: '숟가락 부대', s: '숟가락 넷, 젓가락 두 벌.\n출발 시각은 11시 57분. 12시에 나가면 늦는다.', at: [-0.45, MY + 0.022, 0.06], d: 0.44, el: 22, az: 6, do: go },
-      { t: '줄 40분', s: '국밥집 앞에 선 사람은 늘 아홉이다.\n솥에서는 하루 종일 김이 오른다.', at: [0.545, MY + 0.03, 0.09], d: 0.42, el: 25, az: -22, do: { k: 'line', label: '한 칸 줄이기', sfx: ['ball_bounce', { gain: 0.3 }], run: (c) => { tap(c, 'line'); }, say: ['한 명이 들어가고 한 명이 새로 섰다.\n여전히 40분이다.', '맨 뒤에 선 사람은 여기가 무슨 줄인지 모른다.', '앞사람이 포장으로 바꿨다. 줄은 그대로다.', '국밥집에서는 이 지도를 보고 웃었다고 한다.'] } },
-      { t: '신메뉴 미확인', s: '정찰을 보낸 적이 없는 가게다.\n지도에는 상자로 덮어 두었다.', at: [nxv(0), MY + 0.045, nxv(1)], d: 0.36, el: 26, az: 14, do: { k: 'box', label: '상자 들춰 보기', sfx: ['tin_open', { gain: 0.5 }], run: (c) => { tap(c, 'box'); }, say: ['빈 그릇이 하나 있다.\n누가 먼저 다녀갔다.', '초록색 무언가와 빨간색 무언가.\n이름은 메뉴판에도 없었다.', '숟가락 하나가 숨어 떨고 있다.\n부대에서 빠진 적이 없다고 우긴다.'] } },
-      { t: '옆 건물 부대', s: '포크를 쓴다. 우리보다 2분 먼저 나온다.\n국밥집을 노리는지는 아직 모른다.', at: [0.61, MY + 0.03, -0.18], d: 0.35, el: 38, az: 34, do: { k: 'fork', label: '가만히 지켜보기', sfx: ['clock_tick', { gain: 0.4 }], run: (c) => { tap(c, 'fork'); }, say: ['조금 다가오다가 눈이 마주쳤다.\n서로 못 본 척했다.', '두리번거리다 돌아갔다.\n오늘은 파스타라고 한다.', '포크로 국밥을 먹는 법을 찾은 모양이다.'] } },
-    ];
-  },
-};
-const nxv = (i) => [0.575, 0.265][i];
 
 /* ── 3. 키 재는 기둥 ── */
 const CX = 0, CF = 0.124, V = 1.664, NEW = 1.5585, RX = CX - 0.155, SX = 0.56, WALL = '#ecebe6'; // 기둥 가운데, 앞면, 내 표시 높이, 자 자리, 종이 인형 자리

@@ -344,11 +344,13 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥
 
 읽기만 하는 구경거리는 재미가 없다. 직접 집고, 돌리고, 쌓고, 맞추고, 밀고, 던지며 놀고, 놓은 자리에 그대로 남는다. 글은 이름과 지금 상태 한 줄이면 된다. 하나에 파일 하나(`h/<id>.js`)를 만들고 층 파일이 불러 쓴다. 같이 쓰는 그림 도구는 `h/kit.js`. 본보기는 `h/sugar.js`(쌓기), `h/chess.js`(규칙과 자리 맞춤), `fr.js` 의 `scope`(돌리기와 들여다보기).
 
-- `hands({ views, make(b, c, H), zoom: [가까이, 멀리], sheet, key, reset(H, c, 옛 data), enter, leave, rest, wheel(±1, H), key(code, H), pan(H, dx, dy, 'down'|'move'|'up'|'tap'), save })` 를 내놓는다. `views` 는 구경거리의 항목과 같고, `solo` 는 앞뒤로 넘기는 단추를, `noreset` 은 처음대로 단추를 뺀다. `make` 의 `b` 에는 움직이지 않는 것을 그리고, 움직이는 것은 `H` 로 만든다.
+- `hands({ views, make(b, c, H), zoom: [가까이, 멀리], sheet, remake(c) 값이 달라지면 새로 짓기, reset(H, c, 옛 data), enter, leave, rest, wheel(±1, H), key(code, H), pan(H, dx, dy, 'down'|'move'|'up'|'tap'), save })` 를 내놓는다. `views` 는 구경거리의 항목과 같고, `solo` 는 앞뒤로 넘기는 단추를, `noreset` 은 처음대로 단추를 뺀다. `make` 의 `b` 에는 움직이지 않는 것을 그리고, 움직이는 것은 `H` 로 만든다.
 - `H.top(y, w, d)` 는 물건이 놓이는 바닥과 그 넓이. 벗어나 떨어진 것은 1.5초 뒤 마지막으로 가만히 있던 자리로 돌아온다. `H.solid({ box|cyl, at })` 는 안 보이는 벽.
 - `H.piece(id, { make(q)|like|mesh, at 밑면 가운데, rx ry rz, shape: { box: [w, h, d] } | { cyl: [r, h] } | { ball: r } | { parts, h }, mat, m kg, fric, neat, pitch, snap(p, x, z), drop, held, tap, hit, rest })` 는 집히는 물건. `snap` 이 `{ x, z, y, ry, fix }` 를 돌려주면 그 자리에 딱 놓인다. 생김새가 같은 것은 `like` 로 그림을 나눠 쓴다. `mat` 은 부딪히는 소리.
 - `H.turn(id, { make, at, axis, min, max, v, step, tick, spring, free, on })` 돌리는 것, `H.slide(id, { dir, … })` 미는 것, `H.board` 와 `H.card` 판 위에서 미끄러지고 뒤집히는 종이, `H.tool(id, { use })` 들고 쓰는 도구, `H.pad` 누르고 문지르는 면, `H.canvas` 그리는 면, `H.own(id, { drag, run })` 제 마음대로 움직이는 것.
 - `H.say(글)` 은 잠깐, `H.text(글)` 은 내내 보이는 한 줄. `H.data` 에 적고 `H.save()` 하면 이 기기에 남는다. `H.dial({ v, label, on })` 은 아래에 뜨는 돌림 손잡이, `H.blur(px)` 는 초점, `H.view(n)` 은 보기 바꾸기.
+- 크게 보기는 바탕이 맡는다: 휠은 가리킨 데로 다가가고, 두 손가락은 벌려 다가가고 같이 밀어 옮긴다. 세로 화면에서 물건이 작아도 되지만 처음에 다 보이게 둔다.
+- 누르지 않고 움직일 때의 자리까지 알아야 하면 `h/point.js` 의 `pointer(H)`. 지금 있는 것: `sugar` 쌓기, `chess` 체스, `puzzle` 직소 퍼즐(24조각), `map` 알까기, `stamps` 도장 찍기, `fr.js` 의 `scope` 망원경.
 - 물리(`vendor/cannon-es`, MIT)는 처음 볼 때 받고, 보고 있는 것 하나만 셈한다. 안 볼 때는 물건을 모두 한 덩어리로 합쳐 두어 그리는 값이 예전과 같다. 집는 물건은 하나에 마흔 개까지.
 - 1인칭에서는 보는 동안 마우스가 풀리고 그만두면 다시 잡힌다.
 
