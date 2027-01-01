@@ -1,8 +1,9 @@
 // 공포 스토리 방탈출 협동 세션. 메모리에만 두고 참가자끼리 암호 시드·단서·진행도·조우 경보·무전기 핑을 실시간 동기화한다.
 const MAX_MEMBERS = 16;
 const TTL_MS = 45 * 60_000;
-const CLUE_RE = /^[a-z0-9]{2,8}$/;
-const ENDINGS = new Set(['true', 'normal', 'bad']);
+const CLUE_RE = /^[a-z0-9_]{2,12}$/;
+const ENDINGS = new Set(['true', 'sac', 'normal', 'bad']);
+const MAX_CH = 8;
 
 function makeSeed() {
   const n2 = String(11 + ((Math.random() * 78) | 0));
@@ -13,13 +14,20 @@ function makeSeed() {
     [digits[i], digits[j]] = [digits[j], digits[i]];
   }
   const code2 = digits.slice(0, 3).join('');
+  const code4 = `${digits[3]}${digits[4]}04`;
+  const code6 = `04${digits[5]}${digits[6]}`;
   const fuses = ['r', 'b', 'y'];
   for (let i = fuses.length - 1; i > 0; i--) {
     const j = (Math.random() * (i + 1)) | 0;
     [fuses[i], fuses[j]] = [fuses[j], fuses[i]];
   }
+  const fuses2 = ['y', 'r', 'b'];
+  for (let i = fuses2.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [fuses2[i], fuses2[j]] = [fuses2[j], fuses2[i]];
+  }
   const voltIdx = (Math.random() * 3) | 0;
-  return { code1, n2, code2, d1: code2[0], d2: code2[1], d3: code2[2], fuses, voltIdx };
+  return { code1, n2, code2, d1: code2[0], d2: code2[1], d3: code2[2], code4, code6, fuses, fuses2, voltIdx };
 }
 
 export class Escape {
@@ -164,7 +172,7 @@ export class Escape {
         set.add(msg.id);
         this.broadcast({ ev: isSec ? 'secret' : 'clue', id: msg.id, by });
       }
-    } else if (k === 'solve' && Number.isInteger(msg.ch) && msg.ch === this.run.ch && this.run.ch < 5) {
+    } else if (k === 'solve' && Number.isInteger(msg.ch) && msg.ch === this.run.ch && this.run.ch < MAX_CH) {
       this.run.ch = msg.ch + 1;
       const items = Array.isArray(msg.items) ? msg.items.filter((x) => typeof x === 'string' && x.length <= 40).slice(0, 2) : [];
       for (const it of items) if (!this.run.inv.includes(it)) this.run.inv.push(it);
@@ -177,7 +185,7 @@ export class Escape {
       const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
       const room = typeof msg.room === 'string' ? msg.room.slice(0, 24) : '';
       this.broadcast({ ev: 'ping', by, floor, room });
-    } else if (k === 'finish' && this.run.ch === 5) {
+    } else if (k === 'finish' && this.run.ch === MAX_CH) {
       const ending = ENDINGS.has(msg.ending) ? msg.ending : 'normal';
       const elapsed = Date.now() - this.run.startAt;
       const res = {

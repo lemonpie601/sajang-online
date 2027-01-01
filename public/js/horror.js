@@ -54,6 +54,15 @@ const FLOOR_DECALS = {
     [895, 640, 'prints', 0], [1100, 390, 'prints', 90],
     [895, 675, 'wall', '돌아가지 마'], [1310, 260, 'wall', '404V'], [1335, 290, 'hand', 0],
   ],
+  B2: [
+    [520, 600, 'prints', 90], [820, 600, 'prints', 90], [1120, 600, 'prints', 90],
+    [560, 360, 'prints', 0], [920, 350, 'prints', 0], [1280, 360, 'prints', 180],
+    [1140, 780, 'prints', 90], [560, 760, 'prints', 0],
+    [600, 545, 'wall', '여긴 지워진 층이다'], [960, 545, 'wall', '04:04 이서연'],
+    [1290, 545, 'wall', '문을 닫지 마'], [1240, 230, 'wall', 'SC-00-0404'],
+    [560, 240, 'wall', '우리를 잊었어'], [1040, 880, 'wall', '나가지 못해'],
+    [760, 545, 'hand', 0], [1145, 390, 'hand', 0], [565, 710, 'hand', 0],
+  ],
 };
 
 /* ── 결정적 해시 & 유기적 fbm 노이즈 (실사 질감/피부/먼지/균열 합성) ── */
@@ -126,8 +135,8 @@ function makeGraffiti(text) {
   if (graffitiCache.has(text)) return graffitiCache.get(text);
   const c = document.createElement('canvas'); c.width = 420; c.height = 140;
   const g = c.getContext('2d');
-  // 네온 발광 없이 벽에 거칠게 문질러 쓴 듯한 건조 혈흔/목탄 필체
-  g.font = '700 34px "Noto Serif KR", serif';
+  // 네온 발광 없이 벽에 거칠게 문질러 쓴 듯한 공포 붓글씨 혈흔 필체
+  g.font = '400 56px "East Sea Dokdo", "Noto Serif KR", serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let p = 0; p < 3; p++) {
     g.save();
@@ -367,7 +376,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   const subWho = h('b');
   const subTxt = h('span');
   const sub = h('div', { className: 'hSub', hidden: true }, subWho, subTxt);
-  const fxEl = h('div', { id: 'horrorFx', 'aria-hidden': 'true', hidden: true }, vig, corners, pulse, camBar, hallu, jumpCv, glitch, sub);
+  const titleTag = h('em');
+  const titleMain = h('strong');
+  const titleSub = h('p');
+  const titleCard = h('div', { className: 'hTitle', hidden: true }, titleTag, titleMain, titleSub);
+  const fxEl = h('div', { id: 'horrorFx', 'aria-hidden': 'true', hidden: true }, vig, corners, pulse, camBar, hallu, titleCard, jumpCv, glitch, sub);
   document.body.append(fxEl);
 
   const torchLabel = h('span', { textContent: '손전등 켜짐' });
@@ -409,6 +422,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   let camTick = 0;
   let ecgPhase = 0;
   let subTimer = 0;
+  let seqTimers = [];
+  let titleTimer = 0;
   let glitchTimer = 0;
   let halluTimer = 0;
   let phaseT = 0;
@@ -530,8 +545,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       jumpState = null;
       clearDecor();
       applyBuildingAge(false, fl());
-      sub.hidden = true; hallu.hidden = true; jumpCv.hidden = true;
-      clearTimeout(subTimer); clearTimeout(glitchTimer); clearTimeout(halluTimer);
+      sub.hidden = true; hallu.hidden = true; titleCard.hidden = true; jumpCv.hidden = true;
+      clearTimeout(subTimer); clearTimeout(titleTimer); clearTimeout(glitchTimer); clearTimeout(halluTimer);
+      for (const id of seqTimers) clearTimeout(id); seqTimers.length = 0;
       glitch.classList.remove('on', 'red');
       fxEl.classList.remove('lowSan');
       pulse.style.setProperty('--p', '0');
@@ -564,7 +580,13 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     toggleTorch();
   });
 
-  function subtitle(speaker, text, ms = 5200) {
+  function clearSeq() {
+    for (const id of seqTimers) clearTimeout(id);
+    seqTimers.length = 0;
+  }
+
+  function subtitle(speaker, text, ms = 5400, keepSeq = false) {
+    if (!keepSeq) clearSeq();
     clearTimeout(subTimer);
     if (!text) { sub.hidden = true; return; }
     subWho.textContent = speaker || '';
@@ -575,6 +597,35 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     void sub.offsetWidth;
     sub.classList.add('in');
     subTimer = setTimeout(() => { sub.hidden = true; }, ms);
+  }
+
+  // 여러 줄 스토리 대사를 화면 하단 중앙 고정 자막바에 차례로 이어서 출력
+  function dialogue(lines) {
+    clearSeq();
+    if (!lines?.length) return;
+    let at = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const [speaker, text, ms = 4200] = lines[i];
+      const delay = at;
+      at += ms + 280;
+      const run = () => { if (active) subtitle(speaker, text, ms, true); };
+      if (delay === 0) run();
+      else seqTimers.push(setTimeout(run, delay));
+    }
+  }
+
+  function chapterTitle(tag, title, desc = '') {
+    if (!active) return;
+    clearTimeout(titleTimer);
+    titleTag.textContent = tag || '';
+    titleMain.textContent = title || '';
+    titleSub.textContent = desc || '';
+    titleSub.hidden = !desc;
+    titleCard.hidden = false;
+    titleCard.classList.remove('on');
+    void titleCard.offsetWidth;
+    titleCard.classList.add('on');
+    titleTimer = setTimeout(() => { titleCard.hidden = true; }, 2950);
   }
 
   function flash(red = false, ms = 320) {
@@ -589,13 +640,14 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if (!active) return;
     clearTimeout(halluTimer);
     hallu.textContent = text || HALLUCINATIONS[(Math.random() * HALLUCINATIONS.length) | 0];
-    hallu.style.left = `${18 + Math.random() * 64}%`;
-    hallu.style.top = `${22 + Math.random() * 52}%`;
+    // 화면 사방에 흩어지지 않고 시선 상단 중앙 주변(±2%)으로만 고정 떨림 출력
+    hallu.style.left = `${48 + Math.random() * 4}%`;
+    hallu.style.top = `${19.5 + Math.random() * 3}%`;
     hallu.hidden = false;
     hallu.classList.remove('on');
     void hallu.offsetWidth;
     hallu.classList.add('on');
-    halluTimer = setTimeout(() => { hallu.hidden = true; }, 1650);
+    halluTimer = setTimeout(() => { hallu.hidden = true; }, 1900);
   }
 
   function jumpscare(type = 'face', { force = false, dur = 0.68 } = {}) {
@@ -976,6 +1028,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     hallucinate: showHallucination,
     scare,
     subtitle,
+    dialogue,
+    chapterTitle,
     dress,
     update,
     applyCamera,

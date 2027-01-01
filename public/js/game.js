@@ -64,7 +64,7 @@ import { withLooks } from './look/plan.js';
 import { createTv } from './tv/tv.js';
 
 hydrate();
-const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
+const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B2: 0, B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
 const enc = (v) => Math.max(0, Math.min(8000, Math.round((v + 40) * 100))), dec = (v) => v / 100 - 40, deg = (h) => ((Math.round(h * 180 / Math.PI) % 360) + 360) % 360, rad = (d) => wrap(d * Math.PI / 180);
 const coarse = matchMedia('(pointer: coarse)').matches, saved = store.get();
 const settings = { ...ui.defaultSettings(), quality: coarse ? 'low' : 'mid', ...(saved.settings || {}) };
@@ -107,7 +107,7 @@ const G = (window.SAJANG = {
   edit() { release(); entry.open(me.prof); }, swap() { if (fading) return; if (lifts.riding) return hud.toast('엘리베이터에서 내린 뒤에 바꿀 수 있어요.'); if (!store.list().length) return hud.toast('이 브라우저는 사원증을 저장하지 못해서 바꿔 들어올 수 없어요.'); endChat(); ui.close(); records.flush(); records.stop(); net.close(); leaveWorld(); hud.banner(null); prepare('1F'); lobby.open(); }, get gate() { return lobby; }, async quit() { try { if (!net.solo) await net.api('/api/me', { method: 'DELETE' }); records.stop(); net.close(); await clearSprites(); await photos.clear(); store.clear(); location.reload(); } catch (x) { hud.toast(x.message); } },
   askNotes() { net.solo ? net.emit('notes', { list: store.get().notes || [] }) : net.send({ t: 'notes' }); },
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
-  pickDrop: (e) => IA.pick(e), IA: null, boards: null, phone: null, lens: null, lend, snap, turn(y, p) { yaw = wrap(y); pitch = p; }, release() { release(); }, sit, stand, tap, step, get state() { return { built, fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, prepare, ready, choose, talkTo, setPose, jump,
+  pickDrop: (e) => IA.pick(e), IA: null, boards: null, phone: null, lens: null, lend, snap, turn(y, p) { yaw = wrap(y); pitch = p; }, release() { release(); }, sit, stand, tap, step, get state() { return { built, fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, enterHorrorMap, prepare, ready, choose, talkTo, setPose, jump,
 });
 let horror = null;
 function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; light.setShadowSize(settings.quality === 'high' ? 2048 : 1024); scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); gfx.apply(); resize(); }
@@ -119,7 +119,7 @@ function prepare(f) { if (!built.has(f) && !jobs.has(f)) jobs.set(f, withLooks(w
 function prewarmNext() { if (!me.prof || plain() || soft || fading || jobs.size || G.gfx?.busy) return; const next = me.f === '1F' ? '2F' : me.f === '2F' ? '3F' : null; if (next && canEnter(me.prof.rank, next) && !built.has(next)) prepare(next); }
 function work(ms) { if ([...jobs.keys()].every((k) => k === G.cctv?.spy)) { const x = [...built.values()].find((x) => x.looked?.job && (x === fl ? !G.gfx?.busy : !x.looked.done)); if (x && G.look.pump(x, x === fl && x.looked.done && !paused && !lifts?.riding ? 2 : ms)) return; } const spy = G.cctv?.spy, [f, job] = (spy && jobs.has(spy) ? [...jobs].find(([k]) => k !== spy) || (lifts.riding ? null : [spy, jobs.get(spy)]) : jobs.entries().next().value) || []; if (!job) return; /* CCTV 로만 보는 층은 맨 뒤 */ const end = performance.now() + ms; let r; do r = job.next(); while (!r.done && performance.now() < end); if (r.done) { jobs.delete(f); const x = r.value; x.space = new Space(x); bind(x.space, x.acts); x.used = performance.now(); G.gfx?.prep(x); built.set(f, x); evict(f); } }
 function evict(keep) { const max = settings.quality === 'high' ? 3 : 2; while (built.size > max) { const [k, x] = [...built].filter(([k]) => k !== keep && k !== me.f).sort((a, b) => a[1].used - b[1].used)[0] || []; if (!k) return; built.delete(k); G.look?.forget(x); x.group.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal') { o.material.map?.dispose(); o.material.dispose(); } else if (o.name.startsWith('floor-')) { o.material.aoMap?.dispose(); o.material.dispose(); } }); x.lightmap.tex.dispose(); x.shade?.dispose(); } }
-function dress() { if (!renderer) return; const F = fl.F; light.set({ night, outdoor: !!F.roof, basement: !!F.basement, w: fl.w, d: fl.d }); LF.uLF.value = fl.lightmap.tex; LF.uLFr.value.set(...fl.lightmap.rect); LF.uLFh.value = fl.h; if (!horror?.active) LF.uLFk.value = light.lampGain * (F.roof || F.basement ? 1 : lamp); relight(); sky.set(ph, UP[fl.f], fl.f !== 'B1'); scene.background = new THREE.Color(fl.f === 'B1' ? '#111214' : '#9fb4c6'); reflect.floor(fl); gfx.dress(ph === 'horror' ? 'night' : ph); horror?.dress(); music(); }
+function dress() { if (!renderer) return; const F = fl.F; light.set({ night, outdoor: !!F.roof, basement: !!F.basement, w: fl.w, d: fl.d }); LF.uLF.value = fl.lightmap.tex; LF.uLFr.value.set(...fl.lightmap.rect); LF.uLFh.value = fl.h; if (!horror?.active) LF.uLFk.value = light.lampGain * (F.roof || F.basement ? 1 : lamp); relight(); sky.set(ph, UP[fl.f], fl.f !== 'B1' && fl.f !== 'B2'); scene.background = new THREE.Color(fl.f === 'B1' || fl.f === 'B2' ? '#08090c' : '#9fb4c6'); reflect.floor(fl); gfx.dress(ph === 'horror' ? 'night' : ph); horror?.dress(); music(); }
 function useFloor(f) {
   if (!built.has(f)) { prepare(f); while (!built.has(f)) work(50); } if (fl) scene.remove(fl.group); fl = built.get(f); fl.used = performance.now(); space = fl.space; scene.add(fl.group); for (const e of people.values()) if (e.lc != null && me.f !== f) { const [x, z] = lifts.shift(e.lc, me.f, f); e.to.x += x; e.to.z += z; e.pos.x += x; e.pos.z += z; } me.f = f; me.landed = false; lifts.setFloor(fl); refreshColliders(); npcs.setFloor(fl, space); IA.floor(); moving.floor(fl); gfx.floor(fl, lifts.cars.map((c) => c.mirror)); party.floor(fl); dress(); marks.clear();
   boards.floor(fl); G.tv.floor(fl); G.look.floor(fl);
@@ -141,7 +141,42 @@ function changeFloor(f, cab, stair) {
   net.send({ t: 'floor', f, ...(cab ? { c: cab.i } : {}), x: enc(me.pos.x), y: enc(me.pos.z), z: Math.round(me.pos.y * 100), h: deg(me.heading) }); boards.ask(); sent.a = -1; me.pose = null; me.actor.setPose(null); me.seat = null; snapCam(); daily.today(); fired('floor:' + f);
 }
 const LOCKED = { '4F': '4층은 권한자 전용입니다. 권한이 확인되지 않습니다.', B1: '지하 1층은 관계자 외 출입 제한입니다.' }, deny = (f) => { hud.toast(OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f] || LOCKED['4F'], 4000); };
-function takeStairs(s) { const i = ORDER.indexOf(me.f); let j = i + s.dir; const skipped = []; while (ORDER[j] && !canEnter(me.prof.rank, ORDER[j])) { skipped.push(ORDER[j]); j += s.dir; } if (!ORDER[j]) { transit = 2.5; audio.play('door_locked'); deny(skipped[0] || me.f); return; } const target = ORDER[j]; prepare(target); fade(() => { changeFloor(target, null, s); fired('stairs'); if (skipped.length) hud.toast(`${skipped[0].replace('F', '층')} 문은 잠겨 있어서 그대로 지나쳤다.`, 4500); }, target); transit = 1.5; }
+function enterHorrorMap() {
+  if (!me.prof) return;
+  if (!horror?.active) G.setSetting('theme', 'horror');
+  if (me.f === 'B2') {
+    const [sx, sz] = space.snap(...fl.start);
+    me.pos.set(sx, 0, sz); me.vel.set(0, 0, 0); snapCam();
+    return;
+  }
+  prepare('B2');
+  fade(() => {
+    changeFloor('B2');
+    const [sx, sz] = space.snap(...fl.start);
+    me.pos.set(sx, 0, sz); me.vel.set(0, 0, 0); yaw = Math.PI; me.heading = 0; snapCam();
+    horror?.chapterTitle('SEALED FLOOR // B2', '제0기 폐쇄 지하 기록동', '사옥 도면에서 지워진 지하 2층. 비상계단으로 1층 복귀 가능.');
+  }, 'B2');
+}
+function takeStairs(s) {
+  // 공포 모드에서는 1F 비상계단 아래로 전용 공포 맵(B2) 진입, B2에서 위로 올라가면 1F 복귀
+  if (me.f === 'B2' && s.dir > 0) {
+    prepare('1F');
+    fade(() => { changeFloor('1F', null, s); fired('stairs'); }, '1F');
+    transit = 1.5;
+    return;
+  }
+  if (me.f === '1F' && s.dir < 0 && horror?.active) {
+    prepare('B2');
+    fade(() => {
+      changeFloor('B2', null, s);
+      fired('stairs');
+      horror?.chapterTitle('SEALED FLOOR // B2', '제0기 폐쇄 지하 기록동', '녹슨 철문 너머 차가운 지하 습기가 밀려온다…');
+    }, 'B2');
+    transit = 1.5;
+    return;
+  }
+  const i = ORDER.indexOf(me.f); let j = i + s.dir; const skipped = []; while (ORDER[j] && !canEnter(me.prof.rank, ORDER[j])) { skipped.push(ORDER[j]); j += s.dir; } if (!ORDER[j]) { transit = 2.5; audio.play('door_locked'); deny(skipped[0] || me.f); return; } const target = ORDER[j]; prepare(target); fade(() => { changeFloor(target, null, s); fired('stairs'); if (skipped.length) hud.toast(`${skipped[0].replace('F', '층')} 문은 잠겨 있어서 그대로 지나쳤다.`, 4500); }, target); transit = 1.5;
+}
 const fader = $('#fade'); let fading = false; function fade(fn, waitFloor) { if (fading) return; fading = true; fader.classList.add('on'); setTimeout(() => { const go = () => { fn(); requestAnimationFrame(() => setTimeout(() => { fader.classList.remove('on'); fading = false; }, 120)); }; if (!waitFloor || ready(waitFloor)) return go(); const t0 = performance.now(); const pump = () => { work(12); if (ready(waitFloor) || (built.has(waitFloor) && performance.now() - t0 > 1200)) return go(); requestAnimationFrame(pump); }; requestAnimationFrame(pump); }, 260); }
 
 /* ---------- 조작 ---------- */
@@ -246,7 +281,7 @@ function doing(a) {
 const panel = (c) => { if (horror?.active) return hud.toast('정전으로 엘리베이터가 작동하지 않아요.', 2600); release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f && lifts.here(c), lit: !!c.lit?.includes(f) })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
 // 엘리베이터가 나를 두고 갈 때: 문 앞에 세운다. 누구도 칸이 없는 자리에 남지 않는다
 let putOut = 0; function eject(c, why) { const q = fl.cabs[c.i]; me.pos.set(q.x + Math.max(-0.4, Math.min(0.4, me.pos.x - q.x)), 0, q.front + q.side * 0.75); me.vel.set(0, 0, 0); me.air = false; snapCam(); if (putOut > time) return; putOut = time + 3; audio.play('elevator_denied', { gain: 0.6 }); hud.toast({ full: '만원이에요. 다음 엘리베이터를 타거나 계단으로 가세요.', rank: '예비사원은 1층까지라서 문이 닫히기 전에 내렸어요.', horror: '정전으로 엘리베이터 운행이 중단됐어요. 비상계단을 이용하세요.' }[why] || '엘리베이터가 막 떠났어요.', 4000); }
-const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'] };
+const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'], B2: ['제0기 폐쇄 지하동', '공포 전용 봉쇄 구역'] };
 // 간부(NPC)와 이야기하기. 대답을 고르면 다음 말이 달라진다
 let chat = null; const visits = new Map();
 function talkTo(n) {
@@ -446,7 +481,7 @@ const hud = createHud(G, {
   onChat: (G.say = (m, r) => { me.say = m; me.sayT = 6; hud.log(me.prof.name, m, false, me, r); net.send({ t: 'chat', m, r }); if (r === 'near' && !net.solo && ![...people.values()].some((e) => e.f === me.f && e.pos.distanceTo(me.pos) < 7)) hud.toast('주변에 듣는 사원이 없어요.', 2200); daily.bump('chats'); audio.play('chat_pop', { gain: 0.6 }); }), onEmote(k) { me.stamp = EMOTES[k]; me.stT = 3; net.send({ t: 'emote', e: k }); audio.play('stamp', { gain: 0.6 }); }, onPose: (k) => { if (!busy()) setPose(k); }, onView: setView, onChoose: choose, onJump: jump,
   onMenu(n) { release(); ({ pass: () => ui.pass(G), cards: () => ui.cardBinder(G), log: () => ui.dayLog(G), settings: () => ui.settings(G), keys: () => ui.keys(G), edit: () => G.edit(), swap: () => G.swap(), things: () => ui.myThings(G), people() {} })[n]?.(); }, onMove(x, y) { stick.x = x; stick.y = y; if (!busy() && Math.hypot(x, y) > 0.96) { stick.run = true; } else if (Math.hypot(x, y) < 0.8) stick.run = false; audio.unlock(); }, onLook: (dx, dy) => { if (!busy()) look(dx * 1.25, dy * 1.25); }, onRun(b) { stick.run = b; }, onTap: (x, y) => tap(x, y), onUse: () => { if (!busy()) IA.use(); }, onDrop: () => { if (!busy()) IA.drop(); }, onSlot: (n) => { if (!busy()) IA.slot(n); }, onStow: () => { if (!busy()) IA.toggle(); },
 });
-const phone = (G.phone = createPhone(G)); horror = G.horror = createHorror({ scene, camera, light, audio, me, fl: () => fl, space: () => space, fx: () => G.gfx?.fx, onChange: (on) => { if (on) endChat(); boards.setHorror(on); theme(true); }, onExit: () => { G.setSetting('theme', 'auto'); hud.toast('공포 모드를 끄고 일반 사옥으로 돌아왔어요.', 2800); } }); if (settings.theme === 'horror') horror.setTheme(true); G.phProp = createPhoneProp({ G, net, me, people, hidden, audio, scene, camera, lightAt }); G.music = createMusic({ G, scene, camera, audio, net, me, people, hidden, marks, hud, space: () => space, enc, dec }); G.posts = createPosts(G); G.mail = createMailbox(G); G.pc = createPc(G);
+const phone = (G.phone = createPhone(G)); horror = G.horror = createHorror({ scene, camera, light, audio, me, fl: () => fl, space: () => space, fx: () => G.gfx?.fx, onChange: (on) => { if (on) endChat(); boards.setHorror(on); theme(true); if (!on && me.f === 'B2') { prepare('1F'); fade(() => { changeFloor('1F'); const [sx, sz] = space.snap(...fl.start); me.pos.set(sx, 0, sz); snapCam(); }, '1F'); } }, onExit: () => { G.setSetting('theme', 'auto'); hud.toast('공포 모드를 끄고 일반 사옥으로 돌아왔어요.', 2800); } }); if (settings.theme === 'horror') horror.setTheme(true); G.phProp = createPhoneProp({ G, net, me, people, hidden, audio, scene, camera, lightAt }); G.music = createMusic({ G, scene, camera, audio, net, me, people, hidden, marks, hud, space: () => space, enc, dec }); G.posts = createPosts(G); G.mail = createMailbox(G); G.pc = createPc(G);
 const gfx = (G.gfx = createGfx({ scene, renderer, camera, settings, light, sky, reflect, npcs, me, people, hidden, lightAt, space: () => space, things: () => [...IA.drops.values()].flatMap((e) => e.b || []) }));
 const moving = createMoving({ audio, marks, me, people, camera, now: clock });
 const IA = (G.IA = createInteract({ read: (i) => G.read.open(i), open: (a, told) => G.open.show(a, told), scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, toy: (a, e) => moving.touch(a, e), space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e), firework: (e, n) => G.party.heardFire(e, n), tv: (id) => { release(); G.tv.open(id); }, fitTv: (x) => G.tv.attach(x) }));

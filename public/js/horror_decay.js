@@ -260,7 +260,8 @@ function getHorrorBoardTex(variant) {
 
   const scribble = (txt, x, y, size, col, rot = 0, bold = 700) => {
     g.save(); g.translate(x, y); g.rotate(rot);
-    g.font = `${bold} ${size}px "Noto Serif KR", "Malgun Gothic", serif`;
+    const scary = size >= 28 || /rgba\((128|132|134|136|138|142|148)/.test(col);
+    g.font = scary ? `400 ${Math.round(size * 1.45)}px "East Sea Dokdo", "Noto Serif KR", serif` : `${bold} ${size}px "Gowun Batang", "Noto Serif KR", serif`;
     g.fillStyle = col; g.fillText(txt, 0, 0);
     g.restore();
   };

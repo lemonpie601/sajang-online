@@ -260,6 +260,59 @@ inlay: [['marbleDark', [510, 728, 1222, 734], [510, 866, 1222, 872], [510, 734, 
     ],
     acts: [{ x: 905, y: 240, label: '물품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen', 'water'], sfx: 'plastic_rustle', r: 1.4 }, { x: 1230, y: 360, label: '기록물 상자 들기', type: 'items', items: ['box', 'doc', 'book'], sfx: 'paper', r: 1.4 }, { x: 1230, y: 706, label: '비품 꺼내기', type: 'items', items: ['pen', 'box', 'umbrella'], sfx: 'plastic_rustle', r: 1.1 }],
   },
+  B2: {
+    title: '제0기 폐쇄 지하동', en: 'SEALED ARCHIVE B2', b: [327, 168, 1501, 945], h: 2.85, basement: 1, horrorOnly: 1, start: [788, 600],
+    rooms: [
+      { id: 'archive', name: '제0기 격리 서고', en: 'SEALED ARCHIVE', r: [327, 168, 740, 540], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'small', lamp: 'dim' },
+      { id: 'server', name: '침수 서버실', en: 'FLOODED SERVER', r: [740, 168, 1130, 540], f: 'raised', w: 'service', c: 'raw', amb: 'small', lamp: 'cool' },
+      { id: 'control', name: '04:04 관제실', en: 'CONTROL 04:04', r: [1130, 168, 1501, 540], f: 'concreteFloor', w: 'service', c: 'dark', amb: 'small', lamp: 'dim' },
+      { id: 'hall', name: '폐쇄 지하 통로', en: 'LOCKDOWN CORRIDOR', r: [327, 540, 1501, 660], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'hall', lamp: 'dim' },
+      { id: 'stW', name: '지하 서쪽 계단', en: 'STAIRS', r: [327, 660, 476, 945], stair: 'W', top: 1 },
+      { id: 'gen', name: '비상 발전실', en: 'GENERATOR ROOM', r: [476, 660, 650, 945], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'small', lamp: 'dim' },
+      { id: 'evhall', name: '봉쇄 승강장', en: 'SEALED LIFT', r: [650, 660, 924, 765], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'hall', lamp: 'dim' },
+      { id: 'cell', name: '지하 격리 숙직실', en: 'NIGHT WATCH CELL', r: [924, 660, 1365, 945], f: 'concreteFloor', w: 'service', c: 'dark', amb: 'small', lamp: 'dim' },
+      { id: 'stE', name: '지하 동쪽 계단', en: 'STAIRS', r: [1365, 660, 1501, 945], stair: 'E', top: 1 },
+    ],
+    walls: [
+      [327, 168, 1501, 168, { ext: 1 }], [327, 945, 1501, 945, { ext: 1 }], [327, 168, 327, 945, { ext: 1 }], [1501, 168, 1501, 945, { ext: 1 }],
+      [740, 168, 740, 540], [1130, 168, 1130, 540],
+      [327, 540, 1501, 540, { ops: [['door', 512, 558, { kind: 'steel' }], ['door', 908, 954, { kind: 'steel' }], ['door', 1292, 1338, { kind: 'steel' }]] }],
+      [327, 660, 650, 660, { ops: [['door', 410, 452, { kind: 'steel', stair: 1 }], ['door', 536, 582, { kind: 'steel' }]] }],
+      [476, 660, 476, 945], [650, 660, 650, 945], [924, 660, 924, 945],
+      [650, 712, 924, 712, { ops: [['door', 742, 836, { kind: 'double' }]] }],
+      [924, 660, 1501, 660, { ops: [['door', 1084, 1130, { kind: 'steel' }], ['door', 1384, 1426, { kind: 'steel', stair: 1 }]] }],
+      [1365, 660, 1365, 945],
+    ],
+    shaft: { r: [650, 765, 924, 945], cabs: [724, 850], door: 'N', at: 765 },
+    props: [
+      // 제0기 격리 서고 (미로형 철제 서가와 캐비닛)
+      ['metalShelf', 360, 290, 90, { w: 3.4, seed: 41, load: 'archive', top: false }], ['metalShelf', 360, 430, 90, { w: 3.2, seed: 42, load: 'archive', top: false }],
+      ['metalShelf', 475, 250, 0, { w: 3.0, seed: 43, load: 'archive', top: false }], ['metalShelf', 475, 375, 0, { w: 3.0, seed: 44, load: 'box', top: false }],
+      ['fileCabinet', 615, 250, 180, { n: 8 }], ['fileCabinet', 615, 385, 0, { n: 8 }],
+      ['metalShelf', 710, 310, -90, { w: 3.6, seed: 45, load: 'archive', top: false }], ['boxPile', 690, 485, 0, { seed: 14 }], ['handTruck', 415, 495, 35],
+      // 침수 서버실 (빼곡한 서버랙과 정지된 UPS)
+      ['serverRack', 810, 280, 90, { n: 5, seed: 11 }], ['serverRack', 810, 430, 90, { n: 4, seed: 12 }],
+      ['serverRack', 935, 270, -90, { n: 4, seed: 13 }], ['serverRack', 935, 430, -90, { n: 4, seed: 14 }],
+      ['serverRack', 1055, 295, 90, { n: 5, seed: 15 }], ['crac', 875, 190, 0], ['crac', 1010, 190, 0],
+      ['ups', 758, 255, 90], ['ups', 758, 305, 90], ['cableTray', 935, 235, 0, { ceil: 0.3, l: 10.5 }], ['cableTray', 935, 415, 0, { ceil: 0.3, l: 10.5 }],
+      // 04:04 관제실 (봉인 단말기, 거울, CCTV, 열쇠함)
+      ['workbench', 1310, 210, 0, { w: 3.4 }], ['elecPanel', 1142, 260, 90], ['elecPanel', 1142, 315, 90],
+      ['keyCabinet', 1142, 395, 90], ['wallMirror', 1492, 330, -90, { w: 1.5, h: 1.25 }],
+      ['fileCabinet', 1465, 225, -90, { n: 4 }], ['cctvWall', 1490, 200, -90], ['crate', 1175, 485, 15, { s: 0.85 }], ['boxPile', 1440, 475, 180, { seed: 18 }],
+      // 폐쇄 지하 통로 (천장 대형 배관·덕트·경고 띠)
+      ['bigDuct', 914, 578, 0, { ceil: 0.32, l: 33.4 }], ['pipes', 914, 622, 0, { ceil: 0.28, l: 33.4, n: 3 }],
+      ['safetyStripe', 789, 682, 0, { w: 7.4, d: 1, frame: true }], ['extinguisher', 636, 646, 180], ['fireAlarm', 1235, 546, 0],
+      ['boxPile', 370, 588, 90, { seed: 15 }], ['crate', 1455, 585, -20, { s: 0.78 }],
+      // 비상 발전실
+      ['generator', 562, 835, 0, { w: 2.6, d: 2.9 }], ['elecPanel', 488, 720, 90], ['elecPanel', 488, 770, 90], ['crate', 618, 710, 0, { s: 0.7 }],
+      // 지하 격리 숙직실 (공포 화이트보드, 사물함, 작업대, 소파)
+      ['whiteboardStand', 980, 745, 90, { w: 1.6, id: 'b2_cell' }], ['lockers', 1345, 760, -90, { n: 4 }],
+      ['workbench', 1210, 922, 180, { w: 3.0 }], ['toolBoard', 1210, 938, 180, { w: 1.8 }],
+      ['sofa', 1020, 880, 180, { w: 1.9, seats: 2, col: '#2f2d2a' }], ['mopSet', 945, 905, 90], ['partsDrawers', 1346, 865, -90],
+      ['metalShelf', 1170, 682, 0, { w: 2.2, d: 0.42, h: 2, seed: 51, load: 'supply', top: false }],
+    ],
+    acts: [],
+  },
   RF: {
     title: '옥상층', en: 'ROOFTOP', b: [341, 160, 1489, 951], h: 3, roof: 1,
     rooms: [

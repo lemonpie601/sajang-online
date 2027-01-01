@@ -1,3 +1,5 @@
+/* 공포 전용 폰트: 거친 붓글씨(East Sea Dokdo) + 서늘한 명조(Gowun Batang) + 기록 모노(Share Tech Mono) */
+:root{--h-scary:"East Sea Dokdo","Noto Serif KR",serif;--h-story:"Gowun Batang","Noto Serif KR",serif;--h-mono:"Share Tech Mono",ui-monospace,monospace}
 /* 실사 저조도 시네마 색보정 (WebGL 후처리가 꺼진 모바일/저사양에서도 동일한 실사 공포 톤 유지) */
 html.horror:not(.horror-fx) #view{filter:contrast(1.18) saturate(.62) brightness(.9)}
 html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.48) brightness(.86)}
@@ -23,7 +25,7 @@ html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.
 #horrorFx .hFrame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
 #horrorFx .hFrame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
 #horrorFx .hFrame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
-#horrorFx .hCam{position:absolute;top:calc(10px + var(--st,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:4px 12px;border-radius:6px;background:rgba(7,7,11,.78);border:1px solid rgba(255,255,255,.15);font:700 11.5px/1.2 monospace;letter-spacing:.05em;color:#d6d9e2;white-space:nowrap;backdrop-filter:blur(5px)}
+#horrorFx .hCam{position:absolute;top:calc(10px + var(--st,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:4px 12px;border-radius:6px;background:rgba(7,7,11,.82);border:1px solid rgba(255,255,255,.14);font:700 12px/1.2 var(--h-mono);letter-spacing:.06em;color:#d6d9e2;white-space:nowrap;backdrop-filter:blur(5px)}
 #horrorFx .hcRec{display:inline-flex;align-items:center;gap:5px;color:#ff545c;font-weight:900}
 #horrorFx .hcRec i{width:7px;height:7px;border-radius:50%;background:#ff303a;box-shadow:0 0 8px #ff303a;animation:hBlink 1.1s steps(2,end) infinite}
 @keyframes hBlink{50%{opacity:.15}}
@@ -31,18 +33,25 @@ html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.
 #horrorFx .hcBpm.hot,#horrorFx .hcEmf.hot{color:#ff525c;text-shadow:0 0 8px rgba(255,50,60,.65);animation:hBlink .65s steps(2,end) infinite}
 #horrorFx .hcBat.low,#horrorFx .hcSan.low{color:#ff6a52;animation:hBlink .7s steps(2,end) infinite}
 
-/* 환각 텍스트 & 풀스크린 60fps 점프스케어 캔버스 */
-#horrorFx .hHallu{position:absolute;transform:translate(-50%,-50%) rotate(-3deg);font:900 clamp(18px,3.2vw,30px)/1.2 var(--serif);color:rgba(218,32,42,.78);text-shadow:0 0 18px rgba(180,10,20,.85),2px 0 rgba(0,220,255,.4),-2px 0 rgba(255,0,40,.5);letter-spacing:.12em;white-space:nowrap}
-#horrorFx .hHallu.on{animation:hHallu 1.6s ease-out forwards}
-@keyframes hHallu{0%{opacity:0;transform:translate(-50%,-50%) scale(.88) rotate(-4deg)}18%{opacity:.9;transform:translate(-50%,-50%) scale(1.03) rotate(-2deg)}80%{opacity:.55}100%{opacity:0;transform:translate(-50%,-54%) scale(1.08) rotate(-1deg)}}
-#horrorFx .hJump{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;filter:contrast(1.22) saturate(.88)}
+/* 환각 텍스트(시선 상단 중앙 고정) · 챕터 타이틀 카드 · 풀스크린 60fps 점프스케어 */
+#horrorFx .hHallu{position:absolute;left:50%;top:21%;transform:translate(-50%,-50%) rotate(-1.5deg);font:400 clamp(30px,5.2vw,54px)/1.05 var(--h-scary);color:rgba(210,24,34,.88);text-shadow:0 2px 20px rgba(155,6,14,.92),0 0 4px rgba(0,0,0,.95),2px 0 rgba(0,185,220,.28),-2px 0 rgba(255,0,40,.42);letter-spacing:.1em;white-space:nowrap;text-align:center}
+#horrorFx .hHallu.on{animation:hHallu 1.85s ease-out forwards}
+@keyframes hHallu{0%{opacity:0;transform:translate(-50%,-50%) scale(.92) rotate(-2deg)}16%{opacity:.95;transform:translate(-50%,-50%) scale(1.02) rotate(-1deg)}78%{opacity:.7}100%{opacity:0;transform:translate(-50%,-53%) scale(1.05) rotate(-.5deg)}}
+#horrorFx .hTitle{position:absolute;inset:0;display:grid;place-content:center;gap:6px;text-align:center;background:radial-gradient(ellipse at center,rgba(4,4,8,.84),rgba(0,0,0,.94));z-index:2;padding:24px}
+#horrorFx .hTitle[hidden]{display:none}
+#horrorFx .hTitle.on{animation:hTitleIn 2.9s ease-in-out forwards}
+#horrorFx .hTitle em{font-style:normal;font:700 12.5px/1.2 var(--h-mono);letter-spacing:.32em;color:#cc343e;text-transform:uppercase}
+#horrorFx .hTitle strong{font:400 clamp(36px,6.4vw,66px)/1.05 var(--h-scary);letter-spacing:.08em;color:#f2e9e4;text-shadow:0 4px 28px rgba(170,12,22,.65)}
+#horrorFx .hTitle p{margin:6px auto 0;max-width:460px;font:400 14.5px/1.6 var(--h-story);color:#bfb8b4;letter-spacing:.04em}
+@keyframes hTitleIn{0%{opacity:0}18%{opacity:1}78%{opacity:1}100%{opacity:0}}
+#horrorFx .hJump{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:3;filter:contrast(1.22) saturate(.88)}
 
-/* 스토리 자막 */
-#horrorFx .hSub{position:absolute;left:50%;bottom:calc(88px + var(--sb,0px));transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:13px 18px;border-radius:10px;background:rgba(8,8,12,.9);border:1px solid rgba(208,48,56,.48);box-shadow:0 12px 32px rgba(0,0,0,.68);color:#f0ece8;text-align:center;line-height:1.55;font-size:15px}
-#horrorFx .hSub.in{animation:hSubIn .28s ease-out}
-#horrorFx .hSub b{display:block;font:800 12.5px/1.3 var(--serif);letter-spacing:.08em;color:#e85b63;margin-bottom:3px}
-#horrorFx .hSub span{display:block;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.9)}
-@keyframes hSubIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+/* 스토리 자막 (화면 하단 중앙 고정 시네마 자막 바) */
+#horrorFx .hSub{position:absolute;left:50%;bottom:calc(90px + var(--sb,0px));transform:translateX(-50%);width:min(620px,calc(100% - 28px));padding:14px 22px 15px;border-radius:6px;background:linear-gradient(180deg,rgba(7,6,10,.92),rgba(4,4,7,.96));border:1px solid rgba(196,36,44,.42);border-left:3.5px solid #c6242e;box-shadow:0 16px 42px rgba(0,0,0,.82);color:#eee7e0;text-align:left;line-height:1.68;font:400 15.5px/1.68 var(--h-story);letter-spacing:.02em}
+#horrorFx .hSub.in{animation:hSubIn .24s ease-out}
+#horrorFx .hSub b{display:block;font:400 24px/1.05 var(--h-scary);letter-spacing:.08em;color:#e0444d;margin-bottom:4px;text-shadow:0 2px 10px rgba(180,18,26,.45)}
+#horrorFx .hSub span{display:block;font-weight:400;text-shadow:0 1px 6px rgba(0,0,0,.95)}
+@keyframes hSubIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* 손전등 HUD 단추 */
 #hud #hTorchBtn{pointer-events:auto;min-height:40px;gap:8px;padding:0 11px 0 12px;background:rgba(16,14,18,.92);border:1px solid rgba(226,184,116,.55);box-shadow:var(--lift);color:#f7e2b8;font-size:13.5px;font-weight:700}
@@ -55,9 +64,13 @@ html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.
 html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,.32)}
 
 /* 방탈출 사건 수첩 & 퍼즐 창 */
-.plHorror{border-color:rgba(208,58,66,.58)!important;background:#0c0b0f!important}
-.plHorror>header{border-bottom-color:rgba(208,58,66,.32)!important}
-.plHorror>header b{color:#f4dad8}
+.plHorror{border-color:rgba(196,42,50,.56)!important;background:#0a090d!important;font-family:var(--h-story)}
+.plHorror>header{border-bottom-color:rgba(196,42,50,.32)!important}
+.plHorror>header b{font:400 24px/1.05 var(--h-scary);letter-spacing:.06em;color:#f4d4d2}
+.hrScript{padding:11px 13px;border-radius:6px;background:rgba(0,0,0,.46);border-left:2.5px solid #b8242e;display:grid;gap:7px;font:400 13.5px/1.68 var(--h-story);color:#ded7d0}
+.hrScript p{margin:0}
+.hrScript em{font-style:normal;color:#e0525a;font-weight:700;margin-right:6px}
+.hrMapBtn{background:linear-gradient(135deg,rgba(148,18,28,.42),rgba(32,12,18,.92))!important;border-color:rgba(218,52,60,.68)!important;color:#ffe2e4!important}
 .hrBadge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:750;background:rgba(196,34,46,.18);border:1px solid rgba(214,62,72,.45);color:#f2888e;width:fit-content}
 .hrBadge.coop{background:rgba(68,142,224,.18);border-color:rgba(98,168,242,.45);color:#a4d0ff}
 .hrBadge.sec{background:rgba(220,174,78,.18);border-color:rgba(232,190,104,.48);color:#f7d98c}
@@ -130,9 +143,9 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 .hrRank{padding:16px 14px;border-radius:var(--R);background:linear-gradient(160deg,rgba(196,36,46,.16),rgba(16,16,22,.92));border:1px solid rgba(226,184,116,.45);text-align:center;display:grid;gap:6px}
 .hrRank.true{background:linear-gradient(160deg,rgba(232,184,78,.22),rgba(18,16,24,.94));border-color:#f3cc6c}
 .hrRank.bad{background:linear-gradient(160deg,rgba(155,14,22,.34),rgba(10,6,10,.96));border-color:#d83440}
-.hrRank em{font-style:normal;font:900 44px/1 var(--serif);color:#f5d07a;text-shadow:0 4px 16px rgba(245,208,122,.28)}
+.hrRank em{font-style:normal;font:400 54px/1 var(--h-scary);color:#f5d07a;text-shadow:0 4px 16px rgba(245,208,122,.28)}
 .hrRank.bad em{color:#ff545e;text-shadow:0 4px 18px rgba(220,24,36,.48)}
-.hrRank b{font:900 18px/1.3 var(--serif);color:#fff}
+.hrRank b{font:400 28px/1.15 var(--h-scary);letter-spacing:.06em;color:#fff}
 .hrRank p{font-size:13px;line-height:1.55;color:#d6d2cf;margin:0}
 
 @media (max-width:559px){

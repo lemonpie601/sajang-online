@@ -10,7 +10,8 @@ export const DEPTS = {
 };
 export const GENS = ['1기', '2기', '3기', '4기', '5기', '스태프', '예비'];
 export const OPEN_FLOORS = ['1F', '2F', '3F', 'RF'];
-export const ALL_FLOORS = ['RF', '4F', '3F', '2F', '1F', 'B1'];
+export const ALL_FLOORS = ['RF', '4F', '3F', '2F', '1F', 'B1', 'B2'];
+export const HORROR_FLOOR = 'B2';
 // 손에 드는 물건. k: drink 마심 | food 먹음 | thing 그냥 듦 | trash 다 쓴 것. 마시거나 먹을 수 있는 횟수는 USES
 export const ITEM = {
   americano: ['아메리카노', 'drink'], latte: ['카페라테', 'drink'], cocoa: ['핫초코', 'drink'], mix: ['믹스커피', 'drink'], tea: ['녹차', 'drink'],
@@ -77,7 +78,7 @@ export function passProblem(pw, id = '') {
 export const placeOf = (f) => (f === 'HIDE' ? '숨바꼭질 중' : f);
 
 export const canEnter = (rank, floor) =>
-  rank === 'staff' ? OPEN_FLOORS.includes(floor) : floor === '1F';
+  floor === 'B2' ? true : rank === 'staff' ? OPEN_FLOORS.includes(floor) : floor === '1F';
 
 // 시각만으로 모두에게 같은 값을 뽑을 때 쓴다 (간부 자리 등)
 export function hash(n) {
