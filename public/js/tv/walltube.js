@@ -1,7 +1,7 @@
 // 벽 TV 실시간 유튜브 재생기:
-// - 가까이 가거나 멀리 떨어져도 벽에 걸린 3D TV 화면에 유튜브가 그대로 재생된다.
-// - 완전히 고개를 돌려 TV가 화면 밖으로 나가거나 벽 뒤에 가려졌을 때만 유튜브 규칙에 맞게 구석 작은 화면(PiP)으로 이어진다.
-// - 거리에 따라 소리가 자연스럽게 변하며, 전용 TV 볼륨 슬라이더(로컬 저장)로 블루투스처럼 음량을 조절할 수 있다.
+// - 벽에 걸린 3D TV 화면 4꼭짓점에 유튜브 재생기를 실시간으로 투영한다.
+// - 미니창(PiP) 없이, 고개를 돌리거나 벽 뒤에 있을 때는 화면에 뜨지 않고 거리감 있는 TV 소리만 자연스럽게 이어진다.
+// - 전용 TV 볼륨 슬라이더(로컬 저장)로 블루투스처럼 음량을 조절할 수 있다.
 import * as THREE from 'three';
 import { TVS } from './core.js';
 import { HOST, NO, ready } from './watch.js';
@@ -51,7 +51,6 @@ export function createWallTube(c) {
     const pct = Math.round(tvVol * 100);
     hudRange.value = String(pct);
     hudPct.textContent = muted ? '음소거' : `${pct}%`;
-    pipRange.value = String(pct);
     for (const fn of volListeners) try { fn(tvVol, muted); } catch {}
   };
 
@@ -63,23 +62,14 @@ export function createWallTube(c) {
     notifyVol();
   }
 
-  // 단일 지속형 DOM: iframe을 옮기거나 재생성하지 않고 wall <-> pip 모드만 CSS로 전환한다
+  // 단일 지속형 DOM: 벽 TV 투영(wall)과 소리만 이어지는 백그라운드(hear)만 전환 (미니창 없음)
   const slot = h('div', { className: 'twLiveSlot' });
-  const label = h('span', { className: 'twLiveName' });
-  const pipRange = h('input', {
-    type: 'range', min: 0, max: 100, value: Math.round(tvVol * 100), className: 'twVolRange', 'aria-label': 'TV 음량',
-    oninput: () => setVolume(Number(pipRange.value) / 100),
-  });
-  const muteBtn = h('button', { type: 'button', className: 'twLiveBtn', 'aria-label': 'TV 음소거', onclick: () => toggleMute() }, icon('sound'));
-  const closeBtn = h('button', { type: 'button', className: 'twLiveBtn', 'aria-label': '이 TV 숨기기', onclick: () => dismissCurrent() }, icon('close'));
-  const bar = h('div', { className: 'twLiveBar' }, label, muteBtn, closeBtn);
-  const pipFoot = h('div', { className: 'twLiveFoot' }, icon('sound'), pipRange);
   const unblockBtn = h('button', { type: 'button', className: 'twLiveTap', hidden: true, onclick: () => unlockPlay() }, icon('film'), h('span', { textContent: '탭해서 TV 소리 켜기' }));
   const frame = h('div', { className: 'twLiveFrame' }, slot);
-  const box = h('div', { className: 'twLiveBox' }, bar, frame, pipFoot, unblockBtn);
+  const box = h('div', { className: 'twLiveBox' }, frame, unblockBtn);
   const wrap = h('div', { id: 'tvWall', hidden: true }, box);
 
-  // 벽 TV를 보고 있을 때 왼쪽 HUD에 뜨는 초소형 TV 볼륨 바 (블루투스 스피커처럼 즉시 조절)
+  // TV 재생 중 왼쪽 HUD에 뜨는 TV 볼륨 조절 바
   const hudTitle = h('span', { className: 'tvHudName' });
   const hudMute = h('button', { type: 'button', className: 'tvHudBtn', 'aria-label': 'TV 음소거', onclick: () => toggleMute() }, icon('sound'));
   const hudRange = h('input', {
@@ -87,7 +77,7 @@ export function createWallTube(c) {
     oninput: () => setVolume(Number(hudRange.value) / 100),
   });
   const hudPct = h('b', { className: 'tvHudPct', textContent: `${Math.round(tvVol * 100)}%` });
-  const hudClose = h('button', { type: 'button', className: 'tvHudBtn', 'aria-label': 'TV 숨기기', onclick: () => dismissCurrent() }, icon('close'));
+  const hudClose = h('button', { type: 'button', className: 'tvHudBtn', 'aria-label': 'TV 끄기', onclick: () => dismissCurrent() }, icon('close'));
   const hudBar = h('div', { id: 'tvVolHud', hidden: true },
     h('div', { className: 'tvHudTop' }, icon('tv'), hudTitle, hudClose),
     h('div', { className: 'tvHudRow' }, hudMute, hudRange, hudPct),
@@ -106,8 +96,8 @@ export function createWallTube(c) {
 
   let player = null, ytReady = false, ytLoading = false;
   let activeId = null, activeVid = null, activeAt = 0, activeY = null;
-  let mode = 'off'; // 'off' | 'wall' | 'pip'
-  let muted = false, phOpenState = false;
+  let mode = 'off'; // 'off' | 'wall' | 'hear'
+  let muted = false;
   const dismissed = new Map(); // tvId -> `${v}@${at}` (영상 바뀌면 자동 해제)
   let toldLen = false, needsTap = false, ducked = false;
   let lastVol = -1, lastDriftAt = 0, lastOcclAt = 0, occlClear = false, lastWalled = false;
@@ -138,9 +128,6 @@ export function createWallTube(c) {
   }
 
   function updateMuteIcon() {
-    muteBtn.replaceChildren(icon(muted ? 'eyeoff' : 'sound'));
-    muteBtn.setAttribute('aria-pressed', String(muted));
-    muteBtn.setAttribute('aria-label', muted ? 'TV 소리 켜기' : 'TV 음소거');
     hudMute.replaceChildren(icon(muted ? 'eyeoff' : 'sound'));
     hudMute.setAttribute('aria-pressed', String(muted));
     hudMute.setAttribute('aria-label', muted ? 'TV 소리 켜기' : 'TV 음소거');
@@ -177,7 +164,7 @@ export function createWallTube(c) {
     dismissed.set(activeId, keyOf(activeY));
     G.sfx?.('ui_click');
     stop();
-    toast('이 TV 영상을 잠시 숨겼어요. 새 영상이 나오면 다시 켜져요.', 2400);
+    toast('이 TV 영상을 잠시 껐어요. 새 영상이 나오면 다시 켜져요.', 2400);
   }
 
   function allow(id) {
@@ -195,15 +182,13 @@ export function createWallTube(c) {
     mode = next;
     wrap.hidden = next === 'off';
     wrap.dataset.mode = next;
-    hudBar.hidden = next !== 'wall';
+    hudBar.hidden = next === 'off';
     if (next !== 'wall') {
       box.style.transform = '';
       lastQuad.fill(NaN);
     }
     if (activeId) {
-      const txt = `${TVS[activeId]?.name || 'TV'} · ${activeY?.k || '유튜브'}`;
-      label.textContent = txt;
-      hudTitle.textContent = txt;
+      hudTitle.textContent = `${TVS[activeId]?.name || 'TV'} · ${activeY?.k || '유튜브'}`;
     }
   }
 
@@ -227,9 +212,7 @@ export function createWallTube(c) {
     mount();
     const same = activeId === id && activeVid === y.v && activeAt === y.at;
     activeId = id; activeVid = y.v; activeAt = y.at; activeY = y;
-    const txt = `${TVS[id]?.name || 'TV'} · ${y.k || '유튜브'}`;
-    label.textContent = txt;
-    hudTitle.textContent = txt;
+    hudTitle.textContent = `${TVS[id]?.name || 'TV'} · ${y.k || '유튜브'}`;
     if (same) return;
     toldLen = false;
     needsTap = false;
@@ -312,7 +295,7 @@ export function createWallTube(c) {
     } catch {}
   }
 
-  // 벽·기둥 가림 검사 (벽 뒤 비침 0, 책상·의자·화분 등 낮은 가구에는 오작동하지 않게 높이 1.9m 이상만 검사)
+  // 벽·기둥 가림 검사 (벽 뒤 비침 0, 책상·의자·화분 등 낮은 가구는 통과)
   function checkWallOcclusion(view, S) {
     const now = performance.now();
     const moved = camera.position.distanceToSquared(occlCam) > 0.006;
@@ -331,7 +314,6 @@ export function createWallTube(c) {
     PTS[3].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
     PTS[4].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
 
-    // 중심이 막히거나 2곳 이상이 기둥/높은 벽에 가리면 벽 투영 중지
     if (S.ray(cx, cy, cz, PTS[0].x, PTS[0].y, PTS[0].z, 0.02, 1.9) < 0.985) return (occlClear = false);
     let blocked = 0;
     for (let i = 1; i < 5; i++) {
@@ -342,7 +324,6 @@ export function createWallTube(c) {
   }
 
   // 3D TV 4꼭짓점을 화면 픽셀로 투영하고 호모그래피 계산
-  // 가까이 다가가 모서리가 화면 밖으로 살짝 나가거나 멀리 떨어져도 벽 TV에 그대로 붙어 재생된다
   function projectWall(view, S) {
     const vw = innerWidth, vh = innerHeight;
     if (vw < 240 || vh < 180) return false;
@@ -357,20 +338,17 @@ export function createWallTube(c) {
     D.subVectors(camera.position, C);
     const dist = D.length();
     const front = D.dot(N);
-    // 뒷면이거나 거의 옆면일 때만 차단 (가까이/멀리는 허용)
     if (dist > MAX_WALL || front <= 0.08 || front / (dist || 1) < 0.1) {
       lastWalled = S ? S.walled(camera.position.x, camera.position.z, C.x, C.z, C.y) : false;
       return false;
     }
 
-    // 4꼭짓점 (살짝 안쪽으로 넣어 검은 TV 베젤 안에 딱 맞게)
     const hw = Math.max(0.05, view.w / 2 - 0.008), hh = Math.max(0.05, view.h / 2 - 0.008);
     CORNERS[0].copy(C).addScaledVector(R, -hw).addScaledVector(U, hh).addScaledVector(N, 0.008);
     CORNERS[1].copy(C).addScaledVector(R, hw).addScaledVector(U, hh).addScaledVector(N, 0.008);
     CORNERS[2].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.008);
     CORNERS[3].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.008);
 
-    // 4꼭짓점이 모두 카메라 앞쪽에 있어야 투영이 안 뒤집힌다
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     for (let i = 0; i < 4; i++) {
       V.copy(CORNERS[i]).applyMatrix4(camera.matrixWorldInverse);
@@ -383,12 +361,10 @@ export function createWallTube(c) {
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
 
-    // 고개를 완전히 돌려 TV 화면이 화면 밖으로 나갔을 때만 PiP로 전환 (가까이서 일부만 걸쳐도 벽에 유지!)
     const visW = Math.min(maxX, vw) - Math.max(minX, 0);
     const visH = Math.min(maxY, vh) - Math.max(minY, 0);
     if (visW < 28 || visH < 18) return false;
 
-    // 앞면 와인딩 & 너무 작아 점만 한 경우만 제외
     const cross = (SX[1] - SX[0]) * (SY[3] - SY[0]) - (SY[1] - SY[0]) * (SX[3] - SX[0]);
     if (cross <= 0) return false;
     const topW = Math.hypot(SX[1] - SX[0], SY[1] - SY[0]);
@@ -397,10 +373,8 @@ export function createWallTube(c) {
     const rightH = Math.hypot(SX[2] - SX[1], SY[2] - SY[1]);
     if (Math.max(topW, botW) < 32 || Math.max(leftH, rightH) < 18) return false;
 
-    // 벽·기둥 가림 검사 (벽 뒤로 절대 비치지 않게)
     if (S && !checkWallOcclusion(view, S)) return false;
 
-    // 직전 프레임과 0.15px 미만 차이면 DOM 쓰기 생략
     let diff = 0;
     for (let i = 0; i < 4; i++) {
       diff = Math.max(diff, Math.abs(SX[i] - lastQuad[i * 2]), Math.abs(SY[i] - lastQuad[i * 2 + 1]));
@@ -423,7 +397,6 @@ export function createWallTube(c) {
       return;
     }
 
-    // 현재 층에서 재생 중인 가장 가까운 유튜브 TV 1대만 고른다
     let bestView = null, bestY = null, bestDist = MAX_HEAR;
     let t = 0;
     for (const v of views) {
@@ -447,10 +420,9 @@ export function createWallTube(c) {
     const S = space();
     const onWall = projectWall(bestView, S);
     if (!onWall) {
+      // 미니창 없이 화면에서 숨기고 거리감 있는 소리만 자연스럽게 이어 간다
       if (S) lastWalled = S.walled(camera.position.x, camera.position.z, bestView.off.position.x, bestView.off.position.z, bestView.off.position.y);
-      const phOpen = Boolean(G.phone?.on && innerWidth >= 700);
-      if (phOpen !== phOpenState) { phOpenState = phOpen; wrap.classList.toggle('phOpen', phOpen); }
-      setMode('pip');
+      setMode('hear');
     }
 
     // 거리 기반 공간 음량 + 전용 TV 볼륨 슬라이더(tvVol) 반영
@@ -470,7 +442,6 @@ export function createWallTube(c) {
     }
     setDuck(vol > 2, att);
 
-    // 주기적 재생 시점 동기화 (5초마다)
     const now = performance.now();
     if (player && ytReady && now - lastDriftAt > 5000) {
       lastDriftAt = now;
