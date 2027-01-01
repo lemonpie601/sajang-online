@@ -289,7 +289,7 @@ function renderJumpscare(cv, type, u, now) {
   }
 }
 
-export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange }) {
+export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange, onExit }) {
   // 실사 광학 렌즈 쿠키 손전등(중심 코어) + 부드러운 외곽 확산 + 근거리 바운스 + 비상 적색등
   const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.44, 0.62, 1.25);
   if (!MODE.lite) spot.map = getTorchCookie();
@@ -378,7 +378,13 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     'aria-pressed': 'true',
     onclick: () => toggleTorch(),
   }, icon('torch'), torchLabel, h('kbd', { textContent: 'F', 'aria-hidden': 'true' }));
-  document.querySelector('.hLeft')?.append(torchBtn);
+  const exitBtn = h('button', {
+    type: 'button',
+    id: 'hExitBtn',
+    hidden: true,
+    onclick: () => { audio.play('ui_click'); onExit?.(); },
+  }, icon('close'), h('span', { textContent: '공포 끄기' }));
+  document.querySelector('.hLeft')?.append(torchBtn, exitBtn);
 
   let scareMode = 'full';
   try { const sv = localStorage.getItem(SCARE_KEY); if (sv === 'full' || sv === 'mild' || sv === 'off') scareMode = sv; } catch {}
@@ -494,6 +500,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
 
   function syncTorchUi() {
     torchBtn.hidden = !active;
+    exitBtn.hidden = !active;
     torchBtn.setAttribute('aria-pressed', String(torch));
     torchBtn.classList.toggle('off', !torch);
     torchBtn.classList.toggle('low', storyOn && battery <= 22);
@@ -974,6 +981,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     applyCamera,
     tintActor,
     lightLevel,
-    reset() { storyOn = false; hardcore = false; alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; jumpState = null; applyActive(); },
+    reset() { themeOn = false; storyOn = false; hardcore = false; alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; jumpState = null; applyActive(); },
   };
 }

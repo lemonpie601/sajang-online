@@ -1707,7 +1707,8 @@ export class GameAudio {
     for (const s of m.live) quiet(() => s.stop(t + 2));
     if (m.media) {
       const b = m.media;
-      setTimeout(() => quiet(() => { if (this._music?.media !== b) { b.el.pause(); b.el.currentTime = 0; } b.src.disconnect(m.out); m.out.disconnect(); }), 1500);
+      this._to(m.out.gain, 0, 0.16, t);
+      setTimeout(() => quiet(() => { if (this._music?.media !== b) { b.el.pause(); b.el.currentTime = 0; } b.src.disconnect(m.out); m.out.disconnect(); }), 700);
     } else if (!this._off) setTimeout(() => quiet(() => m.out.disconnect()), 2400);
   }
   _startMusic(kind) {

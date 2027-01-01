@@ -492,6 +492,7 @@ export function createEscape(c) {
     horror()?.setAlert(0);
     horror()?.setStory(false);
     if (keepTheme) c.G.setSetting('theme', 'horror');
+    else if (c.G.settings?.theme === 'horror' || horror()?.themeOn) c.G.setSetting('theme', 'auto');
     pane?.close(true);
     pane = null;
   }
@@ -1030,7 +1031,7 @@ export function createEscape(c) {
         ),
         h('div', { className: 'plBtns' },
           h('button', { type: 'button', className: 'main', onclick: openDossier }, '다시 도전하기'),
-          h('button', { type: 'button', onclick: () => { pane?.close(); } }, '일상으로 돌아가기'),
+          h('button', { type: 'button', onclick: () => { pane?.close(); if (c.G.settings?.theme === 'horror' || horror()?.active) c.G.setSetting('theme', 'auto'); } }, '일상으로 돌아가기'),
         ),
       ].filter(Boolean),
       onClose: () => { pane = null; },
@@ -1188,6 +1189,10 @@ export function createEscape(c) {
     key(e) {
       if (e.key === 'Escape' && pane) { c.click(); pane.close(); return true; }
       return false;
+    },
+    stopEscape() {
+      if (active) stopRun(false);
+      else { horror()?.setStory(false); }
     },
     reset() {
       active = false;
