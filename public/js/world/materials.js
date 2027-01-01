@@ -44,7 +44,7 @@ Object.defineProperty(LF, 'none', { value: blank });
 export const SUN = `uniform sampler2D uSunD; uniform mat4 uSunM; uniform vec3 uSunC; uniform vec3 uSunV;
 float sunAt(vec3 w) { vec3 p = (uSunM * vec4(w, 1.)).xyz * .5 + .5; if (p.x < 0. || p.y < 0. || p.x > 1. || p.y > 1. || p.z > 1.) return 0.; p.z -= .0016; float t = 1. / float(textureSize(uSunD, 0).x), s = 0., a = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
   for (int i = 0; i < SUNTAPS; i++) { float r = sqrt((float(i) + .5) / float(SUNTAPS)) * SUNBLUR * t, q = a + float(i) * 2.39996; s += step(p.z, textureLod(uSunD, p.xy + r * vec2(cos(q), sin(q)), 0.).r); } return s / float(SUNTAPS); }
-`, sunTaps = () => (MODE.lite ? '#define SUNTAPS 2\n#define SUNBLUR 1.1\n' : '#define SUNTAPS 7\n#define SUNBLUR 3.4\n');
+`, sunTaps = () => (MODE.lite ? '#define SUNTAPS 2\n#define SUNBLUR 1.1\n' : MODE.fine ? '#define SUNTAPS 7\n#define SUNBLUR 3.4\n' : '#define SUNTAPS 4\n#define SUNBLUR 2.8\n');
 export function patchLight(m, even, floor) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LF); s.vertexShader = 'varying vec3 vWp; varying vec3 vWn;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');

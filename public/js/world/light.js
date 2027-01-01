@@ -15,8 +15,9 @@ export function envScene(night, outdoor) {
 export class Lighting {
   constructor(renderer, scene) {
     this.r = renderer; this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer); this.cache = new Map();
-    this.hemi = new THREE.HemisphereLight('#ffffff', '#85868a', 1); this.sun = new THREE.DirectionalLight('#fff4e2', 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 4; scene.add(this.hemi, this.sun, this.sun.target);
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#85868a', 1); this.sun = new THREE.DirectionalLight('#fff4e2', 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 4; scene.add(this.hemi, this.sun, this.sun.target);
   }
+  setShadowSize(n) { const s = this.sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; s.needsUpdate = true; }
   // opt = {night, outdoor, w, d}
   set({ night = false, outdoor = false, basement = false, w = 32, d = 22 }) {
     const k = `${night}|${outdoor}`; if (!this.cache.has(k)) this.cache.set(k, this.pm.fromScene(envScene(night, outdoor), 0.03).texture); this.scene.environment = this.cache.get(k); this.scene.environmentIntensity = outdoor ? (night ? 1.25 : 0.9) : night ? 0.56 : 0.64;

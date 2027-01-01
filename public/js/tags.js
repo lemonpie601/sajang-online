@@ -20,7 +20,7 @@ export function tailOf(x, y, w, h, f) {
 }
 
 export function makeTags(root, host) {
-  const all = new Map(), pt = new Vector3(), { camera } = host, el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1;
+  const all = new Map(), pt = new Vector3(), talk = [], { camera } = host, el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1;
   const show = (t, k, e, on) => { if (t[k] !== on) { t[k] = on; e.style.display = on ? '' : 'none'; } }, put = (t, k, e, v) => { if (t[k] !== v) { t[k] = v; e.style.transform = v; } };
   function make(key, npc) {
     const box = el('div', npc ? 'tag npc' : 'tag'), n = el('span', 'nm'), s = el('b', 'stamp'), b = el('p', 'bub'), say = el('span', ''), tail = el('i', ''); tail.setAttribute('aria-hidden', 'true'); b.append(tail, say); box.append(s, n); root.append(box, b); b.hidden = s.hidden = true;
@@ -42,7 +42,7 @@ export function makeTags(root, host) {
     },
     // 이름표를 다 놓은 다음 한 번. 말풍선은 가까운 사람부터 자리를 잡는다
     finish(dt) {
-      time += dt; for (const [k, t] of all) { if (!t.seen) { t.box.remove(); t.b.remove(); all.delete(k); } t.seen = false; } const talk = [...all.values()].filter((t) => t.says).sort((a, b) => a.d - b.d); if (!talk.length) return;
+      time += dt; talk.length = 0; for (const [k, t] of all) { if (!t.seen) { t.box.remove(); t.b.remove(); all.delete(k); } else if (t.says) talk.push(t); t.seen = false; } if (!talk.length) return; talk.sort((a, b) => a.d - b.d);
       const W = innerWidth, H = innerHeight; if (time - blocksAt > 0.4 || blocksAt < 0) { blocksAt = time; blocks = host.blocks().map((b) => [...b.slice(0, 4), 900]); } const boxes = [...blocks]; if (host.view() === 1) boxes.push([W / 2 - 42, H / 2 - 42, W / 2 + 42, H / 2 + 42, 900]);
       for (const t of all.values()) if (t.vis || t.says) { const f = t.face; if (t.nm && f.r > 9 && t.d < 9) boxes.push([f.x - f.r * 0.74, f.y - f.r * 0.5, f.x + f.r * 0.74, f.y + f.r * 0.8, t.says ? 700 : 240]); if (t.vis && t.nm) boxes.push([f.x - 40, t.top, f.x + 40, t.top + t.nh * 0.8, 320]); } for (const [i, t] of talk.entries()) {
         show(t, 'sv', t.b, true); if (!t.w) { t.w = t.b.offsetWidth || 120; t.h = t.b.offsetHeight || 36; } const s = lim(6.4 / (t.d + 1.5), 0.78, 1), w = t.w * s, h = t.h * s, f = t.face, o = { face: f, top: t.top, w, h, near: t.near, at: t.at }; let q = seat(o, boxes, W, H);

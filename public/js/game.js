@@ -104,7 +104,7 @@ const G = (window.SAJANG = {
   sendNote(m) { fired('note'); if (net.solo) { const p = me.prof, n = { id: Date.now(), name: p.name, dept: p.dept, gen: p.gen, m, at: Date.now() }; store.set({ notes: [n, ...(store.get().notes || [])].slice(0, 100) }); net.emit('note', { n }); } else net.send({ t: 'note', m }); },
   pickDrop: (e) => IA.pick(e), IA: null, boards: null, phone: null, lens: null, lend, snap, turn(y, p) { yaw = wrap(y); pitch = p; }, release() { release(); }, sit, stand, tap, step, get state() { return { built, fl, space, lifts, view, yaw, pitch, room, choices, chat, paused, npcs, camera, scene, renderer, light }; }, setView, look(dx, dy) { look(dx, dy); }, keys, tick: () => step(1 / 60), go: changeFloor, prepare, ready, choose, talkTo, setPose, jump,
 });
-function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); gfx.apply(); resize(); }
+function applyQuality() { if (!renderer) return; setSharp(settings.quality); const sh = !plain() && !tired; renderer.shadowMap.enabled = sh; light.sun.castShadow = sh; light.setShadowSize(settings.quality === 'high' ? 2048 : 1024); scene.traverse((o) => { for (const m of [].concat(o.material || [])) m.needsUpdate = true; }); light.refresh(); gfx.apply(); resize(); }
 function theme(force) { const k = kst(), m = settings.theme, n = m === 'night' ? 'night' : m === 'day' ? 'day' : phase(k.h); if (n === ph && !force) return; ph = n; night = n === 'night'; ui.applyTheme(night); if (fl) dress(); }
 
 /* ---------- 층 짓기와 바꾸기 ---------- */
@@ -236,10 +236,13 @@ let lamp = mood.k, lampTo = mood.k; function relight() { if (!light || !fl || fl
 function dimmer(dt) { if (Math.abs(lamp - lampTo) > 0.002) lamp = damp(lamp, lampTo, 1.2, dt); if (light) LF.uLFk.value = light.lampGain * (fl.F.roof || fl.F.basement ? 1 : lamp); }
 
 /* ---------- 문 ---------- */
+const doorWho = [];
 function updateDoors(dt) {
-  const who = [me.pos, ...[...people.values()].filter((e) => e.f === me.f && e.actor).map((e) => e.pos), ...npcs.list.filter((n) => n.moving)];
+  doorWho.length = 0; doorWho.push(me.pos);
+  for (const e of people.values()) if (e.f === me.f && e.actor) doorWho.push(e.pos);
+  for (const n of npcs.list) if (n.moving) doorWho.push(n);
   for (const d of fl.doors) {
-    const r = d.kind === 'auto' ? 2.3 : d.kind === 'stall' ? 0.95 : 1.25; let near = null; if (!d.lock) for (const p of who) if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < r + (d.want ? 0.35 : 0)) { near = p; break; } else ; else if (Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 0.8 && !(d.told > time)) { d.told = time + 6; audio.play('door_locked', d); hud.toast(d.lock); }
+    const r = d.kind === 'auto' ? 2.3 : d.kind === 'stall' ? 0.95 : 1.25; let near = null; if (!d.lock) for (const p of doorWho) if ((p.y || 0) < 1.2 && Math.hypot(p.x - d.x, p.z - d.z) < r + (d.want ? 0.35 : 0)) { near = p; break; } else ; else if (Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 0.8 && !(d.told > time)) { d.told = time + 6; audio.play('door_locked', d); hud.toast(d.lock); }
     const w = near ? 1 : 0; if (w !== d.want) { d.want = w; const S = { auto: ['autodoor_open', 'autodoor_close'], stall: ['stall_open', 'stall_latch'] }[d.kind] || ['door_open', 'door_close']; if (w) { audio.play(S[0], d); if (d.kind !== 'auto') { const l = d.leaves[0], front = d.ax === 'x' ? near.z - d.z : near.x - d.x; d.dir = l.only || (d.ax === 'x' ? (front > 0 ? 1 : -1) : (front > 0 ? 1 : -1)); } if (d.card && near === me.pos) { const side = Math.sign(d.ax === 'x' ? near.z - d.z : near.x - d.x); if (side === (d.hall || side) && !(d.grace > time)) tapCard(); d.grace = time + 8; } if (d.kind === 'auto' && me.f === '1F' && near === me.pos && !tapped && me.pos.z > d.z) gate(); } else if (d.open > 0.4) setTimeout(() => audio.play(S[1], d), d.kind === 'auto' ? 0 : 260); }
     if (Math.abs(d.open - d.want) < 0.001) continue; d.open = Math.max(0, Math.min(1, d.open + (d.want ? dt / (d.kind === 'auto' ? 0.9 : 0.42) : -dt / (d.kind === 'auto' ? 1.1 : 0.6)))); const e = d.open * d.open * (3 - 2 * d.open);
     for (const l of d.leaves) if (d.kind === 'auto') { const s = -l.sign * l.lw * 0.93 * e; if (d.ax === 'x') l.hinge.position.x = l.pos.x + s; else l.hinge.position.z = l.pos.z + s; } else l.hinge.rotation.y = l.base + (d.dir || 1) * l.sign * 1.5 * e;
@@ -276,7 +279,8 @@ function updateCam(dt) {
   // 엘리베이터 안은 좁아서, 보는 쪽 반대편 천장 구석에서 다 같이 내려다본다
   if (car) {
     const q = fl.cabs[car.i], bx = Math.sin(yaw), bz = Math.cos(yaw), m = (CAB.w / 2 - 0.15) / Math.max(Math.abs(bx), Math.abs(bz)), k = camSnap ? 1 : 1 - Math.exp(-9 * dt); camTo.set(q.x + bx * m, 1.95, q.z + bz * m); camera.position.lerp(camTo, k); camera.position.y += shake; camera.lookAt(q.x - bx * 0.5, 1.02 + pitch * 1.3, q.z - bz * 0.5); camSnap = tight = false; shownDist = 1.2; me.actor.show(true);
-    for (const e of [me, ...people.values()]) if (e.actor) e.actor.u.uFade.value = damp(e.actor.u.uFade.value, Math.hypot(e.pos.x - camera.position.x, e.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt); return;
+    if (me.actor) me.actor.u.uFade.value = damp(me.actor.u.uFade.value, Math.hypot(me.pos.x - camera.position.x, me.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt);
+    for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = damp(e.actor.u.uFade.value, Math.hypot(e.pos.x - camera.position.x, e.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt); return;
   }
   if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
   pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
@@ -286,7 +290,9 @@ function updateCam(dt) {
   // 계단이나 문틈처럼 뒤에 자리가 없으면 뒤통수로 화면을 채우지 않고 잠깐 눈높이로 본다. 자리가 나면 돌아온다
   tight = view === 3 && want < (tight ? 1.25 : 0.9); if (tight) { shownDist = 0.3; camSnap = false; camera.position.set(p.x, p.y + 1.42 + sitY + bob + shake, p.z); camera.lookAt(p.x + fx, camera.position.y + fy, p.z + fz); } else {
    shownDist = camSnap || want < shownDist ? want : damp(shownDist, want, 5, dt); camSnap = false; camera.position.lerpVectors(pivot, camTo, Math.min(1, shownDist / D)); camera.position.y += shake; camera.lookAt(pivot.x, pivot.y + (view === 3 ? 0.1 : 0.02), pivot.z); }
-  for (const b of [...npcs.list.map((n) => n.b), ...[...people.values()].map((e) => e.actor).filter(Boolean)]) if (b.root.visible) { const q = b.root.position, d = Math.hypot(q.x - camera.position.x, q.z - camera.position.z), back = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); b.u.uFade.value = damp(b.u.uFade.value, d < Math.min(2.2, back - 0.3) ? 0 : 1, 9, dt); }
+  const cut = Math.min(2.2, Math.hypot(camera.position.x - p.x, camera.position.z - p.z) - 0.3);
+  const fadeBody = (b) => { if (!b?.root.visible) return; const q = b.root.position; b.u.uFade.value = damp(b.u.uFade.value, Math.hypot(q.x - camera.position.x, q.z - camera.position.z) < cut ? 0 : 1, 9, dt); };
+  for (const n of npcs.list) fadeBody(n.b); for (const e of people.values()) fadeBody(e.actor);
   me.actor.show(!tight && shownDist > 0.75); me.actor.u.uFade.value = Math.min(1, Math.max(0, (shownDist - 0.75) / 0.2));
 }
 
@@ -297,10 +303,10 @@ function setAt(e, m, snap) { e.to.set(dec(m.x), (m.z || 0) / 100, dec(m.y)); if 
 // 층, 탄 칸, 자세, 자리를 한꺼번에 맞춘다 (welcome, join, floor, ride)
 function settle(e, m, snap) { e.sf = m.f; e.lc = m.lc ?? null; e.f = e.lc === null ? m.f : lifts.floorOf(e); e.pose = m.a ?? null; e.s = m.s ?? null; e.move = 0; setAt(e, m, snap); }
 // 서버는 방향이 바뀔 때만 알려 준다. 그 사이는 걷던 방향과 속도로 이어 그린다
-const SPEED = [0, 2.35, 4.7, 0], CROWD = { lite: 14, low: 22, mid: 45, high: 90 };
+const SPEED = [0, 2.35, 4.7, 0], CROWD = { lite: 14, low: 22, mid: 45, high: 90 }, nearPeople = [];
 function updatePeople(dt, cam) {
   if (renderer) setLens(camera, renderer.domElement.height);
-  const near = [], now = performance.now(); for (const e of people.values()) if (e.f === me.f && !hidden.has(e.id)) { e.d2 = (e.pos.x - cam.x) ** 2 + (e.pos.z - cam.z) ** 2; near.push(e); } near.sort((a, b) => a.d2 - b.d2); const max = CROWD[settings.quality]; crowd = near.length;
+  const near = nearPeople, now = performance.now(); near.length = 0; for (const e of people.values()) if (e.f === me.f && !hidden.has(e.id)) { e.d2 = (e.pos.x - cam.x) ** 2 + (e.pos.z - cam.z) ** 2; near.push(e); } near.sort((a, b) => a.d2 - b.d2); const max = CROWD[settings.quality]; crowd = near.length;
   for (const e of people.values()) if (e.actor && (e.f !== me.f || hidden.has(e.id))) { e.actor.dispose(); e.actor = null; IA.leave(e); e.avatar = null; }
   for (let i = 0; i < near.length; i++) {
     const e = near[i], age = (now - e.at) / 1000, moving = (e.move === 1 || e.move === 2) && age < 2.4; if (moving && age < 1.3) { const v = SPEED[e.move] * dt, x = e.to.x + Math.sin(e.hTo) * v, z = e.to.z + Math.cos(e.hTo) * v; if ((e.go += v) < 6 && space.ray(e.to.x, 0.9, e.to.z, x + Math.sin(e.hTo) * 0.2, 0.9, z + Math.cos(e.hTo) * 0.2, 0, 0.5) >= 1) { e.to.x = x; e.to.z = z; const b = space.base(x, z); if (b) e.to.y = b; } }
@@ -350,7 +356,7 @@ function snap({ x, y, w, h }) {
 }
 let orb = 0; function orbit(dt) { orb += dt * 0.05; const x = Math.sin(orb) * 3, z = fl.d / 2 - 3.6; camera.position.set(x, 1.9, z); camera.lookAt(x * 0.2, 1.35, 0); }
 // 감정 표시(음표, 눈물, 하트...)를 머리 위로 띄운다
-let moodT = 0; function moodMarks(dt) { if ((moodT += dt) < 0.55) return; moodT = 0; for (const e of [me, ...people.values()]) { const g = MOOD_MARK[e.pose]; if (g && e.actor?.root.visible && (e.actor.avatar.custom || Math.random() < 0.5)) marks.float(e.pos.x, e.pos.y + 1.45, e.pos.z, g); } }
+let moodT = 0; function moodMarks(dt) { if ((moodT += dt) < 0.55) return; moodT = 0; const emit = (e) => { const g = MOOD_MARK[e.pose]; if (g && e.actor?.root.visible && (e.actor.avatar.custom || Math.random() < 0.5)) marks.float(e.pos.x, e.pos.y + 1.45, e.pos.z, g); }; emit(me); for (const e of people.values()) emit(e); }
 // 방향이나 속도가 바뀌면 바로, 곧게 걷는 동안은 띄엄띄엄 보낸다. 사람이 많을수록 더 아낀다
 let sent = { x: 0, z: 0, h: 0, a: 0, y: 0 };
 function send(now, force) {
@@ -418,7 +424,7 @@ function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && ai
 // 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
 // 보통 화질은 한 장에 24ms 를 넘으면 점의 수부터 0.78배까지 줄인다. 느려졌던 해상도(roof)까지는 다시 올리지 않는다
 let slowN = 0, slowT = 0, ups = 0, warm = 0, roof = 2; function adapt(dt) {
-  if (paused || !renderer || dt > 1.5 || jobs.size || gfx.busy || (warm += dt) < 5) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 2.5) return; const avg = slowT / slowN; slowN = slowT = 0;
+  if (paused || !renderer || dt > 1.5 || jobs.size || gfx.busy || (warm += dt) < 4) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 2.0) return; const avg = slowT / slowN; slowN = slowT = 0;
   if (avg < 0.021 && fine < 1 && ups < 4 && Math.min(1, fine * 1.18) < roof) { ups++; fine = Math.min(1, fine * 1.18); resize(); return; } if (avg > 0.026 && gfx.ease()) { store.set({ settings }); resize(); return; } if (avg > 0.024 && settings.quality === 'mid' && fine > 0.79) { roof = fine; fine = Math.max(0.78, fine * 0.88); resize(); return; } if (avg < 0.042) return;
   if (!tired && !plain()) { tired = true; applyQuality(); } else if (fine > 0.42) { fine = Math.max(0.4, fine * (avg > 0.09 ? 0.7 : 0.84)); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('이 컴퓨터에서는 화면이 느려요. 설정에서 그래픽 품질을 낮춰 보세요.', 7000); }
 }
