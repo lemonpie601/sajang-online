@@ -1164,13 +1164,17 @@ export function createEscape(c) {
       if (!active || !me.prof || !c.fl()) return;
       if (floor !== me.f) { stand(); updateStatus(); }
       const t = performance.now() / 1000;
-      let near = null, nd = 7, secNear = 99;
+      let near = null, nd = 4.2, secNear = 99;
       for (const e of props.values()) {
         const bob = Math.sin(t * 2.4 + e.x) * 0.05;
-        e.b.u.tint.value.setRGB(1, e.node.battery ? 1 : 0.92, e.node.secret ? 0.78 : 0.88);
+        const lit = c.lightAt(e.x, e.z);
+        const r = Math.max(0.032, lit[0]);
+        const g = Math.max(0.03, lit[1]) * (e.node.battery ? 1 : 0.94);
+        const b = Math.max(0.028, lit[2]) * (e.node.secret ? 0.82 : 0.9);
+        e.b.u.tint.value.setRGB(r, g, b);
         e.b.place(e.x, e.y + bob, e.z, c.camera.position.x, c.camera.position.z);
         const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
-        if (d < nd) { nd = d; near = e; }
+        if (d < nd && Math.max(lit[0], lit[1], lit[2]) > 0.14) { nd = d; near = e; }
         if (e.node.secret && d < secNear) secNear = d;
       }
       horror()?.setEmf(secNear < 4.5 ? 4 : secNear < 9 ? 3 : 1);

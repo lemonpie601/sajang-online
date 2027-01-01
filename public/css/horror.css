@@ -144,3 +144,11 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 @media (prefers-reduced-motion:reduce){
   #horrorFx .hGlitch.on,#horrorFx .hHallu.on,#horrorFx .hJump.on,#horrorFx.lowSan .hVig,#horrorFx .hcRec i{animation:none}
 }
+/* 공포 모드 이름표·말풍선 어둠 적응 (칠흑 속에서 흰 네모로 튀지 않도록) */
+html.horror .tag .nm{background:rgba(10,11,15,.82);color:#c4c8d0;border-color:rgba(110,118,132,.32);box-shadow:0 2px 10px rgba(0,0,0,.65)}
+html.horror .tag .nm small{color:#868b96}
+html.horror .tag.npc .nm{background:rgba(14,15,20,.88);color:#cfd3dc;border-color:rgba(130,136,150,.4);outline:none}
+html.horror .tag.npc .nm small{color:#8d929e}
+html.horror .tag.npc .nm em{background:#2d313b;color:#cfd4df}
+html.horror .bub{color:#d5d8e0}
+html.horror .bub path{fill:rgba(14,16,22,.9);stroke:rgba(120,126,140,.45)}

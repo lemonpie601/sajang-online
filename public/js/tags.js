@@ -58,8 +58,11 @@ export function makeTags(root, host) {
       if (t.m !== say) { if (!t.m || !say) { t.ox = null; t.at = ''; } t.m = say; t.w = 0; if (say) t.say.textContent = say; t.b.hidden = !say; }
       pt.set(x, y, z); const d = pt.distanceTo(c); pt.project(camera); const px = (pt.x + 1) / 2 * W, py = (1 - pt.y) / 2 * H, k = H / 2 / Math.tan(camera.fov * Math.PI / 360) / Math.max(0.25, pt.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z * -1), ahead = pt.z < -0.05;
       const inside = ahead && px > -W * 0.05 && px < W * 1.05 && py < H * 1.1; let vis = inside && py > -H * 0.1 && d < (say ? 16 : 11), says = !!say && d < 16 && inside && py > -H * (d < 2.5 ? 0.9 : 0.1);
-      if ((vis || says) && t.los <= time) { t.los = time + 0.25; const ok = host.space().ray(c.x, c.y, c.z, x, y - 0.3, z, 0, 1.7) > 0.97; t.lost = ok ? 0 : t.lost + 1; t.clear = ok || (t.clear && !!say && t.lost < 3); } vis &&= t.clear; says &&= t.clear; // 말하는 동안 기둥 하나를 스치고 지나갈 때는 깜빡이지 않는다
+      const dim = host.dim ? host.dim(x, z) : 1;
+      if ((vis || says) && t.los <= time) { t.los = time + 0.25; const ok = host.space().ray(c.x, c.y, c.z, x, y - 0.3, z, 0, 1.7) > 0.97; t.lost = ok ? 0 : t.lost + 1; t.clear = ok || (t.clear && !!say && t.lost < 3); } vis &&= t.clear && (dim > 0.06 || says || d < 2.2); says &&= t.clear; // 말하는 동안 기둥 하나를 스치고 지나갈 때는 깜빡이지 않는다
       show(t, 'vis', t.box, vis); t.says = says; if (!vis && !says) { show(t, 'sv', t.b, false); t.ox = null; return; }
+      const op = dim < 0.99 ? Math.max(says ? 0.55 : 0.16, dim).toFixed(2) : '';
+      if (t.op !== op) { t.op = op; t.box.style.opacity = op; }
       const sc = lim(5.2 / (d + 1.5), 0.72, 1.05); t.d = d; if (vis && !t.nh) t.nh = t.box.offsetHeight || 24; const ny = d < 3.2 && py > -H * 0.05 ? Math.max(py, t.nh * sc + 6) : py; // 코앞에 서도 이름은 읽힌다
       t.sc = sc; t.nx = px; t.ny = ny; t.head = py; t.tall = name || stamp ? t.nh * sc + 4 : 0;
       const f = t.face; f.r = Math.min(k * 0.37, W * 0.24, H * 0.34); f.x = px; f.y = py + k * 0.46; t.near = d < (t.near ? 4.6 : 3.9);

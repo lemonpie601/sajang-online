@@ -217,9 +217,10 @@ export function buildFloorDecay(group, curFl, S) {
   }
 }
 
-/* ── 4. 기존 건물 표면 재질 → 실사 노후 텍스처 스왑 및 원상복구 ── */
-const SKIP_MAT = /^(glow|bulb|glass|mirror|leaf|stem)/;
-const savedMats = new Map(); // Material -> { color, roughness, env, map }
+/* ── 4. 기존 건물 표면 재질 → 실사 노후 텍스처 스왑 + 조명/데칼 정전 감쇠 및 원상복구 ── */
+const SKIP_MAT = /^(glass|mirror|leaf|stem)/;
+const GLOW_MAT = /^(glow|bulb)/;
+const savedMats = new Map(); // Material -> { color, roughness, env, map, kind }
 
 function surfaceKeyFor(name = '') {
   if (/^(plaster|tileWall|tileGreen)$/.test(name)) return 'wall';
@@ -240,15 +241,43 @@ function tintFor(name = '') {
 }
 
 function collectMats(curFl) {
-  const out = new Set();
-  for (const m of allMaterials()) out.add(m);
+  const out = new Map(); // Material -> tag ('std' | 'glow' | 'decalBasic' | 'decalStd')
+  for (const m of allMaterials()) {
+    if (!m || !m.color || SKIP_MAT.test(m.name || '')) continue;
+    out.set(m, GLOW_MAT.test(m.name || '') ? 'glow' : 'std');
+  }
   curFl?.group?.traverse?.((o) => {
     if (!o.isMesh || !o.material) return;
-    if (o.name?.startsWith('floor-')) {
-      for (const m of [].concat(o.material)) out.add(m);
+    const isFloor = o.name?.startsWith('floor-');
+    const isDecal = o.name === 'decal';
+    for (const m of [].concat(o.material)) {
+      if (!m || !m.color || out.has(m) || SKIP_MAT.test(m.name || '')) continue;
+      if (isFloor) out.set(m, 'std');
+      else if (isDecal) out.set(m, m.isMeshBasicMaterial ? 'decalBasic' : 'decalStd');
+      else if (m.isMeshBasicMaterial && !m.userData?.keepBright) out.set(m, 'decalBasic');
     }
   });
   return out;
+}
+
+const LAMP_COL = new THREE.Color();
+export function setLampDim(flk = 1, redPulse = 0) {
+  // 공포 모드 정전/깜빡임에 맞춰 천장 조명바(glow/bulb)와 발광 데칼 밝기 동기화
+  const base = 0.08 + flk * 0.09;
+  for (const [m, orig] of savedMats) {
+    if (orig.kind === 'glow') {
+      LAMP_COL.setHex(orig.color);
+      m.color.setRGB(
+        LAMP_COL.r * (base + redPulse * 0.22),
+        LAMP_COL.g * (base * 0.92),
+        LAMP_COL.b * (base * 0.98),
+      );
+    } else if (orig.kind === 'decalBasic') {
+      const k = 0.09 + flk * 0.07;
+      LAMP_COL.setHex(orig.color);
+      m.color.setRGB(LAMP_COL.r * k, LAMP_COL.g * k, LAMP_COL.b * k);
+    }
+  }
 }
 
 export function applyBuildingAge(active, curFl) {
@@ -263,22 +292,34 @@ export function applyBuildingAge(active, curFl) {
     return;
   }
 
-  for (const m of collectMats(curFl)) {
-    if (!m || !m.color || SKIP_MAT.test(m.name || '')) continue;
+  for (const [m, kind] of collectMats(curFl)) {
     if (!savedMats.has(m)) {
       savedMats.set(m, {
         color: m.color.getHex(),
         roughness: 'roughness' in m ? m.roughness : null,
         env: 'envMapIntensity' in m ? m.envMapIntensity : null,
         map: m.map,
+        kind,
       });
     }
     const orig = savedMats.get(m);
-    // 이미 map을 가진 표면 재질만 실사 노후 텍스처로 즉시 교체 (셰이더 재컴파일 0ms)
-    const sk = orig.map ? surfaceKeyFor(m.name || '') : null;
-    if (sk) m.map = getSurfaceTex(sk);
-    m.color.setHex(orig.color).multiply(new THREE.Color(tintFor(m.name || '')));
-    if (orig.roughness !== null) m.roughness = Math.min(0.97, orig.roughness + 0.24);
-    if (orig.env !== null) m.envMapIntensity = orig.env * 0.34;
+    if (kind === 'glow') {
+      m.color.setHex(orig.color).multiplyScalar(0.14);
+    } else if (kind === 'decalBasic') {
+      // 자판기/미니어처 창/발광 표지판: 정전 시 희미한 대기등 수준으로 감쇠
+      m.color.setHex(orig.color).multiplyScalar(0.14);
+    } else if (kind === 'decalStd') {
+      // 벽 액자/포스터 등 일반 데칼: 먼지 낀 어두운 톤으로 감쇠 (손전등 빛에는 반응)
+      m.color.setHex(orig.color).multiply(new THREE.Color('#8e897f'));
+      if (orig.roughness !== null) m.roughness = Math.min(0.96, orig.roughness + 0.3);
+      if (orig.env !== null) m.envMapIntensity = orig.env * 0.25;
+    } else {
+      // 이미 map을 가진 표면 재질만 실사 노후 텍스처로 즉시 교체 (셰이더 재컴파일 0ms)
+      const sk = orig.map ? surfaceKeyFor(m.name || '') : null;
+      if (sk) m.map = getSurfaceTex(sk);
+      m.color.setHex(orig.color).multiply(new THREE.Color(tintFor(m.name || '')));
+      if (orig.roughness !== null) m.roughness = Math.min(0.97, orig.roughness + 0.24);
+      if (orig.env !== null) m.envMapIntensity = orig.env * 0.34;
+    }
   }
 }

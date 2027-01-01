@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MODE, LF } from './world/materials.js';
 import { Billboard } from './actor.js';
-import { applyBuildingAge, buildFloorDecay, preloadDecayAssets } from './horror_decay.js';
+import { applyBuildingAge, buildFloorDecay, preloadDecayAssets, setLampDim } from './horror_decay.js';
 import { h, isOpen, toast } from './ui.js';
 import { icon } from './icons.js';
 
@@ -763,6 +763,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     const redPulse = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv : 0;
     lampMul = (0.13 + redPulse * 0.07) * flk;
     if (light) LF.uLFk.value = (light.lampGain || 1.8) * lampMul;
+    setLampDim(flk, redPulse);
 
     let beamK = torch ? 1 : 0;
     if (beamK && blackoutT > 0) beamK = 0.1;
@@ -807,9 +808,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       scene.background?.copy?.(TMP_COL);
     }
 
+    const dLit = [0, 0, 0];
     for (const b of decalBills) {
       const u = b.userData;
-      b.u.tint.value.setRGB(0.84, 0.36, 0.36);
+      tintActor(dLit, u.x, u.z);
+      b.u.tint.value.setRGB(dLit[0], dLit[1] * 0.92, dLit[2] * 0.92);
       b.place(u.x, u.y, u.z, camera.position.x, camera.position.z);
     }
     if (phantom) {
@@ -834,7 +837,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
         if (stalkerCanvas && phantom.b.img !== stalkerCanvas) phantom.b.image(stalkerCanvas, stalkerCanvas.height / 1.88);
         const baseY = Math.max(0, space?.()?.base(phantom.x, phantom.z) || 0);
         phantom.b.u.uSway.value = Math.sin(phaseT * 4.5) * 0.045;
-        phantom.b.u.tint.value.setRGB(0.88, 0.85, 0.88);
+        tintActor(dLit, phantom.x, phantom.z);
+        phantom.b.u.tint.value.setRGB(Math.max(0.014, dLit[0]), Math.max(0.014, dLit[1] * 0.96), Math.max(0.018, dLit[2] * 1.02));
         phantom.b.place(phantom.x, baseY, phantom.z, camera.position.x, camera.position.z);
       }
     }
@@ -895,28 +899,41 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
 
   function tintActor(out, x, z) {
     if (!active) return false;
-    const base = blackoutT > 0 ? 0.05 : 0.16;
+    // actor.js 셰이더는 선형 색공간에서 tint를 곱한 뒤 sRGB 감마(pow 1/2.2)를 적용하므로
+    // 어둠 기본값을 실제 선형 밝기(0.016 ≈ 화면상 15% 어두운 실루엣)로 맞춰야 배경과 일체화됨
+    const base = blackoutT > 0 ? 0.003 : 0.016;
     let boost = 0;
     const dx = x - camera.position.x;
     const dz = z - camera.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 3.6) boost += (1 - dist / 3.6) * (torch ? 0.45 : 0.16);
-    if (torch && blackoutT <= 0 && dist < 18) {
+    const S = space?.();
+    const clear = dist < 1.3 || !S || S.ray(camera.position.x, Math.max(0.8, camera.position.y), camera.position.z, x, 1.1, z, 0, 1.65) > 0.94;
+    if (clear && dist < 2.5) boost += (1 - dist / 2.5) * (torch ? 0.068 : 0.012);
+    if (clear && torch && blackoutT <= 0 && dist < 17) {
       const len = Math.max(0.01, dist);
       TO_PT.set(dx / len, 0, dz / len);
       const dot = TO_PT.x * AIM_DIR.x + TO_PT.z * AIM_DIR.z;
-      if (dot > 0.66) {
-        const cone = Math.min(1, (dot - 0.66) / 0.25);
-        const fall = Math.max(0, 1 - dist / 18);
-        const batK = storyOn && battery < 22 ? 0.5 + 0.5 * (battery / 22) : 1;
-        boost += cone * fall * 0.96 * batK;
+      if (dot > 0.72) {
+        const cone = Math.pow(Math.min(1, (dot - 0.72) / 0.22), 1.65);
+        const fall = Math.pow(Math.max(0, 1 - dist / 17), 1.5);
+        const batK = storyOn && battery < 22 ? 0.45 + 0.55 * (battery / 22) : 1;
+        boost += cone * fall * 1.12 * batK;
       }
     }
-    const red = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv * 0.28 : 0;
+    const red = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv * 0.14 : 0;
     out[0] = Math.min(1.06, base + boost + red);
-    out[1] = Math.min(1.02, base * 0.95 + boost * 0.94);
-    out[2] = Math.min(1.04, base * 1.08 + boost * 0.87);
+    out[1] = Math.min(1.02, base * 0.94 + boost * 0.93);
+    out[2] = Math.min(1.04, base * 1.12 + boost * 0.86);
     return true;
+  }
+
+  const _lv = [0, 0, 0];
+  function lightLevel(x, z) {
+    if (!active) return 1;
+    tintActor(_lv, x, z);
+    // 선형 밝기를 이름표 가시성(0~1)으로 변환: 어둠 속에선 숨기고 손전등/근접 시 선명하게 드러남
+    const lin = Math.max(_lv[0], _lv[1], _lv[2]);
+    return Math.max(0, Math.min(1, (lin - 0.022) * 3.2));
   }
 
   return {
@@ -956,6 +973,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     update,
     applyCamera,
     tintActor,
+    lightLevel,
     reset() { storyOn = false; hardcore = false; alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; jumpState = null; applyActive(); },
   };
 }

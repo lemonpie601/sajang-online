@@ -380,7 +380,7 @@ let crowd = 0, made = 0;
 function refreshPeople() { const n = people.size + (me.prof ? 1 : 0); hud.setPeople([...(me.prof ? [{ id: me.prof.id, prof: me.prof, f: me.f }] : []), ...[...people.values()].map((e) => ({ id: e.id, prof: e.prof, f: e.lc == null ? e.f : e.sf }))]); hud.setOnline(net.solo ? 'solo' : net.live ? 'on' : 'down', n); }
 
 /* ---------- 이름표와 말풍선 ---------- */
-const pt = new V3(), tags = makeTags($('#tags'), { camera, space: () => space, view: () => view, blocks: () => hud.blocks() }), tag = tags.tag; G.tags = tags;
+const pt = new V3(), tags = makeTags($('#tags'), { camera, space: () => space, view: () => view, blocks: () => hud.blocks(), dim: (x, z) => (horror?.active ? horror.lightLevel(x, z) : 1) }), tag = tags.tag; G.tags = tags;
 function updateTags(dt) {
   camera.updateMatrixWorld(); // 그리기 전이라 앞 화면의 카메라가 남아 있다. 돌아볼 때 이름표가 한 박자 늦게 따라오지 않게
   const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.disguise) continue; if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if ((m || s) && !me.disguise) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
