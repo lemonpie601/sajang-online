@@ -31,7 +31,7 @@ export function createPc(G) {
     const el = h('section', { className: 'pcWin', tabIndex: -1, 'aria-label': APPS[id].name }, shell.el, ...['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'].map((k) => h('i', { className: `pcRz ${k}` }))), head = shell.el.querySelector('.dvHead');
     head.prepend(icon(APPS[id].icon)); const wide = ctl('max', '넓히기', () => { sfx('ui_click'); snap(w, w.g.snap === 'full' ? '' : 'full'); });
     head.append(h('div', { className: 'pcCtl' }, ctl('minus', '내리기', () => { sfx('ui_click'); lower(w); }), wide, ctl('close', '닫기', () => { sfx('ui_close'); shut(id); })));
-    const g = was?.g || { w: Math.min(s.w, d.w - 24), h: Math.min(s.h, d.h - 16), snap: '' }; if (!was?.g) { g.x = Math.round((d.w - g.w) / 2 + 44 + (n % 5) * 30 - 60); g.y = Math.round((d.h - g.h) / 2.6 + (n % 5) * 26 - 18); }
+    const g = was?.g || { w: Math.min(s.w, d.w - 24), h: Math.min(s.h, d.h - 16), snap: '' }; if (!was?.g) { g.x = Math.round(Math.min(d.w - g.w - 12, (d.w - g.w) / 2 + 50 + (n % 5) * 30)); g.y = Math.round((d.h - g.h) / 2.6 + (n % 5) * 26 - 18); }
     const w = { id, s, el, shell, g, wide, min: false, live: false, arg: was?.arg, z: 0 }; wins.set(id, w); head.addEventListener('dblclick', (e) => { if (!e.target.closest('button') && !small.matches) snap(w, g.snap === 'full' ? '' : 'full'); });
     el.addEventListener('pointerdown', () => raise(w), true); el.addEventListener('pointerdown', (e) => { if (e.button || small.matches) return; const r = e.target.closest('.pcRz'); if (r) drag(e, w, r.classList[1]); else if (e.target.closest('.dvHead') && !e.target.closest('button')) drag(e, w, ''); }); return w;
   }
