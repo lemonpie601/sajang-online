@@ -46,7 +46,7 @@ export function createPc(G) {
     if (w.min || front !== w) { w.min = false; w.el.hidden = false; w.z = ++top; w.el.style.zIndex = (w.s.top ? 1e6 : 0) + w.z; front = w; mark(); } wake(w); if (focus) w.el.focus({ preventScroll: true });
   }
   const next = () => { front = [...wins.values()].filter((w) => !w.min).sort((a, b) => b.z - a.z)[0] || null; mark(); if (front) front.el.focus({ preventScroll: true }); };
-  function lower(w) { w.min = true; w.el.hidden = true; w.shell.tell('rest', true); if (w.s.rest) { w.shell.stop(); w.live = false; } if (front === w) next(); else mark(); }
+  function lower(w) { w.min = true; w.el.hidden = true; w.shell.tell('rest', true); for (const v of w.el.querySelectorAll('video')) v.pause(); if (w.s.rest) { w.shell.stop(); w.live = false; } if (front === w) next(); else mark(); }
   function shut(id) { const w = wins.get(id); if (!w) return; wins.delete(id); w.shell.clear(); w.el.classList.add('bye'); setTimeout(() => w.el.remove(), 110); if (front === w) next(); else mark(); }
   // 바탕화면만 보기. 다시 누르면 내린 창을 도로 올린다
   let low = []; function bare() { const up = [...wins.values()].filter((w) => !w.min).sort((a, b) => a.z - b.z); if (up.length) { low = up; for (const w of up) lower(w); } else { for (const w of low) if (wins.get(w.id) === w) raise(w); low = []; } }
