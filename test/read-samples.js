@@ -26,6 +26,17 @@ async function play(c, G) {
   await go(3); G.read.open('r_pot', 'bag'); await wait(40); for (let i = 0; i < 4; i++) { d.querySelector('.rd')?.dispatchEvent(new c.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true })); await wait(90); } for (let i = 0; i < 100 && !(R().id === 'r_pot' && R().at > 0); i++) await wait(80); await settle(); say(R().at >= 1 && R().last > 3, `글을 받는 동안 누른 글쇠: ${R().at}째 장, 모두 ${R().last}쪽`);
   key('KeyD'); await wait(40); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open && !G.read.on, '넘기다 Esc 로 덮기'); await open('r_ghost'); say(R().at >= 1, `다시 펴면 읽던 곳: ${R().at}`); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open, '다시 덮기'); out.textContent += '끝';
 }
+// do=readall 모든 책을 처음부터 끝까지, 끝에서 처음까지 빠르게 넘기고 덮었다 다시 편다. 멈출 때마다 남은 낱장(.rdLeaf)을 세고, 보이는 두 쪽이 그 자리의 것인지 본다. only=r_visit,r_ghost 몇 권만
+async function all(c, G, q) {
+  const { READS } = await c.eval('(u) => import(u)')(new URL('js/read/titles.js', c.location.href).href), out = document.createElement('pre'); out.style.cssText = 'font:12px/1.45 monospace;background:#fff;padding:8px;width:560px;white-space:pre-wrap'; document.body.prepend(out);
+  const d = c.document, R = () => G.read.reader, E = (s) => d.querySelector(s), key = (code) => (d.activeElement || d.body).dispatchEvent(new c.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true })), idle = async () => { await wait(50); for (let i = 0; i < 200; i++) { if (!R().busy) { await wait(30); if (!R().busy) return; } await wait(30); } }; let bad = 0, seen = 0;
+  const look = (id, when) => { const r = R(), n = d.querySelectorAll('.rdLeaf').length, f = r.faces, k = r.single ? r.at : 2 * r.at, x = E('.rdHalf.r').firstChild || undefined, y = E('.rdHalf.l').firstChild || undefined, ok = n === 0 && x === f[k] && (r.single || y === f[k - 1]); seen++; if (!ok) { bad++; out.textContent += `FAIL ${id} ${when}: ${r.at}째 장에 남은 낱장 ${n}${x !== f[k] ? ', 오른쪽이 다른 쪽' : ''}\n`; } }, open = async (id) => { G.read.open(id, 'bag'); for (let i = 0; i < 120 && !(R()?.id === id && R().last > 0 && R().at > 0); i++) await wait(50); await idle(); }, shut = async () => { key('Escape'); for (let i = 0; i < 60 && E('#dlg').open; i++) await wait(40); };
+  const run = async (code, t) => { for (let i = 0; i < 120 && R().at !== t; i++) { key(code); await wait(i % 5 === 4 ? 260 : 45); } await idle(); };
+  for (const id of q.get('only') ? q.get('only').split(',') : Object.keys(READS)) {
+    await open(id); look(id, '펴고'); await run('ArrowLeft', 0); look(id, '처음으로'); const n = R().single ? R().faces.length - 1 : R().faces.length / 2; await run('ArrowRight', n); look(id, '끝으로'); await run('ArrowLeft', 0); look(id, '다시 처음으로'); await run('ArrowRight', 2); look(id, '둘째 장'); await shut(); await open(id); look(id, '덮었다 다시 펴고');
+    key('ArrowRight'); await wait(70); await shut(); await open(id); look(id, '넘기다 덮고 다시 펴고'); key('End'); await idle(); look(id, 'End'); await shut(); await open(id); look(id, '끝에서 덮고 다시 펴고'); G.read.open(id, 'bag'); await wait(30); await open(id); look(id, '펴는 중에 또 펴고'); await shut(); out.textContent += `${id} `; }
+  out.textContent += `\n본 횟수 ${seen}, 틀린 곳 ${bad}. 끝`;
+}
 // do=readlock 1인칭에서 화면을 한 번 누르면 책을 펴고 덮으면서 마우스가 풀리고 다시 붙는지 적는다
 async function lock(c, G) {
   const out = document.createElement('pre'); out.style.cssText = 'font:13px/1.5 monospace;background:#fff;padding:8px;width:420px;white-space:pre-wrap'; document.body.append(out); const d = c.document, held = () => !!d.pointerLockElement, say = (ok, t) => { out.textContent += `${ok ? 'ok  ' : 'FAIL'} ${t}\n`; }, key = (code) => (d.activeElement || d.body).dispatchEvent(new c.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true }));
@@ -37,7 +48,7 @@ export async function openRead(c, G, act, q, step) {
   try {
     const [kind, arg = ''] = act.split(':'), f = q.get('f');
     if (f && f !== G.floor) { G.prepare(f); while (!G.ready(f)) step(1); G.go(f); }
-    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q); if (kind === 'readplay') return play(c, G); if (kind === 'readlock') return lock(c, G);
+    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q); if (kind === 'readplay') return play(c, G); if (kind === 'readall') return all(c, G, q); if (kind === 'readlock') return lock(c, G);
     const spots = G.state.fl.acts.filter((a) => a.type === 'read');
     if (kind === 'shelf') { const a = spots.filter((s) => s.ids.length > 1)[+arg || 0]; await G.read.shelf(a); for (let i = 0; i < 40 && !G.read.shelfView; i++) await wait(100); if (q.has('sel')) { await wait(300); G.read.shelfView.select(+q.get('sel')); } return; }
     if (kind === 'reader') { const names = ['초코', '민트', '라임']; names.forEach((name, i) => G.net.emit('join', { p: { ...G.me.prof, id: 'r' + i, name, f: G.floor, r: ['r_mag1', 'r_ghost', 'r_salt'][i], x: Math.round((G.me.pos.x - 1.4 + i * 1.4 + 40) * 100), y: Math.round((G.me.pos.z - 1.6 + 40) * 100), z: 0, h: 0 } })); step(5); G.setView(+(q.get('v') || 3)); setInterval(() => G.net.emit('do', { id: 'r1', k: 'page', n: 0 }), 2500); return; }
