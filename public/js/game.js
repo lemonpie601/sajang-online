@@ -1,5 +1,7 @@
 // 게임 본체: 화면, 조작, 시점, 문, 할 일, 온라인을 하나로 묶는다.
 import { makeAim } from './aim.js';
+import { makeTags } from './tags.js';
+import { createKeypick } from './keypick.js';
 import { ARM, KEEP, bind, reaches, spotOf } from './reach.js';
 import * as THREE from 'three';
 import { buildSteps, stepSound, CAB } from './world/building.js';
@@ -311,17 +313,13 @@ let crowd = 0, made = 0;
 function refreshPeople() { const n = people.size + (me.prof ? 1 : 0); hud.setPeople([...(me.prof ? [{ id: me.prof.id, prof: me.prof, f: me.f }] : []), ...[...people.values()].map((e) => ({ id: e.id, prof: e.prof, f: e.lc == null ? e.f : e.sf }))]); hud.setOnline(net.solo ? 'solo' : net.live ? 'on' : 'down', n); }
 
 /* ---------- 이름표와 말풍선 ---------- */
-const tags = $('#tags'), tagOf = new Map(), pt = new V3();
-function tag(key, x, y, z, name, sub, say, stamp, npc) {
-  let t = tagOf.get(key); if (!t) { const el = document.createElement('div'), b = document.createElement('p'), n = document.createElement('span'), s = document.createElement('b'); el.className = npc ? 'tag npc' : 'tag'; b.className = 'bub'; n.className = 'nm'; s.className = 'stamp'; el.append(s, b, n); tags.append(el); t = { el, b, n, s }; tagOf.set(key, t); } t.seen = time;
-  pt.set(x, y, z); const d = pt.distanceTo(camera.position); pt.project(camera); const vis = pt.z < 1 && Math.abs(pt.x) < 1.1 && Math.abs(pt.y) < 1.2 && d < (say ? 16 : 11); if (vis && !(t.los > time)) { t.los = time + 0.25; t.clear = space.ray(camera.position.x, camera.position.y, camera.position.z, x, y - 0.3, z, 0, 1.7) > 0.97; } const show = vis && t.clear; if (t.show !== show) { t.show = show; t.el.style.display = show ? '' : 'none'; } if (!show) return;
-  t.el.style.transform = `translate(${((pt.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - pt.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(0.72, Math.min(1.05, 5.2 / (d + 1.5))).toFixed(3)})`; const nm = name + (sub ? `\n${sub}` : ''); if (t.nm !== nm) { t.nm = nm; t.n.replaceChildren(...(npc ? [Object.assign(document.createElement('em'), { textContent: 'NPC' })] : []), name, ...(sub ? [Object.assign(document.createElement('small'), { textContent: sub })] : [])); } if (t.say !== say) { t.say = say; t.b.textContent = say || ''; t.b.hidden = !say; } if (t.st !== stamp) { t.st = stamp; t.s.textContent = stamp || ''; t.s.hidden = !stamp; }
-}
+const pt = new V3(), tags = makeTags($('#tags'), { camera, space: () => space, view: () => view, blocks: () => hud.blocks() }), tag = tags.tag; G.tags = tags;
 function updateTags(dt) {
+  camera.updateMatrixWorld(); // 그리기 전이라 앞 화면의 카메라가 남아 있다. 돌아볼 때 이름표가 한 박자 늦게 따라오지 않게
   const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if (m || s) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
   const now = Date.now(); for (const n of npcs.list) { if (!n.ok) continue; if (n.say && (n.say.t -= dt) <= 0) n.say = null; const m = chat?.n === n ? '' : n.say?.m || (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 6 && !n.moving && chat?.n !== n ? npcMutter(n.npc, n.i, now) : '') || ''; tag('n:' + n.npc.id, n.x, (n.b.ph || 1.7) + 0.1, n.z, n.npc.name, n.npc.dept, m, '', true); }
   for (const t of [IA, G.read]) t.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
-  for (const [k, t] of tagOf) if (t.seen !== time) { t.el.remove(); tagOf.delete(k); }
+  tags.finish(dt);
 }
 
 /* ---------- 한 걸음 ---------- */
@@ -376,6 +374,8 @@ G.look = createLook({ G, hud, me, audio, fired, camera, free: () => !!me.prof &&
 G.open = createOpen({ G, hud, me, audio, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.play = createPlay({ G, hud, net, me, people, hidden, audio, marks, fired, scene, camera, lightAt, enc, dec, sendNow: () => send(Date.now(), true), space: () => space, fl: () => fl, inCab });
 G.tv = createTv({ G, camera, net, me, people, hidden, audio, fired, built, soft, quality: () => settings.quality, space: () => space, fl: () => fl, sendNow: () => send(Date.now(), true) });
+// 글쇠로 메뉴와 창 고르기. 다른 글쇠 처리(놀이, 폰)를 먼저 보게 맨 뒤에 둔다
+G.pick = createKeypick({ root: $('#hud'), menu: hud.menu, talk: hud.talkPick, closeAll: () => hud.closeAll(), locked: () => aim.locked, ready: () => !!me.prof && !paused && !boards.on, click: (gain) => audio.play('ui_click', { gain: gain || 1 }), chat: { get open() { return hud.chat.open; }, scroll(d) { const l = document.querySelector('.hcList:not([hidden])'); l?.scrollBy({ top: d * l.clientHeight * 0.7 }); } } });
 G.cctv = createCctv({ shade: (x) => gfx.lend(x), scene, renderer, light, sky, npcs, lifts, reflect, net, me, people, hidden, built, prepare, seatAt, setAt, UP, IA, things: () => [...IA.drops.values()].flatMap((e) => e.b || []), now: () => ({ ph, night, view, lamp, mood }), shut: () => G.play.seeking > 0 });
 
 /* ---------- 서버에서 온 소식 ---------- */

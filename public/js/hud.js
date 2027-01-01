@@ -103,10 +103,13 @@ export function createHud(G, handlers = {}) {
 
   /* 대상 옆에 붙이기. 크기와 가릴 곳은 미리 재 두고, 매 프레임에는 transform만 바꾼다 */
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
+  // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
+  function blocks(more = []) {
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
+  }
   function measure(now) {
-    wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = [];
-    for (const q of ['.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) walls.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
-    const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) walls.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); }
+    wallsAt = now; size ||= { w: actBox.offsetWidth || 160, h: actBox.offsetHeight || 40, row: actBox.firstElementChild?.offsetHeight || 40 }; walls = blocks();
     if (view !== 1) walls.push([W / 2 - H * 0.1, H * 0.4, W / 2 + H * 0.1, H * 0.82]); // 가운데 서 있는 내 캐릭터
   }
   const hit = (x, y, r) => x < r[2] && x + size.w > r[0] && y < r[3] && y + size.h > r[1], lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -149,10 +152,11 @@ export function createHud(G, handlers = {}) {
     press(who) { if (who.me) return on('onMenu', 'pass'); on('onMenu', 'people'); personCard(G.people.get(who.id) || { prof: who.prof, gone: true, avatar: new Avatar(who.prof, { lazy: true }) }, G); },
     change(o) { wallsAt = 0; if (o) for (const li of $('#chatlog').children) li.classList.add('old'); else trimLog(); } });
 
-  /* 글쇠: T 감정 창, C 대화 기록, 숫자는 감정 창 > 대화 > 할 일 순서로 쓴다 */
+  /* 글쇠: T 감정 창, J 오늘의 업무, C 대화 기록, 숫자는 감정 창 > 대화 > 할 일 순서로 쓴다 */
   addEventListener('keydown', (e) => {
     if (e.repeat || away(e)) return; const c = e.code, m = /^(?:Digit|Numpad)([0-9])$/.exec(c), used = () => e.preventDefault();
     if (c === 'KeyT') { used(); click(); tray.set($('#emotes').hidden); return; }
+    if (c === 'KeyJ') { used(); tasksBtn.click(); return; }
     if (c === 'KeyC') { used(); click(); chat.toggle(); return; }
     if (m && !$('#emotes').hidden) { used(); poses[(+m[1] + 9) % 10]?.b.click(); return; }
     if (conv) { if (m) { used(); reply(+m[1] - 1); } else if (c === 'KeyE' || c === 'KeyF') { used(); reply(repSel); } return; } if (actBox.hidden || !$('#hMenu').hidden) return;
@@ -240,6 +244,8 @@ export function createHud(G, handlers = {}) {
     setActions,
     // 대상의 화면 좌표와 붙일 쪽(1 오른쪽, -1 왼쪽). x가 null이면 숨긴다. 터치에서는 쓰지 않는다
     placeActions,
+    // 말풍선이 비켜 갈 네모들
+    blocks: () => blocks(['#hActs']),
     // 대화 창. {name, dept, img, line, replies:[{text, sub?}], onReply(i), onClose()} null이면 닫는다(onClose는 부르지 않는다)
     talk,
     setPeople(l) { people = [...(l || [])]; renderPeople(); },
@@ -253,7 +259,7 @@ export function createHud(G, handlers = {}) {
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
-    setView(n) { view = n; wallsAt = 0; const [t, ic, next] = VIEWS[n]; viewBtn.replaceChildren(icon(ic)); viewBtn.setAttribute('aria-label', `시점: ${t}. ${next}으로 바꾸기`); viewBtn.dataset.tip = `${next}으로 바꾸기 (V)`; },
+    setView(n) { view = n; wallsAt = 0; const [t, ic, next] = VIEWS[n]; viewBtn.replaceChildren(icon(ic), h('kbd', { textContent: 'V', 'aria-hidden': 'true' })); viewBtn.setAttribute('aria-label', `시점: ${t}. ${next}으로 바꾸기`); viewBtn.dataset.tip = `${next}으로 바꾸기 (V)`; },
     setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
     setTasks(l) { l ||= []; { const n = l.filter((t) => t.done).length; if (l.length && n !== doneN) { if (doneN < 0) peek(9000); else if (n > doneN) peek(6000); doneN = n; } } tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < l.filter((t) => t.done).length ? 'on' : '' }))); tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
     // 주머니. l: 칸 넷 {i: 물건 값, u: 남은 횟수} 또는 null, n: 손에 든 칸(-1 빈손). 비었으면 상자도 없다
@@ -265,6 +271,6 @@ export function createHud(G, handlers = {}) {
     // state: 'on' | 'solo' | 'down'
     setOnline(state, count = 1) { const b = $('#hOnline'); b.replaceChildren(icon(NET[state]?.[0] || 'online'), NET[state]?.[1] || `접속 ${count}명`); setNet(state); $('#hMenuBtn').dataset.state = state; $('#hCount').textContent = state === 'on' ? `${count}명` : ''; },
     show(b) { root.hidden = !b; if (b) { const w = $('#boot'); if (w) w.hidden = true; chat.set(!!G.settings?.chat, { save: false }); } else { chat.set(false, { save: false }); chat.clear(); $('#chatlog').replaceChildren(); closeAll(); drop(); look = null; waiting.length = 0; nextOffer(); talk(null); held = false; later = null; setActions([]); } },
-    setLocked(b) { root.classList.toggle('locked', !!b); }, wheel, runPicked() { if (!rolledTo || isTouch()) return false; if (conv) { reply(repSel); return true; } const o = acts.find((q) => q.id === sel); if (!o || actBox.hidden) return false; choose(o); return true; }, get popOpen() { return pops.some((p) => !p.box.hidden); },
+    setLocked(b) { root.classList.toggle('locked', !!b); }, wheel, runPicked() { if (!rolledTo || isTouch()) return false; if (conv) { reply(repSel); return true; } const o = acts.find((q) => q.id === sel); if (!o || actBox.hidden) return false; choose(o); return true; }, talkPick: { get on() { return !!conv && !isTouch(); }, roll(d) { const to = Math.max(0, Math.min(reps.children.length - 1, repSel + d)); rolledTo = true; if (to !== repSel && !answered) { repSel = to; markRep(); click(); } } }, menu: { get on() { return !menu.box.hidden; }, set: (o) => menu.set(o) }, closeAll, get popOpen() { return pops.some((p) => !p.box.hidden); },
   };
 }

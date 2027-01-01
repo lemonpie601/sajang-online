@@ -22,16 +22,32 @@
 .hSign time:empty{display:none}
 /* 오른쪽 위: 시점, 사진, 메뉴를 그림 단추 한 줄로. 이름은 가리키면 나온다 */
 .hTools{position:relative;display:flex;flex:none;height:50px}
-#hud .hTools>button{position:relative;display:grid;place-content:center;width:48px;min-height:0;height:100%;padding:0;background:none;border:0;border-radius:0;color:var(--ink)}
+#hud .hTools>button{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;width:auto;min-width:48px;padding:0 12px;min-height:0;height:100%;background:none;border:0;border-radius:0;color:var(--ink)}
 .hTools>button+button::before{content:"";position:absolute;left:0;top:11px;bottom:11px;width:1px;background:var(--rim)}
 .hTools>button>.ic{width:21px;height:21px}
 #hud .hTools>button:is(:hover,[aria-expanded=true]){background:var(--in)}
 #hud .hTools>button:focus-visible{outline-offset:-3px;border-radius:var(--r)}
 @media (hover:hover){.hTools>button[data-tip]:is(:hover,:focus-visible):not([aria-expanded=true])::after{content:attr(data-tip);position:absolute;top:calc(100% + 9px);right:4px;padding:5px 10px 6px;background:var(--plate);border:1px solid var(--rim);border-radius:var(--r);font-size:12.5px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none;animation:show .14s .25s var(--ease) backwards}}
+/* 단추 옆의 작은 글쇠 */
+.hTools kbd,.hTodo kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px}
+.touch .hTools kbd,.touch .hTodo kbd{display:none}
+#hud.touch .hTools>button{width:48px;padding:0}
+/* 글쇠로 고르는 중인 것(keypick.js). 할 일 고르기처럼 뒤집어 보인다 */
+.kpick{outline:3px solid var(--ink)!important;outline-offset:2px!important;box-shadow:0 0 0 2px var(--paper)!important;border-radius:var(--r)}
+#hud .kpick{outline-offset:-3px!important}
+#hud :is(#hMenuNav,#hPeople) .kpick{background:var(--ink)!important;color:var(--paper)!important;outline:0!important;box-shadow:none!important}
+#hud :is(#hMenuNav,#hPeople) .kpick :is(.ic,small){color:inherit}
+.kHint{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;white-space:nowrap;color:#c9ccd3}
+.kHint kbd{margin:0;min-width:20px;padding:0 4px;font-size:12px;line-height:18px;background:#17181b;color:#f4f4f5;border-color:#6d717b}
+.kHint span{margin-right:7px}
+#hMenu>.kHint{padding:10px 0 2px}
+dialog>header .kHint{margin-left:auto}
+.touch~dialog .kHint,.touch .kHint{display:none}
+@media (max-width:560px){dialog>header .kHint{display:none}}
 /* 접속 인원은 메뉴 안에. 이어지지 않았을 때만 메뉴 단추에 점을 찍는다 */
 #hOnline{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #hOnline .ic{display:none}
-#hMenuBtn:is([data-state=solo],[data-state=down]) #hOnline{top:11px;right:10px;width:7px;height:7px;clip-path:none;border-radius:50%;background:var(--silver);box-shadow:0 0 0 2px var(--black);font-size:0;color:transparent}
+#hMenuBtn:is([data-state=solo],[data-state=down]) #hOnline{top:11px;left:28px;width:7px;height:7px;clip-path:none;border-radius:50%;background:var(--silver);box-shadow:0 0 0 2px var(--black);font-size:0;color:transparent}
 #banner{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 14px;padding:9px 18px;max-width:min(560px,100%);text-align:center;font-size:14px;font-weight:600;line-height:1.45;animation:rise .2s var(--ease)}
 #banner button{min-height:36px;padding:4px 14px;background:var(--ink);color:var(--paper);border-color:var(--ink)}
 #banner button:hover{background:var(--silver)}
@@ -450,8 +466,11 @@ body.grab,body.grab #view{cursor:grabbing}
 .tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:220px;text-align:center;will-change:transform;transform-origin:50% 100%}
 .tag .stamp{font:900 20px/1 var(--serif);color:#111;background:#fff;border:2px solid #111;border-radius:4px;outline:1px solid #fff;padding:5px 9px 7px;transform:rotate(-7deg);animation:thud .16s ease-in}
 @keyframes thud{from{transform:rotate(-7deg) scale(1.9);opacity:0}}
-.tag .bub{position:relative;background:#fff;color:#111;border:1px solid #111;border-radius:10px;padding:7px 13px 8px;font-size:14.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;margin-bottom:5px}
-.tag .bub::after{content:"";position:absolute;left:50%;bottom:-5px;width:8px;height:8px;margin-left:-4px;background:#fff;border:solid #111;border-width:0 1px 1px 0;transform:rotate(45deg)}
+.bub{position:absolute;left:0;top:0;width:max-content;max-width:232px;background:#fff;color:#111;border:1px solid #111;border-radius:10px;padding:7px 13px 8px;text-align:center;font-size:14.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;will-change:transform;transform-origin:0 0}
+.bub>span{position:relative}
+/* 꼬리: 검은 세모 위에 흰 세모. 밑변이 풍선 테두리를 덮어서 이어져 보인다 */
+.bub>i{position:absolute;left:-1px;top:-8px;width:20px;height:14px;transform-origin:0 50%;background:#111;clip-path:polygon(0 0,100% 50%,0 100%)}
+.bub>i::after{content:"";position:absolute;inset:0;background:#fff;clip-path:polygon(-2px 1.2px,calc(100% - 3.2px) 50%,-2px calc(100% - 1.2px))}
 .tag .nm{background:rgba(12,12,15,.88);color:#fff;border:1px solid rgba(201,204,211,.45);border-radius:5px;padding:3px 10px 4px;font-size:13.5px;font-weight:700;line-height:1.35}
 .tag .nm:empty{display:none}
 /* 간부는 사람이 아니라는 표시: 흰 바탕 이름표에 검은 NPC 딱지 */
