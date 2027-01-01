@@ -90,7 +90,7 @@ let tight = false; const R = 0.24, SEAT_DROP = 0.43; // 몸 반지름, 앉은 �
 /* ---------- 상태 ---------- */
 const me = { id: 'me', prof: null, f: '1F', pos: new V3(), vel: new V3(), y: 0, vy: 0, air: false, heading: Math.PI, move: 0, pose: null, seat: null, s: null, i: null, u: 0, actor: null, avatar: null }, people = new Map(), hidden = new Set(saved.hidden || []), keys = new Set(), stick = { x: 0, y: 0, run: false };
 let fl = null, space = null, lifts = null, room = null, paused = true, loops = [], time = 0, night = false, ph = 'day', stepAt = 0, lastSend = 0, tapped = false, transit = 0, kicked = false;
-const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/logo_symbol.png'; }) : Promise.resolve(null); let logo = null;
+const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.crossOrigin = ''; i.src = 'assets/logo_symbol.png'; }) : Promise.resolve(null); let logo = null;
 
 const G = (window.SAJANG = {
   met(p) { daily.addTo('met', p.name); },
