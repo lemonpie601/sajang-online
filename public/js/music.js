@@ -82,7 +82,8 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
   let joinedId = null;
   let btMode = 'off'; // 'off' | 'place' | 'carry'
   let btColor = 'b';
-  let vol = 0.72;
+  let vol = 0.35;
+  const ytGain = (g) => Math.round(Math.max(0, Math.min(1, g)) * 65);
   let shuffle = false;
   let repeat = 'all'; // 'all' | 'one' | 'off'
   let curSec = 0, durSec = 0;
@@ -163,7 +164,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     if (player && ytReady) {
       try {
         player.loadVideoById({ videoId, startSeconds: Math.max(0, Math.floor(startSec)) });
-        player.setVolume?.(Math.round(vol * 100));
+        player.setVolume?.(ytGain(vol));
         return;
       } catch {}
     }
@@ -181,7 +182,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
         events: {
           onReady() {
             ytReady = true;
-            player.setVolume?.(Math.round(vol * 100));
+            player.setVolume?.(ytGain(vol));
             if (ytWant && ytWant.v !== w.v) {
               player.loadVideoById({ videoId: ytWant.v, startSeconds: Math.max(0, Math.floor(ytWant.p)) });
             } else if (playing) {
@@ -498,7 +499,7 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
     if (Math.abs(g - lastGain) < 0.015) return;
     lastGain = g;
     if (track?.k === 'yt' && player && ytReady) {
-      try { player.setVolume?.(Math.round(g * 100)); } catch {}
+      try { player.setVolume?.(ytGain(g)); } catch {}
     } else if (track?.k === 'bgm' && bgmOwned) {
       audio.setVolume({ music: (G.settings?.music ?? 0.6) * g });
     }

@@ -242,7 +242,7 @@ export function elevator(G, { floors, onPick }) {
 }
 
 /* ── 설정 ── */
-const DEF = { master: 0.8, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, sensFps: 1, invertY: false, invertDrag: false, shake: true, quality: 'mid', theme: 'auto', real: true, mirror: true, span: 'mid' };
+const DEF = { master: 0.4, sfx: 0.9, ambient: 0.7, music: 0.5, sens: 1, sensFps: 1, invertY: false, invertDrag: false, shake: true, quality: 'mid', theme: 'auto', real: true, mirror: true, span: 'mid' };
 export const defaultSettings = () => ({ ...DEF });
 let uid = 0;
 export function seg(options, cur, pick, label) { const name = `seg${++uid}`; return h('div', { className: 'seg', role: 'radiogroup', 'aria-label': label }, ...options.map(([v, n]) => h('label', {}, h('input', { type: 'radio', name, value: String(v), checked: cur === v, onchange: () => pick(v) }), h('span', { textContent: n })))); }
