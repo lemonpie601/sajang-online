@@ -1,16 +1,15 @@
-// 새해맞이: 마지막 10초를 다 같이 세고, 옥상에서 스파클러를 들고, 자정부터 10분 동안 불꽃과 환호를 나눈다.
-// 모두 시각(time.js 의 now, 서버 시계에 맞춘 것)만 보고 정하므로 늦게 들어와도 같은 순간을 본다.
+// 새해맞이와 밤 불꽃놀이: 새해 카운트다운은 서버 시각으로 맞추고, 밤에는 옥상에서 언제든 불꽃놀이를 쏘아 올릴 수 있다.
 import * as THREE from 'three';
 import { Fireworks, glow } from './effects.js';
 import { createWishes } from './wishes.js';
 import { newYear } from './time.js';
 import { Billboard } from './actor.js';
 import { itemCanvas } from './itemart.js';
-const ROOF = 'RF', MAX = 520, G = 2.6, COOL = 2000;
+const ROOF = 'RF', MAX = 520, G = 2.6, COOL = 2000, SHOW_SEC = 45;
 
-export function createParty({ scene, camera, audio, net, me, people, hidden, marks, pose, lite, night }) {
+export function createParty({ scene, camera, audio, net, me, people, hidden, marks, pose, lite, night, toast }) {
   const fire = new Fireworks(scene), box = document.querySelector('#count'), num = document.querySelector('#countN'), sub = document.querySelector('#countT');
-  const wishes = createWishes({ scene, net, me, hidden, audio }); let shown = null, last = 0, heard = 0, stand = null, sparks = null, carry = 0;
+  const wishes = createWishes({ scene, net, me, hidden, audio }); let shown = null, last = 0, heard = 0, stand = null, sparks = null, carry = 0, showUntil = 0, showStart = 0, lastFire = 0;
 
   /* ── 숫자판 ── */
   function show(n, text = '') {
@@ -21,8 +20,9 @@ export function createParty({ scene, camera, audio, net, me, people, hidden, mar
     if (!text) { num.style.animation = 'none'; void num.offsetWidth; num.style.animation = ''; }
   }
   let baked = false;
+  const bake = () => { if (!baked) baked = audio.ahead?.(['count_tick', 'count_zero', 'hooray', 'firework_launch', 'firework_burst']) ?? true; };
   function count(ny) {
-    if (!baked && (ny?.rest < 150_000 || ny?.fire)) baked = audio.ahead?.(['count_tick', 'count_zero', 'hooray', 'firework_launch', 'firework_burst']) ?? true;
+    if (!baked && (ny?.rest < 150_000 || ny?.fire)) bake();
     if (ny?.rest > 0 && ny.rest <= 10_000) { const n = Math.ceil(ny.rest / 1000); if (shown !== `${n}`) { show(n); audio.play('count_tick', { gain: 0.9, rate: n <= 3 ? 1.12 : 1 }); } return; }
     if (ny?.fire && ny.since < 6000) { if (shown !== `${ny.year}새해 복 많이 받으세요`) { show(ny.year, '새해 복 많이 받으세요'); if (ny.since < 2500) { audio.play('count_zero'); audio.play('hooray', { gain: me.f === ROOF ? 0.9 : 0.5 }); } } return; }
     if (shown !== null) show(null);
@@ -45,16 +45,54 @@ export function createParty({ scene, camera, audio, net, me, people, hidden, mar
   // 받아 가는 자리에 꽂혀 있는 스파클러 몇 개
   function stock(fl) { for (const b of stand || []) b.dispose(); stand = null; const a = fl?.f === ROOF && fl.acts.find((q) => q.take); if (!a) return; stand = [-0.17, 0, 0.17].map((d, i) => { const b = new Billboard(scene), cv = itemCanvas('sparkler', 256), put = () => { if (b.mat) b.image(cv, 256 / 0.46, 1); }; put(); if (!cv.ready) cv.onready = put; b.at = [a.x + d, (a.top || 0.6) - 0.04 + (i === 1 ? 0.05 : 0), a.z]; b.show(true); b.shadow.visible = false; return b; }); }
 
-  /* ── 환호 ── */
+  /* ── 밤 불꽃놀이 및 환호 ── */
+  const manual = () => night() && performance.now() < showUntil;
+  const isNewYear = (now) => !!newYear(now)?.fire;
+  const open = () => me.f === ROOF && (isNewYear() || manual());
+  const canFire = () => me.f === ROOF && night();
+  const launchSound = () => audio.play('firework_launch', { gain: 0.42 });
+  function volley(n = 2) {
+    bake();
+    fire.shoot(launchSound);
+    for (let i = 1; i < n; i++) setTimeout(() => { if (me.f === ROOF && (isNewYear() || manual())) fire.shoot(launchSound); }, i * 240);
+  }
+  function launch(sec = SHOW_SEC) {
+    if (!canFire()) return false;
+    const t = performance.now();
+    if (t - lastFire < 1200) return false;
+    lastFire = t;
+    const was = manual() || isNewYear();
+    if (!manual()) showStart = t;
+    showUntil = t + Math.max(15, Math.min(180, sec)) * 1000;
+    volley(lite() ? 1 : 2);
+    if (!net.solo) net.send({ t: 'do', k: 'firework', n: Math.min(999, sec) });
+    toast?.(was ? '밤하늘에 불꽃을 더 쏘아 올렸어요!' : '밤하늘에 불꽃놀이를 시작했어요!', 2600);
+    return true;
+  }
+  function heardFire(e, sec = SHOW_SEC) {
+    if (me.f !== ROOF || !night()) return;
+    const t = performance.now(), was = manual() || isNewYear();
+    if (!manual()) showStart = t;
+    showUntil = Math.max(showUntil, t + Math.max(15, Math.min(180, sec || SHOW_SEC)) * 1000);
+    volley(1);
+    if (!was && e?.prof?.name) toast?.(`${e.prof.name} 사원이 옥상에서 불꽃놀이를 쏘아 올렸어요!`, 3200);
+  }
+  function stopFire() { showUntil = 0; }
   function fx(e) { const p = e.pos; for (const [k, n] of [['★', 6], ['♪', 3]]) marks.burst(p.x, p.y + 1.5, p.z, k, lite() ? n >> 1 : n); const t = performance.now(); if (e === me || t - heard > 420) { heard = t; audio.play('hooray', { x: p.x, z: p.z, gain: e === me ? 0.55 : 0.4, rate: 0.94 + Math.random() * 0.14 }); } }
-  const open = () => me.f === ROOF && !!newYear()?.fire;
   return {
-    floor(fl) { stock(fl); wishes.floor(fl); }, wishes, get open() { return open(); }, get since() { return newYear()?.since ?? null; },
+    floor(fl) { stock(fl); wishes.floor(fl); }, wishes,
+    get open() { return open(); },
+    get canFire() { return canFire(); },
+    get manual() { return manual() && !isNewYear(); },
+    get since() { const ny = newYear(); if (ny?.fire) return ny.since; return manual() ? Math.max(0, performance.now() - showStart) : null; },
+    launch, heardFire, stopFire,
     cheer() { const t = performance.now(); if (!open() || t - last < (people.size > 40 ? COOL * 2 : COOL)) return; last = t; if (!me.seat && me.pose !== 'joy') pose('joy'); fx(me); net.send({ t: 'do', k: 'hooray', n: 0 }); },
     heard(e) { if (me.f === ROOF) fx(e); },
     update(dt, now, inside) {
       const ny = newYear(now); if (inside) count(ny); else if (shown !== null) show(null);
-      fire.update(dt, Boolean(ny?.fire) && me.f === ROOF, camera, () => audio.play('firework_burst', { gain: 0.7 }), () => audio.play('firework_launch', { gain: 0.4 }), { lite: lite(), rush: ny?.since < 25_000 });
+      if (!night() && showUntil) showUntil = 0;
+      const onManual = manual(), firing = (Boolean(ny?.fire) || onManual) && me.f === ROOF;
+      fire.update(dt, firing, camera, () => audio.play('firework_burst', { gain: 0.7 }), launchSound, { lite: lite(), rush: Boolean(ny?.fire && ny.since < 25_000) || (onManual && performance.now() - showStart < 4500) });
       if (stand) for (const b of stand) { b.u.tint.value.setRGB(1, 1, 1); b.place(...b.at, camera.position.x, camera.position.z); } sparkle(dt);
     },
   };
