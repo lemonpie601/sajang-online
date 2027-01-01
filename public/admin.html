@@ -62,6 +62,8 @@ figcaption{font-size:12.5px;line-height:1.35;margin-top:4px;color:var(--soft)}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .notes .actions{grid-template-columns:1fr}
 .body{white-space:pre-wrap}
+.wide{width:100%;margin-top:6px}
+.wide+.body{margin:8px 0 0;user-select:all}
 .wb{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 20px;padding:16px 0;border-top:1px solid var(--line)}
 .wb canvas{width:100%;background:#f3f4f3;border:1px solid var(--line);border-radius:6px}
 .wb li{display:flex;align-items:center;gap:10px;padding:6px 0}
@@ -248,6 +250,7 @@ function userRow(u) {
     el('div', u.handle ? '@' + u.handle : 'X 아이디 없음', 'sub'),
     el('div', [u.gen, DEPTS[u.dept] || u.dept, u.rank === 'staff' ? '사원' : '예비사원'].join(', ')),
     el('div', u.no ? '사번 ' + u.no : '사번 없음', 'sub'),
+    el('div', u.login ? '로그인 아이디 ' + u.login : '로그인 아이디 없음', 'sub'),
     el('div', u.motto),
   );
   const state = el('td');
@@ -272,6 +275,16 @@ function userRow(u) {
     button('차단', act('ban', '차단할까요?'), 'danger'),
     button('삭제', act('delete', '삭제할까요? 되돌릴 수 없어요.'), 'danger'),
   );
+  // 비밀번호를 잊은 사원에게 전해 줄 새 비밀번호. 여기에만 한 번 보인다
+  const pass = el('p', '', 'body');
+  pass.hidden = true;
+  cell.append(button(u.login ? '비밀번호 새로 만들기' : '아이디 만들어 주기', async () => {
+    if (!confirm(u.name + ' 님의 ' + (u.login ? '비밀번호를 새로 만들까요? 지금 비밀번호는 못 쓰게 돼요.' : '로그인 아이디와 비밀번호를 만들까요?'))) return false;
+    const r = await (await api('/api/admin/new-pass', { id: u.id })).json();
+    pass.hidden = false;
+    pass.textContent = '아이디 ' + r.login + '\n비밀번호 ' + r.pw + '\n본인이 맞는지 확인하고 본인에게만 전해 주세요. 새로 불러오면 사라져요.';
+    return false;
+  }, 'wide'), pass);
   tr.append(pic, who, state, cell);
   return tr;
 }

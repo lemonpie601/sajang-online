@@ -15,7 +15,7 @@ export const store = {
   clear() { this.drop(mine); },
   // 이 브라우저의 사원증. 최근에 쓴 것부터
   list() {
-    const live = read(KEY), out = new Map(), put = (id, s) => { if (real(s) && !out.has(id)) out.set(id, { id, profile: s.profile, token: s.token || null, seen: s.seen || 0 }); }; put(idOf(live), live);
+    const live = read(KEY), out = new Map(), put = (id, s) => { if (real(s) && !out.has(id)) out.set(id, { id, profile: s.profile, token: s.token || null, login: s.login || '', seen: s.seen || 0 }); }; put(idOf(live), live);
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(AT)) put(k.slice(AT.length), read(k)); } } catch {} return [...out.values()].sort((a, b) => b.seen - a.seen);
   },
   // 이 사원증으로 바꾼다. 쓰던 것을 먼저 챙겨 두고, 챙기지 못하면 바꾸지 않는다
@@ -33,6 +33,8 @@ export const store = {
   // 이 창이 이 사원증으로 출근했다. 새로고침해도 이 사원증이다
   pin() { this.set({ seen: Date.now() }); try { sessionStorage.setItem(TAB, mine); } catch {} },
 };
+// 로그인해서 받은 이 기기의 토큰을 서버에서도 없앤다. 못 알려도 빼는 일은 그대로 한다
+export const signOut = (token) => fetch('/api/login', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
 export class Net extends EventTarget {
   constructor() { super(); this.solo = false; this.ws = null; this.tries = 0; this.token = store.get().token || null; }
   emit(t, d) { this.dispatchEvent(new CustomEvent(t, { detail: d })); }

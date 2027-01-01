@@ -11,7 +11,8 @@ import { paperUrl } from './cardtap.js';
 import { drawItem, itemCanvas, picture, whenReady } from './itemart.js';
 import { icon } from './icons.js';
 import { tweetRow } from './tweet.js';
-import { copyText, newTab } from './inapp.js';
+import { newTab } from './inapp.js';
+import { account, accountLabel } from './login.js';
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)];
 export function h(tag, props = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list' && k !== 'style') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.filter((x) => x != null && x !== false)); return e; }
 // 창에서 같이 쓰는 조각: 그림 있는 단추, 줄 목록, 물건을 올려놓는 검은 자리, 아래에 붙는 단추 줄, 빈 자리
@@ -116,19 +117,16 @@ export const signed = (p) => `${badge(p)} ${p.name}\n#${HASHTAG}`;
 
 /* ── 출입증과 근무일지 ── */
 export function resume(go) {
-  const inp = h('input', { placeholder: '이어 하기 코드 붙여넣기', autocomplete: 'off', spellcheck: false, 'aria-label': '이어 하기 코드' }), say = (bad, t) => { msg.className = bad ? 'err' : 'note'; msg.textContent = t; }, msg = h('p', { className: 'note', role: 'status', textContent: '전에 쓰던 기기에서 내 출입증을 열고 "다른 기기에서 이어 하기"를 누르면 코드가 나와요.' });
+  const inp = h('input', { placeholder: '이어 하기 코드 붙여넣기', autocomplete: 'off', spellcheck: false, 'aria-label': '이어 하기 코드' }), say = (bad, t) => { msg.className = bad ? 'err' : 'note'; msg.textContent = t; }, msg = h('p', { className: 'note', role: 'status', textContent: '아이디가 없으면 전에 쓰던 기기의 설정에서 "아이디 만들기"를 눌러 보세요. 코드도 거기에 있어요.' });
   const ok = ib('door', '들어가기', { className: 'main' });
-  open('이어 하기', [h('p', { textContent: '이미 만든 캐릭터로 이 기기에서 이어서 출근해요.' }), h('form', { className: 'line', onsubmit: async (e) => { e.preventDefault(); const c = inp.value.trim(); if (!c) { say(true, '코드를 먼저 붙여 넣어 주세요.'); inp.focus(); return; } ok.disabled = true; say(false, '사원 명부를 확인하는 중이에요.'); try { await go(c); } catch (x) { say(true, x.message); } finally { ok.disabled = false; } } }, inp, ok), msg]);
-}
-function moveDevice(G) {
-  open('다른 기기에서 이어 하기', [h('ol', { className: 'steps' }, h('li', { textContent: '아래 단추로 코드를 복사해요.' }), h('li', { textContent: '새 기기의 첫 화면에서 "이미 다니는 사원이에요"나 "다른 기기에서 이어 하기"를 눌러요.' }), h('li', { textContent: '코드를 붙여 넣고 들어가요.' })), h('p', { className: 'warn' }, icon('lock'), h('span', { textContent: '코드를 아는 사람은 내 캐릭터로 들어올 수 있어요. 다른 사람에게 보내지 마세요.' })), note('명함첩은 기기마다 따로 저장돼요.'), foot(ib('copy', '코드 복사', { className: 'main', onclick: async () => { if (await copyText(G.net.token)) { close(); toast('코드를 복사했어요.'); } else toast('복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); } }))]);
+  open('이어 하기 코드', [h('p', { textContent: '이미 만든 캐릭터로 이 기기에서 이어서 출근해요.' }), h('form', { className: 'line', onsubmit: async (e) => { e.preventDefault(); const c = inp.value.trim(); if (!c) { say(true, '코드를 먼저 붙여 넣어 주세요.'); inp.focus(); return; } ok.disabled = true; say(false, '사원 명부를 확인하는 중이에요.'); try { await go(c); } catch (x) { say(true, x.message); } finally { ok.disabled = false; } } }, inp, ok), msg]);
 }
 const loadPic = (url) => (url ? new Promise((ok) => picture(url).on((e) => ok(e.img))) : null);
 const longDate = (s) => { const [y, m, d] = String(s || '').split(/\D+/).map(Number); return d ? `${y}년 ${m}월 ${d}일 ${'일월화수목금토'[new Date(y, m - 1, d).getDay()]}요일` : s || ''; };
 const span = (min) => { const m = Math.max(0, Math.round(+min || 0)), hr = Math.floor(m / 60); return [hr && `${hr}시간`, (m % 60 || !hr) && `${m % 60}분`].filter(Boolean).join(' '); };
 export async function pass(G) {
   use(G); const p = G.me.prof, c = await wait('내 출입증', '출입증을 뽑는 중이에요', async () => { const [photo] = await Promise.all([loadPic(paperUrl(p, 'photo')), studio.ready()]); return studio.renderPass(p, figure(G.me.avatar), { deptName: DEPTS[p.dept], serial: serial(p), issuedAt: new Date(), night: G.night, photo }); }, { wide: true, sound: 'card_swish' }); if (!c) return; c.className = 'shot';
-  open('내 출입증', [desk(c), links(paperUrl(p, 'card') && ['pass', '올린 사원증 보기', () => idCard(p, () => pass(G))], ['edit', '캐릭터나 정보 고치기', () => { close(); G.edit(); }], !G.net.solo && ['phone', '다른 기기에서 이어 하기', () => moveDevice(G)], ['exit', '퇴사하기', () => quit(G)]), tweetRow(G, { get: () => c, kind: 'pass', text: () => `사장컴퍼니 온라인 사옥에 출근했습니다.\n${signed(p)}` })], { wide: true, sound: null });
+  open('내 출입증', [desk(c), links(paperUrl(p, 'card') && ['pass', '올린 사원증 보기', () => idCard(p, () => pass(G))], ['edit', '캐릭터나 정보 고치기', () => { close(); G.edit(); }], !G.net.solo && ['lock', accountLabel(), () => account(G)], ['exit', '퇴사하기', () => quit(G)]), tweetRow(G, { get: () => c, kind: 'pass', text: () => `사장컴퍼니 온라인 사옥에 출근했습니다.\n${signed(p)}` })], { wide: true, sound: null });
 }
 export function quit(G) {
   use(G); const solo = G.net.solo;
@@ -254,7 +252,7 @@ export function settings(G) {
     h('section', { className: 'group' }, h('h3', { textContent: '소리' }), range('master', '전체', 0, 1, 0.05, pct), range('sfx', '효과음', 0, 1, 0.05, pct), range('ambient', '주변 소리', 0, 1, 0.05, pct), range('music', '음악', 0, 1, 0.05, pct)),
     h('section', { className: 'group' }, h('h3', { textContent: '조작' }), range('sensFps', '1인칭 마우스 감도', 0.2, 3, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertY', '1인칭 위아래 반대로', '마우스를 위로 움직이면 아래를 봐요.'), range('sens', '끌어서 볼 때 감도', 0.2, 2.5, 0.1, (v) => `${(+v).toFixed(1)}배`), check('invertDrag', '끄는 방향 반대로', '3인칭이나 터치로 끌어서 볼 때만 바뀌어요.'), check('shake', '카메라 흔들림', '걸을 때 화면이 살짝 흔들려요. 어지러우면 꺼 주세요.')),
     h('section', { className: 'group' }, h('h3', { textContent: '화면' }), h('div', { className: 'field' }, '그래픽 품질', seg([['lite', '아주 낮음'], ['low', '낮음'], ['mid', '보통'], ['high', '높음']], val('quality'), (v) => G.setSetting('quality', v), '그래픽 품질')), check('real', '실감 그래픽', '부드러운 그림자와 창으로 드는 햇빛이 보여요. 보통부터는 바닥 반사와 빛 번짐도 켜져요.'), h('div', { className: 'field' }, '낮과 밤', seg([['auto', '시간에 맞춤'], ['day', '낮'], ['night', '밤']], val('theme'), (v) => G.setSetting('theme', v), '낮과 밤'))),
-    links(['keys', '조작법 보기', () => keys(G)], G.hidden?.size && ['view1', `가린 사원 ${G.hidden.size}명 다시 보이기`, () => { G.unhideAll(); close(); }])], { kind: 'set' });
+    links(!G.net?.solo && ['lock', accountLabel(), () => account(G)], ['keys', '조작법 보기', () => keys(G)], G.hidden?.size && ['view1', `가린 사원 ${G.hidden.size}명 다시 보이기`, () => { G.unhideAll(); close(); }])], { kind: 'set' });
 }
 
 /* ── 조작법 ── */

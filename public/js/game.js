@@ -38,6 +38,7 @@ import { createBoards } from './boards.js';
 import { hydrate } from './icons.js';
 import { newFrame, setSharp } from './avatar.js';
 import { again, isAgain, setupGate } from './gate.js';
+import { account, login } from './login.js';
 import { createPhone } from './phone/phone.js';
 import { createPosts } from './posts.js';
 import { createPc } from './pc.js';
@@ -391,7 +392,7 @@ net.on('hold', (m) => { if (m.id === me.id) return IA.got(m.i, m.u); const e = P
 for (const [k, f] of Object.entries(IA.on)) net.on(k, f);
 net.on('profile', ({ p }) => { if (p.id === me.id) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); return; } const e = P(p.id); if (e) { Object.assign(e.prof, p); e.actor?.avatar.update(e.prof); refreshPeople(); } });
 net.on('give', (m) => { if (hidden.has(m.from)) return; G.met(m.p); const isNew = daily.keepCard(m.p), had = given.has(m.from); audio.play('card_swish'); hud.log('', `${m.p.name} 사원의 명함을 받았어요`, true, { id: m.from, prof: m.p }); hud.toast(isNew ? `${m.p.name} 사원의 명함을 명함첩에 넣었어요.` : `${m.p.name} 사원이 새 명함을 건넸어요.`); if (P(m.from) && !had) { given.add(m.from); hud.banner(`${m.p.name} 사원에게 내 명함도 건넬까요?`, [{ text: '건네기', onClick: () => G.offer(m.from, 'card') }, { text: '나중에', onClick() {} }]); } });
-net.on('error', (m) => { if (m.code === 'seat') { const s = me.seat; if (s) { stand(true); const e = [...people.values()].find((q) => q.f === me.f && q.s === s.n); if (e || !busySeat.has(s.n)) { busySeat.add(s.n); setTimeout(() => busySeat.delete(s.n), 1500); sit(s); } } return; } if (m.code === 'auth') { net.close(); store.set({ token: null, profile: null }); net.token = null; leaveWorld(); if (!lobby.open()) entry.open(null); } else if (['banned', 'full', 'rate'].includes(m.code)) { net.stop = m.code !== 'rate'; hud.banner(m.message); } hud.toast(m.message); });
+net.on('error', (m) => { if (m.code === 'seat') { const s = me.seat; if (s) { stand(true); const e = [...people.values()].find((q) => q.f === me.f && q.s === s.n); if (e || !busySeat.has(s.n)) { busySeat.add(s.n); setTimeout(() => busySeat.delete(s.n), 1500); sit(s); } } return; } if (m.code === 'auth') { const s = store.get(); if (s.token && s.token !== net.token) { net.token = s.token; return connect(); } net.close(); if (!s.login) store.set({ token: null, profile: null }); net.token = null; leaveWorld(); if (!lobby.open()) entry.open(null); else if (s.login) { lobby.say('이 기기는 로그아웃됐어요.'); return logIn({ id: s.login, text: OUT }); } } else if (['banned', 'full', 'rate'].includes(m.code)) { net.stop = m.code !== 'rate'; hud.banner(m.message); } hud.toast(m.message); });
 net.on('down', () => { hud.banner('연결이 끊겨서 다시 잇고 있어요.'); refreshPeople(); });
 net.on('kick', (m) => { kicked = true; hud.banner(m.message, [{ text: '여기서 다시 들어가기', onClick: () => { kicked = false; connect(); } }]); });
 const busySeat = new Set(), taken0 = IA.taken; IA.taken = (n) => busySeat.has(n) || taken0(n);
@@ -402,8 +403,10 @@ function leaveWorld() { paused = true; G.lens?.off(); phone.reset(); G.posts.res
 function enter(profile, first) {
   store.pin(); me.prof = profile; me.id = profile.id; me.actor?.dispose(); me.actor = new Actor(scene, profile); me.avatar = me.actor.avatar; IA.setHand(me, null); me.seat = null; me.pose = null; if (me.f !== '1F' || !fl) useFloor('1F');
   const [x] = fl.start; me.pos.set(x + (Math.random() * 2 - 1) * 1.2, 0, fl.d / 2 + 1.9 + Math.random() * 0.8); me.vel.set(0, 0, 0); yaw = 0; pitch = -0.08; me.heading = Math.PI; tapped = false; paused = false; room = undefined; snapCam(); daily.today(); hud.show(true); hud.setView(view); IA.enter(); planJobs(); refreshPeople(); lifts.reset();
-  if (!net.solo) connect(); if (!lobby.on) grab(); if (first) { setTimeout(() => me.prof === profile && ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
+  if (!net.solo) connect(); if (!first) tellId(profile); if (!lobby.on) grab(); if (first) { setTimeout(() => me.prof === profile && ui.keys(G), 900); } if (soft && renderer) setTimeout(() => hud.banner('크롬의 그래픽 가속이 꺼져 있어 가볍게 그리고 있어요. 크롬 설정의 시스템에서 그래픽 가속 사용을 켜고 다시 시작하면 훨씬 부드러워요.', [], 15000), 7500); if (!renderer) hud.banner(hurt.n ? '크롬이 3D를 잠깐 막아 두었어요. 크롬을 완전히 껐다 켠 뒤 다시 들어와 주세요.' : '이 브라우저에서는 3D 화면을 켤 수 없어요. 크롬이나 사파리 최신 버전에서 다시 열어 주세요.');
 }
+// 아이디 없이 다니던 사원에게 사원증마다 한 번만 알린다
+function tellId(profile) { if (net.solo || store.get().login || store.get().askedId) return; setTimeout(() => { if (me.prof !== profile || net.solo || store.get().login || !$('#banner').hidden) return; store.set({ askedId: 1 }); hud.banner('아이디를 만들어 두면 다른 기기에서도 아이디와 비밀번호로 들어올 수 있어요.', [{ text: '만들기', onClick: () => { release(); ui.use(G); account(G); } }, { text: '나중에' }]); }, 15000); }
 // 1인칭이면 마우스를 붙잡는다. 방금(age ms 전) 누른 것이 있으면 그 손짓으로 바로, 아니면 클릭해 달라고 알려 준다
 function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && aim.ask())) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); }
 // 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
@@ -422,23 +425,26 @@ setInterval(() => { if (me.prof && !document.hidden) daily.bump('minutes'); }, 6
 // 이 브라우저에 사원증이 있으면 사원증 화면부터 보여 주고, 고르는 동안 뒤에서 서버를 확인하고 1층을 짓는다
 let served = false, opened3d; const world = new Promise((ok) => { opened3d = ok; });
 const lobby = setupGate({ sfx: G.sfx, unlock: () => audio.unlock(), ready: () => !!G.booted && ready('1F'), async world() { await world; while (!ready('1F')) await new Promise((ok) => setTimeout(ok, 60)); }, recall,
-  enter(p) { enter(p, false); paused = true; }, opened(age) { paused = false; grab(age); }, resume: takeOver, // 문이 다 열릴 때까지 정문의 자동문과 출근 기록은 기다린다
+  enter(p) { enter(p, false); paused = true; }, opened(age) { paused = false; grab(age); }, login: () => logIn(), // 문이 다 열릴 때까지 정문의 자동문과 출근 기록은 기다린다
   async register(back) { await hired; net.solo = !served; net.token = null; hidden.clear(); store.fresh(); entry.open(null, null, back ? () => lobby.open() : null); } });
 // 고른 사원증의 사원. 서버 없이 만든 사원은 서버가 있어도 혼자 보기로 들어간다. 토큰은 사원증마다 다르고, 바꿀 때마다 그 사원증의 것으로 갈아 끼운다
 async function recall() {
   await hired; const s = store.get(), p = s.profile; net.token = s.token || null; net.solo = !served || p.id === 'me'; hidden.clear(); for (const i of s.hidden || []) hidden.add(i); daily.forget(); if (p.id === 'me') return withSprites(p);
   if (!served) { net.solo = false; await net.probe(); if (net.solo) throw new Error('서버에 연결하지 못했어요. 잠시 뒤에 다시 찍어 주세요.'); return again(); }
-  try { return (await net.api('/api/me')).profile; } catch (x) { throw x.status === 401 ? new Error('더는 쓸 수 없는 사원증이에요. 퇴사했거나 지워진 사원이에요.') : x; }
+  try { const r = await net.api('/api/me'); store.set({ login: r.login || '' }); return r.profile; } catch (x) { if (x.status === 401 && s.login) { setTimeout(() => logIn({ id: s.login, text: OUT })); throw new Error('이 기기는 로그아웃됐어요.'); } throw x.status === 401 ? new Error('더는 쓸 수 없는 사원증이에요. 퇴사했거나 지워진 사원이에요.') : x; }
 }
-// 이어 하기 코드로 들어온 사원도 사원증 한 장이 된다. 이미 있는 사원이면 그 사원증을 쓴다
-function takeOver() {
-  ui.resume(async (code) => {
-    await hired; const was = net.token; net.token = code; let profile; try { ({ profile } = await net.api('/api/me')); } catch (x) { net.token = was; throw x.status === 401 ? new Error('맞는 코드가 아니에요. 다시 확인해 주세요.') : x; }
-    const old = store.list().find((c) => c.profile.id === profile.id); if (!(old ? store.use(old.id) : store.fresh())) throw new Error('이 브라우저의 저장 공간이 모자라 사원증을 넣지 못했어요.'); store.set({ token: code, profile, seen: Date.now() }); ui.close(); entry.close(); lobby.open(); hud.toast(`${profile.name} 사원증을 넣었어요.`);
-  });
+// 로그인하거나 이어 하기 코드로 들어온 사원도 사원증 한 장이 된다. 이미 있는 사원이면 그 사원증을 쓴다
+const OUT = '이 기기는 로그아웃됐어요. 비밀번호를 치면 다시 들어가요.';
+function adopt({ token, profile, login = '' }) {
+  const old = store.list().find((c) => c.profile.id === profile.id); if (!(old ? store.use(old.id) : store.fresh())) throw new Error('이 브라우저의 저장 공간이 모자라 사원증을 넣지 못했어요.'); store.set({ token, profile, login, seen: Date.now() }); net.token = token; ui.close(); entry.close(); lobby.open();
+}
+function logIn(o) { ui.use(G); login(async (id, pw) => { await hired; if (!served) throw new Error('서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.'); adopt(await net.api('/api/login', { method: 'POST', body: { id, pw } })); lobby.tap(store.card); }, { byCode: takeCode, ...o }); }
+async function takeCode(code) {
+    await hired; const was = net.token; net.token = code; let profile, login; try { ({ profile, login } = await net.api('/api/me')); } catch (x) { net.token = was; throw x.status === 401 ? new Error('맞는 코드가 아니에요. 다시 확인해 주세요.') : x; }
+    adopt({ token: code, profile, login }); hud.toast(`${profile.name} 사원증을 넣었어요.`);
 }
 setupInApp(); const straight = isAgain() || hurt.on; theme(true); if (!straight) lobby.open(); const waited = lobby.on;
-let entry = null; const hired = net.probe().then((cfg) => { served = !net.solo; if (served) tuneClock(); lobby.served(served); entry = setupEntry({ net, needCode: cfg.needCode, onResume: takeOver,
+let entry = null; const hired = net.probe().then((cfg) => { served = !net.solo; if (served) tuneClock(); lobby.served(served); entry = setupEntry({ net, needCode: cfg.needCode, onLogin: () => logIn(),
   async onDone(res, edited) { if (res.token) net.token = res.token; audio.unlock(); if (edited && me.prof) { Object.assign(me.prof, res.profile); if (res.profile.src) me.prof.src = res.profile.src; me.actor.avatar.update(me.prof); refreshPeople(); hud.toast('출입증을 새로 뽑았어요.'); return; } if (!G.booted) { const b = $('#boot'); if (b) b.hidden = false; await world; } daily.forget(); enter(res.profile, true); } }); });
 await hired; logo = await logoReady; const boot = $('#bootMsg'); prepare('1F'); { let n = 0; await new Promise((ok) => { const go = () => { work(24); if (boot) boot.textContent = `사옥 문을 여는 중이에요${'.'.repeat(n++ / 6 % 4 | 0)}`; ready('1F') ? ok() : setTimeout(go, 0); }; go(); }); }
 useFloor('1F'); audio.setVolume(settings); applyQuality(); setView.silent = true; resize();

@@ -62,6 +62,11 @@
 .cells option{background:var(--paper);color:var(--ink)}
 .cells .seg{width:100%}
 .at span{color:var(--soft);padding-left:4px;font-weight:650}
+#idBox{margin-top:30px;padding-top:22px;border-top:1px solid var(--hair)}
+#idBox h2{font:900 18px/1.4 var(--serif)}
+#idBox .note{margin-top:4px}
+#idBox .cells{margin-top:16px}
+#idBox .eye{right:-4px}
 #goPics{min-height:50px;margin-top:28px;padding-inline:20px 14px}
 #goPics .ic{width:18px;height:18px}
 #pane-info .fine{margin-top:24px;padding-top:18px;border-top:1px solid var(--hair)}

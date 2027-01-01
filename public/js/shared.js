@@ -55,6 +55,20 @@ export const LIMITS = { name: 12, motto: 30, chat: 80, thing: 12, no: 16, note: 
 export const POSTS = { page: 20, keep: 200, mine: 30, gap: 20_000, day: 10 };
 export const eul = (w) => w + (((w.charCodeAt(w.length - 1) - 0xac00) % 28) ? '을' : '를');
 export const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
+// 로그인 아이디. 명함에 적는 X 아이디와 다르고 남에게 보이지 않는다
+export const LOGIN_RE = /^[a-z0-9_]{4,20}$/;
+export const PASS = { min: 8, max: 64 };
+const RUNS = ['01234567890', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'], EASY = /^(pass(word|w0rd)|p@ssw0rd|passw0rd|qwer(ty)?|asdf|zxcv|abcd?|1q2w3e4r(5t)?|1qaz2wsx|q1w2e3r4|iloveyou|sajang(company)?|사장컴퍼니|admin|test)$/;
+// 비밀번호로 쓸 수 없는 까닭. 괜찮으면 빈 글. 화면과 서버가 같이 본다
+export function passProblem(pw, id = '') {
+  const n = typeof pw === 'string' ? Array.from(pw).length : 0;
+  if (n < PASS.min) return `비밀번호는 ${PASS.min}글자 이상으로 해 주세요.`;
+  if (n > PASS.max) return `비밀번호는 ${PASS.max}글자까지예요.`;
+  const low = pw.toLowerCase(), word = low.replace(/[^a-z가-힣@]*$/, ''), run = (s) => s.length > 3 && RUNS.some((r) => r.includes(s) || [...r].reverse().join('').includes(s)), rest = low.slice(word.length).replace(/[^0-9]/g, '');
+  if (id && low.includes(id)) return '비밀번호에 아이디를 넣지 말아 주세요.';
+  if (new Set(low).size < 4 || run(low) || EASY.test(low) || ((EASY.test(word) || run(word)) && (!rest || run(rest) || rest.length < 5))) return '너무 쉬운 비밀번호예요. 다른 것으로 해 주세요.';
+  return '';
+}
 export const canEnter = (rank, floor) =>
   rank === 'staff' ? OPEN_FLOORS.includes(floor) : floor === '1F';
 

@@ -1,6 +1,6 @@
 // 사원증 화면: 두 번째 방문부터 이 브라우저에 있는 사원증을 골라 찍고 들어간다. 그동안 뒤에서는 3D 사옥을 짓는다.
 // 차례: 고른다 → 사원증이 리더기로 간다 → 불이 켜진다 → 문 두 짝이 열리고 진짜 3D 정문이 보인다
-import { store } from './net.js';
+import { signOut, store } from './net.js';
 import * as db from './localdb.js';
 import { clear as clearPhotos } from './phone/photos.js';
 import { Avatar } from './avatar.js';
@@ -16,11 +16,11 @@ const T = { fly: 440, read: 420, still: 550, doors: 860 };
 export function again() { try { sessionStorage.setItem(STRAIGHT, store.card); } catch {} location.reload(); return never(); }
 export function isAgain() { try { const v = sessionStorage.getItem(STRAIGHT); sessionStorage.removeItem(STRAIGHT); return !!v && v === store.card; } catch { return false; } }
 
-/* host: { recall() 고른 사원을 불러온다, enter(사원) 닫힌 문 뒤에서 사옥에 세운다, opened(찍은 뒤 지난 시간), ready() 3D가 다 됐나, world() 다 될 때까지, register(돌아갈 곳이 있나), resume(), sfx(이름), unlock() } */
+/* host: { recall() 고른 사원을 불러온다, enter(사원) 닫힌 문 뒤에서 사옥에 세운다, opened(찍은 뒤 지난 시간), ready() 3D가 다 됐나, world() 다 될 때까지, register(돌아갈 곳이 있나), login(), sfx(이름), unlock() } */
 export function setupGate(host) {
   const root = $('#gate'), list = $('#gCards'), reader = $('#gReader'), sayEl = $('#gSay'), go = $('#gGo'), more = $('#gMore'), out = $('#gOut'), still = matchMedia('(prefers-reduced-motion: reduce)');
   let cards = [], items = new Map(), busy = false, taking = false, skipped = false, wake = null, t0 = 0, stage = '사옥을 짓고 있어요', waiting = false, online = false, turn = 0;
-  const api = { on: false, shut: false, hold: '', open, pass: () => pick(cards[0]?.id, true), served(on) { online = on; more.hidden = !on; for (const i of items.values()) i.tag(); }, stage(text) { stage = text; if (waiting) say(`확인했어요. ${stage}`); } };
+  const api = { on: false, shut: false, hold: '', open, pass: () => pick(cards[0]?.id, true), tap: (id) => pick(id), say: (text) => say(text, 'bad'), served(on) { online = on; more.hidden = !on; for (const i of items.values()) i.tag(); }, stage(text) { stage = text; if (waiting) say(`확인했어요. ${stage}`); } };
   const say = (text, lamp = '') => { sayEl.textContent = text; reader.dataset.lamp = lamp; };
   const ask = () => say(taking ? '뺄 사원증을 골라 주세요' : cards.length > 1 ? '출근할 사원증을 골라 주세요' : '사원증을 찍어 주세요');
   const wait = (ms) => (skipped ? Promise.resolve() : new Promise((ok) => { const id = setTimeout(done, ms); function done() { clearTimeout(id); wake = null; ok(); } wake = done; })), frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
@@ -70,21 +70,22 @@ export function setupGate(host) {
     hide(); host.opened(performance.now() - t0);
   }
 
-  /* 빼기: 서버의 사원은 그대로 두고 이 브라우저에서만 잊는다. 서버 없이 만든 사원은 여기에만 있으므로 정말로 사라진다 */
+  /* 빼기: 서버의 사원은 그대로 두고 이 브라우저에서만 잊는다. 로그인한 기기면 로그아웃이다. 서버 없이 만든 사원은 여기에만 있으므로 정말로 사라진다 */
   function remove(c) {
-    const n = c.profile.name, solo = c.profile.id === 'me', para = (textContent, className = '') => h('p', { className, textContent });
+    const n = c.profile.name, solo = c.profile.id === 'me', id = c.login, para = (textContent, className = '') => h('p', { className, textContent });
     const copy = async () => { toast(await copyText(c.token) ? '코드를 복사했어요. 다른 사람에게 보내지 마세요.' : '복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.'); };
-    const yes = async (e) => { e.currentTarget.disabled = true; store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
+    const yes = async (e) => { e.currentTarget.disabled = true; if (c.token) signOut(c.token); store.drop(c.id); if (solo) await db.clearSprites(c.id); await clearPhotos(c.id); closeDlg(); if (open()) toast(`${n} 사원증을 뺐어요.`); else { hide(); host.register(false); } };
     openDlg('사원증 빼기', [
       para(solo ? `${n} 사원은 이 브라우저에만 저장돼 있어요. 빼면 캐릭터와 올린 그림, 근무일지, 명함첩, 사진첩이 모두 사라지고 되돌릴 수 없어요.` : `${n} 사원증을 이 브라우저에서만 빼요. 퇴사가 아니라서 캐릭터와 올린 그림은 서버에 그대로 있어요.`, 'lead'),
-      !solo && para('다시 출근하려면 이어 하기 코드가 있어야 해요. 코드를 잃어버리면 이 사원으로 다시 들어올 수 없으니 먼저 복사해 두세요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.', 'note'),
-      !solo && h('div', { className: 'row' }, h('button', { type: 'button', onclick: copy }, icon('copy'), '이어 하기 코드 복사')),
-      h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', textContent: '그대로 두기', onclick: closeDlg }), h('button', { type: 'button', textContent: solo ? '모두 지우고 빼기' : '이 브라우저에서 빼기', onclick: yes }))], { close: () => { if (api.on && !busy) focus(c.id); } });
+      id && para(`다시 출근할 때는 ${id} 아이디와 비밀번호로 로그인하면 돼요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.`, 'note'),
+      !solo && !id && para('다시 출근하려면 이어 하기 코드가 있어야 해요. 코드를 잃어버리면 이 사원으로 다시 들어올 수 없으니 먼저 복사해 두세요. 근무일지와 명함첩, 사진첩은 이 브라우저에만 있어서 함께 사라져요.', 'note'),
+      !solo && !id && h('div', { className: 'row' }, h('button', { type: 'button', onclick: copy }, icon('copy'), '이어 하기 코드 복사')),
+      h('div', { className: 'row foot' }, h('button', { type: 'button', className: 'main', textContent: '그대로 두기', onclick: closeDlg }), h('button', { type: 'button', textContent: solo ? '모두 지우고 빼기' : id ? '로그아웃하고 빼기' : '이 브라우저에서 빼기', onclick: yes }))], { close: () => { if (api.on && !busy) focus(c.id); } });
   }
 
   go.addEventListener('click', () => pick(cards[0]?.id));
   out.addEventListener('click', () => { if (busy) return; if (cards.length === 1) return remove(cards[0]); taking = !taking; mode(); });
-  $('#gNew').addEventListener('click', () => { if (busy) return; hide(); host.register(true); }); more.addEventListener('click', () => { if (!busy) host.resume(); });
+  $('#gNew').addEventListener('click', () => { if (busy) return; hide(); host.register(true); }); more.addEventListener('click', () => { if (!busy) host.login(); });
   /* 움직이는 동안 아무 데나 누르거나 아무 키나 치면 건너뛴다. 그 키가 게임에 들어가지 않게 여기서 멈춘다 */
   root.addEventListener('pointerdown', () => { if (busy) skip(); });
   addEventListener('keydown', (e) => {

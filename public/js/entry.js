@@ -1,5 +1,5 @@
 // 입사 신청서: 처음 들어올 때와 내용을 고칠 때 같이 쓴다
-import { DEPTS, GENS, HANDLE_RE, NO_RE, PAPERS, SPRITES, THINGS, THING_KINDS } from './shared.js';
+import { DEPTS, GENS, HANDLE_RE, NO_RE, PAPERS, SPRITES, THINGS, THING_KINDS, passProblem } from './shared.js';
 import { dirOf, guessDir, setDir } from './rear.js';
 import { LOOK_PARTS, defaultLook, randomLook, cleanLook, drawDoll } from './doll.js';
 import { Avatar } from './avatar.js';
@@ -8,6 +8,7 @@ import { drawFit, h, profileForm, seg, thingForm, toast } from './ui.js';
 import * as studio from './studio.js';
 import * as db from './localdb.js';
 import { icon } from './icons.js';
+import { eye, idProblem } from './login.js';
 const $ = (s) => document.querySelector(s), mk = (w, ht) => { const c = document.createElement('canvas'); c.width = w; c.height = ht; return c; };
 const STATES = Object.keys(SPRITES), still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -61,7 +62,7 @@ const isPic = (f) => /^image\/(png|jpeg|webp)$/.test(f.type) || (!f.type && /\.(
 const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 const asData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('그림을 저장하지 못했어요.')); r.readAsDataURL(blob); });
 
-export function setupEntry({ net, needCode, onDone, onResume }) {
+export function setupEntry({ net, needCode, onDone, onLogin }) {
   const root = $('#entry'), form = $('#entryForm'), file = $('#file'), F = form.elements;
   let edit = null, back = null, joined = null, look = defaultLook(), group = 'face', tab = 'info', pose = 'idle', sel = 'idle', target = null, busy = false, finished = [], openId = 0;
   const pics = new Map(); // 새로 올린 그림 {raw, alpha, mode, tol, zoom, py, c, b, solid}
@@ -258,6 +259,8 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     if (!name) return bad('name', '이름을 적어 주세요.'); if (handle && !HANDLE_RE.test(handle)) return bad('handle', 'X 아이디는 영문, 숫자, 밑줄만 쓸 수 있어요.');
     const no = val('no').trim().toUpperCase(); F.no.value = no; if (no && !NO_RE.test(no)) return bad('no', '사번은 SC-05-002처럼 영문과 숫자를 줄표로 이어 적어 주세요.');
     if (!$('#codeRow').hidden && !val('code').trim()) return bad('code', '입장 코드를 적어 주세요.');
+    const lid = val('lid').trim().toLowerCase(), lpw = val('lpw'), own = !$('#idBox').hidden && !!(lid || lpw);
+    if (own) { const a = lid ? idProblem(lid) : '아이디도 적어 주세요. 로그인을 나중에 만들려면 비밀번호를 비워 주세요.', b = passProblem(lpw, lid); if (a) return bad('lid', a); if (b) return bad('lpw', b); }
     const p = { name, handle, rank, dept: rank === 'staff' ? val('dept') : 'trainee', gen: rank === 'staff' ? val('gen') : '예비', motto: val('motto').trim(), no };
     const things = Object.fromEntries(THINGS.filter((k) => exOf(k) || (edit?.sp?.[k] && !exGone.has(k))).map((k) => [k, { n: meta[k]?.n || `물건 ${THINGS.indexOf(k) + 1}`, k: THING_KINDS[meta[k]?.k] ? meta[k].k : 'thing' }]));
     const fresh = new Map([...frames].filter(([k]) => !sent.has(k))); let blobs = new Map();
@@ -269,9 +272,9 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
       keepBase(); return finish({ profile: { ...profile, src: db.asSrc(src) } });
     }
     // 물건 설명은 그 자리에 그림이 있어야 받아 준다. 새 물건은 그림을 올린 다음 한 번 더 보낸다
-    const made = edit || joined, there = (k) => (edit?.sp?.[k] && !exGone.has(k)) || sent.has(k), late = metaNew && THINGS.some((k) => blobs.has(k)), fd = profileForm({ ...p, look, things: Object.fromEntries(Object.entries(things).filter(([k]) => there(k))) }); if (made && !metaNew) fd.delete('things'); if (val('code').trim()) fd.append('code', val('code').trim());
+    const made = edit || joined, there = (k) => (edit?.sp?.[k] && !exGone.has(k)) || sent.has(k), late = metaNew && THINGS.some((k) => blobs.has(k)), fd = profileForm({ ...p, look, things: Object.fromEntries(Object.entries(things).filter(([k]) => there(k))) }); if (made && !metaNew) fd.delete('things'); if (val('code').trim()) fd.append('code', val('code').trim()); if (own && !made) { fd.append('lid', lid); fd.append('lpw', lpw); }
     prog('신청서 내는 중'); const r = await net.api(made ? '/api/me' : '/api/join', { method: made ? 'PUT' : 'POST', body: fd });
-    if (!made) { net.token = r.token; joined = r; store.set({ token: r.token, profile: r.profile }); } // 그림을 올리다 끊겨도 입사는 남는다
+    if (!made) { net.token = r.token; joined = r; store.set({ token: r.token, profile: r.profile, login: r.login || '' }); $('#idBox').hidden = true; F.lpw.value = ''; } // 그림을 올리다 끊겨도 입사는 남는다
     let profile = r.profile; const keep = (x) => { profile = x.profile; if (joined) joined.profile = profile; }; finished = [profile];
     try {
       for (const k of gone) if (kept.has(k) && !blobs.has(k)) { keep(await net.api(`/api/sprite/${k}`, { method: 'DELETE' })); kept.delete(k); gone.delete(k); }
@@ -288,7 +291,7 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
     try { await submit(); } catch (x) { err(x.message); } finally { busy = false; go.disabled = $('#entryCancel').disabled = $('#resume').disabled = false; form.classList.remove('sending'); prog(''); }
   });
   $('#entrySkip').addEventListener('click', () => { keepBase(); finish({ ...(joined ? { token: joined.token } : {}), profile: finished[0] }); });
-  $('#entryCancel').addEventListener('click', () => { const b = back; close(); b?.(); }); $('#resume').addEventListener('click', onResume);
+  $('#entryCancel').addEventListener('click', () => { const b = back; close(); b?.(); }); $('#resume').addEventListener('click', onLogin); $('#f-lpw').after(eye($('#f-lpw')));
 
   async function loadKept(p) { // 전에 올린 그림
     const id = openId, all = await Promise.all(Object.entries(p.sp || {}).map(async ([k, v]) => [k, await loadImg(p.src?.[k] || `/api/sprite/${p.id}/${k}?v=${v}`)])); if (id !== openId) return;
@@ -304,8 +307,8 @@ export function setupEntry({ net, needCode, onDone, onResume }) {
       openId++; back = goBack; ex = new Map(); exKept = new Map(); exGone = new Set(); meta = structuredClone(profile?.things || {}); metaNew = false; peek = aim = null; editThing(null); $('#thingBox').open = false; edit = profile || null; joined = null; look = cleanLook(edit?.look || defaultLook()); pics.clear(); kept = new Map(); gone = new Set(); frames = new Map(); frameBase = base = null; sent = new Set(); asking = []; sel = 'idle'; ask();
       $('#entryCancel').hidden = !edit && !back; $('#entryCancel').textContent = edit ? '그만두기' : '사원증 화면으로'; $('#resume').hidden = !!edit || !!back || net.solo; $('#entryLead').hidden = !!edit; $('#entryTitle').textContent = edit ? '사원 정보 고치기' : '입사 신청서'; $('#entryGo').textContent = edit ? '고쳐서 내기' : '입사하기'; $('#entrySkip').hidden = true; err(''); prog('');
       if (edit) { for (const k of ['name', 'handle', 'motto', 'no']) F[k].value = edit[k] || ''; form.querySelector(`[name=rank][value=${edit.rank === 'trainee' ? 'trainee' : 'staff'}]`).checked = true; if (edit.rank !== 'trainee') { F.dept.value = edit.dept; F.gen.value = edit.gen; } F.code.value = ''; }
-      else { for (const k of ['name', 'handle', 'motto', 'no', 'code']) F[k].value = ''; form.querySelector('[name=rank][value=staff]').checked = true; F.dept.value = 'creative'; F.gen.value = '5기'; } // 앞 사원의 정보가 남지 않게
-      sync(); setTab(at || (edit ? 'pics' : 'info')); $('#goPics').hidden = !!edit; setPose('idle'); feed(); if (edit) loadKept(edit);
+      else { for (const k of ['name', 'handle', 'motto', 'no', 'code', 'lid', 'lpw']) F[k].value = ''; form.querySelector('[name=rank][value=staff]').checked = true; F.dept.value = 'creative'; F.gen.value = '5기'; } // 앞 사원의 정보가 남지 않게
+      $('#idBox').hidden = !!edit || net.solo; F.lpw.type = 'password'; sync(); setTab(at || (edit ? 'pics' : 'info')); $('#goPics').hidden = !!edit; setPose('idle'); feed(); if (edit) loadKept(edit);
       root.hidden = false; document.body.classList.add('entering'); const w = $('#boot'); if (w) w.hidden = true; form.classList.remove('stamped'); run(true);
     },
     close,
