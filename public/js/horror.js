@@ -110,13 +110,20 @@ function getTorchCookie() {
 
 /* ── 실사 3D 데칼: 사진 기반 부츠 핏자국, 벽면 손자국, 긁힌 낙서 ── */
 const texLoader = new THREE.TextureLoader();
-let printTex = null, dustTex = null, phantomArt = null;
+let printTex = null, handTex = null, dustTex = null, phantomArt = null;
 function getPrintTex() {
   if (printTex) return printTex;
   printTex = texLoader.load('assets/horror/blood_prints.png');
   printTex.colorSpace = THREE.SRGBColorSpace;
   printTex.anisotropy = MODE.lite ? 2 : 6;
   return printTex;
+}
+function getHandTex() {
+  if (handTex) return handTex;
+  handTex = texLoader.load('assets/horror/blood_hand.png');
+  handTex.colorSpace = THREE.SRGBColorSpace;
+  handTex.anisotropy = MODE.lite ? 2 : 6;
+  return handTex;
 }
 
 function getDustTex() {
@@ -162,6 +169,65 @@ function makeGraffiti(text) {
   g.globalCompositeOperation = 'source-over';
   graffitiCache.set(text, c);
   return c;
+}
+const graffitiTexCache = new Map();
+function getGraffitiTex(text) {
+  if (graffitiTexCache.has(text)) return graffitiTexCache.get(text);
+  const t = new THREE.CanvasTexture(makeGraffiti(text));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = MODE.lite ? 2 : 6;
+  graffitiTexCache.set(text, t);
+  return t;
+}
+
+// 벽면 손자국/낙서가 공중에 뜨지 않도록 가장 가까운 실제 실내 벽면에 납작하게 밀착시키는 좌표 계산기
+function snapToWall(curFl, rawX, rawZ, halfW = 0.25) {
+  const F = curFl?.F;
+  if (!F) return null;
+  const X = curFl.X, Z = curFl.Z;
+  const rawRm = curFl.roomAt(rawX, rawZ);
+  const sh = F.shaft?.r ? [X(F.shaft.r[0]), Z(F.shaft.r[1]), X(F.shaft.r[2]), Z(F.shaft.r[3])] : null;
+  const inShaft = (x, z) => !!sh && x > sh[0] && x < sh[2] && z > sh[1] && z < sh[3];
+  let best = null, bestScore = 12.25; // 최대 3.5m 이내 벽면에만 부착 (벽 없으면 공중에 띄우지 않음)
+  for (const [x0, y0, x1, y1, o = {}] of F.walls) {
+    if (o.hall) continue;
+    const ax = y0 === y1 ? 'x' : 'z';
+    const T = ax === 'x' ? X : Z;
+    const c = ax === 'x' ? Z(y0) : X(x0);
+    const t = o.ext ? 0.3 : 0.16;
+    const A = T(ax === 'x' ? x0 : y0), E = T(ax === 'x' ? x1 : y1);
+    const ops = (o.ops || []).map((q) => [T(q[1]), T(q[2])]).sort((p, q) => p[0] - q[0]);
+    let cur = A;
+    const spans = [];
+    for (const [oa, oe] of ops) { if (oa - cur > halfW * 2 + 0.14) spans.push([cur, oa]); cur = Math.max(cur, oe); }
+    if (E - cur > halfW * 2 + 0.14) spans.push([cur, E]);
+    for (const [sa, se] of spans) {
+      const target = ax === 'x' ? rawX : rawZ;
+      const u = Math.max(sa + halfW + 0.07, Math.min(se - halfW - 0.07, target));
+      const perp = (ax === 'x' ? rawZ : rawX) - c;
+      const sides = perp >= 0 ? [1, -1] : [-1, 1];
+      for (const sd of sides) {
+        const probeX = ax === 'x' ? u : c + sd * (t * 0.5 + 0.32);
+        const probeZ = ax === 'x' ? c + sd * (t * 0.5 + 0.32) : u;
+        if (inShaft(probeX, probeZ)) continue;
+        const rm = curFl.roomAt(probeX, probeZ);
+        if (!rm || rm.open || rm.stair) continue;
+        const wx = ax === 'x' ? u : c + sd * (t * 0.5 + 0.018);
+        const wz = ax === 'x' ? c + sd * (t * 0.5 + 0.018) : u;
+        const d2 = (wx - rawX) ** 2 + (wz - rawZ) ** 2;
+        if (d2 >= 12.25) continue;
+        // 원래 좌표가 속한 방/복도 쪽 벽면을 우선 선택
+        const sameRoom = rawRm && !rawRm.open && rm.id === rawRm.id;
+        const score = d2 + (sameRoom ? 0 : 2.2);
+        if (score < bestScore) {
+          bestScore = score;
+          const ry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
+          best = { x: wx, z: wz, ry };
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /* ── 실사 공포 이미지 에셋 지연 로드 (공포 모드 켜질 때만 1회 로드) ── */
@@ -479,35 +545,47 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     pGeo.rotateX(-Math.PI / 2);
     const pOpt = { map: getPrintTex(), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.84, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
     const pMat = MODE.lite ? new THREE.MeshLambertMaterial(pOpt) : new THREE.MeshStandardMaterial({ ...pOpt, roughness: 0.44, metalness: 0.05 });
-    let usedPrint = false;
+    const hGeo = new THREE.PlaneGeometry(0.24, 0.32);
+    const hOpt = { map: getHandTex(), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
+    const hMat = MODE.lite ? new THREE.MeshLambertMaterial(hOpt) : new THREE.MeshStandardMaterial({ ...hOpt, roughness: 0.48, metalness: 0.04 });
+    let usedPrint = false, usedHand = false;
     for (const [px, py, kind, extra] of list) {
-      const [sx, sz] = S.snap(curFl.X(px), curFl.Z(py));
-      const baseY = Math.max(0, S.base(sx, sz));
+      const rawX = curFl.X(px), rawZ = curFl.Z(py);
       if (kind === 'prints') {
+        const [sx, sz] = S.snap(rawX, rawZ);
+        const baseY = Math.max(0, S.base(sx, sz));
         const m = new THREE.Mesh(pGeo, pMat);
         m.position.set(sx, baseY + 0.004, sz);
         m.rotation.y = (extra || 0) * Math.PI / 180;
         m.renderOrder = 1;
         decorGroup.add(m);
         usedPrint = true;
-      } else if (kind === 'wall' || kind === 'hand') {
-        const b = new Billboard(scene);
-        b.u.uFade.value = 0.82;
-        b.shadow.visible = false;
-        b.userData = { x: sx, y: baseY + (kind === 'hand' ? 1.05 : 1.22), z: sz };
-        decalBills.push(b);
-        if (kind === 'hand') {
-          if (handCanvas) { b.image(handCanvas, handCanvas.height / 0.36); b.show(true); b.shadow.visible = false; }
-          else { b.show(false); loadAsset('hand', (cv) => { if (decalBills.includes(b)) { b.image(cv, cv.height / 0.36); b.show(true); b.shadow.visible = false; } }); }
-        } else {
-          const cv = makeGraffiti(extra);
-          b.image(cv, cv.height / 0.44);
-          b.show(true);
-          b.shadow.visible = false;
-        }
+      } else if (kind === 'hand') {
+        // 피 묻은 손자국: 공중 부유 Billboard 제거 → 가장 가까운 실제 벽면(몰딩 위)에 납작하게 밀착
+        const w = snapToWall(curFl, rawX, rawZ, 0.16);
+        if (!w) continue;
+        const m = new THREE.Mesh(hGeo, hMat);
+        m.position.set(w.x, 1.48 + (hash2(px, py) - 0.5) * 0.22, w.z);
+        m.rotation.y = w.ry;
+        m.rotation.z = (hash2(py, px) - 0.5) * 0.24;
+        m.renderOrder = 2;
+        decorGroup.add(m);
+        usedHand = true;
+      } else if (kind === 'wall') {
+        // 벽면 혈흔 낙서: 가장 가까운 실제 벽면(몰딩 위)에 납작하게 밀착
+        const w = snapToWall(curFl, rawX, rawZ, 0.48);
+        if (!w) continue;
+        const gOpt = { map: getGraffitiTex(extra), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
+        const gMat = MODE.lite ? new THREE.MeshLambertMaterial(gOpt) : new THREE.MeshStandardMaterial({ ...gOpt, roughness: 0.72, metalness: 0.02 });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.31), gMat);
+        m.position.set(w.x, 1.54 + (hash2(px, py) - 0.5) * 0.2, w.z);
+        m.rotation.y = w.ry;
+        m.renderOrder = 2;
+        decorGroup.add(m);
       }
     }
     if (!usedPrint) { pGeo.dispose(); pMat.dispose(); }
+    if (!usedHand) { hGeo.dispose(); hMat.dispose(); }
     // 3D 거미줄 + 벽 균열/곰팡이/물때 + 바닥 먼지/흩어진 낡은 서류 + 건물 재질 노후화 적용
     buildFloorDecay(decorGroup, curFl, S);
     applyBuildingAge(true, curFl);
