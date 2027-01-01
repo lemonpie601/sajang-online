@@ -41,6 +41,7 @@ import { createBoards } from './boards.js';
 import { hydrate } from './icons.js';
 import { newFrame, setSharp } from './avatar.js';
 import { again, isAgain, setupGate } from './gate.js';
+import { lensOf } from './lens.js';
 import { account, login } from './login.js';
 import { createPhone } from './phone/phone.js';
 import { createPhoneProp } from './phone/prop.js';
@@ -83,7 +84,7 @@ function lost(e) {
 canvas.addEventListener('webglcontextlost', lost);
 const DOTS = { lite: 0.9e6, low: 1.3e6, mid: 1.9e6, high: 4.2e6 }; // 품질마다 그림판에 쓰는 점의 수
 function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, { lite: 1, low: 1, mid: 1.5, high: 2 }[settings.quality], Math.sqrt(DOTS[settings.quality] / (w * h))) * fine); renderer.setSize(w, h, false); reflect.size(w, h); }
-const baseFov = () => { const p = innerWidth < innerHeight; return view === 1 ? (p ? 78 : 68) : p ? 72 : 58; };
+const lensNow = () => lensOf(view, innerWidth, innerHeight, settings.span, coarse), baseFov = () => lensNow().fov;
 let view = [1, 3].includes(saved.view) ? saved.view : 3, yaw = 0, pitch = -0.12, dist = 3.6, shownDist = 3.6; addEventListener('resize', resize);
 
 let tight = false; const R = 0.24, SEAT_DROP = 0.43; // 몸 반지름, 앉은 그림의 엉덩이 높이
@@ -95,7 +96,7 @@ const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload =
 const G = (window.SAJANG = {
   met(p) { daily.addTo('met', p.name); },
   net, settings, hidden, people, get me() { return me; }, get floor() { return me.f; }, get night() { return night; }, sfx: (n) => audio.play(n), audio,
-  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; roof = 2; tired = false; } if (k === 'quality' || k === 'real' || k === 'mirror') settings.ease = 0; store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); if (k === 'real') { gfx.apply(); resize(); dress(); } if (k === 'mirror') gfx.apply(); },
+  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; roof = 2; tired = false; } if (k === 'quality' || k === 'real' || k === 'mirror') settings.ease = 0; store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') theme(true); if (k === 'quality') applyQuality(); if (k === 'real') { gfx.apply(); resize(); dress(); } if (k === 'mirror') gfx.apply(); if (k === 'span') { camera.fov = baseFov(); camera.updateProjectionMatrix(); } },
   hold: (i) => IA.hold(i), offer: (to, kind) => IA.offer(to, kind), cheer: (to, k) => IA.cheer(to, k),
   onProfile(p) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); IA.refit(); },
   hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); },
@@ -283,8 +284,9 @@ function updateCam(dt) {
     for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = damp(e.actor.u.uFade.value, Math.hypot(e.pos.x - camera.position.x, e.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt); return;
   }
   if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
-  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
+  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
   camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
+  LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, 1);
   // 벽 뒤로 카메라가 나가지 않게 당긴다
   let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.h - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
   // 계단이나 문틈처럼 뒤에 자리가 없으면 뒤통수로 화면을 채우지 않고 잠깐 눈높이로 본다. 자리가 나면 돌아온다
@@ -337,7 +339,7 @@ let sub = false; function step(dt) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night }); music(); }
     if (tick % 6 === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
   }
-  if (me.actor) { boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis); } else orbit(dt);
+  if (me.actor) { LF.uNear.value.w = 0; boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis); } else orbit(dt);
   for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.read.update(dt, G.lens ? 2 : view); G.phProp.update(dt, G.lens ? 2 : view); G.look.update(dt); G.tv.update(); updateTags(dt); if (!paused) placeChoices(); dimmer(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); if (!(tick % 60 && behind())) { if (!sub) gfx.before(dt); draw(); }
 }
 // 책이나 서랍을 들여다보는 동안 뒤의 3D 는 멈춘 그림으로 둔다. 그래야 책장이 부드럽게 넘어간다

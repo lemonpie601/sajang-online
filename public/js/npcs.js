@@ -5,7 +5,7 @@ import { kst } from './time.js';
 import { Billboard, damp } from './actor.js';
 import { NPC_ART } from './config.js';
 const SLOT = 600_000, SPEED = 1.45, OFF = { '1F': [310, 128], '2F': [307, 133], '3F': [304, 136], RF: [305, 142], '4F': [300, 150], B1: [305, 150] };
-const imgs = new Map(); const img = (id) => { if (!imgs.has(id)) { const i = new Image(); i.src = `assets/npc/${id}.webp`; imgs.set(id, i); } return imgs.get(id); };
+const imgs = new Map(); const img = (id) => { if (!imgs.has(id)) { const i = new Image(); i.crossOrigin = 'anonymous'; i.src = `assets/npc/${id}.webp`; imgs.set(id, i); } return imgs.get(id); };
 export function npcLines(n, now) { const k = kst(now), l = []; if (k.md === n.birth) l.push(...n.bday); if (k.night && n.late.length) l.push(...n.late); return [...l, ...n.lines]; }
 export function npcMutter(n, i, now) { const p = now + i * 6700, k = Math.floor(p / 50_000); if (p % 50_000 > 5000) return null; const l = npcLines(n, now); return l[hash(k * 13 + i) % l.length]; }
 // 10분마다 누가 어디 있을지 정한다. 한 층에 몰리거나 서로 붙어 서지 않게 순서대로 고른다

@@ -31,14 +31,14 @@ const KINDS = {
   // 비치는 것
   glass: { glass: 0.1 }, glassDark: { glass: 0.5 }, frost: { glass: 0.72 },
   // 잎
-  leafBig: { leaf: 1 }, leafBush: { leaf: 1 }, leafTree: { leaf: 1 }, leafGrass: { leaf: 1 }, leafFlower: { leaf: 1 },
+  stem: { thin: 1, r: 0.55 }, leafBig: { leaf: 1 }, leafBush: { leaf: 1 }, leafTree: { leaf: 1 }, leafGrass: { leaf: 1 }, leafFlower: { leaf: 1 },
 };
 // rgb = 전등 빛의 제곱근, a = 주변광 배율(불 끈 방은 낮다).
 // 층마다 미리 계산한 '조명 지도'. 위에서 본 평면에 전등 빛을 벽에 막히게 칠해 두고, 모든 재질이 제 자리의 빛을 읽는다.
 // 빛 번짐을 그릴 때만 1. 스스로 빛나는 재질이 투명도 자리에 제 밝기를 적는다 (fx.js)
 export const GLOW = { value: 0 };
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
-export const LF = { uLF: { value: blank }, uLFr: { value: new THREE.Vector4(0, 0, 1, 1) }, uLFk: { value: 1 }, uLFh: { value: 3 }, uSunD: { value: blank }, uSunM: { value: new THREE.Matrix4() }, uSunC: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uFl: { value: blank }, uFlB: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlK: { value: 0 } };
+export const LF = { uLF: { value: blank }, uLFr: { value: new THREE.Vector4(0, 0, 1, 1) }, uLFk: { value: 1 }, uLFh: { value: 3 }, uSunD: { value: blank }, uSunM: { value: new THREE.Matrix4() }, uSunC: { value: new THREE.Vector3() }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uFl: { value: blank }, uFlB: { value: new THREE.Vector4(0, 0, 1, 1) }, uFlK: { value: 0 }, uNear: { value: new THREE.Vector4() } }; // uNear: 3인칭에서 보는 사람의 가슴 자리와 켬(w)
 Object.defineProperty(LF, 'none', { value: blank });
 // 창으로 드는 햇빛이 이 자리에 닿는 만큼 (world/shade.js). 여러 군데를 재서 가장자리를 부드럽게 한다
 export const SUN = `uniform sampler2D uSunD; uniform mat4 uSunM; uniform vec3 uSunC; uniform vec3 uSunV;
@@ -49,7 +49,9 @@ export function patchLight(m, even, floor) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LF); s.vertexShader = 'varying vec3 vWp; varying vec3 vWn;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal);');
     let f = (floor ? '' : sunTaps() + SUN + 'uniform sampler2D uFl; uniform vec4 uFlB; uniform float uFlK;\n') + 'varying vec3 vWp; varying vec3 vWn; uniform sampler2D uLF; uniform vec4 uLFr; uniform float uLFk; uniform float uLFh;\n' + s.fragmentShader;
-    if (even) f = f.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    // 잎은 카메라를 막지 않아서, 카메라와 캐릭터 사이에 낀 잎만 점점이 비워 캐릭터가 보이게 한다
+    if (even) f = 'uniform vec4 uNear;\n' + f.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (uNear.w > 0.) { vec3 ab = uNear.xyz - cameraPosition; float nt = clamp(dot(vWp - cameraPosition, ab) / max(dot(ab, ab), .01), 0., .8), nd = distance(vWp, cameraPosition + ab * nt); if (nd < .95 && fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837)))) >= smoothstep(.6, .95, nd)) discard; }`);
     f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     { vec3 wn = vWn; vec2 q = (vWp.xz + wn.xz * 0.28 - uLFr.xy) / uLFr.zw; vec4 lf = texture2D(uLF, q); vec3 L = lf.rgb * lf.rgb; reflectedLight.directDiffuse *= lf.a; reflectedLight.directSpecular *= lf.a; reflectedLight.indirectDiffuse *= lf.a; reflectedLight.indirectSpecular *= lf.a; float up = clamp(vWp.y / uLFh, 0., 1.2); float side = 0.62 + 0.38 * wn.y; if (wn.y < -0.5) side = 0.95 * min(up, 1.); reflectedLight.indirectDiffuse += L * uLFk * side * mix(0.78, 1.12, up) * BRDF_Lambert(diffuseColor.rgb);
       ${floor ? '' : 'if (uFlK > 0. && vWp.y > -.05) { vec2 fq = (vWp.xz + wn.xz * .1 - uFlB.xy) / uFlB.zw; float fo = .2 + .8 * smoothstep(.02, .8, textureLod(uFl, vec2(fq.x, 1. - fq.y), 1.).r); fo = mix(1., fo, wn.y > .8 ? smoothstep(.1, .05, vWp.y) : smoothstep(1.1, 0., vWp.y) * .8); reflectedLight.indirectDiffuse *= fo; reflectedLight.directDiffuse *= mix(1., fo, .6); reflectedLight.indirectSpecular *= mix(1., fo, .5); }\n      float sd = dot(wn, uSunV); if (uSunC.x > 0. && sd > 0.) reflectedLight.directDiffuse += sunAt(vWp + wn * .02) * smoothstep(0., .12, sd) * sd * uSunC * BRDF_Lambert(diffuseColor.rgb);'} }`);
@@ -82,7 +84,7 @@ export function material(kind) {
   else if (s.glass) { m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: s.glass, roughness: kind === 'frost' ? 0.6 : 0.04, metalness: 0, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); }
   else {
     const t = s.tex ? tex(s.tex) : {};
-    m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.r, metalness: s.m || 0, envMapIntensity: s.env ?? 0.85, ...t }); if (t.normalMap && s.n) m.normalScale.setScalar(s.n); patchLight(m);
+    m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.r, metalness: s.m || 0, envMapIntensity: s.env ?? 0.85, ...t }); if (t.normalMap && s.n) m.normalScale.setScalar(s.n); patchLight(m, Boolean(s.thin));
   }
   m.name = kind; matCache.set(kind, m); return m;
 }
