@@ -20,3 +20,17 @@
 .hideBlind .plNote{max-width:32em;font-size:14.5px}
 #hud .hideBlind .plBtns button{min-width:120px}
 #hud.touch>.hideBlind{z-index:20}
+/* 물건 변신 조작 바 및 선택 그리드 */
+#hideBar{position:fixed;left:50%;bottom:calc(74px + var(--sb));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:6px 8px;border:1px solid var(--rim);border-radius:var(--r);background:var(--plate);box-shadow:var(--lift);pointer-events:auto}
+#hud.touch #hideBar{bottom:calc(168px + var(--sb));padding:5px 7px;gap:5px}
+#hideBar .hbTag{padding:0 6px;font:700 13px/1 var(--sans);color:#f2b632;white-space:nowrap}
+#hideBar button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid var(--rim);border-radius:var(--r);background:var(--wash);color:var(--ink);font:650 13px/1 var(--sans);white-space:nowrap}
+#hideBar button:hover:not(:disabled){background:var(--in)}
+#hideBar button:disabled{opacity:.45}
+#hideBar button .ic{width:15px;height:15px}
+#hideBar button kbd{margin:0;min-width:18px;padding:0 4px;font-size:11px;line-height:16px}
+#hud.touch #hideBar button kbd{display:none}
+.hideProps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:44vh;overflow-y:auto;padding:2px 0}
+.hideProps button{min-height:38px;padding:6px 8px;border:1px solid var(--rim);border-radius:var(--r);background:var(--wash);color:var(--ink);font:650 13px/1.25 var(--sans);text-align:center}
+.hideProps button:hover{background:var(--in)}
+.hideProps button.on{border-color:#f2b632;background:rgba(242,182,50,.18);color:#f2b632}

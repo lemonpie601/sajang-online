@@ -68,7 +68,7 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
   function turn(back) {
     const o = eye.position, near = [], first = !me.actor?.root.visible, front = (p) => (p.x - C.x) * N.x + (p.z - C.z) * N.z > 0.05;
     anyMoving = Boolean(me.move || me.pose);
-    for (const e of [me, ...people.values()]) { const a = e.actor; if (!a || (e !== me && (!a.root.visible || hidden.has(e.id))) || !front(a.pos)) continue; ball.center.set(a.pos.x, a.pos.y + 0.8, a.pos.z); ball.radius = 0.95; if (cone.intersectsSphere(ball)) near.push([e === me ? -1 : ball.center.distanceToSquared(C), e]); } near.sort((a, b) => a[0] - b[0]);
+    for (const e of [me, ...people.values()]) { const a = e.actor; if (!a || e.disguise || (e !== me && (!a.root.visible || hidden.has(e.id))) || !front(a.pos)) continue; ball.center.set(a.pos.x, a.pos.y + 0.8, a.pos.z); ball.radius = 0.95; if (cone.intersectsSphere(ball)) near.push([e === me ? -1 : ball.center.distanceToSquared(C), e]); } near.sort((a, b) => a[0] - b[0]);
     for (const [, e] of near.slice(0, MODE.lite ? 6 : 16)) {
       if (e.move || e.pose) anyMoving = true;
       const a = e.actor, was = [a.root.visible, a.isBack, a.flip, a.flipTo, a.u.uFade.value], c = a.u.tint.value, y = a.shadow.position.y - 0.012; a.show(true); a.u.uFade.value = 1; a.update(0, o, y, e === me && first ? lightAt(me.pos.x, me.pos.z) : [c.r, c.g, c.b]); a.mesh.scale.x = Math.abs(a.mesh.scale.x) * a.aim; const h = e.hand, side = h && [h.root.visible, h.mat.depthTest, h.mesh.renderOrder, h.scale];

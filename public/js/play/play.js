@@ -83,6 +83,7 @@ export function createPlay(x) {
     get open() { return !box.hidden || [...panes.values()].some((p) => p.free); }, menu, toggle, games, c,
     // 숨바꼭질의 술래라서 CCTV 가 닫혀 있을 시간(초). 술래가 아니면 0
     get seeking() { return games.find((g) => g.seeking)?.seeking || 0; },
+    tap(ray) { for (const g of games) if (g.tap?.(ray)) return true; return false; },
     // 가까이에서 춤추거나 손뼉 치는 사원이 있으면 따라 할 수 있다
     find(put) { for (const e of here(3.2)) if (['dance', 'clap', 'cheer', 'wave', 'bow'].includes(e.pose) && me.pose !== e.pose) { put(e.pos.x, e.pos.z, 2.6, { over: 3.2, turn: 0, id: 'j' + e.id, label: `${e.prof.name} 사원과 같이 ${{ dance: '춤추기', clap: '박수 치기', cheer: '만세 하기', wave: '손 흔들기', bow: '인사하기' }[e.pose]}`, y: 1.25, w: -0.1, run: () => G.setPose(e.pose) }); break; } each('find', put); },
     update(dt) { for (const e of [me, ...people.values()]) if (e.gest && (e.gest.t -= dt) <= 0) e.gest = null; each('update', dt); },

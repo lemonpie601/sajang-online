@@ -1,6 +1,13 @@
-// 숨바꼭질. 사옥 전체에서 한 번에 한 판만 한다. 모으기(open) → 숨기(hide) → 찾기(seek).
-// 술래를 뽑는 것과 잡혔는지는 서버가 정하고, 거리는 서버가 아는 위치로 잰다. 잡힌 사원도 술래가 된다.
+// 숨바꼭질(물건 변신). 사옥 전체에서 한 판만 한다. 모으기(open) → 숨기(hide) → 찾기(seek).
+// 숨는 사원은 사옥 물건으로 변신해 숨고, 술래는 의심되는 물건을 확인해 잡는다. 잡힌 사원도 술래가 된다.
+import { HIDE_PROPS } from '../../public/js/shared.js';
 import { shuffle } from './tools.js';
+
+const PROP_IDS = new Set(HIDE_PROPS.map(([k]) => k));
+const pickProp = (avoid = '') => {
+  const pool = HIDE_PROPS.map(([k]) => k).filter((k) => k !== avoid);
+  return pool[Math.floor(Math.random() * pool.length)] || HIDE_PROPS[0][0];
+};
 
 const TIMES = {
   open: 40_000, hide: 40_000, seek: 180_000,
@@ -9,15 +16,20 @@ const TIMES = {
   back: 20_000, // 끊긴 사원을 기다리는 시간
   rest: 15_000, // 판과 판 사이
   call: 120_000, // 한 사람이 다시 부르기까지
+  morphSeek: 8_000, // 찾는 중에 물건을 다시 바꾸기까지
+  miss: 2_000, // 진짜 물건을 잘못 짚었을 때 쉬는 시간
+  taunt: 8_000, // 도발 소리 간격
 };
 const LUMP_MS = 1000; // 인원이 바뀐 것은 이만큼 모아서 한 번에 알린다
 const MAX = 40;
 const PER = 6; // 이만큼마다 술래 한 명
 const REACH = 220;
+const CHECK_REACH = 320;
+const CHECK_HIT = 165;
 const HIGH = 120;
 
 export class Hide {
-  static rates = { hide: [8, 5000], hidec: [8, 4000] };
+  static rates = { hide: [14, 5000], hidec: [8, 4000] };
 
   constructor(play) {
     this.o = play.o;
@@ -27,29 +39,99 @@ export class Hide {
     this.rest = 0;
   }
 
-  // {t:'hide', k:'open'} 부르기(이미 모으는 중이면 끼기) | k:'in' 끼기 | k:'go' 바로 시작 | k:'off' 빠지기
+  // {t:'hide', k:'open'} 부르기(이미 모으는 중이면 끼기) | k:'in' 끼기 | k:'go' 바로 시작 | k:'off' 빠지기 | k:'morph' 물건 변신 | k:'taunt' 도발 소리
   hide(ws, a, msg) {
     if (msg.k === 'open' && (!this.g || this.g.ph === 'seek')) this.open(ws, a);
     else if (msg.k === 'open' || msg.k === 'in') this.join(ws, a);
     else if (msg.k === 'go') this.go(ws, a);
+    else if (msg.k === 'morph') this.morph(ws, a, msg.prop);
+    else if (msg.k === 'taunt') this.taunt(ws, a);
     else if (msg.k === 'off' && this.g?.who.has(a.id)) {
       if (this.g.ph !== 'open') this.g.out.add(a.id);
       this.drop(a.id);
     }
   }
 
-  // {t:'hidec', id} 잡기
+  morph(ws, a, want) {
+    const { g } = this;
+    if (!g || (g.ph !== 'hide' && g.ph !== 'seek') || !g.who.has(a.id) || g.it.has(a.id)) return;
+    const now = Date.now(), gap = g.ph === 'seek' ? this.T.morphSeek : 350, left = (g.morphAt.get(a.id) || 0) + gap - now;
+    if (left > 0) {
+      this.no(ws, 'morph', { ms: left });
+      return;
+    }
+    const cur = g.props.get(a.id) || '';
+    const prop = want === 'rand' ? pickProp(cur) : (typeof want === 'string' && PROP_IDS.has(want) ? want : null);
+    if (!prop || prop === cur) return;
+    g.props.set(a.id, prop);
+    g.morphAt.set(a.id, now);
+    this.tell({ k: 'morph', id: a.id, prop });
+  }
+
+  taunt(ws, a) {
+    const { g } = this;
+    if (g?.ph !== 'seek' || !g.who.has(a.id) || g.it.has(a.id)) return;
+    const now = Date.now(), left = (g.tauntAt.get(a.id) || 0) + this.T.taunt - now;
+    if (left > 0) {
+      this.no(ws, 'taunt', { ms: left });
+      return;
+    }
+    g.tauntAt.set(a.id, now);
+    const s = Math.floor(Math.random() * 4);
+    this.tell({ k: 'taunt', id: a.id, f: a.f, x: a.x, y: a.y, z: a.z, s });
+  }
+
+  // {t:'hidec', id} 직접 잡기 | {t:'hidec', px, pz} 의심되는 물건 자리 확인 (실패 시 쿨타임)
   hidec(ws, a, msg) {
     const { g } = this;
-    if (g?.ph !== 'seek' || !g.it.has(a.id) || !g.who.has(msg.id) || g.it.has(msg.id)) return;
-    const b = this.o.online.get(msg.id)?.a;
-    if (!b || a.f !== b.f || Math.abs(a.z - b.z) > HIGH || Math.hypot(a.x - b.x, a.y - b.y) > REACH) {
+    if (g?.ph !== 'seek' || !g.it.has(a.id)) return;
+    const now = Date.now(), cool = (g.missAt.get(a.id) || 0) + this.T.miss - now;
+    if (cool > 0 && msg.id === undefined) {
+      this.no(ws, 'cool', { ms: cool });
+      return;
+    }
+    // 1. 특정 대상 지정 (변신 물건 직접 클릭, 엘리베이터 안 등)
+    if (msg.id !== undefined) {
+      if (!g.who.has(msg.id) || g.it.has(msg.id)) return;
+      const b = this.o.online.get(msg.id)?.a;
+      if (!b || a.f !== b.f || Math.abs(a.z - b.z) > HIGH || Math.hypot(a.x - b.x, a.y - b.y) > REACH) {
+        this.no(ws, 'far');
+        return;
+      }
+      this.catchOne(a, b);
+      return;
+    }
+    // 2. 의심 물건 좌표 확인 (숨바꼭질 온라인 방식)
+    const px = Number.isFinite(msg.px) ? msg.px : a.x;
+    const pz = Number.isFinite(msg.pz) ? msg.pz : a.y;
+    if (Math.hypot(a.x - px, a.y - pz) > CHECK_REACH + 80) {
       this.no(ws, 'far');
       return;
     }
+    let best = null, bd = CHECK_HIT;
+    for (const id of g.who) {
+      if (g.it.has(id)) continue;
+      const b = this.o.online.get(id)?.a;
+      if (!b || b.f !== a.f || Math.abs(a.z - b.z) > HIGH) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) > CHECK_REACH) continue;
+      const d = Math.hypot(px - b.x, pz - b.y);
+      if (d <= bd) { bd = d; best = b; }
+    }
+    if (best) {
+      this.catchOne(a, best);
+    } else {
+      g.missAt.set(a.id, now);
+      this.o.send(ws, { t: 'hide', k: 'miss', ms: this.T.miss, px, pz });
+    }
+  }
+
+  catchOne(a, b) {
+    const { g } = this;
+    const prop = g.props.get(b.id) || '';
+    g.props.delete(b.id);
     this.mark(b.id);
     g.got.set(a.id, (g.got.get(a.id) || 0) + 1);
-    this.tell({ k: 'got', id: b.id, by: a.id, ms: this.ms() }, null, this.hint());
+    this.tell({ k: 'got', id: b.id, by: a.id, ...(prop ? { prop } : {}), ms: this.ms() }, null, this.hint());
     if (g.it.size === g.who.size) this.end('all');
   }
 
@@ -68,6 +150,10 @@ export class Hide {
       who: new Set([a.id]), // 낀 사원 모두
       it: new Set(), // 그중 술래
       got: new Map(), // {술래: 잡은 수}. 처음 술래와 한 명이라도 잡은 사원
+      props: new Map(), // {숨은 사원: 변신 물건 키}
+      morphAt: new Map(),
+      missAt: new Map(),
+      tauntAt: new Map(),
       gone: new Map(), // {끊긴 사원: 기다리는 타이머}
       out: new Set(), // 시작한 뒤에 스스로 빠진 사원. 이 판에는 다시 끼지 못한다
     };
@@ -82,6 +168,7 @@ export class Hide {
     else {
       if (!g.who.has(a.id)) {
         g.who.add(a.id);
+        if (g.ph === 'hide' && !g.it.has(a.id)) g.props.set(a.id, pickProp());
         this.later();
       }
       this.o.send(ws, { t: 'hide', ...this.mine() });
@@ -113,6 +200,7 @@ export class Hide {
       return;
     }
     this.draw(Math.max(1, Math.floor(this.g.who.size / PER)));
+    for (const id of this.g.who) if (!this.g.it.has(id)) this.g.props.set(id, pickProp());
     this.phase('hide', () => this.seek());
     this.tell(this.mine(), this.other());
   }
@@ -136,9 +224,10 @@ export class Hide {
     }
   }
 
-  // 술래가 된다. 보고 있던 CCTV 는 꺼지고, 판이 끝나거나 빠질 때까지 다시 켤 수 없다(office.js 의 cam)
+  // 술래가 된다. 변신은 풀리고, 보고 있던 CCTV 는 꺼지며 판이 끝날 때까지 다시 켤 수 없다(office.js 의 cam)
   mark(id) {
     this.g.it.add(id);
+    this.g.props.delete(id);
     const p = this.o.online.get(id);
     if (!p?.a.v) return;
     this.o.setCam(id, null);
@@ -152,7 +241,7 @@ export class Hide {
   drop(id) {
     const { g } = this;
     clearTimeout(g.gone.get(id));
-    for (const set of [g.gone, g.who, g.it, g.got]) set.delete(id);
+    for (const set of [g.gone, g.who, g.it, g.got, g.props, g.morphAt, g.missAt, g.tauntAt]) set.delete(id);
     this.check();
   }
 
@@ -209,7 +298,7 @@ export class Hide {
 
   mine() {
     const { g } = this;
-    return { k: 'me', g: g.id, ph: g.ph, ms: this.ms(), host: g.host, who: [...g.who], it: [...g.it] };
+    return { k: 'me', g: g.id, ph: g.ph, ms: this.ms(), host: g.host, who: [...g.who], it: [...g.it], props: Object.fromEntries(g.props) };
   }
 
   // 안 낀 화면은 숨는 시간이 끝나면 then 을 보고 스스로 넘어간다

@@ -17,7 +17,7 @@ export function createGfx(host) {
   // 사람 그림자. 1인칭에서도 내 발밑의 그림자는 보인다
   const who = []; function cast(dt) {
     who.length = 0; if (!fl) return; if (real() && !fl.F.roof) {
-      const add = (b, y) => { if (y < 1e6) who.push({ b, y, d: b.root.position.distanceToSquared(camera.position) }); }; if (me.actor?.img) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
+      const add = (b, y) => { if (y < 1e6) who.push({ b, y, d: b.root.position.distanceToSquared(camera.position) }); }; if (me.actor?.img && !me.disguise) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
       for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); who.length = Math.min(who.length, FALLS[settings.quality]);
     }
     sunDir.copy(host.light.sun.position).normalize();
