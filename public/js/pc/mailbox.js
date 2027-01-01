@@ -24,7 +24,7 @@ export function createMailbox(G) {
 
   /* ── 간부들의 메일 ── */
   const box = () => { const v = store.get().pcMail; return v && Array.isArray(v.l) ? v : null; }, keep = (v) => store.set({ pcMail: v });
-  function letters() { const now = Date.now(); return (box()?.l || []).filter((e) => !e.x && LETTERS.has(e.i)).map((e) => { const L = LETTERS.get(e.i), back = e.b && e.b <= now ? e.b : 0; return { id: `n:${e.i}`, p: staff.get(L.by), k: back ? `답장: ${L.k}` : L.k, g: (back ? answerOf(L, e.a) : L.m).replace(/\s+/g, ' '), m: L.m, at: back || e.at, r: e.r && !(back && !e.rb) ? 1 : 0, L, a: e.a, back, s: e.s }; }); }
+  function letters() { const now = Date.now(); return (box()?.l || []).filter((e) => !e.x && LETTERS.has(e.i)).map((e) => { const L = LETTERS.get(e.i), back = e.b && e.b <= now ? e.b : 0; return { id: `n:${e.i}`, p: staff.get(L.by), k: back ? `답장: ${L.k}` : L.k, g: (back ? answerOf(L, e.a) : L.m).replace(/\s+/g, ' '), m: L.m, at: back || e.at, from: e.at, r: e.r && !(back && !e.rb) ? 1 : 0, L, a: e.a, back, s: e.s }; }); }
   const answerOf = (L, a) => (L.seal ? L.seal[a] : L.say[a]?.[2]) || '';
   // 오늘 올 것을 받는다. 처음에는 FIRST 를 한꺼번에, 그다음은 하루에 하나
   function due() {
