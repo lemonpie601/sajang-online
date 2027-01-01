@@ -266,11 +266,12 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object **하�
 혼자 돌아다니며 들여다보는 전시와 흔적. 다가가 E를 누르면 카메라가 물건 앞으로 다가가고(진짜 3D, 창이 아니다) 아래에 검은 이름표가 뜬다. 휠이나 화살표로 다음 것, E나 클릭으로 만져 보기, 끌면 비스듬히 둘러보기, Esc나 걷기로 그만둔다. 서버로 보내는 것은 없고 본 것은 이 기기(`localStorage sajang-look`)에만 남는다.
 
 - `plan.js`: 자리. 층마다 `plan1.js`(1F) `plan2.js` `plan3.js` `planr.js`(RF)에 한 줄씩. `{ id, at: [px, py, 각도], base: [받침, 옵션], name, label, d, up, file, off }`. 받침은 `props_show.js` 의 `vitrine plinth showTable wallCase nook`, 이미 있는 가구나 벽에 얹을 때는 생략(`none`). `up` 은 바닥에서 올린 높이(m), `d` 는 할 일이 뜨는 자리까지의 거리(m).
-- 속에 든 것은 층마다의 파일(`f1.js f2.js f3.js fr.js`, 작은 방은 `mini.js`, 로비 모형은 `model.js`)이 `{ id: { make(b, c), items } }` 로 내놓는다. 8.5m 안에 들어오면 그 자리에서 짓고 13m 밖이면 치우므로 층의 기본 무게는 늘지 않는다. 한꺼번에 다섯 개까지.
+- 속에 든 것은 층마다의 파일(`f1.js f2.js f3.js fr.js`, 작은 방은 `mini.js`, 로비 모형은 `model.js`)이 `{ id: { make(b, c), items } }` 로 내놓는다. 8.5m(옥상 12m) 안에 들어오면 그 자리에서 짓고 멀어지면 치우므로 층의 기본 무게는 늘지 않는다. 한꺼번에 다섯 개(아주 낮음은 네 개)까지이고, 벽 너머에 있는 것은 그리지 않는다.
 - `make(b, c)`: `b` 는 `world/batch.js` 의 Batch. 원점은 놓은 자리의 바닥(`up` 을 주면 그 높이), 앞은 +Z, 단위 m. 움직이는 부품은 `b.moving(만들기, run(g, s), { toy, r })`. `s` 는 `{ t 오늘 0시부터 초, dt, hit 만진 뒤 지난 초(안 만졌으면 Infinity), n 만진 횟수, on 지금 보고 있나, i 보고 있는 항목 번호(아니면 -1), c }`. `toy` 는 항목의 `do.k` 와 짝이다.
 - 항목: `{ t 제목, s 글(문자열이나 (c) => 문자열), at: [x, y, z] 볼 점, d 거리, az 옆으로 도는 각, el 내려다보는 각(도), fov = 40, free 둘러볼 수 있는 각 = 24, live 글을 계속 새로 쓰기, cut 날아가지 않고 바로 옮기기, mask 둥근 구멍으로 보기, show(c), do: { k, label, sfx: [이름, 옵션], say: 글이나 글의 줄, run(c, n) } }`. `run` 이 글을 돌려주면 이름표에 그 글이 뜬다.
 - `c`: `{ THREE, lite, id, f, k 한국 시각(h, m, date 들), ms, day 2027-01-01부터 며칠째, seen(id), count(f), state 떠날 때까지 남는 값, keep 이 기기에 남는 값(바꾸면 save()), me, G, toast(글), play(소리, 옵션), avatar() 내 그림 }`.
 - 벽에 걸린 포스터, 그림, 액자, 게시판, 일정판, 사진 줄, 상장, 안내판은 저절로 들여다볼 수 있다(`auto.js`). 게시판에 붙은 글은 `world/notes.js` 에 있다.
+- `s.hit` 은 만지기 전에 Infinity 다. `sin(s.hit)` 처럼 그대로 넣으면 NaN 이 된다. 하나에 삼각형 1만 2천, 그림판 1024 한 장을 목표로 한다. 시험은 `node test/look.mjs`(1초).
 - 다섯 개의 작은 방(`m1`~`m5`)은 빨간 의자가 다음 자리를 가리키고, 다 찾으면 로비 모형의 옥상에 여섯 번째 방이 생긴다.
 
 ## 움직이는 물건 (`public/js/moving.js`, `public/js/world/props_c.js`)

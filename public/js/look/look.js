@@ -10,7 +10,7 @@ import { kst, now } from '../time.js';
 import { ALL, FILES } from './plan.js';
 import { poseOf } from './pose.js';
 
-const NEAR = 8.5, FAR = 13, LIVE = 5, DAY0 = Date.UTC(2027, 0, 1) / 864e5; // 짓는 거리, 치우는 거리, 한꺼번에 두는 수
+const DAY0 = Date.UTC(2027, 0, 1) / 864e5; // 달력의 0일
 const lim = (v, a, b) => Math.max(a, Math.min(b, v)), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), V = THREE.Vector3;
 const KEY = 'sajang-look'; let mem = null; const book = () => { if (!mem) { try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { mem = {}; } mem.s ||= {}; } return mem; }, save = () => { try { localStorage.setItem(KEY, JSON.stringify(book())); } catch { /* 저장이 안 되는 브라우저에서는 이번에만 기억한다 */ } };
 export const seen = (id) => !!book().s[id];
@@ -41,11 +41,19 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const S = { t: 0, dt: 0, hit: Infinity, n: 0, on: false, i: 0, d: 0, c: null };
   function run(e, m, dt) { const k = m.toy; S.t = (now() / 1000 + 9 * 3600) % 86400; S.dt = dt; S.hit = k && e.hit[k] ? (performance.now() - e.hit[k]) / 1000 : Infinity; S.n = (k && e.n[k]) || 0; S.on = on === e; S.i = S.on ? idx : -1; S.d = e.d || 0; S.c = e.c ||= ctx(e); m.run?.(m.g, S, m); }
   function update(dt) {
-    if (!fl) return; tick += dt; const c = camera.position; if (tick > 0.3) {
+    if (!fl) return; tick += dt; const c = camera.position, NEAR = fl.F.roof ? 12 : 8.5, FAR = NEAR + 4.5, LIVE = MODE.lite ? 4 : 5; /* 짓는 거리, 치우는 거리(m), 한꺼번에 두는 수 */ if (tick > 0.3) {
       tick = 0; const l = []; for (const e of list) { e.d = Math.hypot(e.x - c.x, e.z - c.z); if (e.auto) continue; if (e.g && e.d > FAR && e !== on) drop(e); else if (!e.g && !e.busy && e.d < NEAR && !(e.bad && performance.now() - e.bad < 2e4)) l.push(e); }
+      for (const e of list) if (e.g) e.g.visible = e === on || e.d < 2.5 || sees(c, e);
       if (l.length && !job) { l.sort((a, b) => a.d - b.d); job = l[0]; const live = list.filter((e) => e.g && e !== on).sort((a, b) => b.d - a.d); if (live.length >= LIVE) { if (live[0].d > job.d + 1) drop(live[0]); else job = null; } if (job) build(job).finally(() => { job = null; }); }
     }
-    for (const e of list) if (e.g && e.movers.length && e.d < NEAR + 1) for (const m of e.movers) run(e, m, dt);
+    for (const e of list) if (e.g?.visible && e.movers.length && e.d < NEAR + 1) for (const m of e.movers) run(e, m, dt);
+  }
+
+  // 벽 너머의 것은 그리지 않는다. 가운데와 양옆 세 점 가운데 하나라도 보이면 그린다(유리벽은 지나 본다)
+  function sees(c, e) {
+    const sp = G.state.space, L = Math.hypot(e.x - c.x, e.z - c.z) || 1, px = -(e.z - c.z) / L * 0.9, pz = (e.x - c.x) / L * 0.9, n = [Math.sin(e.a), Math.cos(e.a)]; if (!sp) return true;
+    for (const k of [0, 1, -1]) { const bx = e.x + n[0] * 0.3 + px * k, bz = e.z + n[1] * 0.3 + pz * k, dx = bx - c.x, dz = bz - c.z; let hit = false; for (const w of sp.near(Math.min(c.x, bx), Math.min(c.z, bz), Math.max(c.x, bx), Math.max(c.z, bz))) { if (w.glass || w.top - w.y0 < 2.2 || w.y0 > 0.5) continue; const ox = c.x - w.x, oz = c.z - w.z, u = ox * w.cs - oz * w.sn, v = ox * w.sn + oz * w.cs, du = dx * w.cs - dz * w.sn, dv = dx * w.sn + dz * w.cs; let t0 = 0, t1 = 1; for (const [p, d, h] of [[u, du, w.hw], [v, dv, w.hd]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) t0 = 2; } else { const a = (-h - p) / d, b = (h - p) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); } } if (t0 < t1 && t0 > 0) { hit = true; break; } } if (!hit) return true; }
+    return false;
   }
 
   /* ── 보는 화면 ── */
@@ -53,14 +61,14 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const prev = btn('back', '앞엣것 보기', () => go(-1), 'lkPrev'), next = btn('back', '다음 것 보기', () => go(1), 'lkNext'), doB = btn(null, '만져 보기', () => act(), 'lkDo main'), hint = h('small'), el = h('section', { id: 'look', 'aria-label': '구경거리', hidden: true }, h('div', { className: 'lkCard', 'aria-live': 'polite' }, t, s), h('div', { className: 'lkBar' }, prev, at, next, doB, hint, btn('close', '그만 보기 (Esc)', () => off(), 'lkOff')));
   document.querySelector('#hud').append(el);
   const items = () => on.items, it = () => items()[idx], word = (v) => (typeof v === 'function' ? v(ctx(on)) : v || '');
-  function paint(say) { const i = it(), n = items().length, d = i.do; t.textContent = word(i.t) || on.name; s.textContent = say || word(i.s); s.hidden = !s.textContent; prev.hidden = next.hidden = at.hidden = n < 2; at.textContent = `${idx + 1}/${n}`; doB.hidden = !d; doB.textContent = d ? word(d.label) || '만져 보기' : ''; const coarse = matchMedia('(pointer:coarse)').matches; hint.textContent = coarse ? '' : [n > 1 && '휠로 넘기기', d && 'E로 만지기'].filter(Boolean).join(', '); }
+  let hush = 0; function paint(say) { hush = say ? performance.now() + 4200 : 0; const i = it(), n = items().length, d = i.do; t.textContent = word(i.t) || on.name; s.textContent = say || word(i.s); s.hidden = !s.textContent; prev.hidden = next.hidden = at.hidden = n < 2; at.textContent = `${idx + 1}/${n}`; doB.hidden = !d; doB.textContent = d ? word(d.label) || '만져 보기' : ''; const coarse = matchMedia('(pointer:coarse)').matches; hint.textContent = coarse ? '' : [n > 1 && '휠로 넘기기', d && 'E로 만지기'].filter(Boolean).join(', '); }
   const pose = (i, ox, oy) => poseOf(on.m, i, ox, oy, P, T, Q, innerWidth < innerHeight && !i.tight && !i.cut ? 1.35 : 1); // 세로로 든 휴대폰에서는 조금 물러난다
   // cut: 날아가지 않고 눈을 깜빡이듯 바로 옮겨 간다(망원경 속, 필름 화면). mask: 둥근 구멍으로 들여다보는 그림자
   const veil = h('i', { className: 'lkVeil' }); el.prepend(veil); let snapTo = false; const look1 = (i, first) => { el.classList.toggle('round', !!i.mask); if (i.cut || (!first && last?.cut)) { snapTo = true; veil.getAnimations?.().forEach((a) => a.cancel()); veil.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-in' }); } last = i; }; let last = null;
   const lens = {
     cam(dt) {
       if (unsafe()) return off(); const i = it(), room = i.free ?? 24; orbit.x = damp(orbit.x, lim(orbit.tx, -room, room), 9, dt); orbit.y = damp(orbit.y, lim(orbit.ty, -room * 0.6, room * 0.6), 9, dt); let fov = pose(i, orbit.x, orbit.y); if (innerWidth < innerHeight) fov = lim(fov * 1.35, 10, 75); Q.multiply(TILT.setFromAxisAngle(X1, -fov * 0.0021)); // 이름표에 가리지 않게 볼 것을 조금 위로
-      eased = Math.min(1, eased + dt * 1.9); const k = snapTo ? 1 : 1 - Math.exp(-(2 + eased * 6) * dt); snapTo = false; camera.position.lerp(P, k); camera.quaternion.slerp(Q, k); camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); me.actor?.show(false); if (i.live) s.textContent = word(i.s);
+      eased = Math.min(1, eased + dt * 1.9); const k = snapTo ? 1 : 1 - Math.exp(-(2 + eased * 6) * dt); snapTo = false; camera.position.lerp(P, k); camera.quaternion.slerp(Q, k); camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); me.actor?.show(false); if (i.live && performance.now() > hush) s.textContent = word(i.s);
     },
     off: () => off(),
   };
@@ -70,7 +78,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   async function show(a) {
     const e = list.find((q) => q.act === a); if (!e || on) return; G.release?.(); const f = fl; cssIn ||= sheet(new URL('../../css/look.css', import.meta.url).href, 3000);
     try { await Promise.all([cssIn, e.auto ? auto(e) : build(e)]); } catch { /* 아래에서 알린다 */ } if (!e.g || fl !== f || !me.prof || !free() || G.lens) { if (!e.g) hud.toast('잘 안 보여요. 잠시 뒤에 다시 와 주세요.', 2600); return; }
-    on = e; from = { f: G.floor, prof: me.prof }; e.items = typeof e.spec.items === 'function' ? e.spec.items(ctx(e)) : e.spec.items; e.items.forEach(fit); idx = lim(e.spec.first?.(ctx(e)) || 0, 0, e.items.length - 1); orbit = { x: 0, y: 0, tx: 0, ty: 0 }; eased = 0; near0 = camera.near; p0.copy(camera.position); q0.copy(camera.quaternion); const v = camera.fov; G.lend(lens, 1); camera.near = 0.02; camera.position.copy(p0); camera.quaternion.copy(q0); camera.fov = v; hud.setActions([]);
+    on = e; e.g.visible = true; from = { f: G.floor, prof: me.prof }; e.items = typeof e.spec.items === 'function' ? e.spec.items(ctx(e)) : e.spec.items; e.items.forEach(fit); idx = lim(e.spec.first?.(ctx(e)) || 0, 0, e.items.length - 1); orbit = { x: 0, y: 0, tx: 0, ty: 0 }; eased = 0; near0 = camera.near; p0.copy(camera.position); q0.copy(camera.quaternion); const v = camera.fov; G.lend(lens, 1); camera.near = 0.02; camera.position.copy(p0); camera.quaternion.copy(q0); camera.fov = v; hud.setActions([]);
     el.hidden = false; document.body.classList.add('looking'); look1(it(), true); paint(); it().show?.(ctx(e)); audio.play('ui_open', { gain: 0.5 }); listen(true); fired('look'); fired('look:' + e.id); if (!e.auto && !seen(e.id)) mark(e);
   }
   function mark(e) { book().s[e.id] = kst().date; save(); const [n, all] = count(fl.f); if (n === all) setTimeout(() => { audio.play('success', { gain: 0.6 }); hud.toast(`${fl.f} 구경거리 ${all}곳을 모두 봤어요.`, 4600); }, 1800); }
