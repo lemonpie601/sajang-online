@@ -1776,6 +1776,222 @@ async function pics() {
   for (const c of [a, b]) c.ws.close();
 }
 
+// 사내 메일. 받은 쪽과 보낸 쪽이 따로 지우고, 관리자는 신고된 것만 본다
+async function mail() {
+  const [A, B, C, D, E] = [await hire('메일1'), await hire('메일2', trainee), await hire('메일3'), await hire('메일4'), await hire('메일5')];
+  let [a, b, c, d] = [await enter(A), await enter(B, { f: '1F' }), await enter(C, { f: 'RF' }), await enter(D)];
+  let q = 0;
+  const post = (x, to, k, m) => { q += 1; x.send({ t: 'mail', to, k, m, q }); };
+  const send = async (x, to, k = '제목', m = '내용') => { post(x, to, k, m); const n = q; return x.wait('mail', (v) => v.q === n); };
+  const got = (x) => x.wait('mail', (v) => v.me === 0);
+  const refused = async (x, to, k = '제목', m = '내용') => {
+    post(x, to, k, m);
+    const n = q;
+    const e = await x.wait('error', (v) => v.q === n);
+    assert.deepEqual([Object.keys(e).sort(), e.code], [['code', 'message', 'q', 't'], 'mail']);
+    return e.message;
+  };
+  const box = async (x) => {
+    x.asked = (x.asked || []).slice(-5); // 목록은 5초에 5번
+    if (x.asked.length === 5) await sleep(x.asked[0] + 5100 - Date.now());
+    x.asked.push(Date.now());
+    x.send({ t: 'mails' });
+    return x.wait('mails');
+  };
+  const ids = (list) => list.map((v) => v.id);
+  const open = async (x, id) => { x.send({ t: 'mailo', id }); return x.wait('mailo', (v) => v.id === id); };
+  const gone = async (x, id) => { assert.deepEqual(await x.wait('mailx'), { t: 'mailx', ids: [id] }); };
+  const admin = (path, body, key = ADMIN) => api(`/api/admin/${path}`, { method: body ? 'POST' : 'GET', admin: key, body });
+  const again = async (edit) => {
+    await stop();
+    const db = openDb();
+    try { edit(db); } finally { db.close(); }
+    await start([`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`]);
+  };
+  let first; let long; let lines;
+
+  await check('메일: 보내면 바로 가고, 줄바꿈은 남기고 나머지는 다듬는다', async () => {
+    assert.equal(a.welcome.ml, undefined);
+    assert.deepEqual(await box(a), { t: 'mails', in: [], out: [] });
+    first = await send(a, B.id, ' 회의\n자료\u0000 ', '\n첫\t 줄  \r\n\r\n \r\n\r\n  둘째\u202E 줄\n');
+    assert.deepEqual(first, { t: 'mail', me: 1, id: first.id, p: B.profile, k: '회의자료', m: '첫 줄\n\n  둘째 줄', at: first.at, q });
+    assert.ok(Number.isInteger(first.id) && Math.abs(Date.now() - first.at) < 5000);
+    assert.deepEqual(await got(b), { t: 'mail', me: 0, id: first.id, p: A.profile, k: '회의자료', g: '첫 줄    둘째 줄', at: first.at });
+    long = await send(c, B.id, '😀'.repeat(LIMITS.mailTitle + 5), '😀'.repeat(LIMITS.mail + 5)); // 가장 긴 메일도 메시지 하나에 들어간다
+    assert.deepEqual([long.k, long.m], ['😀'.repeat(LIMITS.mailTitle), '😀'.repeat(LIMITS.mail)]);
+    assert.equal((await got(b)).g, '😀'.repeat(60));
+    lines = await send(b, A.id, '줄', Array.from({ length: 50 }, (_, n) => n).join('\n'));
+    assert.equal(lines.m, Array.from({ length: 40 }, (_, n) => n).join('\n'));
+    await got(a);
+    for (const x of [a, b]) await x.none('mail', 50);
+    await d.none('mail', 0);
+  });
+  await check('메일: 목록은 새것부터, 열면 읽은 것이 되고 보낸 사원에게 알린다', async () => {
+    const mine = await box(b);
+    assert.deepEqual(mine.in, [
+      { id: long.id, p: C.profile, k: long.k, g: '😀'.repeat(60), at: long.at, r: 0 },
+      { id: first.id, p: A.profile, k: '회의자료', g: '첫 줄    둘째 줄', at: first.at, r: 0 },
+    ]);
+    assert.deepEqual(mine.out.map((x) => [x.id, x.p.id, x.g.length, x.r]), [[lines.id, A.id, 60, 0]]);
+    assert.deepEqual(await open(a, first.id), { t: 'mailo', id: first.id, m: first.m }); // 보낸 사원이 열어 봐도 읽은 것이 아니다
+    assert.equal((await box(a)).out[0].r, 0);
+    await a.none('mailr', 0);
+    assert.deepEqual(await open(b, first.id), { t: 'mailo', id: first.id, m: first.m });
+    assert.deepEqual(await a.wait('mailr'), { t: 'mailr', id: first.id });
+    await open(b, first.id); // 두 번째는 알리지 않는다
+    await a.none('mailr');
+    assert.equal((await box(a)).out[0].r, 1);
+    assert.deepEqual((await box(b)).in.map((x) => x.r), [0, 1]);
+    c.send({ t: 'mailo', id: first.id }); // 남의 메일은 없는 것과 같다
+    await gone(c, first.id);
+    c.send({ t: 'mailo', id: 1 });
+    await gone(c, 1);
+    for (const id of [String(first.id), null, [first.id], 1.5]) c.send({ t: 'mailo', id });
+    await c.none('mailo');
+    await c.none('mailx', 0);
+  });
+  await check('메일: 퇴근한 사원에게도 가고, 들어올 때 안 읽은 수를 알려 준다', async () => {
+    b.ws.close();
+    await a.wait('leave', (m) => m.id === B.id);
+    const late = await send(d, B.id, '퇴근 뒤');
+    b = await enter(B, { f: '1F' });
+    assert.equal(b.welcome.ml, 2);
+    await open(b, late.id);
+    await d.wait('mailr');
+    b.ws.close();
+    b = await enter(B, { f: '1F' });
+    assert.equal(b.welcome.ml, 1);
+    assert.deepEqual(ids((await box(b)).in), [late.id, long.id, first.id]);
+  });
+  await check('메일: 내 쪽에서만 지우고, 남의 메일은 못 지운다', async () => {
+    c.send({ t: 'mailx', id: first.id });
+    await gone(c, first.id);
+    b.send({ t: 'mailx', id: first.id });
+    await gone(b, first.id);
+    assert.ok(!ids((await box(b)).in).includes(first.id));
+    b.send({ t: 'mailo', id: first.id });
+    await gone(b, first.id);
+    assert.deepEqual(ids((await box(a)).out), [first.id]);
+    assert.equal((await open(a, first.id)).m, first.m);
+    await a.none('mailx', 0);
+    a.send({ t: 'mailx', id: first.id }); // 둘 다 지웠다. 행이 없어졌는지는 아래에서 저장소를 열어 본다
+    await gone(a, first.id);
+    assert.deepEqual((await box(a)).out, []);
+  });
+  await check('메일: 못 보내는 까닭을 알려 준다', async () => {
+    const e = await enter(E);
+    for (const [k, m] of [['', '내용'], [' \n ', '내용'], ['제목', ' \r\n \u200B '], [['제목'], '내용'], ['제목', 3]]) assert.match(await refused(e, A.id, k, m), /제목과 내용/);
+    e.ws.close();
+    let e2 = await enter(E);
+    assert.match(await refused(e2, E.id), /나에게는/);
+    for (const to of ['x'.repeat(10), ['a'], undefined]) assert.match(await refused(e2, to), /없는 사원/);
+    assert.ok((await send(e2, A.id)).id); // 거절당한 것은 세지 않는다
+    assert.match(await refused(e2, A.id), /10초/);
+    e2.ws.close();
+    e2 = await enter(E); // 다시 들어와도 이어서 센다
+    assert.match(await refused(e2, A.id), /10초/);
+    e2.ws.close();
+    const F = await hire('메일차단');
+    await adminAct(F.id, 'ban');
+    assert.match(await refused(d, F.id), /받을 수 없는/);
+    await got(a);
+  });
+  await check('메일: 가려진 사원은 못 보내고, 보냈던 메일은 가려진 동안 안 보인다', async () => {
+    await adminAct(C.id, 'hide');
+    assert.match(await refused(c, A.id), /지금은/);
+    assert.ok(!ids((await box(b)).in).includes(long.id));
+    b.send({ t: 'mailo', id: long.id });
+    await gone(b, long.id);
+    b.ws.close();
+    b = await enter(B, { f: '1F' });
+    assert.equal(b.welcome.ml, undefined);
+    assert.deepEqual(ids((await box(c)).out), [long.id]); // 본인에게는 보인다
+    await adminAct(C.id, 'restore');
+    assert.ok(ids((await box(b)).in).includes(long.id));
+  });
+  await check('메일: 받은 사원이 신고한 것만 관리자에게 보이고, 지우면 양쪽에서 사라진다', async () => {
+    const list = async () => (await admin('mails')).data.list;
+    const tell = (from, id, n, reason = '불쾌한 내용') => api('/api/report', { method: 'POST', token: from.token, body: { id, reason, mail: n }, headers: { 'cf-connecting-ip': from.ip } });
+    const reasons = async (id) => (await admin('list?filter=reported')).data.users.find((u) => u.id === id).reports.map((x) => x.reason);
+    assert.deepEqual([await list(), (await admin('mails', undefined, 'wrong')).status], [[], 401]);
+    await tell(A, C.id, long.id); // 받지 않은 사원이 신고해도 메일은 넘어가지 않는다
+    await tell(C, B.id, long.id); // 보낸 사원도
+    await tell(B, C.id, String(long.id));
+    assert.deepEqual([await list(), (await reasons(C.id)).join().includes('메일')], [[], false]);
+    assert.equal((await tell(B, C.id, long.id)).status, 200);
+    assert.deepEqual(await list(), [{ id: long.id, k: long.k, m: long.m, at: long.at, from: { id: C.id, name: '메일3' }, to: { id: B.id, name: '메일2' }, reason: '불쾌한 내용' }]);
+    assert.ok((await reasons(C.id)).includes(`불쾌한 내용 / [메일 "${long.k}"] 불쾌한 내용`));
+    await hush(a, b, c);
+    assert.equal((await admin('delete-mail', { id: 'x' })).status, 400);
+    for (const id of [lines.id, long.id]) assert.equal((await admin('delete-mail', { id })).status, 200); // 앞의 것은 신고되지 않아서 그대로 있다
+    for (const x of [b, c]) await gone(x, long.id);
+    await a.none('mailx', 100);
+    assert.deepEqual([await list(), ids((await box(c)).out), ids((await box(a)).in).includes(lines.id)], [[], [], true]);
+  });
+  await check('메일: 퇴사하면 주고받은 메일이 상대에게서도 사라진다', async () => {
+    const [G, H] = [await hire('메일퇴사'), await hire('메일남음')];
+    const [g, h] = [await enter(G), await enter(H)];
+    const [one, two] = [await send(g, A.id), await send(h, G.id)];
+    await hush(a, h);
+    assert.equal((await api('/api/me', { method: 'DELETE', token: G.token })).status, 200);
+    await gone(a, one.id);
+    await gone(h, two.id);
+    assert.ok(!ids((await box(a)).in).includes(one.id));
+    assert.deepEqual((await box(h)).out, []);
+    h.ws.close();
+  });
+  await check('메일: 하루 쓰기 한도를 넘으면 못 보내고, 읽은 것은 깨어 있는 동안만 기억한다', async () => {
+    await again((db) => {
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mails WHERE n IN (?, ?)').get(first.id, long.id).n, 0);
+      db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('spent', ?)").run(JSON.stringify({ day: Math.floor(Date.now() / 86_400_000), w: 50_000, r: 0 }));
+    });
+    [a, b] = [await enter(A), await enter(B, { f: '1F' })];
+    assert.equal(a.welcome.ml, 2); // 줄, E 가 보낸 것
+    assert.match(await refused(a, B.id), /오늘은/);
+    assert.equal((await open(a, lines.id)).m, lines.m);
+    await b.wait('mailr', (m) => m.id === lines.id);
+    assert.deepEqual([(await box(a)).in.find((x) => x.id === lines.id).r, (await box(b)).out[0].r], [1, 1]);
+    a.ws.close();
+    a = await enter(A);
+    assert.equal(a.welcome.ml, 1);
+  });
+  await check('메일: 서버를 다시 켜도 남고, 넘치거나 60일 지난 것은 사라진다', async () => {
+    const [W, R, X] = [await hire('많이보냄'), await hire('많이받음'), await hire('메일손님')];
+    const now = Date.now();
+    await again((db) => {
+      db.exec("DELETE FROM meta WHERE k IN ('spent', 'mails')");
+      const put = db.prepare('INSERT INTO mails (to_id, n, by_id, f, k, m) VALUES (?, ?, ?, ?, ?, ?)');
+      for (let n = 1; n <= 50; n += 1) put.run(R.id, now - 7_200_000 + n, W.id, n <= 20 ? 4 : 0, `${n}`, '옛 메일');
+      put.run(A.id, now - 61 * 86_400_000, W.id, 0, '오래된 것', '지워질 것');
+    });
+    const [w, r, x] = [await enter(W), await enter(R), await enter(X)];
+    [a, b] = [await enter(A), await enter(B, { f: '1F' })];
+    assert.equal(a.welcome.ml, 2); // 쓰지 못한 읽음은 잊었고, 60일 지난 것은 없다
+    assert.deepEqual([(await box(a)).in.map((v) => v.k), ids((await box(b)).out)], [['제목', '줄'], [lines.id]]);
+    assert.deepEqual([r.welcome.ml, (await box(r)).in.length, (await box(w)).out.length], [50, 50, 30]);
+    await send(x, R.id, '새것'); // 받은 쪽의 가장 오래된 것이 밀려난다
+    assert.deepEqual((await box(r)).in.map((v) => v.k), ['새것', ...Array.from({ length: 49 }, (_, n) => `${50 - n}`)]);
+    await send(w, X.id, '또'); // 보낸 쪽에서만 밀려난다
+    assert.deepEqual((await box(w)).out.map((v) => v.k), ['또', ...Array.from({ length: 29 }, (_, n) => `${50 - n}`)]);
+    assert.ok((await box(r)).in.some((v) => v.k === '21'));
+    for (const v of [w, r, x]) v.ws.close();
+  });
+  await check('메일: 답장이 없는 새 상대에게는 한 시간에 10명까지', async () => {
+    const [S, T, U] = [await hire('메일도배'), await hire('새상대'), await hire('열째')];
+    await again((db) => {
+      const put = db.prepare('INSERT INTO mails (to_id, n, by_id, k, m) VALUES (?, ?, ?, ?, ?)');
+      for (let n = 0; n < 10; n += 1) put.run(n ? `strange00${n}` : U.id, Date.now() - 60_000 + n, S.id, '저기요', '안녕');
+    });
+    const [s, t] = [await enter(S), await enter(T)];
+    assert.match(await refused(s, T.id), /10명/);
+    await send(s, U.id, '한 번 더'); // 이미 보낸 사원은 새 상대로 세지 않는다
+    await send(t, S.id, '누구세요?');
+    await sleep(10_000);
+    await send(s, T.id, '반가워요'); // 답장을 준 사원에게는 된다
+    for (const v of [s, t, a, b]) v.ws.close();
+  });
+}
+
 // 벽 화면(TV): 채널, 전광판, 사진, 유튜브. 유튜브와 구글은 시험용 서버가 흉내 낸다
 async function tvs() {
   const KEY = 'test-youtube-key';
@@ -2390,7 +2606,7 @@ async function run() {
   await start([`ADMIN_KEY:${ADMIN}`, `STAFF_CODE:${CODE}`]);
   // 고친 묶음만 빨리 볼 때: SMOKE_ONLY=texts,pics
   if (process.env.SMOKE_ONLY) {
-    for (const k of process.env.SMOKE_ONLY.split(',')) await { items, ranges, bulletin, cctv, pocket, whiteboards, texts, pics, crowd, tvs, reopened }[k]();
+    for (const k of process.env.SMOKE_ONLY.split(',')) await { items, ranges, bulletin, cctv, pocket, whiteboards, texts, pics, mail, crowd, tvs, reopened }[k]();
     return;
   }
 
@@ -2852,6 +3068,7 @@ async function run() {
     assert.equal((await api('/api/nothing')).status, 404);
   });
   await tvs();
+  await mail();
   await reopened();
 }
 
