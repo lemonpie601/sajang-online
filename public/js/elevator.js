@@ -57,34 +57,39 @@ export class Lifts {
   // 서버에 말한다. 이어져 있지 않으면 바로, 답이 없으면 조금 뒤에 여기서 한다
   ask(m, fn) { if (!this.host.live()) return fn(this.now()); this.host.send({ t: 'lift', ...m }); this.asked ||= { at: performance.now(), l: [] }; this.asked.l.push(fn); }
   // 복도에서 부르기
-  call() { const f = this.fi; this.called = { f, at: performance.now() }; this.ask({ k: 'call' }, (t) => this.bank.call(f, t)); return this.cars.some((c) => this.open(c)) ? 'open' : 'coming'; }
+  call() { if (this.host.disabled?.()) { this.host.audio.play('elevator_denied'); return 'off'; } const f = this.fi; this.called = { f, at: performance.now() }; this.ask({ k: 'call' }, (t) => this.bank.call(f, t)); return this.cars.some((c) => this.open(c)) ? 'open' : 'coming'; }
   // 부른 칸이 오는 중이면 그 칸이 지금 있는 층
-  coming() { if (!this.bank.waits(this.fi)) return null; const b = 1 << this.fi, l = this.cars.filter((c) => c.b.call & b || (c.b.p === MOVE && c.b.to === this.fi)); return l[0] ? this.label(l[0]) : null; }
+  coming() { if (this.host.disabled?.() || !this.bank.waits(this.fi)) return null; const b = 1 << this.fi, l = this.cars.filter((c) => c.b.call & b || (c.b.p === MOVE && c.b.to === this.fi)); return l[0] ? this.label(l[0]) : null; }
   label(c) { return ORDER[Math.max(0, Math.min(5, Math.round(posOf(c.b, this.now()))))]; }
   // 안에서 층 단추 누르기
-  pick(c, f) { if (this.host.locked(f)) { this.host.audio.play('elevator_denied'); this.host.deny(f); c.flash = [f, 1.2]; return false; } this.host.audio.play('elevator_button'); if (this.mine !== c.i) return false; const t = ORDER.indexOf(f); c.press = [t, 1.5]; if (!this.host.live()) this.later = f; this.ask({ k: 'go', c: c.i, f }, (now) => this.bank.go(c.i, t, now)); return true; }
-  hold(c, open) { this.host.audio.play('elevator_button'); if (this.mine === c.i) this.ask({ k: open ? 'open' : 'close', c: c.i }, (now) => this.bank[open ? 'open' : 'close'](c.i, now)); return true; }
-  colliders() { const out = []; for (const c of this.cars) { const q = this.fl.cabs[c.i], on = (x, z, hw, hd) => out.push({ x, z, hw, hd, ry: 0, y0: 0, h: 5 }); on(q.x - W2 - 0.1, q.z, 0.1, D2 + 0.1); on(q.x + W2 + 0.1, q.z, 0.1, D2 + 0.1); on(q.x, q.z - q.side * (D2 + 0.1), W2, 0.1); const rw = (CAB.w - CAB.door) / 2; for (const s of [-1, 1]) on(q.x + s * (W2 - rw / 2), q.z + q.side * (D2 + 0.12), rw / 2, 0.13); if (!(this.here(c) && c.door > 0.55)) on(q.x, q.z + q.side * (D2 + 0.12), CAB.door / 2, 0.12); } return out; }
+  pick(c, f) { if (this.host.disabled?.()) { this.host.audio.play('elevator_denied'); return false; } if (this.host.locked(f)) { this.host.audio.play('elevator_denied'); this.host.deny(f); c.flash = [f, 1.2]; return false; } this.host.audio.play('elevator_button'); if (this.mine !== c.i) return false; const t = ORDER.indexOf(f); c.press = [t, 1.5]; if (!this.host.live()) this.later = f; this.ask({ k: 'go', c: c.i, f }, (now) => this.bank.go(c.i, t, now)); return true; }
+  hold(c, open) { if (this.host.disabled?.()) { this.host.audio.play('elevator_denied'); return false; } this.host.audio.play('elevator_button'); if (this.mine === c.i) this.ask({ k: open ? 'open' : 'close', c: c.i }, (now) => this.bank[open ? 'open' : 'close'](c.i, now)); return true; }
+  colliders() { const out = [], off = !!this.host.disabled?.(); for (const c of this.cars) { const q = this.fl.cabs[c.i], on = (x, z, hw, hd) => out.push({ x, z, hw, hd, ry: 0, y0: 0, h: 5 }); on(q.x - W2 - 0.1, q.z, 0.1, D2 + 0.1); on(q.x + W2 + 0.1, q.z, 0.1, D2 + 0.1); on(q.x, q.z - q.side * (D2 + 0.1), W2, 0.1); const rw = (CAB.w - CAB.door) / 2; for (const s of [-1, 1]) on(q.x + s * (W2 - rw / 2), q.z + q.side * (D2 + 0.12), rw / 2, 0.13); if (off || !(this.here(c) && c.door > 0.55)) on(q.x, q.z + q.side * (D2 + 0.12), CAB.door / 2, 0.12); } return out; }
   // 서버가 태워 주지 않았다
   refused({ c, why }) { if (this.mine === c) { this.mine = null; if (this.host.inCab()?.i === c) this.host.eject(this.cars[c], why); } }
   // 다시 이어졌다. 타고 있었으면 서버에도 다시 태우고, 끊긴 동안 누른 층도 전한다
   again() { const c = this.mine, f = this.later; this.later = null; if (c === null) return; this.host.send({ t: 'lift', k: 'in', c, back: 1 }); if (f && ORDER.indexOf(f) !== this.fi) this.host.send({ t: 'lift', k: 'go', c, f }); }
   quiet() { this.hum?.stop(0.4); this.hum = null; }
   update(dt, me) {
-    const now = this.now(); this.bank.sync(now); let changed = false; if (this.asked && performance.now() - this.asked.at > SILENT) { const { l } = this.asked; this.asked = null; for (const f of l) f(now); }
-    this.ride(now, me);
+    const now = this.now(), off = !!this.host.disabled?.(); this.bank.sync(now); let changed = off !== !!this._wasOff; this._wasOff = off; if (this.asked && performance.now() - this.asked.at > SILENT) { const { l } = this.asked; this.asked = null; for (const f of l) f(now); }
+    this.ride(now, me, off);
     for (const c of this.cars) {
-      const { b } = c, here = this.here(c), was = c.door > 0.55, mine = this.mine === c.i, want = here ? doorOf(b, now) : 0; c.door = want > c.door ? Math.min(want, c.door + dt * 1200 / T.open) : Math.max(want, c.door - dt * 1500 / T.close);
-      if (b.p !== c.was) { if (here && (b.p === OPENING || (b.p === OPEN && c.was !== OPENING))) { if (c.was === MOVE) this.play(b.dir >= 0 ? 'elevator_ding_up' : 'elevator_ding_down', c); this.play('elevator_door_open', c, { rate: 1.4 }); } if (here && b.p === CLOSING) this.play('elevator_door_close', c, { rate: 1.4 }); if (mine && b.p === MOVE) { this.host.audio.play('elevator_start'); this.quiet(); this.hum = this.host.audio.loop('elevator_hum', { gain: 0.9 }); } if (c.was === MOVE && this.hum && mine) { this.quiet(); this.host.audio.play('elevator_stop'); } c.was = b.p; } c.target = b.p === MOVE ? b.to : b.f;
+      const { b } = c, here = this.here(c), was = c.door > 0.55, mine = this.mine === c.i, want = off ? 0 : here ? doorOf(b, now) : 0; c.door = want > c.door ? Math.min(want, c.door + dt * 1200 / T.open) : Math.max(want, c.door - dt * 1500 / T.close);
+      if (b.p !== c.was) { if (!off && here && (b.p === OPENING || (b.p === OPEN && c.was !== OPENING))) { if (c.was === MOVE) this.play(b.dir >= 0 ? 'elevator_ding_up' : 'elevator_ding_down', c); this.play('elevator_door_open', c, { rate: 1.4 }); } if (!off && here && b.p === CLOSING) this.play('elevator_door_close', c, { rate: 1.4 }); if (!off && mine && b.p === MOVE) { this.host.audio.play('elevator_start'); this.quiet(); this.hum = this.host.audio.loop('elevator_hum', { gain: 0.9 }); } if (c.was === MOVE && this.hum && mine) { this.quiet(); this.host.audio.play('elevator_stop'); } c.was = b.p; } c.target = b.p === MOVE ? b.to : b.f;
       this.shut(c); if (was !== c.door > 0.55) changed = true; for (const k of ['flash', 'press']) if (c[k] && (c[k][1] -= dt) <= 0) c[k] = null;
-      const L = this.fl.landing[c.i], open = here ? c.door : 0; for (const { p, q: s } of L.panels) p.position.x = s * (CAB.door / 4 + open * CAB.door / 2 * 0.98); const lab = this.label(c), dir = b.p === MOVE ? Math.sign(b.to - b.f) : 0, packed = full(b) && open > 0; L.s.draw(packed ? 'full' : lab + dir, packed ? drawText('만원') : drawFloor(lab, dir)); c.ind.draw(lab + dir, drawFloor(lab, dir)); c.g.visible = open > 0 || mine || this.host.inCab() === c; this.cop(c, lab, dir);
+      const L = this.fl.landing[c.i], open = off ? 0 : here ? c.door : 0; for (const { p, q: s } of L.panels) p.position.x = s * (CAB.door / 4 + open * CAB.door / 2 * 0.98); const lab = this.label(c), dir = b.p === MOVE ? Math.sign(b.to - b.f) : 0, packed = full(b) && open > 0; L.s.draw(off ? 'off' : packed ? 'full' : lab + dir, off ? drawText('정전') : packed ? drawText('만원') : drawFloor(lab, dir)); c.ind.draw(off ? 'off' : lab + dir, off ? drawText('정전') : drawFloor(lab, dir)); c.g.visible = open > 0 || mine || this.host.inCab() === c; this.cop(c, lab, dir);
     }
-    if (this.mine === null) this.quiet(); const wait = this.bank.waits(this.fi) || (this.called?.f === this.fi && performance.now() - this.called.at < 900 && !this.cars.some((c) => this.open(c))); for (const m of this.fl.callLamps) m.visible = wait;
+    if (this.mine === null) this.quiet(); const wait = !off && (this.bank.waits(this.fi) || (this.called?.f === this.fi && performance.now() - this.called.at < 900 && !this.cars.some((c) => this.open(c)))); for (const m of this.fl.callLamps) m.visible = wait;
     if (changed) this.host.refreshColliders();
   }
   // 내가 타고 내리는 일. 칸에 들어서면 탄 것이고, 문이 닫히면 칸이 가는 대로 간다
-  ride(now, me) {
+  ride(now, me, off = false) {
     const inC = this.host.inCab(), H = this.host;
+    if (off) {
+      if (this.mine !== null) { const i = this.mine; this.mine = null; if (H.live()) H.send({ t: 'lift', k: 'out', c: i }); else this.bank.count(i, 0, now); }
+      if (inC) H.eject(inC, 'horror');
+      return;
+    }
     if (inC && this.mine !== inC.i) { if (this.here(inC) && H.rides()) { if (full(inC.b) && H.live()) return H.eject(inC, 'full'); this.mine = inC.i; if (H.live()) H.send({ t: 'lift', k: 'in', c: inC.i }); else this.bank.count(inC.i, 1, now); } else if (!this.here(inC) || inC.b.p === IDLE || (inC.b.p === CLOSING && inC.door < 0.4)) return H.eject(inC, H.rides() ? 'away' : 'rank'); }
     else if (!inC && this.mine !== null) { const i = this.mine; this.mine = null; if (H.live()) H.send({ t: 'lift', k: 'out', c: i }); else this.bank.count(i, 0, now); }
     // 문이 닫히는 자리에 서 있으면 다시 열린다
@@ -94,7 +99,7 @@ export class Lifts {
   }
   cop(c, lab, dir) { const { b } = c, lit = PAN.filter((f) => { const i = ORDER.indexOf(f); return b.go & (1 << i) || (b.p === MOVE && !b.q && b.to === i && this.mine === c.i) || c.press?.[0] === i; }), fl = c.flash?.[0] || '', crowd = full(b); c.lit = lit; c.cop.draw(`${lab}${dir}${lit}${fl}${crowd}`, (g, w, h) => { g.fillStyle = '#a9adb1'; g.fillRect(0, 0, w, h); g.fillStyle = '#0b0b0d'; g.fillRect(24, 22, w - 48, 92); g.save(); g.translate(24, 22); (crowd && !dir ? drawText('만원') : drawFloor(lab, dir))(g, w - 48, 92); g.restore(); PAN.forEach((f, i) => { const y = 176 + i * 76, on = lit.includes(f), no = this.host.locked(f), red = fl === f; g.beginPath(); g.arc(w / 2, y, 30, 0, 7); g.fillStyle = red ? '#d23b30' : on ? '#ffd98a' : '#f4f5f6'; g.fill(); g.lineWidth = 5; g.strokeStyle = on ? '#ffffff' : '#2a2b2e'; g.stroke(); g.fillStyle = red ? '#fff' : no ? '#8d9194' : '#0c0c0e'; g.font = `900 32px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f, w / 2, y + 2); }); g.font = `900 24px ${FONT}`; for (const [x, t] of [[70, '◀▶'], [170, '▶◀']]) { g.beginPath(); g.arc(x, 660, 28, 0, 7); g.fillStyle = '#f2f3f3'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#2a2b2e'; g.stroke(); g.fillStyle = '#0c0c0e'; g.fillText(t, x, 662); } }); }
   // 단추판을 직접 눌렀을 때 (uv → 단추)
-  tap(c, uv) { const x = uv.x * 240, y = (1 - uv.y) * 720; for (let i = 0; i < 6; i++) if (Math.hypot(x - 120, y - (176 + i * 76)) < 38) return this.pick(c, PAN[i]); if (Math.hypot(x - 70, y - 660) < 34) return this.hold(c, true); if (Math.hypot(x - 170, y - 660) < 34) return this.hold(c, false); return null; }
+  tap(c, uv) { if (this.host.disabled?.()) return null; const x = uv.x * 240, y = (1 - uv.y) * 720; for (let i = 0; i < 6; i++) if (Math.hypot(x - 120, y - (176 + i * 76)) < 38) return this.pick(c, PAN[i]); if (Math.hypot(x - 70, y - 660) < 34) return this.hold(c, true); if (Math.hypot(x - 170, y - 660) < 34) return this.hold(c, false); return null; }
   copMeshes(c) { return c.g.children.filter((m) => m.userData.cop); }
   // 다른 사원의 자리. 탄 사람(e.lc)은 층이 아니라 칸에 속한다: 같은 칸이면 늘 보이고, 밖에서는 이 층에 문이 열렸을 때만 보인다
   floorOf(e) { if (e.lc == null) return e.sf; const c = this.cars[e.lc]; return this.mine === e.lc || this.open(c) ? this.fl.f : 'lift'; }

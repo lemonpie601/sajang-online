@@ -196,7 +196,8 @@ const inCab = () => (fl && me.prof ? lifts.inside(me.pos) : null);
 let choices = [];
 function findActs() {
   if (G.play.acts) return G.play.acts;
-  const p = me.pos, c = inCab(), cop = c && lifts.mine === c.i ? [['cop', '층 버튼 누르기', () => panel(c)], ...(lifts.here(c) ? [lifts.open(c) ? ['cop1', '문 열어 두기', () => lifts.hold(c, true)] : ['cop1', '문 열기', () => lifts.hold(c, true)]] : []), ...(lifts.open(c) ? [['cop2', '문 닫기', () => lifts.hold(c, false)]] : [])].map(([id, label, run]) => ({ id, label, x: p.x, z: p.z, y: 1.3, run })) : []; if (hud.busy) return cop.slice(0, 1);
+  const hMode = !!horror?.active;
+  const p = me.pos, c = inCab(), cop = !hMode && c && lifts.mine === c.i ? [['cop', '층 버튼 누르기', () => panel(c)], ...(lifts.here(c) ? [lifts.open(c) ? ['cop1', '문 열어 두기', () => lifts.hold(c, true)] : ['cop1', '문 열기', () => lifts.hold(c, true)]] : []), ...(lifts.open(c) ? [['cop2', '문 닫기', () => lifts.hold(c, false)]] : [])].map(([id, label, run]) => ({ id, label, x: p.x, z: p.z, y: 1.3, run })) : []; if (hud.busy) return cop.slice(0, 1);
   // 팔이 닿고, 마주 보고, 사이에 막힌 것이 없는 것만. 이미 떠 있던 것은 조금 더 봐주고, 터치는 조금 넉넉하게 본다. 붙잡은 1인칭은 조준점이 정한다
   const list = [], was = new Set(choices.map((q) => q.id)), fx = view === 1 ? -Math.sin(yaw) : Math.sin(me.heading), fz = view === 1 ? -Math.cos(yaw) : Math.cos(me.heading), lax = coarse ? 0.15 : 0, put = (x, z, far, o) => { if (Math.abs(x - p.x) > 2.6 || Math.abs(z - p.z) > 2.6) return; const k = (was.has(o.id) ? KEEP : 0) + lax, d = reaches(space, p, fx, fz, x, z, { far: far + k, turn: aim.locked ? -1 : (o.turn ?? 0.3) - k, low: o.low, over: o.over ? o.over + k : 0, front: o.front }); if (d < 0) return; list.push({ y: 1.05, ...o, x, z, s: d - 0.5 * (d > 0.05 ? ((x - p.x) * fx + (z - p.z) * fz) / d : 1) + (o.w || 0) }); };
   // 엘리베이터 부르기는 사람이 몰려도 누를 수 있게 한 걸음 더 멀리서, 늘 맨 앞에 뜬다
@@ -205,10 +206,8 @@ function findActs() {
     let g = null, near = 2.05; for (const d of fl.doors) { if (d.kind !== 'gate') continue; const q = Math.hypot(d.x - p.x, d.z - p.z); if (d.open > 0.45 && d.mine && gateIn(d, p, 2)) { g = null; break; } if (q < near && d.open < 0.45 && d.unlockedUntil <= time) { near = q; g = d; } } // 이미 열린 통로 앞에서는 옆 통로를 권하지 않는다
     if (g) put(g.x + (p.z > g.z ? 0.2 : -0.2), g.z, 2, { id: 'gate:' + g.id, label: '사원증 찍기', y: 1.05, turn: -0.25, w: -1.1, run: () => openGate(g) });
   }
-  const hMode = !!horror?.active;
   const pc = c || hMode ? null : nearestPc(fl.acts, p);
-  if (!c) fl.acts.forEach((a, i) => {
-    if (hMode && a.type !== 'call') return;
+  if (!c && !hMode) fl.acts.forEach((a, i) => {
     const need = a.type === 'pc' ? a === pc : a.type === 'trash' ? me.i : a.type === 'plant' ? todays.some((j) => /^화분/.test(status(j, daily.today().prog).text.split(': ')[1] || '')) : true;
     if (need) put(...spotOf(a, p), a.on ? (a.type === 'call' || a.type === 'tv' ? 1.5 : a.type === 'draw' ? 1.25 : a.type === 'pc' && me.seat ? 1.15 : ARM) : 0.8, { id: 'a' + i, low: true, front: [a.x, a.z], label: a.type === 'call' && lifts.coming() ? `엘리베이터 오는 중, 지금 ${lifts.coming()}` : a.label, run: () => doing(a), w: a.type === 'trash' ? (itemOf(me.i).k === 'trash' ? -0.4 : 0.6) : a.type === 'tv' ? 0.3 : a.type === 'call' ? -1 : a.type === 'look' ? (a.auto ? 0.3 : -0.1) : -0.25 });
   });
@@ -241,12 +240,12 @@ const sight = new THREE.Vector3(); function aimed(list) {
 function choose(id) { if (busy()) return; const a = choices.find((q) => q.id === id); if (!a) return; a.run(); choices = []; hud.setActions([]); }
 function placeChoices() { if (!choices.length || document.body.classList.contains('entering')) return; if (aim.locked) return hud.placeActions(innerWidth / 2, innerHeight / 2, 1); const a = choices[0]; pt.set(a.x, a.y, a.z).project(camera); if (a.id === 'up' || /^cop/.test(a.id) || a.id === 'cheer' || a.id === 'group' || a.id === 'fire' || a.id === 'firestop' || pt.z > 1) pt.set(0.12, 0, 0); hud.placeActions(Math.max(-0.92, Math.min(0.92, pt.x)) * innerWidth / 2 + innerWidth / 2, (1 - Math.max(-0.8, Math.min(0.85, pt.y))) / 2 * innerHeight, pt.x >= -0.05 ? 1 : -1); }
 function doing(a) {
-  const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { audio.play('elevator_call', at); lifts.call(); prewarmNext(); return; }
+  const at = { x: a.x, z: a.z }, z = { name: room?.name || fl.F.title, act: a }; fired('act:' + a.type); if (IA.doing(a, () => { release(); ui.items(z, G); })) return; if (a.sfx) audio.play(a.sfx, at); if (a.type === 'call') { if (horror?.active) { audio.play('elevator_denied', at); hud.toast('정전으로 엘리베이터가 멈춰 있어요. 비상계단을 이용하세요.', 3000); return; } audio.play('elevator_call', at); lifts.call(); prewarmNext(); return; }
   release(); if (a.type === 'exit') { daily.clockOut(); ui.dayLog(G, { leaving: true }); } else ({ board: () => G.pc.open('board'), pc: () => G.pc.open(a.app), pass: ui.pass, log: ui.dayLog, cards: ui.cardBinder, notes: ui.notes, draw: () => boards.start(a.board), wish: () => party.wishes.open(), read: () => G.read.shelf(a), look: () => G.look.show(a) })[a.type]?.(G);
 }
-const panel = (c) => { release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f && lifts.here(c), lit: !!c.lit?.includes(f) })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
+const panel = (c) => { if (horror?.active) return hud.toast('정전으로 엘리베이터가 작동하지 않아요.', 2600); release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f && lifts.here(c), lit: !!c.lit?.includes(f) })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
 // 엘리베이터가 나를 두고 갈 때: 문 앞에 세운다. 누구도 칸이 없는 자리에 남지 않는다
-let putOut = 0; function eject(c, why) { const q = fl.cabs[c.i]; me.pos.set(q.x + Math.max(-0.4, Math.min(0.4, me.pos.x - q.x)), 0, q.front + q.side * 0.75); me.vel.set(0, 0, 0); me.air = false; snapCam(); if (putOut > time) return; putOut = time + 3; audio.play('elevator_denied', { gain: 0.6 }); hud.toast({ full: '만원이에요. 다음 엘리베이터를 타거나 계단으로 가세요.', rank: '예비사원은 1층까지라서 문이 닫히기 전에 내렸어요.' }[why] || '엘리베이터가 막 떠났어요.', 4000); }
+let putOut = 0; function eject(c, why) { const q = fl.cabs[c.i]; me.pos.set(q.x + Math.max(-0.4, Math.min(0.4, me.pos.x - q.x)), 0, q.front + q.side * 0.75); me.vel.set(0, 0, 0); me.air = false; snapCam(); if (putOut > time) return; putOut = time + 3; audio.play('elevator_denied', { gain: 0.6 }); hud.toast({ full: '만원이에요. 다음 엘리베이터를 타거나 계단으로 가세요.', rank: '예비사원은 1층까지라서 문이 닫히기 전에 내렸어요.', horror: '정전으로 엘리베이터 운행이 중단됐어요. 비상계단을 이용하세요.' }[why] || '엘리베이터가 막 떠났어요.', 4000); }
 const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'] };
 // 간부(NPC)와 이야기하기. 대답을 고르면 다음 말이 달라진다
 let chat = null; const visits = new Map();
@@ -451,7 +450,7 @@ const phone = (G.phone = createPhone(G)); horror = G.horror = createHorror({ sce
 const gfx = (G.gfx = createGfx({ scene, renderer, camera, settings, light, sky, reflect, npcs, me, people, hidden, lightAt, space: () => space, things: () => [...IA.drops.values()].flatMap((e) => e.b || []) }));
 const moving = createMoving({ audio, marks, me, people, camera, now: clock });
 const IA = (G.IA = createInteract({ read: (i) => G.read.open(i), open: (a, told) => G.open.show(a, told), scene, camera, audio, hud, net, me, people, hidden, marks, lightAt, fired, inCab, sit, toy: (a, e) => moving.touch(a, e), space: () => space, floor: () => fl, sendNow: () => send(Date.now(), true), room: () => room, met: (p) => G.met(p), hooray: (e) => G.party.heard(e), firework: (e, n) => G.party.heardFire(e, n), tv: (id) => { release(); G.tv.open(id); }, fitTv: (x) => G.tv.attach(x) }));
-lifts = new Lifts(scene, { audio, inCab, rides: () => me.prof?.rank === 'staff', locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, eject, refreshColliders, send: (m) => net.send(m), live: () => !net.solo && net.live, clock });
+lifts = new Lifts(scene, { audio, inCab, disabled: () => !!horror?.active, rides: () => me.prof?.rank === 'staff', locked: (f) => !me.prof || !canEnter(me.prof.rank, f), deny, prepare, ready, changeFloor: (f, c) => { changeFloor(f, c); fired('lift'); }, eject, refreshColliders, send: (m) => net.send(m), live: () => !net.solo && net.live, clock });
 G.read = createRead({ G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.look = createLook({ G, hud, me, audio, fired, camera, free: () => !!me.prof && !paused && !fading && !boards.on });
 G.open = createOpen({ G, hud, me, audio, fired, free: () => !!me.prof && !paused && !fading && !boards.on });
