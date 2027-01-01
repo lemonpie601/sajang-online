@@ -28,4 +28,4 @@ export class Lighting {
   }
   refresh() { this.sun.shadow.needsUpdate = true; }
 }
-export function setupRenderer(r) { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.96; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; }
+export function setupRenderer(r) { r.setClearColor(0, 1); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.96; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; }

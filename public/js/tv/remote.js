@@ -25,11 +25,11 @@ export function open(tv, G, id, bind) {
     type: 'range', min: 0, max: 100, value: Math.round(tv.wallVolume * 100), 'aria-label': 'TV 음량',
     oninput: () => tv.setVolume(Number(volInput.value) / 100),
   });
-  const volMute = h('button', { type: 'button', className: 'tvVolMute', 'aria-label': 'TV 음소거', onclick: () => tv.toggleMute() }, icon(tv.wallMuted ? 'eyeoff' : 'sound'));
+  const volMute = h('button', { type: 'button', className: 'tvVolMute', 'aria-label': 'TV 음소거', onclick: () => tv.toggleMute() }, icon(tv.wallMuted ? 'mute' : 'sound'));
   const unsubVol = tv.onVolume((v, m) => {
     volInput.value = String(Math.round(v * 100));
     volPct.textContent = m ? '음소거' : `${Math.round(v * 100)}%`;
-    volMute.replaceChildren(icon(m ? 'eyeoff' : 'sound'));
+    volMute.replaceChildren(icon(m ? 'mute' : 'sound'));
     volMute.setAttribute('aria-pressed', String(m));
   });
   const volRow = h('div', { className: 'tvVolBox' }, volMute, volInput, volPct);
