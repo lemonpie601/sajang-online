@@ -11,3 +11,11 @@ STAFF_CODE=
 
 # YouTube Data API v3 키. 넣으면 사옥 TV에서 유튜브를 찾을 수 있습니다. 비워 두면 링크를 붙여 트는 것만 됩니다.
 YOUTUBE_KEY=
+
+# X(트위터) OAuth 2.0 앱 정보. 넣으면 근무일지·출입증·사진 트윗하기 시 이미지가 자동 첨부되어 바로 올라갑니다.
+# X Developer Portal 의 Callback URL 에 https://<배포주소>/api/x/callback 을 등록하세요.
+# 비워 두면 기존 방식(PC 클립보드 복사 / 모바일 공유 시트 / 링크 카드)으로 동작합니다.
+X_CLIENT_ID=
+X_CLIENT_SECRET=
+# 사옥 전체 하루 자동 첨부 트윗 한도(선택, 기본 40건 ≈ $0.60/일). 0 으로 두면 일시 중단.
+X_DAILY_LIMIT=40

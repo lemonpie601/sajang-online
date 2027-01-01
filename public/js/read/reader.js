@@ -2,6 +2,8 @@
 // 넓은 화면은 두 쪽을 마주 보게, 폰은 한 쪽씩 넘긴다. 끌어서 넘기기, 누르기, 휠, 글쇠를 모두 받는다.
 import { h } from '../ui.js';
 import { icon } from '../icons.js';
+import { kst } from '../time.js';
+import { LIMITS } from '../shared.js';
 import { BOOKS } from './catalog.js';
 import { READS } from './titles.js';
 import { coverCanvas, readyCover } from './cover.js';
@@ -23,8 +25,74 @@ export function createReader(host) {
   const live = h('p', { className: 'vh', role: 'status' }), root = h('div', { className: 'rd dark', tabindex: -1 }, h('header', { className: 'rdTop' }, title, put), stage, h('footer', { className: 'rdFoot' }, h('div', { className: 'rdNav' }, prev, ruler, next), where, take), live);
   const lastAt = () => (single ? faces.length - 1 : faces.length / 2), pageAt = (t) => (single ? t : 2 * t); // t 자리에서 오른쪽(폰은 하나)에 보이는 면
 
-  /* ── 적을 수 있는 줄 ── 이 기기에만 남는다 */
-  const jot = (n, rows) => { const e = h('textarea', { className: 'bLines', rows, maxLength: 160, spellcheck: false, placeholder: '여기에 적기 (이 기기에만 남아요)', 'aria-label': '빈 줄에 적기' }); e.value = load().j?.[id]?.[n] || ''; e.style.setProperty('--n', rows); e.addEventListener('input', () => keep((s) => { ((s.j ||= {})[id] ||= {})[n] = e.value; })); return e; };
+  /* ── 적을 수 있는 줄 ── 방문록(r_visit)은 서버에 남고, 나머지 책의 빈 줄은 이 기기에만 남는다 */
+  let visits = null, guestEl = null, guestTbody = null, guestMsg = null, guestInp = null, guestBtn = null;
+  const fmtVisitDate = (at) => { const k = kst(at); const [, m, d] = k.date.split('-').map(Number); return `${m}.${d}`; };
+  function paintVisits() {
+    if (!guestTbody) return;
+    if (!visits) {
+      guestTbody.replaceChildren(h('tr', {}, h('td', { colSpan: 4, className: 'bGuestEmpty', textContent: '방문록을 불러오는 중이에요…' })));
+      return;
+    }
+    const visible = visits.filter((v) => !host.visit?.hidden?.(v.by));
+    if (!visible.length) {
+      guestTbody.replaceChildren(h('tr', {}, h('td', { colSpan: 4, className: 'bGuestEmpty', textContent: '아직 적은 분이 없어요. 첫 줄을 남겨 보세요.' })));
+      return;
+    }
+    const meId = host.visit?.meId?.() || '';
+    guestTbody.replaceChildren(...visible.map((v) => {
+      const mine = v.by && v.by === meId;
+      const mark = v.rank === 'staff' ? '사원' : '확인';
+      const del = mine && h('button', { type: 'button', className: 'bGuestDel', title: '지우기', 'aria-label': '내 방문록 지우기', onclick: () => { host.visit?.remove(v.id); host.sfx('paper', 0.45); } }, '×');
+      return h('tr', { className: mine ? 'mine' : '' },
+        h('td', { textContent: fmtVisitDate(v.at) }),
+        h('td', { textContent: v.name }),
+        h('td', { textContent: v.m }),
+        h('td', { className: 'bGuestOk' }, mark, del));
+    }));
+  }
+  function guestWidget() {
+    if (guestEl) return guestEl;
+    guestInp = h('input', { type: 'text', maxLength: LIMITS.visit || 40, placeholder: '방문 목적 (예: 그냥, 커피 마시러)', 'aria-label': '방문 목적 적기', autocomplete: 'off', spellcheck: false });
+    guestBtn = h('button', { type: 'submit', className: 'bGuestBtn', textContent: '적기' });
+    guestMsg = h('p', { className: 'bGuestMsg', role: 'status', hidden: true });
+    guestTbody = h('tbody');
+    const form = h('form', { className: 'bGuestForm', onsubmit: (e) => {
+      e.preventDefault();
+      const m = guestInp.value.trim();
+      if (!m) { guestMsg.hidden = false; guestMsg.textContent = '방문 목적을 적어 주세요.'; return guestInp.focus(); }
+      guestMsg.hidden = true;
+      if (host.visit?.write(m)) { guestInp.value = ''; host.sfx('pen', 0.7); }
+      else { guestMsg.hidden = false; guestMsg.textContent = '연결이 끊겨 있어요.'; }
+    } }, guestInp, guestBtn);
+    guestInp.addEventListener('input', () => { guestMsg.hidden = true; });
+    const table = h('table', { className: 'bTb c4' }, h('thead', {}, h('tr', {}, h('th', { textContent: '날짜' }), h('th', { textContent: '이름' }), h('th', { textContent: '목적' }), h('th', { textContent: '확인' }))), guestTbody);
+    guestEl = h('div', { className: 'bGuest' }, form, guestMsg, h('div', { className: 'bGuestList' }, table));
+    paintVisits();
+    return guestEl;
+  }
+  function setVisits(list) { visits = Array.isArray(list) ? list : []; paintVisits(); }
+  function addVisit(n) {
+    if (!n) return;
+    visits = [n, ...(visits || []).filter((v) => v.id !== n.id)].slice(0, 100);
+    paintVisits();
+  }
+  function dropVisit(vid) {
+    if (!visits) return;
+    visits = visits.filter((v) => v.id !== vid);
+    paintVisits();
+  }
+  function visitError(msg) {
+    if (!guestMsg) return;
+    guestMsg.hidden = false;
+    guestMsg.textContent = msg || '방문록을 적지 못했어요.';
+    host.sfx('error', 0.6);
+  }
+
+  const jot = (n, rows) => {
+    if (id === 'r_visit' && host.visit) return guestWidget();
+    const e = h('textarea', { className: 'bLines', rows, maxLength: 160, spellcheck: false, placeholder: '여기에 적기 (이 기기에만 남아요)', 'aria-label': '빈 줄에 적기' }); e.value = load().j?.[id]?.[n] || ''; e.style.setProperty('--n', rows); e.addEventListener('input', () => keep((s) => { ((s.j ||= {})[id] ||= {})[n] = e.value; })); return e;
+  };
 
   /* ── 쪽 만들기 ── */
   const face = (cls, ...kids) => h('div', { className: `pg ${cls}` }, ...kids);
@@ -96,17 +164,18 @@ export function createReader(host) {
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(n, up);
   // 마우스 휠은 한 칸에 한 장, 손가락으로 미는 판(트랙패드)은 한 번 밀 때 한 장
   let roll = 0, rolled = 0, flipped = 0, spent = false;
-  root.addEventListener('wheel', (e) => { if (root.classList.contains('tall') && Math.abs(e.deltaY) > Math.abs(e.deltaX)) return; e.preventDefault(); const now = performance.now(), d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 33 : 1); if (now - rolled > 170 || Math.sign(d) !== Math.sign(roll)) { roll = 0; spent = false; } rolled = now; roll += d; const notch = Math.abs(d) >= 60; if ((spent && !notch) || Math.abs(roll) < 50 || now - flipped < 110) return; flipped = now; roll = Math.sign(d) * 1e-3; spent = true; turn(Math.sign(d)); }, { passive: false });
+  root.addEventListener('wheel', (e) => { if (e.target.closest?.('.bGuestList')) return; if (root.classList.contains('tall') && Math.abs(e.deltaY) > Math.abs(e.deltaX)) return; e.preventDefault(); const now = performance.now(), d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 33 : 1); if (now - rolled > 170 || Math.sign(d) !== Math.sign(roll)) { roll = 0; spent = false; } rolled = now; roll += d; const notch = Math.abs(d) >= 60; if ((spent && !notch) || Math.abs(roll) < 50 || now - flipped < 110) return; flipped = now; roll = Math.sign(d) * 1e-3; spent = true; turn(Math.sign(d)); }, { passive: false });
   for (const n of ['input', 'change']) ruler.addEventListener(n, () => { if (ready) go(+ruler.value, 420); });
   root.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'TEXTAREA') { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); root.focus({ preventScroll: true }); } return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code;
+    if (e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'INPUT' && e.target !== ruler)) { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); root.focus({ preventScroll: true }); } return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code;
     if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); return leave(); } if (e.target === ruler && /^(Arrow|Home|End|Page)/.test(k)) return void e.stopPropagation(); const d = { ArrowRight: 1, KeyD: 1, PageDown: 1, Space: 1, ArrowDown: 1, KeyE: 1, ArrowLeft: -1, KeyA: -1, PageUp: -1, ArrowUp: -1 }[k];
     if (k === 'Space' && e.target.tagName === 'BUTTON') return; if (k === 'KeyE' && e.repeat) return; if (d) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || !turning) turn(d); } else if (k === 'Home' || k === 'End') { e.preventDefault(); if (ready) go(k === 'Home' ? 0 : lastAt()); } else if (k === 'KeyF' && !e.repeat) { e.preventDefault(); e.stopPropagation(); if (!take.hidden) carry(); } });
   let sized = 0, fixes = 0; const spills = () => [L, R].some((s) => { const t = s.firstChild?.querySelector?.('.tx'); return t && t.scrollHeight > t.clientHeight + 4; }); const relay = () => { const f = faces[pageAt(at)] || faces[pageAt(at) - 1], mid = at > 0 && at < lastAt(), edge = at === 0 ? 0 : 1, a = f?.from ?? faces[pageAt(at) - 1]?.from ?? 0; token++; sweep(); turning = null; want = null; if (drag?.sh) drag = null; fit(); const t = lay(a); at = mid ? t : edge ? lastAt() : 0; show(); };
+  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a !== ruler)); };
   // 글꼴이 늦게 바뀌어 글이 넘치면 다시 나눈다
-  const verify = async () => { const my = token; await frames(); if (my !== token || !id || !last || leaving || turning || drag || fixes > 3 || document.activeElement?.tagName === 'TEXTAREA' || !spills()) return; fixes++; relay(); verify(); };
-  const onSize = () => { clearTimeout(sized); sized = setTimeout(() => { if (!id || !last || leaving || document.activeElement?.tagName === 'TEXTAREA') return; const w = stage.clientWidth; if (Math.abs(w - onSize.w) < 2 && Math.abs(stage.clientHeight - onSize.h) < 60) return; relay(); }, 160); };
-  const onFont = () => { clearTimeout(sized); sized = setTimeout(() => { if (!id || !last || leaving || drag || document.activeElement?.tagName === 'TEXTAREA') return; if (turning) return onFont(); relay(); }, 160); }; const fit = () => { size(); onSize.w = stage.clientWidth; onSize.h = stage.clientHeight; };
+  const verify = async () => { const my = token; await frames(); if (my !== token || !id || !last || leaving || turning || drag || fixes > 3 || typing() || !spills()) return; fixes++; relay(); verify(); };
+  const onSize = () => { clearTimeout(sized); sized = setTimeout(() => { if (!id || !last || leaving || typing()) return; const w = stage.clientWidth; if (Math.abs(w - onSize.w) < 2 && Math.abs(stage.clientHeight - onSize.h) < 60) return; relay(); }, 160); };
+  const onFont = () => { clearTimeout(sized); sized = setTimeout(() => { if (!id || !last || leaving || drag || typing()) return; if (turning) return onFont(); relay(); }, 160); }; const fit = () => { size(); onSize.w = stage.clientWidth; onSize.h = stage.clientHeight; };
 
   /* ── 가져가기와 덮기 ── */
   const label = () => { const mine = from === 'bag'; take.hidden = mine; take.replaceChildren(icon('bag'), h('span', { className: 'w', textContent: '주머니에 넣기' }), h('span', { className: 'n', ariaHidden: true, textContent: '넣기' }), h('kbd', { textContent: 'F' })); put.replaceChildren(h('span', { textContent: mine ? '덮기' : '제자리에 꽂기' }), h('kbd', { textContent: 'Esc' })); };
@@ -117,14 +186,15 @@ export function createReader(host) {
     if (my !== token) return; root.classList.add('out'); await wait(170); if (my === token) done?.(from);
   }
   // 창이 다른 까닭으로 닫혔을 때도 부른다
-  function reset() { token++; sweep(); turning = null; drag = null; want = null; ready = false; id = null; faces = []; leaving = false; removeEventListener('resize', onSize); document.fonts?.removeEventListener?.('loadingdone', onFont); clearTimeout(sized); fill(L, null); fill(R, null); }
+  function reset() { token++; sweep(); turning = null; drag = null; want = null; ready = false; id = null; faces = []; leaving = false; guestEl = guestTbody = guestMsg = guestInp = guestBtn = null; visits = null; removeEventListener('resize', onSize); document.fonts?.removeEventListener?.('loadingdone', onFont); clearTimeout(sized); fill(L, null); fill(R, null); }
 
   // 책 한 권을 연다. o: {from: 'shelf'|'bag', done(from)}
   async function open(which, o = {}) {
     reset(); const my = token; id = which; b = BOOKS[id]; from = o.from || 'shelf'; done = o.done; at = 0; last = 0; title.replaceChildren(h('b', { textContent: READS[id] }), h('span', { textContent: b.by })); label(); root.className = `rd dark k-${b.k}${b.note ? ' hand' : ''}${b.k === 'note' && !b.print ? ' hand' : ''} in`; root.classList.toggle('soft3', host.lite() === 'soft'); live.textContent = ''; addEventListener('resize', onSize); document.fonts?.addEventListener?.('loadingdone', onFont);
+    if (id === 'r_visit') host.visit?.load();
     await readyCover(id); if (my !== token) return; fit(); faces = [cover('front'), face('end')]; if (single) { faces = [cover('front')]; } fill(R, faces[0]); boardL.hidden = boardR.hidden = true; edgeL.style.width = edgeR.style.width = 0; book.style.setProperty('--dx', single ? '0%' : '-25%'); where.textContent = '표지'; prev.disabled = next.disabled = true; ruler.max = 1; ruler.value = 0; ruler.style.setProperty('--v', '0%');
     root.focus({ preventScroll: true }); let src; const t0 = performance.now(); try { src = await textOf(id); } catch { src = '# 글을 가져오지 못했어요\n\n연결을 확인하고 책을 덮었다가 다시 펼쳐 주세요.'; } if (my !== token) return; blocks = parse(src); await fontsFor(src); await wait(Math.max(0, 620 - (performance.now() - t0))); await frames(); if (my !== token || leaving) return; fixes = 0;
     root.classList.remove('in'); const t = Math.max(1, lay(markOf(id))); at = 0; show(); ready = true; await go(t, 620);
   }
-  return { root, open, reset, turn, leave, carry, get id() { return id; }, get at() { return at; }, get last() { return last; }, get single() { return single; }, get faces() { return faces; }, get from() { return from; }, get busy() { return !!turning; } };
+  return { root, open, reset, turn, leave, carry, setVisits, addVisit, dropVisit, visitError, get id() { return id; }, get at() { return at; }, get last() { return last; }, get single() { return single; }, get faces() { return faces; }, get from() { return from; }, get busy() { return !!turning; } };
 }

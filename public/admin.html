@@ -334,13 +334,16 @@ function writingRow({ name, at, hidden }, content, ask, remove) {
   return tr;
 }
 
-// 문자로 보낸 사진 가운데 받은 사원이 신고한 것만 온다
+// 문자로 보낸 사진·동영상 가운데 받은 사원이 신고한 것만 온다
 function picRow(p) {
-  const img = el('img');
-  img.alt = '신고된 사진';
-  img.dataset.path = '/api/admin/pic/' + p.id;
-  watcher.observe(img);
-  return writingRow(p, [img, el('div', p.reason, 'sub')], { label: '사진 삭제', text: '이 사진을 삭제할까요? 받은 사원도 더는 볼 수 없어요.' }, () => api('/api/admin/delete-pic', { id: p.id }));
+  const isVid = /^video\//.test(p.mime || '');
+  const media = el(isVid ? 'video' : 'img');
+  if (isVid) { media.controls = true; media.playsInline = true; media.style.maxWidth = '220px'; media.style.maxHeight = '160px'; }
+  else media.alt = '신고된 사진';
+  media.dataset.path = '/api/admin/pic/' + p.id;
+  watcher.observe(media);
+  const kind = isVid ? '동영상' : '사진';
+  return writingRow(p, [media, el('div', p.reason, 'sub')], { label: `${kind} 삭제`, text: `이 ${kind}을 삭제할까요? 받은 사원도 더는 볼 수 없어요.` }, () => api('/api/admin/delete-pic', { id: p.id }));
 }
 
 const screenName = (s) => (TVS[s] ? TVS[s].f + ' ' + TVS[s].name : s);
@@ -393,7 +396,7 @@ async function load(message = '') {
     $('boards').replaceChildren(...(boards.length ? boards.map(boardRow) : [el('p', '그림이 있는 화이트보드가 없어요.', 'sub')]));
     $('notesN').textContent = notes.list.length + '개';
     $('notes').replaceChildren(...(notes.list.length ? notes.list.slice().reverse().map((n) => writingRow(
-      n, [n.wish ? '새해 다짐: ' + n.m : n.m], { label: n.wish ? '다짐 삭제' : '기록 삭제', text: n.wish ? '이 다짐을 삭제할까요?' : '이 기록을 삭제할까요?' }, () => api('/api/admin/delete-note', { id: n.id }),
+      n, [n.wish ? '새해 다짐: ' + n.m : n.visit ? '방문록: ' + n.m : n.m], { label: n.wish ? '다짐 삭제' : n.visit ? '방문록 삭제' : '기록 삭제', text: n.wish ? '이 다짐을 삭제할까요?' : n.visit ? '이 방문록을 삭제할까요?' : '이 기록을 삭제할까요?' }, () => api('/api/admin/delete-note', { id: n.id }),
     )) : [emptyRow('남긴 기록이 없어요.', 3)]));
     $('postsN').textContent = posts.list.length + '개';
     $('posts').replaceChildren(...(posts.list.length ? posts.list.map((p) => writingRow(

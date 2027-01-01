@@ -21,6 +21,16 @@ const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const grind = (pw, salt, [n, r, p]) => new Uint8Array(scryptSync(pw.normalize('NFC'), salt, SIZE, { N: 2 ** n, r, p }));
 // 없는 아이디도 같은 시간이 걸리게 대신 가는 값. 무엇을 넣어도 맞지 않는다
 const NOBODY = `${COST.join('.')}$AAAAAAAAAAAAAAAAAAAAAA==$${'A'.repeat(43)}=`;
+const PROBE_COST = [COST[0], COST[1], 1]; // 메모리 한도(N, r)는 같게 검증하되 기동 멈춤 시간을 1/10 로 줄인다
+
+function trimMap(map, max = 3000, keep = 2500) {
+  if (map.size <= max) return;
+  let drop = map.size - keep;
+  for (const k of map.keys()) {
+    map.delete(k);
+    if ((drop -= 1) <= 0) break;
+  }
+}
 
 export const loginKey = (v) => {
   const key = typeof v === 'string' ? v.trim().toLowerCase() : '';
@@ -31,6 +41,8 @@ export class Logins {
   constructor(office, writes) {
     this.o = office;
     this.writes = writes; // 하루에 이만큼 썼으면 틀린 횟수를 더 적지 않는다(메모리의 횟수 제한은 그대로다)
+    this.tokens = new Map(); // {tokenHash: {id, session}}
+    this.keys = new Map(); // {user_id: id_key 또는 ''}
   }
 
   migrate() {
@@ -42,17 +54,53 @@ export class Logins {
     o.rows('DELETE FROM misses WHERE at < ?', Date.now() - HOUR);
   }
 
-  // 토큰의 주인. 첫 토큰부터 보고, 없으면 로그인한 기기의 것을 본다. cols 는 코드 안의 고정 문자열만
-  userOf(tokenHash, cols) {
-    return this.o.row(`SELECT ${cols} FROM users WHERE token_hash = ?`, tokenHash)
-      || this.o.row(`SELECT ${cols} FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ?)`, tokenHash);
+  cacheToken(tokenHash, id, session) {
+    trimMap(this.tokens);
+    this.tokens.set(tokenHash, { id, session });
+  }
+
+  cacheKey(user, key) {
+    trimMap(this.keys);
+    this.keys.set(user, key);
+  }
+
+  dropUserTokens(user) {
+    for (const [h, v] of this.tokens) if (v.id === user) this.tokens.delete(h);
+  }
+
+  // 토큰으로 사원 행과 세션 여부를 찾는다. 메모리 캐시로 반복 조회의 SQL 읽기를 없앤다
+  resolve(tokenHash) {
+    const hit = this.tokens.get(tokenHash);
+    if (hit) {
+      const user = this.o.userById(hit.id);
+      if (user) return { user, session: hit.session };
+      this.tokens.delete(tokenHash);
+      return null;
+    }
+    const direct = this.o.row(`SELECT id, name, handle, dept, gen, rank, motto, no, look, things, sp, hidden, banned FROM users WHERE token_hash = ?`, tokenHash);
+    if (direct) {
+      this.o.cacheUser(direct);
+      this.cacheToken(tokenHash, direct.id, false);
+      return { user: direct, session: false };
+    }
+    const sess = this.o.row('SELECT user_id FROM sessions WHERE token_hash = ?', tokenHash);
+    if (!sess) return null;
+    const user = this.o.userById(sess.user_id);
+    if (!user) return null;
+    this.cacheToken(tokenHash, user.id, true);
+    return { user, session: true };
+  }
+
+  // 토큰의 주인. 첫 토큰부터 보고, 없으면 로그인한 기기의 것을 본다.
+  userOf(tokenHash) {
+    return this.resolve(tokenHash)?.user || null;
   }
 
   // 이 서버에서 비밀번호를 갈 수 있나. 켜진 뒤 한 번만 해 본다. 배포한 곳에서 아이디를 만들어 보지 않고도 확인하려고 둔다
   able() {
     if (this.works === undefined) {
       try {
-        this.works = grind('점검', new Uint8Array(16), COST).length === SIZE;
+        this.works = grind('점검', new Uint8Array(16), PROBE_COST).length === SIZE;
       } catch (err) {
         console.error(err);
         this.works = false;
@@ -63,7 +111,10 @@ export class Logins {
 
   // 이 사원의 아이디. 없으면 빈 글
   of(user) {
-    return this.o.row('SELECT id_key FROM logins WHERE user_id = ?', user)?.id_key || '';
+    if (this.keys.has(user)) return this.keys.get(user);
+    const key = this.o.row('SELECT id_key FROM logins WHERE user_id = ?', user)?.id_key || '';
+    this.cacheKey(user, key);
+    return key;
   }
 
   all() {
@@ -86,6 +137,7 @@ export class Logins {
        ON CONFLICT (user_id) DO UPDATE SET pw = excluded.pw, at = excluded.at`,
       user, key, `${COST.join('.')}$${b64(salt)}$${b64(grind(pw, salt, COST))}`, Date.now(),
     );
+    this.cacheKey(user, key);
   }
 
   // 로그인을 해 봐도 되나. 안 되면 까닭의 코드. ip 와 id 는 해시
@@ -119,11 +171,13 @@ export class Logins {
 
   // 로그인한 기기 하나를 더한다. 넘치면 오래 안 쓴 기기부터 뺀다
   open(user, tokenHash) {
-    this.o.rows(
-      'DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY seen DESC LIMIT -1 OFFSET ?)',
+    const gone = this.o.rows(
+      'DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY seen DESC LIMIT -1 OFFSET ?) RETURNING token_hash',
       user, DEVICES - 1,
     );
+    for (const r of gone) this.tokens.delete(r.token_hash);
     this.o.rows('INSERT INTO sessions (token_hash, user_id, seen) VALUES (?, ?, ?)', tokenHash, user, Date.now());
+    this.cacheToken(tokenHash, user, true);
   }
 
   // 접속할 때 하루에 한 번만 적는다
@@ -135,16 +189,21 @@ export class Logins {
   // 이 기기에서만 나간다. 입사할 때 받은 첫 토큰은 이어 하기 코드이기도 해서 그대로 둔다
   close(tokenHash) {
     this.o.rows('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
+    if (this.tokens.get(tokenHash)?.session) this.tokens.delete(tokenHash);
   }
 
   // 다른 기기와 전에 복사한 이어 하기 코드를 모두 끊고, 이 기기에 줄 새 토큰만 남긴다
   only(user, tokenHash) {
     this.o.rows('DELETE FROM sessions WHERE user_id = ?', user);
     this.o.rows('UPDATE users SET token_hash = ? WHERE id = ?', tokenHash, user);
+    this.dropUserTokens(user);
+    this.cacheToken(tokenHash, user, false);
   }
 
   purge(user) {
     this.o.rows('DELETE FROM logins WHERE user_id = ?', user);
     this.o.rows('DELETE FROM sessions WHERE user_id = ?', user);
+    this.keys.delete(user);
+    this.dropUserTokens(user);
   }
 }

@@ -56,7 +56,7 @@ export function createPhone(G) {
 
   function set(o) {
     if (o === on) return; on = o; box.hidden = !o; btn.setAttribute('aria-expanded', String(o)); $('#hud').classList.toggle('phoning', o); clearInterval(clock);
-    if (o) { G.release?.(); tick(); clock = setInterval(tick, 1000); G.sfx?.('ui_open'); } else { if (box.contains(document.activeElement)) document.activeElement.blur(); shell.stop(); G.sfx?.('ui_close'); }
+    if (o) { G.release?.(); tick(); clock = setInterval(tick, 1000); G.sfx?.('ui_open'); G.phProp?.set('p'); } else { if (box.contains(document.activeElement)) document.activeElement.blur(); shell.stop(); G.sfx?.('ui_close'); if (!G.finder?.on) G.phProp?.set(null); }
   }
   function open(id, arg, ret) { if (!G.me?.prof) return; const was = on; set(true); if (id !== undefined && APPS[id]) { if (shell.empty) shell.go(null); if (was && shell.app === id && JSON.stringify(shell.arg) === JSON.stringify(arg)) return; ping.hidden = true; shell.go(id, arg, { ret }); } else if (!was) shell.resume(); }
   const close = () => set(false), toggle = () => (on ? close() : open());

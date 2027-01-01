@@ -32,7 +32,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   function* make(e) {
     if (!mods.has(e.file)) { let bad = null; file(e.file).then((m) => mods.set(e.file, m), (x) => { bad = x; }); while (!mods.has(e.file)) { if (bad) throw bad; yield 'wait'; } }
     const s = (e.spec = mods.get(e.file)[e.id]); if (!s) throw new Error('없는 구경거리: ' + e.id); const key = keyOf(e), b = new Batch(), c = ctx(e); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : 1.5; b.stack = [e.m.clone()]; s.make?.(b, c); yield; const g = yield* b.steps(), R = G.state.renderer; if (R) yield* textures(R, g);
-    if (e.gone) return trash(g); const old = e.g; g.name = 'look'; g.visible = !!old?.visible; e.hit = {}; e.n = {}; e.key = key; e.g = g; e.movers = b.movers; e.home.group.add(g); for (const m of e.movers) { run(e, m, 0); m.r = 9; m.far = false; if (!m.g) continue; const w = new THREE.Box3().setFromObject(m.g); m.r = w.isEmpty() ? 9 : w.getSize(P).length() / 2; } if (old) trash(old);
+    if (e.gone) return trash(g); const old = e.g; g.name = 'look'; g.visible = !!old?.visible; g.traverse((o) => { if (o.isMesh) o.castShadow = false; }); e.hit = {}; e.n = {}; e.key = key; e.g = g; e.movers = b.movers; e.home.group.add(g); for (const m of e.movers) { run(e, m, 0); m.r = 9; m.far = false; if (!m.g) continue; const w = new THREE.Box3().setFromObject(m.g); m.r = w.isEmpty() ? 9 : w.getSize(P).length() / 2; } if (old) trash(old);
   }
   const fail = (e, x) => { console.error('구경거리', e.id, x); e.bad = performance.now(); e.job = null; };
   // 한 걸음. 다 됐으면 참
@@ -53,10 +53,10 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   const S = { t: 0, dt: 0, hit: Infinity, n: 0, on: false, i: 0, d: 0, c: null };
   function run(e, m, dt) { const k = m.toy; S.t = (now() / 1000 + 9 * 3600) % 86400; S.dt = dt; S.hit = k && e.hit[k] ? (performance.now() - e.hit[k]) / 1000 : Infinity; S.n = (k && e.n[k]) || 0; S.on = on === e; S.i = S.on ? idx : -1; S.d = e.d || 0; S.c = e.c ||= ctx(e); m.run?.(m.g, S, m); }
   function update(dt) {
-    if (!fl) return; const c = camera.position, t = performance.now(), NEAR = fl.F.roof ? 13 : 9.5; still = me.move ? 0 : still + dt; tick += dt; if (tick > 0.15) {
+    if (!fl) return; const c = camera.position, t = performance.now(), NEAR = fl.F.roof ? 12 : 7.5, VIS = fl.F.roof ? 18 : 12.5; still = me.move ? 0 : still + dt; tick += dt; if (tick > 0.15) {
       tick = 0; const min = Math.floor(now() / 6e4); for (const e of list) {
-        e.d = Math.hypot(e.x - c.x, e.z - c.z); if (e.auto || !e.g) continue; if (e === on || e.d < 4 || sees(c, e)) e.seenAt = t; e.g.visible = t - e.seenAt < 1500; // 기둥 옆을 지날 때 깜빡이지 않게 조금 더 둔다
-        for (const m of e.movers) { if (!m.g) continue; const far = e !== on && m.r / e.d < 0.0026; if (far !== m.far) { m.far = far; m.g.traverse((o) => { if (o.isMesh) o.layers.mask = far ? 0 : 1; }); } } // 멀어서 점만 한 부품은 그리지 않는다
+        e.d = Math.hypot(e.x - c.x, e.z - c.z); if (e.auto || !e.g) continue; if (e === on || e.d < 4 || (e.d < VIS && sees(c, e))) e.seenAt = t; e.g.visible = e === on || (e.d < VIS + 1.5 && t - e.seenAt < 1500); // 멀거나 기둥 뒤 전시는 그리지 않는다
+        for (const m of e.movers) { if (!m.g) continue; const far = e !== on && m.r / e.d < 0.004; if (far !== m.far) { m.far = far; m.g.traverse((o) => { if (o.isMesh) o.layers.mask = far ? 0 : 1; }); } } // 멀어서 점만 한 부품은 그리지 않는다
         if (e.c && e.min !== min) { e.min = min; Object.assign(e.c, { k: kst(), ms: now(), day: today() }); }
       }
       // 날짜가 바뀌었거나 그사이 본 것이 늘었으면 새로 짓는다. 걷는 동안에는 하지 않는다

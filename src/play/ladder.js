@@ -97,15 +97,31 @@ export class Ladder {
   // 둘레의 사원과 낀 사원에게
   near(l, message, who = l.who) {
     const text = JSON.stringify(message);
-    for (const p of this.o.people()) if (who.includes(p.a.id) || apart(p.a, l) <= NEAR_CM) this.o.post(p, text);
+    const sent = new Set();
+    let queued = false;
+    for (const id of who) {
+      const p = this.o.online.get(id);
+      if (p && p.ws.readyState === 1) {
+        sent.add(id);
+        if (this.o.post(p, text, false)) queued = true;
+      }
+    }
+    for (const p of this.o.floorSet(l.f)) {
+      if (!sent.has(p.a.id) && p.ws.readyState === 1 && apart(p.a, l) <= NEAR_CM) {
+        if (this.o.post(p, text, false)) queued = true;
+      }
+    }
+    if (queued) this.o.tickLater();
   }
 
   members(l, message) {
     const text = JSON.stringify(message);
+    let queued = false;
     for (const id of l.who) {
       const p = this.o.online.get(id);
-      if (p) this.o.post(p, text);
+      if (p && p.ws.readyState === 1 && this.o.post(p, text, false)) queued = true;
     }
+    if (queued) this.o.tickLater();
   }
 
   left(a) {

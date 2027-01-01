@@ -17,7 +17,7 @@ void main() {
 const BLUR = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx, uDir;
 vec4 at(int i) { return texelFetch(uT, clamp(ivec2(gl_FragCoord.xy) + ivec2(uDir) * i, ivec2(0), textureSize(uT, 0) - 1), 0); } float dist(vec4 c) { return c.g + c.b / 255.; }
 void main() { vec4 c = at(0); float s = c.r, w = 1., z = dist(c), a = dist(at(1)) - z, b = z - dist(at(-1)), k = abs(a) < abs(b) ? a : b; // k: 비스듬한 벽도 한 면으로 보고 섞는다
-  for (int i = -4; i < 5; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .14); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
+  for (int i = -3; i < 4; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .17); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
 const PICK = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx;
 vec3 g(vec2 u) { vec4 c = texture2D(uT, u); vec3 l = pow(c.rgb, vec3(2.2)); return l * clamp(1. - c.a, 0., 1.); }
 void main() { gl_FragColor = vec4((g(vUv + uPx * vec2(-1., -1.)) + g(vUv + uPx * vec2(1., -1.)) + g(vUv + uPx * vec2(-1., 1.)) + g(vUv + uPx)) * .25, 1.); }`;
@@ -32,24 +32,31 @@ void main() {
 }`;
 export class Fx {
   constructor(r) {
-    this.r = r; this.on = false; this.ao = true; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.r = r; this.on = false; this.ao = true; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this.quad = new THREE.Mesh(g); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad); this.eye = new THREE.Camera(); const mk = (f, u, d) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: Object.fromEntries(Object.entries({ uPx: new THREE.Vector2(), ...u }).map(([k, v]) => [k, { value: v }])), defines: d || {}, depthTest: false, depthWrite: false, toneMapped: false });
-    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 11 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.8 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1 }) };
+    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.85 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1 }) };
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
   }
   make(w, h) {
     this.dispose(); this.w = w; this.h = h; const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
-    this.main = T(w, h, { depthBuffer: true, samples: 4, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
-    this.d = [4, 8, 16, 32].map((k) => T(w / k, h / k, HF)); this.t = [4, 8, 16].map((k) => T(w / k, h / k, HF));
+    this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
+    this.d = [4, 8, 16].map((k) => T(w / k, h / k, HF)); this.t = [4, 8].map((k) => T(w / k, h / k, HF));
   }
   dispose() { for (const t of [this.main, this.a, this.b, ...(this.d || []), ...(this.t || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.main = this.a = this.b = null; this.d = this.t = null; this.w = 0; }
-  pass(m, to, u) { for (const k in u) { const v = m.uniforms[k]; if (k === 'uPx' || k === 'uDir') v.value.set(u[k][0], u[k][1]); else v.value = u[k]; } this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }
+  run(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }
   // scene 을 cam 으로 그려 화면에 옮긴다
   render(scene, cam) {
     const r = this.r, s = r.getDrawingBufferSize(this.sz ||= new THREE.Vector2()); if (s.x !== this.w || s.y !== this.h) this.make(s.x, s.y); const { m, main } = this, w = this.w, h = this.h, ac = r.shadowMap.autoUpdate;
     GLOW.value = 1; r.setRenderTarget(main); r.render(scene, cam); GLOW.value = 0; r.shadowMap.autoUpdate = false; const t0 = r.autoClear; r.autoClear = false;
-    if (this.ao) { this.pass(m.ao, this.a, { uD: main.depthTexture, uPi: cam.projectionMatrixInverse, uP: cam.projectionMatrix, uPx: [1 / w, 1 / h] }); this.pass(m.blur, this.b, { uT: this.a.texture, uPx: [2 / w, 2 / h], uDir: [1, 0] }); this.pass(m.blur, this.a, { uT: this.b.texture, uPx: [2 / w, 2 / h], uDir: [0, 1] }); }
-    const { d, t } = this; this.pass(m.pick, d[0], { uT: main.texture, uPx: [1 / w, 1 / h] }); for (let i = 1; i < 4; i++) this.pass(m.down, d[i], { uT: d[i - 1].texture, uPx: [1 / d[i - 1].width, 1 / d[i - 1].height] }); let up = d[3]; for (let i = 2; i >= 0; i--) { this.pass(m.up, t[i], { uT: up.texture, uB: d[i].texture, uPx: [1 / up.width, 1 / up.height] }); up = t[i]; }
-    this.pass(m.last, null, { uT: main.texture, uAo: this.ao ? this.a.texture : this.white, uBl: up.texture, uAsp: w / h }); r.autoClear = t0; r.shadowMap.autoUpdate = ac;
+    if (this.ao) {
+      const ua = m.ao.uniforms; ua.uD.value = main.depthTexture; ua.uPi.value = cam.projectionMatrixInverse; ua.uP.value = cam.projectionMatrix; ua.uPx.value.set(1 / w, 1 / h); this.run(m.ao, this.a);
+      const ub = m.blur.uniforms; ub.uPx.value.set(2 / w, 2 / h); ub.uT.value = this.a.texture; ub.uDir.value.set(1, 0); this.run(m.blur, this.b); ub.uT.value = this.b.texture; ub.uDir.value.set(0, 1); this.run(m.blur, this.a);
+    }
+    const { d, t } = this, upk = m.pick.uniforms, ud = m.down.uniforms, uu = m.up.uniforms, ul = m.last.uniforms;
+    upk.uT.value = main.texture; upk.uPx.value.set(1 / w, 1 / h); this.run(m.pick, d[0]);
+    for (let i = 1; i < d.length; i++) { ud.uT.value = d[i - 1].texture; ud.uPx.value.set(1 / d[i - 1].width, 1 / d[i - 1].height); this.run(m.down, d[i]); }
+    let up = d[d.length - 1]; for (let i = t.length - 1; i >= 0; i--) { uu.uT.value = up.texture; uu.uB.value = d[i].texture; uu.uPx.value.set(1 / up.width, 1 / up.height); this.run(m.up, t[i]); up = t[i]; }
+    ul.uT.value = main.texture; ul.uAo.value = this.ao ? this.a.texture : this.white; ul.uBl.value = up.texture; ul.uAsp.value = w / h; this.run(m.last, null);
+    r.autoClear = t0; r.shadowMap.autoUpdate = ac;
   }
 }

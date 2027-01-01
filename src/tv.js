@@ -25,6 +25,10 @@ export class Tvs {
     this.off = new Set(); // 가려졌거나 차단된 사원. 이들의 사진, 글, 영상은 남겨 두되 보내지 않는다
     this.last = new Map(); // 화면마다 방금 손댄 사원과 때 {화면: {by, at}}
     this.dirty = new Set();
+    this.viewCache = new Map();
+    this.viewsCache = null;
+    this.viewsStr = null;
+    this.nextExpireAt = Infinity;
   }
 
   migrate() {
@@ -53,10 +57,24 @@ export class Tvs {
       if (!isChannel(st.c)) st.c = TVS[s].c; // 없앤 채널
     }
     this.pics = o.rows('SELECT id, s, by_id AS "by", at, w, h, bad FROM tvpics ORDER BY at, rowid');
-    const owners = [...this.pics.map((p) => p.by), ...[...this.all.values()].flatMap((st) => [st.mb, st.y?.by])].filter(Boolean);
-    const off = o.rows('SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND (hidden OR banned)', JSON.stringify(owners));
+    this.refreshExpireAt();
+    const owners = [...new Set([...this.pics.map((p) => p.by), ...[...this.all.values()].flatMap((st) => [st.mb, st.y?.by])].filter(Boolean))];
+    const off = owners.length
+      ? o.rows('SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND (hidden OR banned)', JSON.stringify(owners))
+      : [];
     this.off = new Set(off.map((u) => u.id));
     return this.all;
+  }
+
+  refreshExpireAt() {
+    this.nextExpireAt = this.pics.length ? this.pics[0].at + TV.days * DAY : Infinity;
+  }
+
+  invalidateViews(s = null) {
+    if (s) this.viewCache.delete(s);
+    else this.viewCache.clear();
+    this.viewsCache = null;
+    this.viewsStr = null;
   }
 
   get(s) {
@@ -79,34 +97,48 @@ export class Tvs {
   }
 
   touch(s) {
+    this.invalidateViews(s);
     this.dirty.add(s);
     this.o.tidyLater();
   }
 
   show(s) {
+    this.invalidateViews(s);
     this.o.broadcast({ t: 'tv', ...this.view(s) });
   }
 
   // 남에게 보내는 모양. 이름은 보낼 때마다 프로필에서 찾는다
   view(s) {
+    let out = this.viewCache.get(s);
+    if (out) return out;
     const st = this.get(s);
     const pics = this.pics.filter((p) => p.s === s && !this.off.has(p.by));
     const m = this.off.has(st.mb) ? '' : st.m;
     const y = st.y && !this.off.has(st.y.by) ? st.y : null;
-    const all = this.o.profilesOf([...new Set([st.by, st.mb, y?.by, ...pics.map((p) => p.by)])].filter(Boolean));
-    const name = (id) => all.get(id)?.name || '';
-    return {
+    const ids = [...new Set([st.by, st.mb, y?.by, ...pics.map((p) => p.by)].filter(Boolean))];
+    const all = ids.length ? this.o.profilesOf(ids) : this.o.profiles;
+    const name = (id) => (id ? all.get(id)?.name || '' : '');
+    out = {
       s, on: st.on, c: st.c, at: st.at, by: st.by, name: name(st.by), p: pics.some((p) => p.id === st.p) ? st.p : null,
       m, mb: m ? st.mb : null, mn: m ? name(st.mb) : '',
       l: pics.map((p) => [p.id, p.by, name(p.by), all.get(p.by)?.dept || '', p.w, p.h, p.at]),
       y: y && { ...y, name: name(y.by) },
     };
+    this.viewCache.set(s, out);
+    return out;
   }
 
   // welcome 에 넣는 모든 화면
   views() {
     this.expire();
-    return Object.keys(TVS).map((s) => this.view(s));
+    if (!this.viewsCache) this.viewsCache = Object.keys(TVS).map((s) => this.view(s));
+    return this.viewsCache;
+  }
+
+  viewsJson() {
+    this.expire();
+    if (!this.viewsStr) this.viewsStr = JSON.stringify(this.views());
+    return this.viewsStr;
   }
 
   // 그 화면 앞에 있나. 위치는 화면이 알려 준 마지막 값이다
@@ -130,7 +162,9 @@ export class Tvs {
     if (!gone.length) return screens;
     this.o.rows('DELETE FROM tvpics WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(gone.map((p) => p.id)));
     this.pics = this.pics.filter((p) => !gone.includes(p));
+    this.refreshExpireAt();
     for (const s of screens) {
+      this.invalidateViews(s);
       const st = this.get(s);
       if (!gone.some((p) => p.id === st.p)) continue;
       st.p = null;
@@ -145,7 +179,9 @@ export class Tvs {
 
   // 기간이 지난 사진. 누가 들어오거나 화면을 만질 때만 보고, 이것 때문에 서버를 깨우지 않는다
   expire() {
+    this.load();
     const now = Date.now();
+    if (now < this.nextExpireAt) return;
     this.remove((p) => !fresh(p, now));
   }
 
@@ -161,6 +197,7 @@ export class Tvs {
     if (k === 'led') Object.assign(st, { m: '', mb: null, mt: 0 });
     else st.y = null;
     if (st.c === k) Object.assign(st, { c: 'auto', at: Date.now(), by, p: null });
+    this.invalidateViews(s);
     this.write(s);
   }
 
@@ -210,6 +247,7 @@ export class Tvs {
     const at = Date.now();
     o.rows('INSERT INTO tvpics (id, s, by_id, at, n, w, h, img) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, s, me.id, at, img.byteLength, w, h, img.buffer);
     this.pics.push({ id, s, by: me.id, at, w, h, bad: '' });
+    this.refreshExpireAt();
     // 내 것부터 줄인 다음에 화면 전체를 센다. 한꺼번에 세면 남의 것까지 하나 더 사라진다.
     for (const [max, same] of [[TV.mine, (p) => p.s === s && p.by === me.id], [TV.keep, (p) => p.s === s]]) {
       const old = new Set(this.pics.filter(same).slice(0, -max));

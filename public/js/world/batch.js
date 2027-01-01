@@ -7,8 +7,8 @@ import { mirrorMesh } from './mirror.js';
 import { gradePixels } from './tone.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
-// 가벼운 모드에서는 둥근 것의 면 수를 줄인다
-const cap = (n, max) => (MODE.lite ? Math.min(n, max) : n);
+// 가벼운·보통 모드에서는 둥근 것의 면 수를 줄인다
+const cap = (n, max) => (MODE.lite ? Math.min(n, max) : MODE.fine ? n : Math.min(n, Math.round(max * 1.35)));
 const mat4 = (x, y, z, o = {}) => new M().compose(new V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new V(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1));
 
 // 모서리가 둥근 상자. 실제 가구는 모서리에 빛이 맺혀야 진짜처럼 보인다.
@@ -42,7 +42,7 @@ export class Batch {
   geo(name, g, m, tint) { const [k0, col] = parseMat(name); let kind = k0, k = 1; if (MODE.lite) { if (!g.boundingSphere) g.computeBoundingSphere(); [kind, k] = drawKind(k0, g.boundingSphere.radius); } material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: this.hue(k0, tint || col), k }); return this; }
   hue(kind, c) { return this.tone && c ? this.tone(kind, c, this.goods) : c; }
   // 상자: 밑면 가운데가 (x,y,z). o = {r 모서리 둥글기, seg, rx, ry, rz}
-  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
+  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; else if (!MODE.fine) o = { ...o, r: o.r > 0.012 ? o.r : 0, seg: Math.min(o.seg || (o.r > 0.03 ? 2 : 1), 2) }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 원기둥: 밑면 가운데가 (x,y,z). 눕히려면 o.rz/rx = PI/2 (가운데 기준 회전)
   cyl(name, rTop, rBot, h, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.CylinderGeometry(rTop, rBot, h, cap(o.seg || 20, 9), 1, o.open || false, o.from || 0, o.arc || Math.PI * 2).toNonIndexed(), Math.max(rTop, rBot) * 6.28, h); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 공: 가운데가 (x,y,z). o = {sx,sy,sz}
@@ -86,7 +86,7 @@ export class Batch {
   build() { const g = this.steps(); for (;;) { const r = g.next(); if (r.done) return r.value; } }
   *steps() {
     const group = new THREE.Group();
-    for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1, !isGlow(kind) && !isGlass(kind)), material(kind)); mesh.name = kind; const solid = !isGlass(kind) && !isGlow(kind); mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
+    for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1, !isGlow(kind) && !isGlass(kind)), material(kind)); mesh.name = kind; const solid = !isGlass(kind) && !isGlow(kind) && (MODE.fine || !kind.startsWith('leaf')); mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
     for (const p of this.pages) { yield; const src = trim(p), t = new THREE.CanvasTexture(src); t.userData = { w: src.width, h: src.height }; t.onUpdate = () => { t.onUpdate = null; src.width = src.height = 1; }; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : MODE.lite ? new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.35 }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4; for (const list of split(p.geos)) { const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; group.add(mesh); } }
     for (const d of this.dynamic) group.add(d);
     return group;
@@ -97,10 +97,10 @@ function trim(p) {
   const S = p.c.width, H = Math.min(S, Math.max(64, Math.ceil(p.y / 64) * 64)); if (H > S - 64) return p.c; const c = makeCanvas(S, H); c.getContext('2d', CPU).drawImage(p.c, 0, 0); p.c.width = p.c.height = 1;
   for (const g of new Set(p.geos.map((q) => q.g))) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * S / H); } return c;
 }
-// 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
-const CELL_X = 11.5, CELL_Z = 9;
+// 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰·2층에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
+const CELL_X = 14, CELL_Z = 11;
 function split(list) {
-  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < (MODE.lite ? 16000 : 7000)) return [list]; const cells = new Map(), v = new V();
+  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < (MODE.lite ? 18000 : 12000)) return [list]; const cells = new Map(), v = new V();
   for (const q of list) { const g = q.g; if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere.center).applyMatrix4(q.m); const k = `${Math.round(v.x / CELL_X)},${Math.round(v.z / CELL_Z)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(q); } return [...cells.values()];
 }
 // 네모 하나는 삼각형 둘이라 꼭짓점 여섯 중 둘이 겹친다. 모양마다 한 번만 겹친 것을 찾아 둔다

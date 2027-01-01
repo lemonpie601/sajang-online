@@ -30,13 +30,13 @@ export function shape(w, h, { e, p, v }) {
 }
 
 export function makeTags(root, host) {
-  const all = new Map(), pt = new Vector3(), { camera } = host, NS = 'http://www.w3.org/2000/svg', el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1;
+  const all = new Map(), pt = new Vector3(), talk = [], { camera } = host, NS = 'http://www.w3.org/2000/svg', el = (n, c) => Object.assign(document.createElement(n), { className: c }); let time = 0, blocks = [], blocksAt = -1;
   const show = (t, k, e, on) => { if (t[k] !== on) { t[k] = on; e.style.display = on ? '' : 'none'; } }, put = (t, k, e, v) => { if (t[k] !== v) { t[k] = v; e.style.transform = v; } };
   function make(key, npc) {
     const box = el('div', npc ? 'tag npc' : 'tag'), n = el('span', 'nm'), s = el('b', 'stamp'), b = el('p', 'bub'), say = el('span', ''), svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path'); svg.setAttribute('aria-hidden', 'true'); svg.append(path); b.append(svg, say); box.append(s, n); root.append(box, b); b.hidden = s.hidden = true;
     const t = { box, n, s, b, say, path, tail: null, sw: 0, m: '', st: '', nm: null, los: 0, clear: false, lost: 0, at: '', since: 0, ox: null, oy: 0, face: { x: 0, y: 0, r: 0 } }; all.set(key, t); return t;
   }
-  function place(talk, dt) {
+  function place(dt) {
     const W = innerWidth, H = innerHeight; if (time - blocksAt > 0.4 || blocksAt < 0) { blocksAt = time; blocks = host.blocks().map((b) => [...b.slice(0, 4), 900]); } const boxes = [...blocks]; if (host.view() === 1) boxes.push([W / 2 - 42, H / 2 - 42, W / 2 + 42, H / 2 + 42, 900]);
     for (const t of all.values()) if (t.vis || t.says) { const f = t.face; t.name = t.vis && t.nm ? [t.nx - 40, t.ny - t.tall, t.nx + 40, t.ny, 320] : null; if (t.nm && f.r > 9 && t.d < 9) boxes.push([f.x - f.r * 0.74, f.y - f.r * 0.5, f.x + f.r * 0.74, f.y + f.r * 0.8, t.says ? 700 : 240]); if (t.name && !t.says) boxes.push(t.name); }
     for (const [i, t] of talk.entries()) {
@@ -65,7 +65,7 @@ export function makeTags(root, host) {
     },
     // 이름표를 다 놓은 다음 한 번. 말풍선은 가까운 사람부터 자리를 잡는다
     finish(dt) {
-      time += dt; for (const [k, t] of all) { if (!t.seen) { t.box.remove(); t.b.remove(); all.delete(k); } t.seen = false; } const talk = [...all.values()].filter((t) => t.says).sort((a, b) => a.d - b.d); if (talk.length) place(talk, dt);
+      time += dt; talk.length = 0; for (const [k, t] of all) { if (!t.seen) { t.box.remove(); t.b.remove(); all.delete(k); } else if (t.says) talk.push(t); t.seen = false; } if (talk.length) { talk.sort((a, b) => a.d - b.d); place(dt); }
       for (const t of all.values()) if (t.vis) { const o = t.says && t.up ? 1 : 0; t.sw = t.ox === null && !o ? 0 : t.sw + (o - t.sw) * (1 - Math.exp(-16 * dt)); if (t.sw < 0.004) t.sw = 0; const x = t.sw ? t.nx + (t.bx - t.nx) * t.sw : t.nx, y = t.sw ? t.ny + (t.by - t.ny) * t.sw : t.ny; put(t, 'tr', t.box, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${t.sc.toFixed(3)})`); }
     },
     get all() { return all; },

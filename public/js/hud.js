@@ -30,6 +30,14 @@ export function createHud(G, handlers = {}) {
   const list = $('#hPeople'), menu = pop($('#hMenuBtn'), $('#hMenu'), () => { drawMe(); renderPeople(); $('#hMenu').scrollTop = 0; on('onMenu', 'people'); });
   $('#hMenuNav').append(...MENU.map(([k, n, ic]) => h('button', { type: 'button', onclick: () => { menu.set(false); on('onMenu', k); } }, icon(ic), n)));
   $('#hMenuClose').addEventListener('click', () => { menu.set(false); $('#hMenuBtn').focus(); });
+  // 모바일 햄버거 빠른 조작: 시점 전환, 감정·동작, 대화
+  const qView = h('button', { type: 'button', onclick: () => { click(); on('onView', view === 1 ? 3 : 1); } });
+  const qEmo = h('button', { type: 'button', onclick: () => { click(); menu.set(false); tray.set(true); } }, icon('mood'), h('span', { textContent: '감정·동작' }));
+  const qChat = h('button', { type: 'button', onclick: () => { click(); menu.set(false); chat.set(true); } }, icon('talk'), h('span', { textContent: '대화' }));
+  $('#hMenuQuick')?.append(qView, qEmo, qChat);
+  const talkBtn = $('#hTalkBtn'), talkBadge = h('em', { hidden: true, 'aria-hidden': 'true' });
+  talkBtn?.append(talkBadge);
+  talkBtn?.addEventListener('click', () => { click(); chat.toggle(); });
   function drawMe() { // 서랍 머리: 내 증명사진 자리에는 캐릭터의 윗모습
     const p = G.me?.prof; if (!p) return; $('#hMeName').textContent = p.name || ''; $('#hMeDept').textContent = p.rank === 'trainee' ? '예비사원' : badge(p); $('#hMeNo').textContent = p.no || '';
     const c = $('#hMePic'), g = c.getContext('2d'), f = figure(G.me.avatar), k = Math.min(c.width * 0.94 / f.width, c.height * 2.3 / f.height); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(f, (c.width - f.width * k) / 2, c.height * 0.06, f.width * k, f.height * k);
@@ -57,7 +65,7 @@ export function createHud(G, handlers = {}) {
   const netBox = $('#hNet'), netBtn = $('#hNetBtn'), netText = $('#hNetText'); let net = 'on', netIc = $('#hNetIc'), netBack = false;
   function setNetOpen(o) { netText.hidden = !o; netBtn.setAttribute('aria-expanded', String(o)); wallsAt = 0; }
   netBtn.addEventListener('click', () => { click(); netBack = false; setNetOpen(netText.hidden); });
-  function setNet(state) { if (state === net) return; net = state; const n = NET[state]; netBox.hidden = !n; if (!n) return; const ic = icon(n[0]); netIc.replaceWith(ic); netIc = ic; $('#hNetName').textContent = n[1]; netText.textContent = n[2]; netBack = false; setNetOpen(state === 'solo'); }
+  function setNet(state) { if (state === net) return; net = state; const n = NET[state]; netBox.hidden = !n; const mn = $('#hMenuNet'); if (mn) { mn.hidden = !n; mn.textContent = n ? `${n[1]} · ${n[2]}` : ''; } if (!n) return; const ic = icon(n[0]); netIc.replaceWith(ic); netIc = ic; $('#hNetName').textContent = n[1]; netText.textContent = n[2]; netBack = false; setNetOpen(state === 'solo'); }
   const netYield = (o) => { if (o && !netText.hidden && isTouch()) { setNetOpen(false); netBack = true; } else if (!o && netBack) { netBack = false; setNetOpen(true); } }; // 좁은 화면에서 대화하는 동안만 접어 둔다
 
   /* 누르기. 조이스틱을 잡은 채 다른 손가락으로 누르면 click이 오지 않으므로 터치는 손을 뗄 때 직접 처리하고, 뒤따르는 가짜 click은 막는다(막 열린 창이 눌리지 않게).
@@ -150,7 +158,8 @@ export function createHud(G, handlers = {}) {
   const self = () => ({ id: G.me?.id, name: G.me?.prof?.name || '', prof: G.me?.prof, me: true }), said = (o, text) => chat.add({ kind: 'npc', who: { id: `npc:${o.name}`, name: o.name || '', img: o.img }, text, quiet: true });
   const chat = createChatlog({ root, G, before: $('#say'), btn: $('#chatBtn'), tapOn,
     press(who) { if (who.me) return on('onMenu', 'pass'); on('onMenu', 'people'); personCard(G.people.get(who.id) || { prof: who.prof, gone: true, avatar: new Avatar(who.prof, { lazy: true }) }, G); },
-    change(o) { wallsAt = 0; if (o) for (const li of $('#chatlog').children) li.classList.add('old'); else trimLog(); } });
+    onUnread(n) { if (!talkBtn) return; talkBadge.hidden = !n; talkBadge.textContent = n > 99 ? '99+' : n; talkBtn.setAttribute('aria-label', n ? `대화 열기, 새 대화 ${n}개` : '대화 열기'); },
+    change(o) { wallsAt = 0; talkBtn?.setAttribute('aria-expanded', String(o)); if (o) for (const li of $('#chatlog').children) li.classList.add('old'); else trimLog(); } });
 
   /* 글쇠: T 감정 창, J 오늘의 업무, C 대화 기록, 숫자는 감정 창 > 대화 > 할 일 순서로 쓴다 */
   addEventListener('keydown', (e) => {
@@ -237,9 +246,11 @@ export function createHud(G, handlers = {}) {
   // 위에서 반쯤 잘린 줄은 감춘다
   const trimLog = () => { for (const li of $('#chatlog').children) li.classList.toggle('cut', li.offsetTop < 0); }; addEventListener('resize', trimLog); msg.addEventListener('focus', () => requestAnimationFrame(trimLog));
 
+  let curFloor = '1F', curRoom = '로비', curClock = '';
+  const syncMenuMeta = () => { const m = $('#hMenuMeta'); if (m) m.textContent = [curFloor, curRoom, curClock].filter(Boolean).join(' · '); };
   let bt = 0; const banner = $('#banner'), bannerKids = (n, bs) => [h('span', { textContent: n }), ...bs.map((b) => h('button', { type: 'button', textContent: b.text, onclick: () => { if (!b.keep) banner.hidden = true; b.onClick?.(); } }))];
   return {
-    setFloor(f, name, room) { $('#hFloor').textContent = f; $('#hFloorName').textContent = name || ''; $('#hRoom').textContent = room || name || ''; renderPeople(); },
+    setFloor(f, name, room) { curFloor = f; curRoom = room || name || ''; $('#hFloor').textContent = f; $('#hFloorName').textContent = name || ''; $('#hRoom').textContent = curRoom; syncMenuMeta(); renderPeople(); },
     // 할 수 있는 일. list = [{id, label, sub?, quiet?}] 가능성 높은 순. 누르면 handlers.onChoose(id)
     setActions,
     // 대상의 화면 좌표와 붙일 쪽(1 오른쪽, -1 왼쪽). x가 null이면 숨긴다. 터치에서는 쓰지 않는다
@@ -259,9 +270,20 @@ export function createHud(G, handlers = {}) {
     toast,
     // buttons: [{text, onClick, keep}] 누르면 배너가 닫힌다(keep이면 그대로)
     banner(n, buttons = [], ms = 0) { clearTimeout(bt); banner.hidden = n == null || n === ''; banner.replaceChildren(...(banner.hidden ? [] : bannerKids(n, buttons))); if (ms) bt = setTimeout(() => { banner.hidden = true; }, ms); },
-    setView(n) { view = n; wallsAt = 0; const [t, ic, next] = VIEWS[n]; viewBtn.replaceChildren(icon(ic), h('kbd', { textContent: 'V', 'aria-hidden': 'true' })); viewBtn.setAttribute('aria-label', `시점: ${t}. ${next}으로 바꾸기`); viewBtn.dataset.tip = `${next}으로 바꾸기 (V)`; },
-    setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
-    setTasks(l) { l ||= []; { const n = l.filter((t) => t.done).length; if (l.length && n !== doneN) { if (doneN < 0) peek(9000); else if (n > doneN) peek(6000); doneN = n; } } tasksBtn.parentElement.hidden = !l.length; $('#hTasksN').textContent = `${l.filter((t) => t.done).length}/${l.length}`; $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < l.filter((t) => t.done).length ? 'on' : '' }))); tasks.replaceChildren(...l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })))); },
+    setView(n) { view = n; wallsAt = 0; const [t, ic, next] = VIEWS[n]; viewBtn.replaceChildren(icon(ic), h('kbd', { textContent: 'V', 'aria-hidden': 'true' })); viewBtn.setAttribute('aria-label', `시점: ${t}. ${next}으로 바꾸기`); viewBtn.dataset.tip = `${next}으로 바꾸기 (V)`; qView.replaceChildren(icon(ic), h('span', { textContent: `${next} 보기` })); },
+    setClock(t) { const e = $('#hClock'); if (e.dataset.t === t) return; e.dataset.t = t; curClock = t; syncMenuMeta(); const m = /^(\d\d:\d\d) (.+)$/.exec(t); e.replaceChildren(...(m ? [h('b', { textContent: m[1] }), ' ', h('small', { textContent: m[2] })] : [t])); },
+    setTasks(l) {
+      l ||= [];
+      const done = l.filter((t) => t.done).length;
+      if (l.length && done !== doneN) { if (doneN < 0) peek(9000); else if (done > doneN) peek(6000); doneN = done; }
+      tasksBtn.parentElement.hidden = !l.length;
+      $('#hTasksN').textContent = `${done}/${l.length}`;
+      $('#hTasksBar').replaceChildren(...l.map((_, n) => h('i', { className: n < done ? 'on' : '' })));
+      const mkItems = () => l.map((t) => h('li', { className: t.done ? 'done' : '' }, icon(t.done ? 'check' : 'todo'), h('span', { textContent: t.text }), t.done && h('i', { textContent: '완료' })));
+      tasks.replaceChildren(...mkItems());
+      const mt = $('#hMenuTodo');
+      if (mt) { mt.hidden = !l.length; $('#hMenuTasksN').textContent = `${done}/${l.length}`; $('#hMenuTasks').replaceChildren(...mkItems()); }
+    },
     // 주머니. l: 칸 넷 {i: 물건 값, u: 남은 횟수} 또는 null, n: 손에 든 칸(-1 빈손). 비었으면 상자도 없다
     setBag: (l, n) => bag(l, n),
     // 손에 든 것 하나만 있을 때. i는 ITEM 키, 올린 물건, 예전처럼 이름. u를 비우면 가득 찬 것으로 본다

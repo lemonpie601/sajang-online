@@ -43,9 +43,10 @@ export async function devServer(port) {
   dev.stop = async () => {
     if (!server || server.exitCode !== null) return;
     const exited = new Promise((r) => server.once('exit', r));
-    process.kill(-server.pid, 'SIGTERM');
+    const kill = (sig) => (process.platform === 'win32' ? server.kill(sig) : process.kill(-server.pid, sig));
+    try { kill('SIGTERM'); } catch { /* 이미 종료 */ }
     await Promise.race([exited, sleep(5000)]);
-    try { process.kill(-server.pid, 'SIGKILL'); } catch { /* 이미 종료 */ }
+    try { kill('SIGKILL'); } catch { /* 이미 종료 */ }
   };
   dev.close = async () => {
     await dev.stop();

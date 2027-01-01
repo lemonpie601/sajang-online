@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Billboard } from '../actor.js';
 import { close, h, open as openWindow, use } from '../ui.js';
+import { store } from '../net.js';
 import { READS } from './titles.js';
 import { openBook, readyCover } from './cover.js';
 
@@ -20,8 +21,39 @@ export function createRead(c) {
   const { G, hud, net, me, people, hidden, audio, scene, camera, lightAt, fired } = c, hold = h('div', { className: 'rdHold' }), books = new Map(), V = new THREE.Vector3(); let on = false, mods = null, reader = null, shelf = null, back = null, turnAt = 0, my = 0;
   hold.style.cssText = 'display:flex;flex:1;min-width:0;height:100%';
   const sfx = (n, gain = 1) => audio.play(n, { gain }), lite = () => (document.documentElement.classList.contains('soft') ? 'soft' : ['lite', 'low'].includes(G.settings.quality)), dead = (e) => hidden.has(e.id);
+  const visitApi = {
+    load() {
+      if (net.solo) return reader?.setVisits(store.get().visits || []);
+      if (net.live) net.send({ t: 'visits' });
+    },
+    write(m) {
+      if (net.solo) {
+        const p = me.prof || {};
+        const n = { id: Date.now(), by: me.id || 'me', name: p.name || '나', dept: p.dept || '', gen: p.gen || '', rank: p.rank || 'staff', m, at: Date.now() };
+        const next = [n, ...(store.get().visits || [])].slice(0, 100);
+        store.set({ visits: next });
+        reader?.addVisit(n);
+        return true;
+      }
+      if (!net.live) return false;
+      net.send({ t: 'visit', m });
+      return true;
+    },
+    remove(id) {
+      if (net.solo) {
+        const next = (store.get().visits || []).filter((v) => v.id !== id);
+        store.set({ visits: next });
+        reader?.dropVisit(id);
+        return;
+      }
+      if (net.live) net.send({ t: 'unvisit', id });
+    },
+    meId: () => me.prof?.id || me.id || '',
+    hidden: (uid) => hidden.has(uid),
+    solo: () => net.solo,
+  };
   const load = () => (mods ||= Promise.all([import('./reader.js'), import('./shelf.js'), sheet(new URL('../../css/read.css', import.meta.url).href, 4000), ...FONTS.map((u) => sheet(u, 1500))]).then(([r, s]) => {
-    reader = r.createReader({ sfx, lite, turned() { const now = performance.now(); if (now - turnAt > 700 && !net.solo) { turnAt = now; net.send({ t: 'do', k: 'page', n: 0 }); } }, take(id) { if (G.IA.full && !me.i) { hud.toast('주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.', 2600); return false; } G.hold(id); return true; } });
+    reader = r.createReader({ sfx, lite, visit: visitApi, turned() { const now = performance.now(); if (now - turnAt > 700 && !net.solo) { turnAt = now; net.send({ t: 'do', k: 'page', n: 0 }); } }, take(id) { if (G.IA.full && !me.i) { hud.toast('주머니가 꽉 찼어요. 하나 비우고 다시 해 주세요.', 2600); return false; } G.hold(id); return true; } });
     shelf = s.createShelf({ sfx, who: (id) => [...people.values()].filter((e) => e.rd === id && e.f === me.f && !dead(e)).map((e) => e.prof.name) });
   }).catch((e) => { mods = null; throw e; }));
   keysTo(() => hold.firstChild, () => on);
@@ -52,5 +84,9 @@ export function createRead(c) {
   net.on('do', (m) => { if (m.k !== 'page') return; const e = people.get(m.id), q = e && books.get(e); if (!q || dead(e)) return; q.t = 1; audio.play('page', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); });
   net.on('floor', later((m) => set(m.id, m.r))); net.on('join', later((m) => set(m.p.id, m.p.r)));
   net.on('welcome', later((m) => { for (const p of m.people) set(p.id, p.r); if (me.rd && !net.solo) net.send({ t: 'read', i: me.rd }); }));
+  net.on('visits', (m) => reader?.setVisits(m.list || []));
+  net.on('visit', (m) => { if (m.n) reader?.addVisit(m.n); });
+  net.on('unvisit', (m) => reader?.dropVisit(m.id));
+  net.on('error', (m) => { if (m.code === 'visit') reader?.visitError(m.message); });
   return { shelf: browseAt, open, update, tags, get on() { return on; }, get reader() { return reader; }, get shelfView() { return shelf; }, reset() { if (on) close(); me.rd = null; for (const e of [...books.keys()]) dropBook(e); for (const e of people.values()) e.rd = null; } };
 }

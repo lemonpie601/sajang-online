@@ -510,6 +510,57 @@ body.grab,body.grab #view{cursor:grabbing}
 .kbOpen #hud.touch.talking:not(.chatting) #say{left:0;right:0;bottom:0;border-width:1px 0 0;border-radius:0;box-shadow:none}
 .kbOpen #hud.touch.talking:not(.chatting) #chatlog{bottom:52px}
 
+/* 데스크톱에서는 모바일 전용 햄버거 확장 요소를 감춘다 */
+#hud:not(.touch) :is(#hTalkBtn,#hMenuQuick,#hMenuTodo,#hMenuMeta,#hMenuNet){display:none}
+
+/* 모바일(터치): 화면을 가리는 요소는 햄버거 메뉴로 묶어 3D 시야를 넓힌다 */
+#hTalkBtn em{position:absolute;top:5px;right:4px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--paper);font:700 11px/18px var(--sans);text-align:center}
+#hud.touch #hViewBtn,#hud.touch .hTodo,#hud.touch #hNet{display:none!important}
+#hud.touch .hSign{min-height:42px}
+#hud.touch .hSign>b{font-size:20px;min-width:42px;padding:0 4px 0 6px}
+#hud.touch .hSign p{padding:4px 11px}
+#hud.touch .hSign strong{font-size:14px}
+#hud.touch #hFloorName,#hud.touch #hClock{display:none}
+#hud.touch .hTools{height:42px}
+#hud.touch .hTools>button{width:44px;min-width:44px;padding:0}
+#hud.touch .hTools>button>.ic{width:20px;height:20px}
+#hud.touch #hItem .hHeld{min-height:40px}
+#hud.touch .hInfo>canvas,#hud.touch .hInfo>.ic{width:40px;height:40px}
+#hud.touch:not(.chatting):not(.talking) #say{display:none}
+#hud.touch #hStick{width:100px;height:100px;left:calc(14px + var(--sl));bottom:calc(18px + var(--sb))}
+#hud.touch #hNub{inset:27px}
+#hud.touch .hThumbs{right:calc(12px + var(--sr));bottom:calc(20px + var(--sb));gap:8px}
+#hud.touch .hThumbs button{width:52px;height:52px;font-size:11px}
+#hud.touch .hThumbs #hJump{width:62px;height:62px;font-size:12px}
+#hud.touch #hActs{bottom:calc(92px + var(--sb))}
+#hud.touch #chatlog{bottom:calc(130px + var(--sb));max-height:92px}
+#hud.touch:not(.chatting):not(.talking) #emotes{bottom:var(--sb)}
+#hud.touch:not(.chatting):not(.talking) #hTalk{bottom:calc(14px + var(--sb))}
+#hud.touch:not(.chatting):not(.talking) .tkSay{margin-bottom:0}
+
+/* 햄버거 메뉴 안의 모바일 빠른 도구 & 오늘의 업무 */
+#hMenuMeta{display:block;margin-top:2px;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+#hMenuNet{margin:10px 0 0;padding:8px 11px;border:1px solid var(--rim);border-radius:var(--r);background:var(--wash);font-size:12.5px;line-height:1.45;color:#dadbe0}
+#hMenuQuick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px 0;border-bottom:1px solid var(--rim)}
+#hud #hMenuQuick button{flex-direction:column;gap:4px;min-height:56px;padding:7px 4px;border:1px solid var(--in);border-radius:var(--r);background:var(--wash);color:var(--ink);font-size:12px;font-weight:700}
+#hud #hMenuQuick button:active{background:var(--ink);color:var(--paper)}
+#hMenuQuick .ic{width:20px;height:20px;color:var(--silver)}
+#hMenuQuick button:active .ic{color:inherit}
+#hMenuTodo{margin-top:10px;border:1px solid var(--in);border-radius:var(--r);background:rgba(255,255,255,.03)}
+#hMenuTodo summary{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 11px;list-style:none;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--ink)}
+#hMenuTodo summary::-webkit-details-marker{display:none}
+#hMenuTodo summary .ic{width:17px;height:17px;color:var(--silver)}
+#hMenuTodo summary b{margin-left:auto;font-size:12.5px;color:var(--soft);font-variant-numeric:tabular-nums}
+#hMenuTodo summary .ic-open{width:14px;height:14px;color:var(--soft);transition:transform .18s var(--ease)}
+#hMenuTodo[open] summary .ic-open{transform:rotate(180deg)}
+#hMenuTasks{padding:0 11px 6px;font-size:13px}
+#hMenuTasks li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px solid var(--in);line-height:1.4}
+#hMenuTasks li .ic{width:16px;height:16px;margin-top:1px;color:var(--soft);flex:none}
+#hMenuTasks .done .ic{color:var(--ink);stroke-width:2.2}
+#hMenuTasks span{flex:1;min-width:0}
+#hMenuTasks .done span{color:var(--soft)}
+#hMenuTasks i{flex:none;font:900 11px/16px var(--serif);border:1.5px solid currentColor;border-radius:3px;padding:0 4px 1px;transform:rotate(-5deg)}
+
 /* ── 새해 숫자판 ── 엘리베이터 층 표시기처럼 검은 판에 은색 테. 창이 떠 있어도 위에 보이고 누름을 막지 않는다 */
 #count{position:fixed;inset:calc(14% + var(--vt)) auto auto 50%;transform:translateX(-50%);margin:0;padding:.04em .12em .08em;display:grid;justify-items:center;border:2px solid var(--silver);outline:1px solid rgba(13,13,16,.9);border-radius:var(--R);background:rgba(13,13,16,.8);color:#fff;font:700 clamp(112px,27vmin,220px)/1.12 var(--caps);font-variant-numeric:lining-nums;pointer-events:none;z-index:45;overflow:hidden;box-shadow:var(--lift)}
 #count[hidden]{display:none}

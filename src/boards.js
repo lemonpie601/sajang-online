@@ -19,6 +19,7 @@ export class Boards {
     this.all = null; // {판: Board}. null 이면 아직 안 읽었다
     this.live = new Map(); // 지금 긋고 있는 선 {사원: {b, n, st}}
     this.dirty = new Set();
+    this.packed = new Map(); // {판: pack() 결과}. 수정되면 지운다
   }
 
   // 판이 하나이던 때의 board 표(몇 초 치가 한 행)를 옮긴다. 읽을 수 없는 행은 버린다.
@@ -40,7 +41,13 @@ export class Boards {
 
   write(id, board) {
     if (!board.list.length) this.o.rows('DELETE FROM boards WHERE b = ?', id);
-    else this.o.rows('INSERT INTO boards (b, v) VALUES (?, ?) ON CONFLICT (b) DO UPDATE SET v = excluded.v', id, JSON.stringify(board.pack()));
+    else this.o.rows('INSERT INTO boards (b, v) VALUES (?, ?) ON CONFLICT (b) DO UPDATE SET v = excluded.v', id, JSON.stringify(this.pack(id)));
+  }
+
+  pack(id) {
+    let p = this.packed.get(id);
+    if (!p) this.packed.set(id, p = this.get(id).pack());
+    return p;
   }
 
   get(id) {
@@ -63,6 +70,7 @@ export class Boards {
   }
 
   touch(id) {
+    this.packed.delete(id);
     this.dirty.add(id);
     this.o.tidyLater();
   }
@@ -76,7 +84,7 @@ export class Boards {
   show(ws, f) {
     for (const [id, q] of Object.entries(BOARDS)) {
       if (q.f !== f) continue;
-      const { who, l } = this.get(id).pack();
+      const { who, l } = this.pack(id);
       if (l.length) this.o.send(ws, { t: 'wb', b: id, who: who.map((by) => [by, '']), l });
     }
   }
@@ -89,7 +97,7 @@ export class Boards {
 
   // 가려진 사원은 그릴 수 없다
   allowed(a) {
-    return this.o.row('SELECT hidden FROM users WHERE id = ?', a.id)?.hidden === 0;
+    return this.o.userById(a.id)?.hidden === 0;
   }
 
   // 판 앞에서 물러난다. 본인에게도 알려서 그리는 화면을 닫게 한다
@@ -139,7 +147,7 @@ export class Boards {
   // 관리자 화면: 그림이 있는 판과 그린 사원들
   list() {
     return Object.entries(BOARDS).flatMap(([id, { f, name, W }]) => {
-      const { who, l } = this.get(id).pack();
+      const { who, l } = this.pack(id);
       return l.length ? [{ id, f, name, W, who: this.names(who), l }] : [];
     });
   }
@@ -150,7 +158,7 @@ export const BOARD_HANDLERS = {
   wb(ws, a) {
     for (const [id, q] of Object.entries(BOARDS)) {
       if (q.f !== a.f) continue;
-      const { who, l } = this.boards.get(id).pack();
+      const { who, l } = this.boards.pack(id);
       this.send(ws, { t: 'wb', b: id, who: this.boards.names(who), l });
     }
   },
@@ -221,7 +229,10 @@ export const BOARD_HANDLERS = {
     }
     const fail = (message) => this.send(ws, { t: 'error', code: 'wipe', message });
     const drew = new Set(others.map((st) => st.by));
-    const asked = this.people().filter((p) => p.a !== a && p.a.f === a.f && (drew.has(p.a.id) || this.boards.near(p.a, b, ASK_REACH)));
+    const asked = [];
+    for (const p of this.floorSet(a.f)) {
+      if (p.a !== a && p.ws.readyState === 1 && (drew.has(p.a.id) || this.boards.near(p.a, b, ASK_REACH))) asked.push(p);
+    }
     if (!asked.length) {
       if (others.every((st) => hourNow() - st.d >= OLD_HOURS)) this.boards.clear(b, a.id);
       else fail('다른 사원이 오늘 그린 그림이 있어요. 옆에 다른 사원이 있을 때 물어보고 지울 수 있어요.');

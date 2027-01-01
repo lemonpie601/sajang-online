@@ -9,7 +9,7 @@ export function createShell(G, { wide = false, home = null, exit, change } = {})
   const stack = []; let cur = null, turn = 0;
   const back = h('button', { type: 'button', className: 'dvBack', 'aria-label': '뒤로', onclick: () => { G.sfx?.('ui_click'); goBack(); } }, icon('back')), title = h('h2'), acts = h('div', { className: 'dvActs' }), head = h('header', { className: 'dvHead' }, back, title, acts), view = h('div', { className: 'dvView' }), el = h('div', { className: 'dvShell' }, head, view);
   const setActs = (l) => acts.replaceChildren(...(l || []).filter(Boolean).map(([ic, name, run]) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: run }, icon(ic))));
-  function leave() { if (!cur) return; const c = cur; cur = null; try { c.close?.(); } catch (e) { console.error(e); } }
+  function leave() { for (const m of view.querySelectorAll('video,audio')) { try { m.pause(); m.removeAttribute('src'); m.load(); } catch {} } if (!cur) return; const c = cur; cur = null; try { c.close?.(); } catch (e) { console.error(e); } }
   function put(s, e, y = 0) {
     cur = s; const first = e.id === null; title.textContent = s.title ?? APPS[e.id]?.name ?? ''; setActs(s.acts); head.hidden = first; back.hidden = wide && stack.length < 2;
     view.classList.toggle('fixed', !!s.fixed); el.dataset.app = e.id || 'home'; view.replaceChildren(s.el); view.scrollTop = y; change?.(e.id);
