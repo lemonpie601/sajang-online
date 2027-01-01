@@ -161,6 +161,7 @@ dialog.pc>header{display:none}
 .ytList li.on>button{border-color:#f4f4f6}
 .ytList img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#26272d;border-radius:5px}
 .ytList li span{padding:0 7px;min-width:0}
+.ytList li,.ytList li>button{min-width:0}
 .ytList b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px;line-height:1.4}
 .ytList small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--soft)}
 .ytList .note{grid-column:1/-1;padding:26px 6px}
@@ -170,9 +171,9 @@ dialog.pc>header{display:none}
   .ytMain{flex:1}
   .ytMain .ytStage{width:min(100%,calc((100cqh - 130px)*16/9))}
   .yt.playing .ytSide{flex:0 0 272px;border-top:0;border-left:1px solid var(--in)}
-  .yt.playing .ytList{grid-template-columns:1fr;gap:4px}
+  .yt.playing .ytList{grid-template-columns:minmax(0,1fr);gap:4px}
   .yt.playing .ytList li>button{flex-direction:row;padding:6px;gap:6px}
   .yt.playing .ytList img{flex:none;width:108px}
   .yt.playing .ytTabs button{padding-inline:8px;font-size:13.5px}
 }
-@container (max-width:520px){.ytInfo button span{display:none}.ytInfo button{width:44px;padding:0}.ytList{grid-template-columns:1fr}.ytList li>button{flex-direction:row;padding:6px;gap:6px}.ytList img{flex:none;width:124px}}
+@container (max-width:520px){.ytInfo button span{display:none}.ytInfo button{width:44px;padding:0}.ytList{grid-template-columns:minmax(0,1fr)}.ytList li>button{flex-direction:row;padding:6px;gap:6px}.ytList img{flex:none;width:124px}}
