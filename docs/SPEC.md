@@ -298,7 +298,7 @@ Cloudflare Workers 무료 플랜 + 정적 자산 + SQLite Durable Object. 사옥
 - 방의 색은 `layout.js` 방의 `pal` 이 정한다(`HUE` 의 `[색조, 채도 한도]`, OKLCH). 로비와 복도는 `hall`, 옥상은 `deck`. forest 초록, navy 남색, coral 벽돌, teal 청록, mustard 겨자, wine 와인, olive 올리브, emerald 짙은 초록, slate 회청, safety 모래.
 - 천과 가죽(`fabric:` `leather:`)은 채도가 있으면 방의 색을 입는다. 의자, 방석, 칸막이가 방의 색을 내는 자리다. 도장, 플라스틱, 그림판은 방의 색이 아니면 회색 가까이로 낮춘다. 나무(`timber:`)는 검은 나무, 호두, 참나무 셋으로 모으고, 흑백 로비와 복도에서는 짙은 나무가 검은 나무가 된다. 금빛 금속은 은은한 은색이 된다. 스스로 빛나는 것(`glow` `bulb`, `glow: 1` 그림판)은 그대로다.
 - 그대로 두는 것: 소화기, 비상구, 화재 경보 같은 안전 물건과 텃밭, 수족관(`RAW`), 작은 빨간 의자 `#c8352c`. 가게 상품은 `goods` 로 조금 더 알록달록하게 둔다. 사람, 올린 그림, TV, 구경거리 속 물건(`look/`)은 거르지 않는다. 구경거리에도 입히려면 `b.tone = toneOf(방의 pal, 1.6)` 처럼 느슨하게 쓴다.
-- 벽과 바닥은 거르지 않고 `WALLS`(layout.js), `TEX`(textures.js)에 적힌 대로다. 넓은 면은 방의 색이 살짝만 도는 회색, 벽돌담 같은 진한 색은 쓰지 않는다. 벽에 붙이는 글(`wallText`)은 적힌 크기의 절반쯤으로 얇게 붙고, 액자 틀은 모두 검은색이다.
+- 벽과 바닥은 거르지 않고 `WALLS`(layout.js), `TEX`(textures.js)에 적힌 대로다. 넓은 면은 방의 색이 살짝만 도는 회색, 진한 색은 쓰지 않는다. 벽에 붙이는 글(`wallText`)은 적힌 크기의 절반쯤으로 얇게 붙고, 액자 틀은 모두 검은색이다.
 
 ### 구경거리 (`public/js/look/`, `public/js/world/props_show.js`)
 
