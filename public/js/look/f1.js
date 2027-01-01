@@ -153,6 +153,7 @@ function man(b, id, x = 0, y = 0, z = 0, face = 0) {
 }
 const S8 = 0.048, TOP = 0.72, BY = TOP + 0.0215, sx = (i) => (i % 8 - 3.5) * S8, sz = (i) => (3.5 - (i >> 3)) * S8, turnOf = (id, i) => (id[1] === 'N' ? (id[0] === 'w' ? 0.35 : PI - 0.35) + (i % 3 - 1) * 0.16 : id[1] === 'B' ? (i % 5) * 0.5 : 0);
 const chess = {
+  key: (c) => c.k.h,
   make(b, c) {
     const st = c.state, n = (st.ply = plyOf(c.day, c.k.h)), { at, out } = boardAt(n), mv = GAME[n], from = mv ? sq(mv) : -1, to = mv ? sq(mv.slice(2)) : -1, castle = mv && at[from][1] === 'K' && Math.abs(to - from) === 2; st.at = at; st.out = out; st.next = undefined; st.mv = mv ? [at[from], mv.slice(2), at[to]] : null;
     // 판: 테두리와 칸, 모퉁이 못. 옆에 펠트를 깐 접시와 쪽지

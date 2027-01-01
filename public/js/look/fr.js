@@ -510,7 +510,7 @@ const birdItems = (c) => {
 
 /* ── 내놓기 ── */
 export default {
-  scope: { make: scope, items: scopeItems, page: 1024 },
+  scope: { key: (c) => phase(c.k.h), make: scope, items: scopeItems, page: 1024 },
   snails: { make: snails, items: snailItems },
   weather: { make: weather, items: weatherItems, page: 1024 },
   birds: { make: birds, items: birdItems, page: 1024 },

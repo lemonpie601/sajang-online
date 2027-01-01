@@ -33,7 +33,7 @@ const left = (c, f) => ALL.filter((s) => s.f === f && !s.off && !c.seen(s.id)), 
 
 export default {
   model: {
-    page: 2048,
+    page: 2048, key: (c) => [...ALL.map((s) => s.id), ...MINIS].filter((k) => c.seen(k)).join(),
     make(b, c) {
       const fin = done(c); for (const s of [-1, 1]) b.box('gloss:#d9dadd', 0.012, H * 5 - 0.004, D, s * (W / 2 + 0.004), Y0 + 0.012, 0); b.box('gloss:#d9dadd', W + 0.02, H * 5 - 0.004, 0.012, 0, Y0 + 0.012, -D / 2 - 0.002); b.box('gloss:#17181b', W + 0.16, 0.012, D + 0.12, 0, Y0, 0); for (let i = 1; i < 5; i++) b.box('paint:#8d929b', W, 0.004, 0.02, 0, yOf(UP[i]) - 0.004, -D / 2 + 0.02);
       for (const s of [-1, 1]) for (let i = 1; i < 5; i++) for (let k = 0; k < 7; k++) b.box('gloss:#27303f', 0.002, 0.05, 0.06, s * (W / 2 + 0.0105), yOf(UP[i]) + 0.022, (k - 3) * 0.098);
