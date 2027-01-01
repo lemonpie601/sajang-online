@@ -70,7 +70,7 @@ export class Batch {
 
   /* 놀이에 쓰는 정보 (위치는 자동으로 세계 좌표가 된다) */
   // 부딪히는 영역. h: 높이(이보다 높이 뛰면 넘는다, 1.6 이상이면 시야도 막는다)
-  collide(w, d, x = 0, z = 0, o = {}) { const m = this.top; const c = new V(x, 0, z).applyMatrix4(m), dir = new V(1, 0, 0).transformDirection(m); this.colliders.push({ x: c.x, z: c.z, hw: w / 2, hd: d / 2, ry: Math.atan2(-dir.z, dir.x) + (o.ry || 0), y0: c.y + (o.y || 0), h: o.h ?? 1, glass: o.glass || false }); return this; }
+  collide(w, d, x = 0, z = 0, o = {}) { const m = this.top; const c = new V(x, 0, z).applyMatrix4(m), dir = new V(1, 0, 0).transformDirection(m); this.colliders.push({ x: c.x, z: c.z, hw: w / 2, hd: d / 2, ry: Math.atan2(-dir.z, dir.x) + (o.ry || 0), y0: c.y + (o.y || 0), h: o.h ?? 1, glass: o.glass || false, wall: !!o.wall }); return this; }
   // 앉는 자리: 앉는 면 높이 y, 바라보는 방향 ry(0이면 +Z)
   seat(x, y, z, ry = 0) { const p = new V(x, y, z).applyMatrix4(this.top), d = new V(Math.sin(ry), 0, Math.cos(ry)).transformDirection(this.top); this.seats.push({ x: p.x, y: p.y, z: p.z, h: Math.atan2(d.x, d.z) }); return this; }
   // 할 일이 있는 곳: o = {label, type, r 반경, ...}

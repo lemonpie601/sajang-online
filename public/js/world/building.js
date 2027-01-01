@@ -77,7 +77,7 @@ export function* buildSteps(f, { logo = null } = {}) {
     for (let i = 0; i < cuts.length - 1; i++) { const m = (cuts[i] + cuts[i + 1]) / 2, s0 = ax === 'x' ? styleAt(m, at + side * 0.12) : styleAt(at + side * 0.12, m), s = shaft && HALLS.includes(s0) ? WALLS.shaft : s0; if (run && run.s === s) run.e = cuts[i + 1]; else { flush(); run = { s, a: cuts[i], e: cuts[i + 1] }; } } flush();
   };
   const boxA = (ax, mat, u, w, y, h, c, t, o) => (ax === 'x' ? b.box(mat, w, h, t, u, y, c, o) : b.box(mat, t, h, w, c, y, u, o));
-  const hit = (ax, a, e, c, t, y, h, o = {}) => (ax === 'x' ? b.collide(e - a, t, (a + e) / 2, c, { y, h, ...o }) : b.collide(t, e - a, c, (a + e) / 2, { y, h, ...o }));
+  const hit = (ax, a, e, c, t, y, h, o = {}) => (ax === 'x' ? b.collide(e - a, t, (a + e) / 2, c, { y, h, wall: 1, ...o }) : b.collide(t, e - a, c, (a + e) / 2, { y, h, wall: 1, ...o }));
 
   for (const [x0, y0, x1, y1, o = {}] of F.walls) { yield;
     const ax = y0 === y1 ? 'x' : 'z', c = ax === 'x' ? Z(y0) : X(x0), t = o.ext ? 0.3 : 0.16, ext = o.ext ? 0.15 : 0.08, A = (ax === 'x' ? X(x0) : Z(y0)) - ext, E = (ax === 'x' ? X(x1) : Z(y1)) + ext, T = ax === 'x' ? X : Z;
