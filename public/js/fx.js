@@ -23,7 +23,7 @@ vec3 g(vec2 u) { vec4 c = texture2D(uT, u); vec3 l = pow(c.rgb, vec3(2.2)); retu
 void main() { gl_FragColor = vec4((g(vUv + uPx * vec2(-1., -1.)) + g(vUv + uPx * vec2(1., -1.)) + g(vUv + uPx * vec2(-1., 1.)) + g(vUv + uPx)) * .25, 1.); }`;
 const DOWN = 'varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = texture2D(uT, vUv).rgb * .5; for (int i = 0; i < 4; i++) c += texture2D(uT, vUv + uPx * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.)).rgb * .125; gl_FragColor = vec4(c, 1.); }';
 const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, vUv + uPx * vec2(float(x), float(y))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
-const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl; uniform vec2 uPx; uniform vec3 uK; uniform float uAsp; uniform vec3 uHor;
+const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl; uniform vec2 uPx; uniform vec3 uK; uniform float uAsp; uniform vec3 uHor; uniform float uHbr;
 void main() {
   vec2 dv = vUv - .5;
   float r2 = dot(dv, dv);
@@ -43,13 +43,15 @@ void main() {
     // 실사 저조도 시네마 색보정: 차가운 암부 + 낮은 채도 + 붉은 피 색감만 유지 + 필름 암부 콘트라스트
     float redKeep = smoothstep(.08, .28, c.r - max(c.g, c.b));
     vec3 cold = mix(vec3(lum) * vec3(.88, .93, .98), c, mix(.52, .95, redKeep));
-    cold = pow(max(cold, vec3(0.)), vec3(1.14));
-    cold = mix(cold, cold * vec3(.96, .98, 1.03) + vec3(.004, .007, .012), .45);
+    float hLift = clamp(uHbr - 1., 0., 1.);
+    float hDark = clamp(1. - uHbr, 0., .5) * 2.;
+    cold = pow(max(cold, vec3(0.)), vec3(mix(1.14, .68, hLift) + hDark * .26));
+    cold = mix(cold, cold * vec3(.96, .98, 1.03) + vec3(.004, .007, .012), .45) + vec3(.018, .021, .026) * hLift;
     // 실제 카메라 고감도 ISO 노이즈 (어두운 곳일수록 입자감 증가)
     float gn = fract(sin(dot(gl_FragCoord.xy + fract(uHor.z) * 137.3, vec2(12.9898, 78.233))) * 43758.5453) - .5;
     cold += gn * (.048 + uHor.y * .04) * (1. - lum * .65);
-    // 광학 렌즈 비네팅
-    cold *= 1. - (.36 + uHor.y * .18) * smoothstep(.24, .92, length(v) * 1.32);
+    // 광학 렌즈 비네팅 (밝기를 올리면 화면 가장자리 어둠도 자연스럽게 완화)
+    cold *= 1. - (.36 + uHor.y * .18) * mix(1., .42, hLift) * smoothstep(.24, .92, length(v) * 1.32);
     c = mix(c, clamp(cold, 0., 1.), uHor.x);
   }
   c += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837)))) - .5) / 255.; gl_FragColor = vec4(c, 1.);
@@ -58,7 +60,7 @@ export class Fx {
   constructor(r) {
     this.r = r; this.on = false; this.ao = true; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this.quad = new THREE.Mesh(g); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad); this.eye = new THREE.Camera(); const mk = (f, u, d) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: Object.fromEntries(Object.entries({ uPx: new THREE.Vector2(), ...u }).map(([k, v]) => [k, { value: v }])), defines: d || {}, depthTest: false, depthWrite: false, toneMapped: false });
-    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.85 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1, uHor: new THREE.Vector3(0, 0, 0) }) };
+    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.85 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1, uHor: new THREE.Vector3(0, 0, 0), uHbr: 1 }) };
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
   }
   setTaps(n) { if (this.m.ao.defines.TAPS === n) return; this.m.ao.defines.TAPS = n; this.m.ao.needsUpdate = true; }

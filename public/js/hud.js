@@ -142,7 +142,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
   function blocks(more = []) {
-    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#hBrightBar', '#hExitBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
   }
   function measure(now) {

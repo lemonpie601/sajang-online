@@ -979,6 +979,20 @@ export function createEscape(c) {
 
   function openDossier() {
     const H = horror();
+    const brightControl = () => {
+      const cur = H?.brightness ?? c.G.settings?.horrorBright ?? 1;
+      const out = h('output', { textContent: `${Math.round(cur * 100)}%` });
+      const inp = h('input', {
+        type: 'range',
+        min: '0.5',
+        max: '2',
+        step: '0.05',
+        value: String(cur),
+        'aria-label': '공포 화면 밝기',
+        oninput: () => { const v = +inp.value; out.textContent = `${Math.round(v * 100)}%`; c.G.setSetting('horrorBright', v); },
+      });
+      return h('label', { className: 'hrBright' }, h('span', { textContent: '☀ 공포 밝기' }), inp, out);
+    };
     if (!active) {
       const themeOn = !!H?.themeOn;
       pane = c.pane({
@@ -1022,6 +1036,7 @@ export function createEscape(c) {
                 onclick: () => { H?.setScareMode(m); openDossier(); },
               }, n)),
             ),
+            brightControl(),
             h('div', { className: 'plBtns' },
               h('button', {
                 type: 'button',
@@ -1070,6 +1085,7 @@ export function createEscape(c) {
           h('div', {}, h('span', { textContent: '확보 기록' }), h('b', { textContent: `${found.size}/13 · 일기 ${secrets.size}/4` })),
           h('div', {}, h('span', { textContent: '잔류자 조우' }), h('b', { textContent: `${encounters}회` })),
         ),
+        brightControl(),
         inv.length ? h('div', { className: 'hrInv' }, ...inv.map((it) => h('span', { textContent: it }))) : '',
         h('ul', { className: 'hrClues' },
           ...clues.slice(-6).map((n) => {

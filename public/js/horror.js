@@ -20,6 +20,7 @@ const TO_PT = new V3();
 const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SCARE_KEY = 'sajang-scare-lv';
+const BRIGHT_KEY = 'sajang-horror-bright';
 
 const HALLUCINATIONS = [
   '뒤돌아보지 마',
@@ -364,7 +365,7 @@ function renderJumpscare(cv, type, u, now) {
   }
 }
 
-export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange, onExit }) {
+export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange, onExit, onBright }) {
   // 실사 광학 렌즈 쿠키 손전등(중심 코어) + 부드러운 외곽 확산 + 근거리 바운스 + 비상 적색등
   const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.44, 0.62, 1.25);
   if (!MODE.lite) spot.map = getTorchCookie();
@@ -463,7 +464,31 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     hidden: true,
     onclick: () => { audio.play('ui_click'); onExit?.(); },
   }, icon('close'), h('span', { textContent: '공포 끄기' }));
-  document.querySelector('.hLeft')?.append(torchBtn, exitBtn);
+  let brightness = 1;
+  try {
+    const bv = parseFloat(localStorage.getItem(BRIGHT_KEY));
+    if (Number.isFinite(bv)) brightness = Math.max(0.5, Math.min(2, bv));
+  } catch {}
+  const brightOut = h('output', { textContent: `${Math.round(brightness * 100)}%` });
+  const brightRange = h('input', {
+    type: 'range',
+    min: '0.5',
+    max: '2',
+    step: '0.05',
+    value: String(brightness),
+    'aria-label': '공포 화면 밝기',
+    oninput: () => setBrightness(+brightRange.value),
+    onchange: () => audio.play('ui_click'),
+  });
+  const brightBar = h('label', { id: 'hBrightBar', hidden: true, title: '공포 화면 밝기 조절 (어두우면 오른쪽으로 밀어 주세요)' },
+    h('span', { className: 'hbLbl', textContent: '☀ 밝기' }),
+    brightRange,
+    brightOut,
+  );
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'click']) {
+    brightBar.addEventListener(ev, (e) => e.stopPropagation());
+  }
+  document.querySelector('.hLeft')?.append(torchBtn, brightBar, exitBtn);
 
   let scareMode = 'full';
   try { const sv = localStorage.getItem(SCARE_KEY); if (sv === 'full' || sv === 'mild' || sv === 'off') scareMode = sv; } catch {}
@@ -510,6 +535,32 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   let jumpState = null;
   let lastJumpAt = 0;
 
+  function syncBrightCss() {
+    const root = document.documentElement;
+    if (!active) {
+      root.style.removeProperty('--h-br');
+      root.style.removeProperty('--h-vig');
+      return;
+    }
+    const lift = Math.max(0, brightness - 1);
+    const dark = Math.max(0, 1 - brightness) * 2;
+    const cssBr = 1 + lift * 0.68 - dark * 0.24;
+    const cssVig = 1 - lift * 0.56;
+    root.style.setProperty('--h-br', cssBr.toFixed(3));
+    root.style.setProperty('--h-vig', Math.max(0.35, cssVig).toFixed(3));
+  }
+
+  function setBrightness(v, silent = false) {
+    const next = Math.max(0.5, Math.min(2, Math.round((+v || 1) * 20) / 20));
+    brightness = next;
+    brightRange.value = String(next);
+    brightOut.textContent = `${Math.round(next * 100)}%`;
+    try { localStorage.setItem(BRIGHT_KEY, String(next)); } catch {}
+    syncBrightCss();
+    if (active) dress();
+    if (!silent) onBright?.(next);
+  }
+
   function syncShader(stress = 0) {
     const post = fx?.();
     const hasWebGlFx = !!(active && post?.on);
@@ -517,6 +568,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     document.documentElement.classList.toggle('horror-stress', active && stress > 0.35);
     if (post?.m?.last?.uniforms?.uHor) {
       post.m.last.uniforms.uHor.value.set(active ? 1 : 0, active ? stress : 0, phaseT);
+    }
+    if (post?.m?.last?.uniforms?.uHbr) {
+      post.m.last.uniforms.uHbr.value = active ? brightness : 1;
     }
   }
 
@@ -646,6 +700,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
 
   function syncTorchUi() {
     torchBtn.hidden = !active;
+    brightBar.hidden = !active;
     exitBtn.hidden = !active;
     torchBtn.setAttribute('aria-pressed', String(torch));
     torchBtn.classList.toggle('off', !torch);
@@ -693,6 +748,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       pulse.style.setProperty('--p', '0');
       if (scene.fog) { scene.fog.color.set('#ffffff'); scene.fog.near = 400; scene.fog.far = 900; }
     }
+    syncBrightCss();
     syncShader(0);
     syncTorchUi();
     onChange?.(active);
@@ -848,20 +904,24 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if (!active || !light) return;
     const F = fl()?.F;
     const roof = !!F?.roof;
+    const b = brightness;
+    const extra = Math.max(0, b - 1);
     if (scene.fog) {
       TMP_COL.copy(COLD_FOG).lerp(RED_FOG, alertLv * 0.7);
+      if (extra > 0) TMP_COL.offsetHSL(0, 0, extra * 0.045);
       scene.fog.color.copy(TMP_COL);
-      scene.fog.near = roof ? 3.8 : 1.15;
-      scene.fog.far = roof ? 30 : 13.2;
+      scene.fog.near = (roof ? 3.8 : 1.15) * (0.85 + 0.15 * b + extra * 0.45);
+      scene.fog.far = (roof ? 30 : 13.2) * (0.78 + 0.22 * b + extra * 0.58);
     }
     scene.background = TMP_COL.clone();
-    scene.environmentIntensity = MODE.lite ? 0 : 0.055;
-    light.sun.intensity = roof ? 0.25 : 0.055;
+    scene.environmentIntensity = MODE.lite ? 0 : 0.055 * (0.25 + 0.75 * b + extra * 1.45);
+    light.sun.intensity = (roof ? 0.25 : 0.055) * (0.55 + 0.45 * b + extra * 0.85);
     light.sun.color.set(alertLv > 0.3 ? '#802424' : '#3d4c6b');
     TMP_COL.copy(COLD_HEMI).lerp(RED_HEMI, alertLv * 0.72);
     light.hemi.color.copy(TMP_COL);
-    light.hemi.groundColor.set('#05060a');
-    light.hemi.intensity = (MODE.lite ? 0.29 : 0.115) + alertLv * 0.07;
+    light.hemi.groundColor.set(extra > 0.25 ? '#121622' : '#05060a');
+    light.hemi.intensity = (MODE.lite ? 0.29 : 0.115) * (0.55 + 0.45 * b + extra * 1.65) + alertLv * 0.07;
+    syncBrightCss();
     if (decorFloor !== fl()?.f) buildDecor();
     syncShader(Math.max(tension, alertLv * 0.4));
   }
@@ -1027,7 +1087,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     if (blackoutT > 0) flk = 0.04;
     else if (flickerT > 0 && !reduced()) flk = Math.sin(phaseT * 60) * Math.sin(phaseT * 23) > -0.15 ? 1 : 0.16;
     const redPulse = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv : 0;
-    lampMul = (0.13 + redPulse * 0.07) * flk;
+    const br = brightness;
+    const brExtra = Math.max(0, br - 1);
+    lampMul = (0.13 * (0.6 + 0.4 * br + brExtra * 1.35) + redPulse * 0.07) * flk;
     if (light) LF.uLFk.value = (light.lampGain || 1.8) * lampMul;
     setLampDim(flk, redPulse);
 
@@ -1047,10 +1109,10 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     spill.position.copy(camera.position);
     target.position.copy(camera.position).addScaledVector(AIM_DIR, 10);
     target.updateMatrixWorld();
-    spot.intensity = beamK * (MODE.lite ? 3.2 : 24.0);
-    spill.intensity = beamK * (MODE.lite ? 1.0 : 5.2);
+    spot.intensity = beamK * (MODE.lite ? 3.2 : 24.0) * (0.72 + 0.28 * br + brExtra * 0.35);
+    spill.intensity = beamK * (MODE.lite ? 1.0 : 5.2) * (0.68 + 0.32 * br + brExtra * 0.65);
     glow.position.set(me.pos.x, me.pos.y + 1.38, me.pos.z);
-    glow.intensity = (torch ? 1.35 : 0.24) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.42 : 1);
+    glow.intensity = (torch ? 1.35 : 0.24) * (0.6 + 0.4 * br + brExtra * 0.95) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.42 : 1);
 
     alertLight.position.set(me.pos.x, me.pos.y + 2.4, me.pos.z);
     alertLight.intensity = redPulse * (MODE.lite ? 1.2 : 6.0);
@@ -1201,8 +1263,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   function tintActor(out, x, z) {
     if (!active) return false;
     // actor.js 셰이더는 선형 색공간에서 tint를 곱한 뒤 sRGB 감마(pow 1/2.2)를 적용하므로
-    // 어둠 기본값을 실제 선형 밝기(0.016 ≈ 화면상 15% 어두운 실루엣)로 맞춰야 배경과 일체화됨
-    const base = blackoutT > 0 ? 0.003 : 0.016;
+    // 어둠 기본값을 실제 선형 밝기(0.016 ≈ 화면상 15% 어두운 실루엣)로 맞추고 사용자 공포 밝기에 연동
+    const brExtra = Math.max(0, brightness - 1);
+    const base = blackoutT > 0 ? 0.003 : 0.016 * (0.55 + 0.45 * brightness + brExtra * 2.6);
     let boost = 0;
     const dx = x - camera.position.x;
     const dz = z - camera.position.z;
@@ -1245,6 +1308,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     get battery() { return battery; },
     get sanity() { return sanity; },
     get scareMode() { return scareMode; },
+    get brightness() { return brightness; },
+    setBrightness,
     setScareMode(m) {
       if (m !== 'full' && m !== 'mild' && m !== 'off') return;
       scareMode = m;

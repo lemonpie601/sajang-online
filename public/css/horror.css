@@ -1,13 +1,13 @@
 /* 공포 전용 폰트: 거친 붓글씨(East Sea Dokdo) + 서늘한 명조(Gowun Batang) + 기록 모노(Share Tech Mono) */
 :root{--h-scary:"East Sea Dokdo","Noto Serif KR",serif;--h-story:"Gowun Batang","Noto Serif KR",serif;--h-mono:"Share Tech Mono",ui-monospace,monospace}
 /* 실사 저조도 시네마 색보정 (WebGL 후처리가 꺼진 모바일/저사양에서도 동일한 실사 공포 톤 유지) */
-html.horror:not(.horror-fx) #view{filter:contrast(1.18) saturate(.62) brightness(.9)}
-html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.48) brightness(.86)}
+html.horror:not(.horror-fx) #view{filter:contrast(1.18) saturate(.62) brightness(calc(.9 * var(--h-br,1)))}
+html.horror.horror-stress:not(.horror-fx) #view{filter:contrast(1.26) saturate(.48) brightness(calc(.86 * var(--h-br,1)))}
 
 /* 공포 테마 화면 연출 (바디캠 REC, 실사 ISO 그레인, 환각, 점프스케어, 비네트) + 방탈출 사건 수첩·퍼즐 UI */
 #horrorFx{position:fixed;inset:0;pointer-events:none;z-index:3;overflow:hidden}
 #horrorFx[hidden]{display:none}
-#horrorFx .hVig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 36%,rgba(3,4,7,.52) 72%,rgba(0,0,0,.92) 100%);box-shadow:inset 0 0 110px rgba(0,0,0,.82)}
+#horrorFx .hVig{position:absolute;inset:0;opacity:var(--h-vig,1);background:radial-gradient(ellipse at center,rgba(0,0,0,0) 36%,rgba(3,4,7,.52) 72%,rgba(0,0,0,.92) 100%);box-shadow:inset 0 0 110px rgba(0,0,0,.82);transition:opacity .15s linear}
 #horrorFx .hVig::after{content:'';position:absolute;inset:-48px;opacity:.07;background-image:radial-gradient(rgba(255,255,255,.45) .6px,transparent .6px),radial-gradient(rgba(255,255,255,.25) .6px,transparent .6px);background-size:5px 5px,7px 7px;background-position:0 0,2px 3px;animation:hGrain .18s steps(3,end) infinite}
 @keyframes hGrain{0%{transform:translate(0,0)}33%{transform:translate(-6px,4px)}66%{transform:translate(5px,-5px)}100%{transform:translate(-3px,-2px)}}
 #horrorFx.lowSan .hVig{animation:hTremor .24s infinite;box-shadow:inset 0 0 110px rgba(96,8,14,.72)}
@@ -157,7 +157,16 @@ html.horror .plLine.hot{border-color:#d83a44;box-shadow:0 0 18px rgba(190,26,38,
 @media (prefers-reduced-motion:reduce){
   #horrorFx .hGlitch.on,#horrorFx .hHallu.on,#horrorFx .hJump.on,#horrorFx.lowSan .hVig,#horrorFx .hcRec i{animation:none}
 }
-/* 공포 모드 이름표·말풍선 어둠 적응 (칠흑 속에서 흰 네모로 튀지 않도록) */
+/* 공포 모드 빠른 밝기 조절 바 & 끄기 버튼 */
+#hBrightBar{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:10px;border:1px solid rgba(226,184,116,.34);background:rgba(12,12,16,.84);color:#e7dfd4;font-size:12px;font-weight:700;backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.45);user-select:none}
+#hBrightBar[hidden]{display:none}
+#hBrightBar .hbLbl{white-space:nowrap;color:#f1d39d;letter-spacing:-.01em}
+#hBrightBar input[type=range]{width:78px;height:4px;accent-color:#e8be74;cursor:pointer;margin:0}
+#hBrightBar output{min-width:34px;text-align:right;font:700 11.5px/1 var(--h-mono);color:#ece5dc;font-variant-numeric:tabular-nums}
+.hrBright{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r);background:rgba(255,255,255,.04);border:1px solid rgba(226,184,116,.28);color:#eee6dc;font-size:13px;font-weight:700}
+.hrBright span{white-space:nowrap;color:#f3d69c}
+.hrBright input[type=range]{flex:1;min-width:0;accent-color:#e8be74;cursor:pointer}
+.hrBright output{min-width:40px;text-align:right;font:700 12.5px/1 var(--h-mono);color:#f4ece4;font-variant-numeric:tabular-nums}
 #hExitBtn{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:6px 11px;border-radius:10px;border:1px solid rgba(255,115,120,.38);background:rgba(28,12,15,.82);color:#ffd5d8;font-size:12.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #hExitBtn:hover{background:rgba(130,24,32,.88);color:#fff}
 #hExitBtn[hidden]{display:none}
