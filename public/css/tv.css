@@ -160,6 +160,7 @@ dialog.tw{width:min(1240px,97vw);height:min(760px,calc(100dvh - 24px - var(--kb)
 /* ── 벽 TV 실시간 유튜브 투영 (미니창 없음) ── */
 #tvWall{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
 #tvWall[data-mode=hear]{left:auto;top:auto;right:0;bottom:0;width:200px;height:112px;opacity:.001;z-index:-1}
+#tvFront{position:fixed;left:0;top:0;z-index:1;pointer-events:none;transform-origin:0 0}
 #tvWall[data-mode=hear] .twLiveBox{width:200px;height:112px;will-change:auto}
 .twLiveBox{position:fixed;left:0;top:0;width:640px;height:360px;transform-origin:0 0;background:#050506;overflow:hidden;pointer-events:none;will-change:transform}
 .twLiveFrame{position:relative;width:100%;height:100%;background:#000}

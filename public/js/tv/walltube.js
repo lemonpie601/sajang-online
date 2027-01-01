@@ -68,6 +68,10 @@ export function createWallTube(c) {
   const frame = h('div', { className: 'twLiveFrame' }, slot);
   const box = h('div', { className: 'twLiveBox' }, frame, unblockBtn);
   const wrap = h('div', { id: 'tvWall', hidden: true }, box);
+  // TV 앞에 선 NPC·사원을 영상 위에 그대로 합성해 투과도 가림도 없이 자연스럽게 보이게 한다
+  const frontCv = h('canvas', { id: 'tvFront', hidden: true });
+  let frontCtx = null, frontW = 0, frontH = 0;
+  let tintCv = null, tintCtx = null;
 
   // TV 재생 중 왼쪽 HUD에 뜨는 TV 볼륨 조절 바
   const hudTitle = h('span', { className: 'tvHudName' });
@@ -90,6 +94,7 @@ export function createWallTube(c) {
       if (view) view.after(wrap);
       else document.body.append(wrap);
     }
+    if (frontCv.parentNode !== wrap.parentNode) wrap.after(frontCv);
     leftEl ||= document.querySelector('.hLeft');
     if (leftEl && hudBar.parentNode !== leftEl) leftEl.append(hudBar);
   }
@@ -106,10 +111,12 @@ export function createWallTube(c) {
 
   // 재사용 벡터 (매 프레임 GC 0)
   const C = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), N = new THREE.Vector3();
-  const D = new THREE.Vector3(), V = new THREE.Vector3(), A = new THREE.Vector3();
+  const D = new THREE.Vector3(), V = new THREE.Vector3();
+  const P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), P3 = new THREE.Vector3();
   const CORNERS = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const PTS = Array.from({ length: 9 }, () => new THREE.Vector3());
+  const PTS = Array.from({ length: 5 }, () => new THREE.Vector3());
   const SX = new Float64Array(4), SY = new Float64Array(4);
+  const frontList = [];
 
   const keyOf = (y) => `${y.v}@${y.at}`;
   const placeSec = (y) => Math.max(0, (clock() - y.at) / 1000);
@@ -186,6 +193,7 @@ export function createWallTube(c) {
     if (next !== 'wall') {
       box.style.transform = '';
       lastQuad.fill(NaN);
+      frontCv.hidden = true;
     }
     if (activeId) {
       hudTitle.textContent = `${TVS[activeId]?.name || 'TV'} · ${activeY?.k || '유튜브'}`;
@@ -305,7 +313,7 @@ export function createWallTube(c) {
     } catch {}
   }
 
-  // 벽·기둥·높은 가구 가림 검사 (벽 뒤·기둥·파티션 비침 0, 시선 아래 낮은 가구는 통과)
+  // 벽·기둥·높은 가구 가림 검사 (벽 뒤 비침 0, 앉아서 볼 때 소파·의자·책상 등 낮은 가구는 통과)
   function checkWallOcclusion(view, S) {
     const now = performance.now();
     const moved = camera.position.distanceToSquared(occlCam) > 0.004;
@@ -317,87 +325,165 @@ export function createWallTube(c) {
     lastWalled = S.walled(cx, cz, C.x, C.z, C.y);
     if (lastWalled) return (occlClear = false);
 
-    const hw = view.w * 0.47, hh = view.h * 0.45;
+    const hw = view.w * 0.42, hh = view.h * 0.40;
     PTS[0].copy(C).addScaledVector(N, 0.12);
     PTS[1].copy(C).addScaledVector(R, -hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[2].copy(C).addScaledVector(R, hw).addScaledVector(U, hh).addScaledVector(N, 0.12);
     PTS[3].copy(C).addScaledVector(R, hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
     PTS[4].copy(C).addScaledVector(R, -hw).addScaledVector(U, -hh).addScaledVector(N, 0.12);
-    PTS[5].copy(C).addScaledVector(R, -hw).addScaledVector(N, 0.12);
-    PTS[6].copy(C).addScaledVector(R, hw).addScaledVector(N, 0.12);
-    PTS[7].copy(C).addScaledVector(U, hh).addScaledVector(N, 0.12);
-    PTS[8].copy(C).addScaledVector(U, -hh).addScaledVector(N, 0.12);
 
-    for (let i = 0; i < 9; i++) {
+    if (S.ray(cx, cy, cz, PTS[0].x, PTS[0].y, PTS[0].z, 0.02, 1.55) < 0.985) return (occlClear = false);
+    let blocked = 0;
+    for (let i = 1; i < 5; i++) {
       const p = PTS[i];
-      if (S.walled(cx, cz, p.x, p.z, p.y) || S.ray(cx, cy, cz, p.x, p.y, p.z, 0.02, 0.55) < 0.985) {
-        return (occlClear = false);
-      }
+      if (S.walled(cx, cz, p.x, p.z, p.y)) return (occlClear = false);
+      if (S.ray(cx, cy, cz, p.x, p.y, p.z, 0.02, 1.55) < 0.985) blocked++;
     }
-    return (occlClear = true);
+    return (occlClear = blocked < 2);
   }
 
-  // TV 앞에 선 NPC·다른 사원·내 3인칭 캐릭터가 화면을 가리면 투과되지 않게 숨긴다
-  function billboardBlocks(b, minX, minY, maxX, maxY, tvFarZ, vw, vh) {
-    if (!b || !b.root?.visible || !b.pw || !b.ph) return false;
-    const sc = b.scale || 1, pw = Math.abs(b.pw) * sc, ph = Math.abs(b.ph) * sc;
+  // TV 앞에 선 NPC·다른 사원·내 3인칭 캐릭터를 TV 사각형 영역 안에서만 영상 위에 합성한다
+  function collectBillboard(b, minX, minY, maxX, maxY, tvFarZ, vw, vh) {
+    if (!b || !b.root?.visible || !b.mesh || !b.img || !b.pw || !b.ph) return;
+    const img = b.img;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!iw || !ih || img.complete === false) return;
+    const fade = b.u?.uFade?.value ?? 1;
+    if (fade <= 0.02) return;
+
+    const sc = b.scale || 1, ph = Math.abs(b.ph) * sc;
     const bp = b.root.position;
     const midY = bp.y + ph * 0.5;
-    // TV 벽면보다 앞쪽에 있어야 가릴 수 있다
     const actorFront = (bp.x - C.x) * N.x + (midY - C.y) * N.y + (bp.z - C.z) * N.z;
-    if (actorFront <= -0.04) return false;
+    if (actorFront <= -0.04) return;
 
-    V.set(bp.x, midY, bp.z).applyMatrix4(camera.matrixWorldInverse);
-    const midZ = V.z;
-    V.set(bp.x, bp.y + ph * 0.85, bp.z).applyMatrix4(camera.matrixWorldInverse);
-    const headZ = V.z;
-    if ((midZ >= -0.05 && headZ >= -0.05) || (midZ <= tvFarZ && headZ <= tvFarZ)) return false;
+    b.root.updateMatrixWorld();
+    const mw = b.mesh.matrixWorld;
+    const hop = b.u?.uHop?.value || 0, sq = b.u?.uSquash?.value || 0;
+    const lx = 0.5 * (1 - sq * 0.6), yT = 1 + sq + hop, yB = hop;
 
-    const dx = camera.position.x - bp.x, dz = camera.position.z - bp.z;
-    const len = Math.hypot(dx, dz);
-    if (len < 0.28) return true;
-    const rx = dz / len, rz = -dx / len;
-    const hw = Math.max(0.28, pw * 0.44);
-    const y0 = bp.y + ph * 0.04, y1 = bp.y + ph * 0.99;
+    // 로컬 평면 (-lx..+lx, yB..yT) → 카메라 공간
+    P0.set(-lx, yT, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
+    P1.set(lx, yT, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
+    P2.set(-lx, yB, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
+    P3.set(lx, yB, 0).applyMatrix4(mw).applyMatrix4(camera.matrixWorldInverse);
 
-    let ax0 = 1e9, ax1 = -1e9, ay0 = 1e9, ay1 = -1e9, inFront = 0;
-    for (let i = 0; i < 4; i++) {
-      const sx = i === 0 || i === 3 ? -hw : hw;
-      const sy = i < 2 ? y1 : y0;
-      A.set(bp.x + rx * sx, sy, bp.z + rz * sx);
-      V.copy(A).applyMatrix4(camera.matrixWorldInverse);
-      if (V.z >= -0.05) continue;
-      inFront++;
-      V.copy(A).project(camera);
-      const px = (V.x * 0.5 + 0.5) * vw;
-      const py = (-V.y * 0.5 + 0.5) * vh;
-      if (px < ax0) ax0 = px; if (px > ax1) ax1 = px;
-      if (py < ay0) ay0 = py; if (py > ay1) ay1 = py;
+    const zMax = Math.max(P0.z, P1.z, P2.z, P3.z);
+    if (P0.z >= -0.08 || P1.z >= -0.08 || zMax <= tvFarZ) return;
+
+    // 아래쪽 발이 카메라 뒤로 넘어간 근접 상태면 z = -0.08 평면에서 위쪽(머리/상체)만 잘라 투영
+    let crop = 1;
+    if (P2.z >= -0.08 || P3.z >= -0.08) {
+      const tL = P2.z >= -0.08 ? (-0.08 - P0.z) / (P2.z - P0.z) : 1;
+      const tR = P3.z >= -0.08 ? (-0.08 - P1.z) / (P3.z - P1.z) : 1;
+      crop = Math.max(0.05, Math.min(1, tL, tR));
+      P2.lerpVectors(P0, P2, crop);
+      P3.lerpVectors(P1, P3, crop);
     }
-    if (!inFront) return false;
-    if (inFront < 4) return len < 1.2;
-    return ax1 + 8 > minX && ax0 - 8 < maxX && ay1 + 8 > minY && ay0 - 8 < maxY;
+
+    const viewZ = (P0.z + P1.z + P2.z + P3.z) * 0.25;
+    if (viewZ <= tvFarZ) return;
+
+    const proj = (p) => {
+      V.copy(p).applyMatrix4(camera.projectionMatrix);
+      return [(V.x * 0.5 + 0.5) * vw, (-V.y * 0.5 + 0.5) * vh];
+    };
+    const [x0, y0] = proj(P0), [x1, y1] = proj(P1), [x2, y2] = proj(P2), [x3, y3] = proj(P3);
+    const bx0 = Math.min(x0, x1, x2, x3), bx1 = Math.max(x0, x1, x2, x3);
+    const by0 = Math.min(y0, y1, y2, y3), by1 = Math.max(y0, y1, y2, y3);
+    if (bx1 < minX - 2 || bx0 > maxX + 2 || by1 < minY - 2 || by0 > maxY + 2) return;
+
+    const tint = b.u?.tint?.value;
+    frontList.push({ img, iw, ih, crop, fade, tint, viewZ, x0, y0, x1, y1, x2, y2 });
   }
 
-  function checkActorOcclusion(minX, minY, maxX, maxY, tvFarZ, vw, vh) {
+  function renderFrontActors(minX, minY, maxX, maxY, tvFarZ, vw, vh) {
+    frontList.length = 0;
     const st = G.state;
     const npcs = st?.npcs?.list;
     if (npcs) {
       for (let i = 0; i < npcs.length; i++) {
-        const n = npcs[i];
-        if (n.ok && billboardBlocks(n.b, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+        if (npcs[i].ok) collectBillboard(npcs[i].b, minX, minY, maxX, maxY, tvFarZ, vw, vh);
       }
     }
     const curF = G.me?.f;
     if (G.people && curF) {
       for (const e of G.people.values()) {
-        if (e.f === curF && !e.disguise && billboardBlocks(e.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+        if (e.f === curF && !e.disguise) collectBillboard(e.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh);
       }
     }
     if (st?.view !== 1 && G.me?.actor && !G.me.disguise) {
-      if (billboardBlocks(G.me.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh)) return true;
+      collectBillboard(G.me.actor, minX, minY, maxX, maxY, tvFarZ, vw, vh);
     }
-    return false;
+
+    if (!frontList.length) {
+      frontCv.hidden = true;
+      return;
+    }
+
+    const bx = Math.max(0, Math.floor(minX) - 1), by = Math.max(0, Math.floor(minY) - 1);
+    const bx2 = Math.min(vw, Math.ceil(maxX) + 1), by2 = Math.min(vh, Math.ceil(maxY) + 1);
+    const bw = bx2 - bx, bh = by2 - by;
+    if (bw < 2 || bh < 2) { frontCv.hidden = true; return; }
+
+    frontCtx ||= frontCv.getContext('2d');
+    if (!frontCtx) return;
+
+    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const pw = Math.max(1, Math.round(bw * dpr)), ph = Math.max(1, Math.round(bh * dpr));
+    if (frontW !== pw || frontH !== ph) {
+      frontCv.width = frontW = pw;
+      frontCv.height = frontH = ph;
+    }
+    frontCv.style.width = `${bw}px`;
+    frontCv.style.height = `${bh}px`;
+    frontCv.style.transform = `translate3d(${bx}px,${by}px,0)`;
+    frontCv.hidden = false;
+
+    frontCtx.setTransform(1, 0, 0, 1, 0, 0);
+    frontCtx.clearRect(0, 0, pw, ph);
+    frontCtx.save();
+    frontCtx.scale(dpr, dpr);
+    frontCtx.beginPath();
+    frontCtx.moveTo(SX[0] - bx, SY[0] - by);
+    frontCtx.lineTo(SX[1] - bx, SY[1] - by);
+    frontCtx.lineTo(SX[2] - bx, SY[2] - by);
+    frontCtx.lineTo(SX[3] - bx, SY[3] - by);
+    frontCtx.closePath();
+    frontCtx.clip();
+
+    if (frontList.length > 1) frontList.sort((a, b) => a.viewZ - b.viewZ);
+    for (let i = 0; i < frontList.length; i++) {
+      const it = frontList[i];
+      const sh = Math.max(1, it.ih * it.crop);
+      let src = it.img;
+      // 어두운 방이나 밤일 때만 WebGL 조명에 맞춰 살짝 어둡게 보정
+      const lum = it.tint ? Math.pow(Math.max(0.05, Math.min(1, (it.tint.r + it.tint.g + it.tint.b) / 3)), 0.45) : 1;
+      if (lum < 0.93) {
+        tintCv ||= document.createElement('canvas');
+        tintCtx ||= tintCv.getContext('2d');
+        const tw = Math.min(256, it.iw), th = Math.max(1, Math.round(sh * (tw / it.iw)));
+        if (tintCv.width !== tw || tintCv.height !== th) { tintCv.width = tw; tintCv.height = th; }
+        tintCtx.globalCompositeOperation = 'source-over';
+        tintCtx.clearRect(0, 0, tw, th);
+        tintCtx.drawImage(it.img, 0, 0, it.iw, sh, 0, 0, tw, th);
+        tintCtx.globalCompositeOperation = 'source-atop';
+        tintCtx.fillStyle = `rgba(0,0,0,${(1 - lum).toFixed(2)})`;
+        tintCtx.fillRect(0, 0, tw, th);
+        src = tintCv;
+      }
+      const sw = src === tintCv ? src.width : it.iw;
+      const dh = src === tintCv ? src.height : sh;
+      const a = (it.x1 - it.x0) / sw, b0 = (it.y1 - it.y0) / sw;
+      const c0 = (it.x2 - it.x0) / dh, d = (it.y2 - it.y0) / dh;
+      frontCtx.save();
+      frontCtx.globalAlpha = it.fade;
+      frontCtx.transform(a, b0, c0, d, it.x0 - bx, it.y0 - by);
+      if (src === tintCv) frontCtx.drawImage(src, 0, 0);
+      else frontCtx.drawImage(src, 0, 0, it.iw, sh, 0, 0, it.iw, sh);
+      frontCtx.restore();
+    }
+    frontCtx.restore();
   }
 
   // 3D TV 4꼭짓점을 화면 픽셀로 투영하고 호모그래피 계산
@@ -452,19 +538,20 @@ export function createWallTube(c) {
     if (Math.max(topW, botW) < 32 || Math.max(leftH, rightH) < 18) return false;
 
     if (S && !checkWallOcclusion(view, S)) return false;
-    if (checkActorOcclusion(minX, minY, maxX, maxY, tvFarZ, vw, vh)) return false;
 
     let diff = 0;
     for (let i = 0; i < 4; i++) {
       diff = Math.max(diff, Math.abs(SX[i] - lastQuad[i * 2]), Math.abs(SY[i] - lastQuad[i * 2 + 1]));
     }
-    if (mode === 'wall' && diff < 0.15) return true;
+    if (mode !== 'wall' || diff >= 0.15) {
+      const mat = quadMatrix3d(W, H, SX[0], SY[0], SX[1], SY[1], SX[2], SY[2], SX[3], SY[3]);
+      if (!mat) return false;
+      for (let i = 0; i < 4; i++) { lastQuad[i * 2] = SX[i]; lastQuad[i * 2 + 1] = SY[i]; }
+      setMode('wall');
+      box.style.transform = mat;
+    }
 
-    const mat = quadMatrix3d(W, H, SX[0], SY[0], SX[1], SY[1], SX[2], SY[2], SX[3], SY[3]);
-    if (!mat) return false;
-    for (let i = 0; i < 4; i++) { lastQuad[i * 2] = SX[i]; lastQuad[i * 2 + 1] = SY[i]; }
-    setMode('wall');
-    box.style.transform = mat;
+    renderFrontActors(minX, minY, maxX, maxY, tvFarZ, vw, vh);
     return true;
   }
 
