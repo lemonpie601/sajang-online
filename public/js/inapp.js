@@ -29,13 +29,13 @@ export function copyTweet(canvas, text, url) {
 }
 
 function how() {
-  const cards = store.list().filter((c) => c.token).slice(0, 5), home = new URL('./', location.href).href;
+  const mine = store.list().filter((c) => c.token), cards = mine.filter((c) => !c.login).slice(0, 5), home = new URL('./', location.href).href;
   open(`${WEB}로 열기`, [
     h('p', { className: 'lead', textContent: `${name} 안에서도 놀 수 있어요. ${WEB}로 열면 화면이 더 넓고, 그림 저장과 트윗 창도 바로 돼요.` }),
     h('ol', { className: 'steps' }, !!cards.length && h('li', { textContent: '아래에서 이어 하기 코드를 먼저 복사해 메모장에 붙여 둬요.' }),
       h('li', { textContent: `화면 모서리의 점 세 개나 공유 단추를 누르고 브라우저로 열기를 골라요. 안 보이면 주소를 복사해 ${WEB}에 붙여 넣어요.` }),
-      !!cards.length && h('li', { textContent: '"이미 다니는 사원이에요"를 누르고 코드를 붙여 넣어요.' })),
-    h('p', { className: 'warn' }, icon('lock'), h('span', { textContent: cards.length ? `${WEB}에는 지금 캐릭터가 없어서 코드가 있어야 이어져요. 코드는 다른 사람에게 보내지 마세요.` : `캐릭터는 만든 곳에만 저장돼요. ${WEB}로 할 거면 거기서 등록하는 게 편해요.` })),
+      !!cards.length && h('li', { textContent: '로그인을 누르고 "이어 하기 코드로 들어가기"를 골라 코드를 붙여 넣어요.' }), mine.length > cards.length && h('li', { textContent: '로그인을 누르고 아이디와 비밀번호를 쳐요.' })),
+    h('p', { className: 'warn' }, icon('lock'), h('span', { textContent: cards.length ? `${WEB}에는 지금 캐릭터가 없어서 코드가 있어야 이어져요. 코드는 다른 사람에게 보내지 마세요.` : mine.length ? `${WEB}에는 지금 캐릭터가 없지만 로그인하면 그대로 이어져요.` : `캐릭터는 만든 곳에만 저장돼요. ${WEB}로 할 거면 거기서 등록하는 게 편해요.` })),
     h('div', { className: 'row foot' }, ...cards.map((c) => copyBtn(cards.length > 1 ? `${c.profile.name} 코드 복사` : '코드 복사', c.token, '코드를 복사했어요. 다른 사람에게 보내지 마세요.', cards.length === 1)), copyBtn('주소 복사', home, '주소를 복사했어요.', !cards.length))]);
 }
 export function setupInApp() {

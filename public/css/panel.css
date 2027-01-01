@@ -77,6 +77,19 @@ dialog :is(.field,.line) :is(input:not([type=radio]),select):hover{border-color:
 .line{display:flex;gap:8px}
 .line button{white-space:nowrap;min-height:46px}
 .line.stick{position:sticky;top:calc(var(--p)*-1);z-index:2;background:var(--paper);margin:calc(var(--p)*-1) calc(var(--p)*-1) 0;padding:16px var(--p) 14px;border-bottom:1px solid var(--hair)}
+.loginForm{display:grid;gap:16px}
+.loginForm .warn{font-size:14px;padding:11px 14px}
+.loginForm .foot{margin-top:2px}
+dialog.login #dlgBody:has(>.loginForm:last-child)::after{height:0}
+dialog.login .loginForm:has(+.links) .foot{position:static;margin:0;padding:0;border:0}
+dialog.login .loginForm+.links{margin-top:20px}
+.pw{position:relative;display:block}
+.pw input{padding-right:54px!important}
+.eye,.eye[aria-pressed=true]{position:absolute;right:1px;top:50%;translate:0 -50%;width:46px;min-height:44px;padding:0;border:0;background:none;color:var(--soft)}
+.eye:hover{background:none;color:var(--ink)}
+.loginId{display:flex;align-items:baseline;gap:14px}
+.loginId dt{font-weight:650;font-size:14px;color:var(--soft)}
+.loginId dd{font-size:22px;font-weight:750;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 dialog .slide{display:grid;grid-template-columns:86px minmax(0,1fr) 46px;gap:12px;align-items:center;font-weight:600;font-size:15px;min-height:46px}
 dialog .slide output{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 dialog input[type=range]{appearance:none;-webkit-appearance:none;background:none;height:44px;cursor:pointer;--track:linear-gradient(var(--ink),var(--ink)) 0/var(--v,50%) 100% no-repeat var(--hair)}

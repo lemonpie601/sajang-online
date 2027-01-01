@@ -1,12 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
-  LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, readBag,
+  LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, passProblem, readBag,
 } from '../public/js/shared.js';
 import { BOARDS, isBoard } from '../public/js/boardcore.js';
 import { isTv } from '../public/js/tv/core.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
 import { LIFT_HANDLERS, LIFT_RATES, Lifts } from './lifts.js';
+import { Logins, loginKey } from './login.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
@@ -32,6 +33,7 @@ const SPRITES_PER_MIN = 40;
 const SHARES_PER_MIN = 20;
 const PROFILES_PER_MIN = 30;
 const HELLOS_PER_MIN = 20;
+const LOGINS_PER_HOUR = 20; // 한 사원이 로그인하거나 비밀번호를 바꾸는 횟수
 const SPRITES_PER_DAY = 400;
 const DROPS_PER_DAY = 200;
 const MESSAGES_PER_DAY = 150_000; // 한 사람이 무료 플랜의 하루 요청 수를 다 쓰지 못하게
@@ -90,6 +92,12 @@ const ERRORS = {
   no: [400, '사번은 SC-05-002처럼 적어 주세요.'],
   things: [400, '물건 이름과 종류를 확인해 주세요.'],
   code: [403, '입사 코드가 맞지 않아요.'],
+  login: [401, '아이디나 비밀번호가 맞지 않아요.'],
+  login_id: [400, '아이디는 영문 소문자, 숫자, 밑줄로 4~20자예요.'],
+  login_pw: [400, '비밀번호를 다시 확인해 주세요.'],
+  login_taken: [409, '이미 쓰는 아이디예요. 다른 아이디로 해 주세요.'],
+  login_wait: [429, '여러 번 틀려서 잠시 막혔어요. 한 시간 뒤에 다시 해 주세요.'],
+  login_busy: [503, '지금 로그인이 몰렸어요. 잠시 뒤에 다시 눌러 주세요.'],
   image: [400, 'PNG, JPG, WEBP 그림만 올릴 수 있어요.'],
   too_large: [413, '파일이 너무 커요.'],
   storage: [507, '지금은 그림을 더 받을 수 없어요.'],
@@ -106,9 +114,10 @@ const ERRORS = {
 };
 
 class Fail extends Error {
-  constructor(code) {
+  constructor(code, text) {
     super(code);
     this.code = code;
+    this.text = text; // 정해진 문장 대신 보일 것
   }
 }
 
@@ -119,9 +128,9 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
   headers: { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-const failJson = (code) => {
+const failJson = (code, text) => {
   const [status, message] = ERRORS[code] || ERRORS.server;
-  return json({ error: code, message }, status);
+  return json({ error: code, message: text || message }, status);
 };
 
 const imageResponse = (buf, mime, cache) => new Response(buf, {
@@ -142,8 +151,16 @@ async function sameSecret(a, b) {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
+const newToken = async () => {
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  return { token, hash: await sha256Hex(token) };
+};
+
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const randomId = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % 36]).join('');
+
+const PASS_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // 헷갈리는 글자(i l o 0 1)를 뺀 31자
+const randomPass = (n) => [...crypto.getRandomValues(new Uint32Array(n))].map((b) => PASS_CHARS[b % PASS_CHARS.length]).join('');
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -338,6 +355,7 @@ export class Office extends DurableObject {
     this.play = new Play(this);
     this.lifts = new Lifts(this);
     this.tvs = new Tvs(this);
+    this.logins = new Logins(this, WRITES_MAX);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.spent = { day: today(), w: 0, r: 0 };
     this.unsaved = 0; // spent 를 저장한 뒤로 늘어난 쓰기 횟수
@@ -406,6 +424,7 @@ export class Office extends DurableObject {
     this.pics.migrate();
     this.play.migrate();
     this.tvs.migrate();
+    this.logins.migrate();
   }
 
   // SQL 은 모두 여기를 지난다. 읽고 쓴 행 수를 세어 하루 한도를 지킨다.
@@ -499,7 +518,7 @@ export class Office extends DurableObject {
     try {
       return await this.route(request);
     } catch (err) {
-      if (err instanceof Fail) return failJson(err.code);
+      if (err instanceof Fail) return failJson(err.code, err.text);
       console.error(err);
       return failJson('server');
     }
@@ -520,13 +539,22 @@ export class Office extends DurableObject {
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {
       const me = await this.auth(request);
-      if (method === 'GET') return json({ profile: toProfile(me) });
+      if (method === 'GET') return json({ profile: toProfile(me), login: this.logins.of(me.id) });
       if (method === 'PUT') return this.updateMe(request, me);
       if (method === 'DELETE') {
         this.deleteUser(me.id, '퇴사 처리되었어요.');
         return json({ ok: true });
       }
     }
+    if (path === '/api/login') {
+      if (method === 'POST') return this.signIn(request);
+      if (method === 'PUT') return this.setLogin(request, await this.auth(request));
+      if (method === 'DELETE') {
+        this.logins.close((await this.auth(request)).by);
+        return json({ ok: true });
+      }
+    }
+    if (path === '/api/login/others' && method === 'POST') return this.signOutOthers(await this.auth(request));
     if ((m = path.match(/^\/api\/sprite\/([a-z0-9]{1,20})$/))) {
       if (method === 'PUT') return this.putSprite(request, m[1], await this.auth(request));
       if (method === 'DELETE') return this.deleteSprite(m[1], await this.auth(request));
@@ -557,10 +585,11 @@ export class Office extends DurableObject {
   async auth(request) {
     const m = (request.headers.get('authorization') || '').match(/^Bearer ([0-9a-f]{64})$/);
     if (!m) throw new Fail('auth');
-    const user = this.row(`SELECT ${PROFILE_COLS} FROM users WHERE token_hash = ?`, await sha256Hex(m[1]));
+    const by = await sha256Hex(m[1]);
+    const user = this.logins.userOf(by, PROFILE_COLS);
     if (!user) throw new Fail('auth');
     if (user.banned) throw new Fail('banned');
-    return user;
+    return { ...user, by }; // by: 어느 기기의 토큰으로 왔나(해시)
   }
 
   // 1분(span)에 max 번을 넘으면 true. 잠들면 초기화되지만 남용을 막는 데는 충분하다.
@@ -627,20 +656,109 @@ export class Office extends DurableObject {
     this.checkTries(h);
     const form = await readForm(request);
     const f = parseFields(form, null);
+    const own = form.get('lid') || form.get('lpw') ? { key: loginKey(form.get('lid')), pw: form.get('lpw') } : null; // 아이디는 입사할 때 같이 만들어도 된다
+    if (own) {
+      if (this.tooMany(`lid:${h}`, JOIN_PER_HOUR * 2, HOUR)) throw new Fail('rate'); // 어떤 아이디가 있는지 훑지 못하게
+      this.checkLogin(own.key, own.pw);
+    }
     if (f.rank === 'staff') await this.checkCode(form.get('code'), h);
-    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-    const tokenHash = await sha256Hex(token);
+    const { token, hash: tokenHash } = await newToken();
     // 여기부터는 await 없이 확인하고 저장한다.
     this.checkTries(h);
     const key = this.checkHandle(f.handle);
+    if (own) this.checkLogin(own.key, own.pw, true);
     const id = randomId(10);
     this.rows(
       `INSERT INTO users (id, name, handle, handle_key, dept, gen, rank, motto, no, look, things, token_hash, created)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, f.name, f.handle, key, f.dept, f.gen, f.rank, f.motto, f.no, f.look, f.things, tokenHash, Date.now(),
     );
+    if (own) this.logins.set(id, own.key, own.pw);
     await this.recordTry(h);
-    return json({ token, profile: toProfile(this.userById(id)) });
+    return json({ token, profile: toProfile(this.userById(id)), login: own?.key || '' });
+  }
+
+  // ---------- 아이디와 비밀번호 ----------
+
+  // last: 바로 저장할 참인가. 그때는 비밀번호를 갈 차례까지 본다
+  checkLogin(key, pw, last = false) {
+    if (!key) throw new Fail('login_id');
+    const bad = passProblem(pw, key);
+    if (bad) throw new Fail('login_pw', bad);
+    if (this.logins.taken(key)) throw new Fail('login_taken');
+    if (last && this.logins.busy()) throw new Fail('login_busy');
+  }
+
+  async signIn(request) {
+    const ip = await this.ipHash(request);
+    const { id, pw } = await readJson(request);
+    const key = loginKey(id);
+    if (!key || typeof pw !== 'string' || !pw || pw.length > 200) throw new Fail('login');
+    const who = await sha256Hex(`login:${key}`);
+    const { token, hash } = await newToken();
+    // 여기부터 await 가 없어야 한꺼번에 보낸 시도도 빠짐없이 세어진다.
+    const no = this.logins.refusal(ip, who);
+    if (no) throw new Fail(no);
+    const found = this.logins.match(key, pw);
+    if (!found) {
+      this.logins.miss(ip, who);
+      throw new Fail('login');
+    }
+    const user = this.stillHere(found);
+    if (this.tooMany(`logins:${found}`, LOGINS_PER_HOUR, HOUR)) throw new Fail('rate');
+    this.logins.open(found, hash);
+    return json({ token, profile: toProfile(user), login: key });
+  }
+
+  // 아이디 만들기, 또는 비밀번호 바꾸기. 로그인해 있는 기기라면 지금 비밀번호를 몰라도 새로 정할 수 있다(잊었을 때 쓰는 길이다).
+  // 바꾸면 이 기기만 남고 나머지는 모두 나가진다
+  async setLogin(request, me) {
+    if (this.tooMany(`setlogin:${me.id}`, LOGINS_PER_HOUR, HOUR)) throw new Fail('rate');
+    this.checkWrites();
+    const { id, pw } = await readJson(request);
+    const next = await newToken();
+    this.stillHere(me.id);
+    const had = this.logins.of(me.id);
+    const who = had && await sha256Hex(`login:${had}`);
+    if (!had) {
+      const key = loginKey(id);
+      this.checkLogin(key, pw, true);
+      this.logins.set(me.id, key, pw);
+      return json({ login: key });
+    }
+    const bad = passProblem(pw, had);
+    if (bad) throw new Fail('login_pw', bad);
+    if (this.logins.busy()) throw new Fail('login_busy');
+    this.stillIn(me);
+    this.logins.set(me.id, had, pw);
+    this.logins.forgive(who);
+    this.keepOnly(me, next.hash);
+    return json({ login: had, token: next.token });
+  }
+
+  // 다른 기기 모두 로그아웃. 이 기기에는 새 토큰을 준다
+  async signOutOthers(me) {
+    if (this.tooMany(`setlogin:${me.id}`, LOGINS_PER_HOUR, HOUR)) throw new Fail('rate');
+    this.checkWrites();
+    const next = await newToken();
+    this.stillIn(me);
+    if (!this.logins.of(me.id)) throw new Fail('bad_request'); // 아이디가 없으면 이 답을 못 받았을 때 돌아올 길이 없다
+    this.keepOnly(me, next.hash);
+    return json({ token: next.token });
+  }
+
+  // 기다리는 사이에 다른 기기가 이 기기를 내보냈을 수 있다
+  stillIn(me) {
+    this.stillHere(me.id);
+    if (!this.logins.userOf(me.by, 'id')) throw new Fail('auth');
+  }
+
+  keepOnly(me, hash) {
+    this.logins.only(me.id, hash);
+    const on = this.online.get(me.id);
+    if (!on) return;
+    if (on.a.k !== me.by.slice(0, 16)) this.disconnect(me.id, '다른 기기에서 로그아웃했어요.');
+    else this.save(on.ws, Object.assign(on.a, { k: hash.slice(0, 16) }));
   }
 
   async updateMe(request, me) {
@@ -957,6 +1075,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
         if (!reports.has(r.target)) reports.set(r.target, []);
         reports.get(r.target).push({ reason: r.reason, at: r.at });
       }
+      const logins = this.logins.all();
       const users = this.rows(`SELECT ${PROFILE_COLS}, created FROM users ${where} ORDER BY created DESC`)
         .map((u) => ({
           ...toProfile(u),
@@ -966,6 +1085,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
           banned: Boolean(u.banned),
           reports: reports.get(u.id) || [],
           created: u.created,
+          login: logins.get(u.id) || '',
         }));
       return json({ users });
     }
@@ -984,6 +1104,19 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       const body = await readJson(request);
       this.adminAction(body.id, body.action);
       return json({ ok: true });
+    }
+    if (path === '/api/admin/new-pass' && method === 'POST') {
+      // 비밀번호를 잊고 들어가 있는 기기도 없는 사원에게 전해 줄 새 비밀번호. 아이디가 없으면 같이 만든다. 이 답에만 나오고 어디에도 남지 않는다
+      const { id } = await readJson(request);
+      const user = typeof id === 'string' ? this.userById(id) : null;
+      if (!user) throw new Fail('not_found');
+      const key = this.logins.of(id) || `s_${randomId(8)}`;
+      const pw = randomPass(10);
+      const who = await sha256Hex(`login:${key}`);
+      this.stillHere(id);
+      this.logins.set(id, key, pw);
+      this.logins.forgive(who);
+      return json({ login: key, pw });
     }
     if (path === '/api/admin/clear-board' && method === 'POST') {
       const { id } = await readJson(request); // 없으면 모든 판
@@ -1092,6 +1225,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.rows('DELETE FROM sprites WHERE user_id = ?', id);
     this.rows('DELETE FROM notes WHERE user_id = ?', id);
     this.rows('DELETE FROM wishes WHERE user_id = ?', id);
+    this.logins.purge(id);
     this.rows('DELETE FROM users WHERE id = ?', id);
     this.profiles.delete(id);
     this.pockets.delete(id);
@@ -1519,11 +1653,12 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     const tokenHash = await sha256Hex(msg.token);
     const pending = this.state(ws);
     if (!pending || pending.dead || pending.id) return;
-    const user = this.row(`SELECT ${PROFILE_COLS}, bag FROM users WHERE token_hash = ?`, tokenHash);
+    const user = this.logins.userOf(tokenHash, `${PROFILE_COLS}, bag`);
     if (!user) return this.refuse(ws, 'auth');
     if (user.banned) return this.refuse(ws, 'banned');
     if (this.tooMany(`hello:${user.id}`, HELLOS_PER_MIN)) return this.refuse(ws, 'rate');
 
+    this.logins.touch(tokenHash);
     const previous = this.online.get(user.id);
     if (!previous && this.online.size >= MAX_PEOPLE) return this.refuse(ws, 'full');
     if (previous) {
@@ -1554,6 +1689,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       w: null, // 내가 물어본 전부 지우기 {b, at}
       v: null, // CCTV 로 보고 있는 다른 층
       lc: null, // 타고 있는 엘리베이터(0, 1)
+      k: tokenHash.slice(0, 16), // 어느 기기인지
     };
     this.save(ws, a);
     this.online.set(a.id, { ws, a });

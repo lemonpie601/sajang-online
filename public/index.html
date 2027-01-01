@@ -109,7 +109,7 @@
     <div id="gReader"><i class="gLamp" aria-hidden="true"></i><p id="gSay" role="status"></p><div id="gPad" aria-hidden="true"><i data-ic="star"></i></div></div>
     <ul id="gCards" aria-label="이 브라우저의 사원증"></ul>
     <button type="button" id="gGo" class="main" hidden>사원증 찍고 출근하기</button>
-    <div class="gFoot"><button type="button" id="gNew"><i data-ic="plus"></i>새 사원 등록</button><button type="button" id="gMore" hidden><i data-ic="phone"></i>다른 기기에서 이어 하기</button><button type="button" id="gOut" aria-pressed="false">사원증 빼기</button></div>
+    <div class="gFoot"><button type="button" id="gNew"><i data-ic="plus"></i>새 사원 등록</button><button type="button" id="gMore" hidden><i data-ic="lock"></i>로그인</button><button type="button" id="gOut" aria-pressed="false">사원증 빼기</button></div>
   </div>
 </section>
 
@@ -120,7 +120,7 @@
       <img src="assets/logo_symbol.png" alt="" width="48" height="40">
       <h1 id="entryTitle">입사 신청서</h1>
       <p id="entryLead">내 캐릭터와 증명사진, 사원증을 들고 온라인 사옥으로 출근하세요.</p>
-      <button type="button" id="resume" class="link">이미 다니는 사원이에요</button>
+      <button type="button" id="resume" class="link">이미 사원이면 로그인</button>
       <button type="button" id="entryCancel" hidden>그만두기</button>
     </header>
     <div class="booth dark">
@@ -145,12 +145,20 @@
           <div id="codeRow" hidden><dt><label for="f-code">입장 코드</label></dt><dd><input id="f-code" name="code" autocomplete="off" placeholder="사원끼리 공유한 코드"></dd></div>
           <div><dt><label for="f-motto">한마디</label></dt><dd><input id="f-motto" name="motto" maxlength="30" autocomplete="off" placeholder="명함 아래에 들어가요"></dd></div>
         </dl>
+        <section id="idBox" aria-labelledby="idTitle">
+          <h2 id="idTitle">로그인 아이디</h2>
+          <p class="note">적어 두면 다른 기기에서도 아이디와 비밀번호로 들어와요. 비워 두고 나중에 설정에서 만들어도 돼요.</p>
+          <dl class="cells">
+            <div class="half"><dt><label for="f-lid">아이디</label></dt><dd><input id="f-lid" name="lid" maxlength="20" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="나만 보는 아이디"></dd></div>
+            <div class="half"><dt><label for="f-lpw">비밀번호</label></dt><dd class="pw"><input id="f-lpw" name="lpw" type="password" maxlength="200" autocapitalize="none" autocomplete="new-password" spellcheck="false" placeholder="8글자 이상"></dd></div>
+          </dl>
+        </section>
         <button type="button" id="goPics">다음으로 내 그림 올리기<i data-ic="go"></i></button>
         <ul class="fine">
           <li>그림이 없어도 괜찮아요. 꾸미기에서 기본 캐릭터를 골라 바로 입사할 수 있어요.</li>
           <li>예비사원은 1층만 다닐 수 있어요.</li>
           <li>이름, X 아이디, 올린 그림은 접속한 사람 모두에게 보여요.</li>
-          <li>비밀번호는 어디에서도 묻지 않아요. X 아이디는 명함에 적을 뿐 로그인이 아니에요.</li>
+          <li>X 비밀번호는 묻지 않아요. 로그인 비밀번호도 다른 곳에서 쓰는 것과 다르게 정해 주세요.</li>
           <li>사장컴퍼니 비공식 팬 사이트예요.</li>
         </ul>
       </div>
