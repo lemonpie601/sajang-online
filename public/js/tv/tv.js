@@ -69,8 +69,8 @@ export function createTv(c) {
   function attach(fl) {
     for (const q of fl.tvs || []) { if (!TVS[q.id] || [...views].some((v) => v.off === q.off)) continue;
       const hi = !c.soft && c.quality() === 'high', cv = document.createElement('canvas'), wpx = c.soft ? 512 : SIZE[c.quality()] || 640; cv.width = wpx; cv.height = Math.round(wpx * H / W); const g = (cv.g2 = cv.getContext('2d', { alpha: false })); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = hi ? 4 : 1; if (!hi) { tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; }
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), screenMaterial(tex)); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
-      const v = { id: q.id, fl, w: q.w, h: q.h, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = (r, sc, cam) => { v.seen = performance.now(); mesh.material.userData.live.value = wall.liveOf(v, cam); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
+      const mat = screenMaterial(tex), mesh = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), mat); mesh.name = 'screen-on'; mesh.position.copy(q.off.position); mesh.quaternion.copy(q.off.quaternion);
+      const v = { id: q.id, fl, w: q.w, h: q.h, cv, tex, mesh, off: q.off, seen: -1e9, due: 0, ch: null, turn: -1e9, on: null }; mesh.onBeforeRender = (r, sc, cam) => { v.seen = performance.now(); mat.userData.live.value = wall.liveOf(v, cam); }; fl.group.add(mesh); views.add(v); power(v, all.get(q.id).on); }
   }
   function power(v, on) { v.on = on; v.mesh.visible = !!on; v.off.visible = !on; v.due = 0; v.ch = null; }
   function drop(v) { v.fl.group.remove(v.mesh); v.mesh.geometry.dispose(); v.mesh.material.dispose(); v.tex.dispose(); v.cv.width = v.cv.height = 1; views.delete(v); }

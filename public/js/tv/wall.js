@@ -33,7 +33,7 @@ export function createWall(c) {
   /* ── 소리 ── */
   let vol = FIRST, muted = false, walled = false, lookedAt = -1e9, ducked = false; const ears = new Set();
   try { const raw = localStorage.getItem(KEY), n = Number(raw); if (raw && n >= 0 && n <= 1) vol = n; } catch { /* 저장소를 못 쓰면 처음 음량 */ }
-  const tell = () => { dial(); for (const f of ears) f(vol, muted); };
+  const tell = () => { dial(); lookedAt = -1e9; for (const f of ears) f(vol, muted); };
   function setVolume(v) { vol = clamp(Number(v) || 0); if (vol && muted) muted = false; try { localStorage.setItem(KEY, vol.toFixed(2)); } catch { /* 이번만 쓴다 */ } reel.unlock(); tell(); }
   function toggleMute() { muted = !muted; G.sfx?.('ui_click'); if (!muted) { if (!vol) return setVolume(FIRST); reel.unlock(); } tell(); }
   // 가까우면 크게, 멀면 작게, 벽 너머면 더 작게. 설정의 전체 소리도 따른다. 내 음악을 듣는 동안은 조용히 한다
