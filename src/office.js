@@ -9,6 +9,7 @@ import { isTv } from '../public/js/tv/core.js';
 import { BOARD_HANDLERS, BOARD_RATES, Boards } from './boards.js';
 import { LIFT_HANDLERS, LIFT_RATES, Lifts } from './lifts.js';
 import { Logins, loginKey } from './login.js';
+import { MAIL_HANDLERS, MAIL_RATES, Mails } from './mails.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
@@ -44,6 +45,7 @@ const RECORDS_PER_DAY = 600;
 const ALBUM_PER_MIN = 60; // 사진첩의 묶음을 올리거나 받는 횟수
 const PHOTOS_PER_DAY = 300; // 한 사원이 하루에 사진첩에 올리는 사진
 const DROPS_PER_DAY = 200;
+const MESSAGE_BYTES = 4608; // 메일(제목 40자, 본문 1000자)이 모두 4바이트 글자여도 들어간다
 const MESSAGES_PER_DAY = 150_000; // 한 사람이 무료 플랜의 하루 요청 수를 다 쓰지 못하게
 const DROPS_PER_MIN = 20; // 저장소에 쓰는 일이라 다시 접속해도 이어서 센다
 const REPORTS_PER_MIN = 10;
@@ -82,6 +84,7 @@ const RATES = {
   ...LIFT_RATES,
   ...POST_RATES,
   ...TEXT_RATES,
+  ...MAIL_RATES,
   ...PLAY_RATES,
   ...TV_RATES,
   ...READ_RATES,
@@ -443,6 +446,7 @@ export class Office extends DurableObject {
     this.boards = new Boards(this);
     this.posts = new Posts(this);
     this.texts = new Texts(this, clean);
+    this.mails = new Mails(this);
     this.pics = new Pics(this);
     this.play = new Play(this);
     this.lifts = new Lifts(this);
@@ -567,6 +571,7 @@ export class Office extends DurableObject {
     this.boards.migrate();
     this.posts.migrate();
     this.texts.migrate();
+    this.mails.migrate();
     this.pics.migrate();
     this.play.migrate();
     this.tvs.migrate();
@@ -1226,10 +1231,11 @@ export class Office extends DurableObject {
     const target = typeof body.id === 'string' ? this.userById(body.id) : null;
     if (!target) throw new Fail('not_found');
     if (target.id === me.id) throw new Fail('bad_request');
-    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글·댓글인지, 벽 화면 신고는 무엇인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
+    // 화이트보드 신고는 어느 판인지, 게시판 신고는 어느 글·댓글인지, 메일 신고는 어느 메일인지, 벽 화면 신고는 무엇인지 적는다. 이미 신고한 사원이면 앞의 사유 뒤에 붙인다
     const cmtTitle = body.comment ? this.posts.commentOf(body.comment, target.id) : null;
     const title = cmtTitle === null && body.post ? this.posts.titleOf(body.post, target.id) : null;
-    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : cmtTitle !== null ? `[게시판 댓글${cmtTitle ? ` "${cmtTitle}"` : ''}] ` : title ? `[게시판 "${title}"] `
+    const mail = this.mails.flag(body.mail, target.id, me.id, clean(body.reason, 100));
+    const where = isBoard(body.board) ? `[화이트보드 ${BOARDS[body.board].name}] ` : cmtTitle !== null ? `[게시판 댓글${cmtTitle ? ` "${cmtTitle}"` : ''}] ` : title ? `[게시판 "${title}"] ` : mail ? `[메일 "${mail}"] `
       : this.pics.flag(body.pic, target.id, me.id, clean(body.reason, 100)) ? '[문자 사진] ' : this.tvs.flag(body, target.id, clean(body.reason, 100));
     this.rows(
       `INSERT INTO reports (target, reporter, reason, at, ip) VALUES (?, ?, ?, ?, ?)
@@ -1509,6 +1515,13 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.posts.remove((p) => p.id === id);
       return json({ ok: true });
     }
+    if (path === '/api/admin/mails' && method === 'GET') return json({ list: this.mails.reported() });
+    if (path === '/api/admin/delete-mail' && method === 'POST') {
+      const { id } = await readJson(request);
+      if (!Number.isInteger(id)) throw new Fail('bad_request');
+      this.mails.wipe(id);
+      return json({ ok: true });
+    }
     if (path === '/api/admin/pics' && method === 'GET') return json({ list: this.pics.reported() });
     if ((m = path.match(/^\/api\/admin\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
       const media = this.pics.image(m[1]);
@@ -1599,6 +1612,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.posts.purgeUser(id);
     this.tvs.purge(id);
     this.texts.purge(id);
+    this.mails.purge(id);
     this.play.forget(id);
     this.clearDrops((d) => d.by_id === id);
     this.rows('DELETE FROM reports WHERE target = ? OR reporter = ?', id, id);
@@ -2169,7 +2183,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.refuse(ws, 'rate');
       return;
     }
-    if (typeof raw !== 'string' || raw.length > 4096 || (raw.length > 1365 && ENC.encode(raw).length > 4096)) return;
+    if (typeof raw !== 'string' || raw.length > MESSAGE_BYTES || (raw.length * 3 > MESSAGE_BYTES && ENC.encode(raw).length > MESSAGE_BYTES)) return;
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -2261,6 +2275,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.addOnline(ws, a);
 
     const dm = this.texts.unread(a.id);
+    const ml = this.mails.unread(a.id);
     const peopleParts = [];
     for (let k = 0; k < others.length; k += 1) {
       const o = others[k].a;
@@ -2280,6 +2295,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       + `,"lifts":${JSON.stringify(this.lifts.state())}`
       + `,"tv":${tvJson}`
       + (dm ? `,"dm":${dm}` : '')
+      + (ml ? `,"ml":${ml}` : '')
       + (this.logins.of(a.id) ? `,"rec":${JSON.stringify(this.records.versions(a.id))}` : '')
       + '}';
     this.sendText(ws, welcome);
@@ -2335,6 +2351,7 @@ const HANDLERS = {
   ...LIFT_HANDLERS,
   ...POST_HANDLERS,
   ...TEXT_HANDLERS,
+  ...MAIL_HANDLERS,
   ...PLAY_HANDLERS,
   ...TV_HANDLERS,
   ...READ_HANDLERS,
