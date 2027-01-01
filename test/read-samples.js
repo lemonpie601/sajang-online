@@ -26,11 +26,18 @@ async function play(c, G) {
   await go(3); G.read.open('r_pot', 'bag'); await wait(40); for (let i = 0; i < 4; i++) { d.querySelector('.rd')?.dispatchEvent(new c.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true })); await wait(90); } for (let i = 0; i < 100 && !(R().id === 'r_pot' && R().at > 0); i++) await wait(80); await settle(); say(R().at >= 1 && R().last > 3, `글을 받는 동안 누른 글쇠: ${R().at}째 장, 모두 ${R().last}쪽`);
   key('KeyD'); await wait(40); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open && !G.read.on, '넘기다 Esc 로 덮기'); await open('r_ghost'); say(R().at >= 1, `다시 펴면 읽던 곳: ${R().at}`); key('Escape'); await wait(900); say(!d.querySelector('#dlg').open, '다시 덮기'); out.textContent += '끝';
 }
+// do=readlock 1인칭에서 화면을 한 번 누르면 책을 펴고 덮으면서 마우스가 풀리고 다시 붙는지 적는다
+async function lock(c, G) {
+  const out = document.createElement('pre'); out.style.cssText = 'font:13px/1.5 monospace;background:#fff;padding:8px;width:420px;white-space:pre-wrap'; document.body.append(out); const d = c.document, held = () => !!d.pointerLockElement, say = (ok, t) => { out.textContent += `${ok ? 'ok  ' : 'FAIL'} ${t}\n`; }, key = (code) => (d.activeElement || d.body).dispatchEvent(new c.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true }));
+  G.setView(1); out.textContent = '화면을 한 번 누르세요\n'; for (let i = 0; i < 300 && !held(); i++) await wait(100); say(held(), '붙잡힘'); const y0 = G.state.yaw, p0 = G.state.pitch;
+  for (const id of ['r_ghost', 'r_mag1']) { G.read.open(id, 'bag'); for (let i = 0; i < 100 && !(G.read.reader?.at > 0); i++) await wait(80); await wait(700); say(!held(), '책을 펴면 마우스가 나온다'); key('KeyE'); await wait(800); say(G.read.reader.at >= 2, `E 로 넘기기: ${G.read.reader.at}`); key('Escape'); await wait(1400); say(held(), '덮으면 다시 붙는다'); }
+  say(Math.abs(G.state.yaw - y0) < 0.02 && Math.abs(G.state.pitch - p0) < 0.02, `보던 쪽 그대로: ${(G.state.yaw - y0).toFixed(3)}, ${(G.state.pitch - p0).toFixed(3)}`); out.textContent += '끝';
+}
 export async function openRead(c, G, act, q, step) {
   try {
     const [kind, arg = ''] = act.split(':'), f = q.get('f');
     if (f && f !== G.floor) { G.prepare(f); while (!G.ready(f)) step(1); G.go(f); }
-    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q); if (kind === 'readplay') return play(c, G);
+    if (kind === 'covers') return covers(c); if (kind === 'readcheck') return check(c, G, q); if (kind === 'readplay') return play(c, G); if (kind === 'readlock') return lock(c, G);
     const spots = G.state.fl.acts.filter((a) => a.type === 'read');
     if (kind === 'shelf') { const a = spots.filter((s) => s.ids.length > 1)[+arg || 0]; await G.read.shelf(a); for (let i = 0; i < 40 && !G.read.shelfView; i++) await wait(100); if (q.has('sel')) { await wait(300); G.read.shelfView.select(+q.get('sel')); } return; }
     if (kind === 'reader') { const names = ['초코', '민트', '라임']; names.forEach((name, i) => G.net.emit('join', { p: { ...G.me.prof, id: 'r' + i, name, f: G.floor, r: ['r_mag1', 'r_ghost', 'r_salt'][i], x: Math.round((G.me.pos.x - 1.4 + i * 1.4 + 40) * 100), y: Math.round((G.me.pos.z - 1.6 + 40) * 100), z: 0, h: 0 } })); step(5); G.setView(+(q.get('v') || 3)); setInterval(() => G.net.emit('do', { id: 'r1', k: 'page', n: 0 }), 2500); return; }
