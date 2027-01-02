@@ -85,3 +85,4 @@ kbd{display:inline-block;background:var(--paper);color:var(--ink);font:700 13px/
 #updBar button{flex:0 0 auto;min-height:32px;padding:0 12px;border-radius:8px;background:#fff;color:#111;border:0;font-weight:800;cursor:pointer}
 #updBar .updClose{width:32px;padding:0;background:rgba(255,255,255,.12);color:#fff;font-size:18px;line-height:1}
 #updBar .updClose:hover{background:rgba(255,255,255,.24)}
+#wxFlash{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at 50% 20%,rgba(230,242,255,.95),rgba(190,218,255,.45));opacity:0}
