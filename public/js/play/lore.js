@@ -221,14 +221,16 @@ export function createLore(c) {
       const eerie = isEerie();
       for (const m of markers.values()) {
         if (Math.abs(m.y - me.pos.y) > 2.2) continue;
-        const unlocked = got.has(m.def.id);
-        const ready = unlocked || !m.def.nightOnly || eerie;
-        put(m.x, m.z, 2.2, {
+        // 이미 수집한 도시전설은 도감(B)에서 다시 읽을 수 있으므로 3D 바닥 상호작용은 더 이상 띄우지 않는다
+        if (got.has(m.def.id)) continue;
+        // 심야·공포 전용 괴담은 낮에 방해되지 않게 조건이 맞을 때만 띄운다
+        if (m.def.nightOnly && !eerie) continue;
+        put(m.x, m.z, 1.35, {
           id: `lore_${m.def.id}`,
           y: m.y + 0.65,
-          label: unlocked ? `📖 도시전설 다시 읽기: ${m.def.title}` : ready ? `🕯️ 이상 현상 조사 (${m.def.loc})` : `🔎 흔적 살피기 (${m.def.loc})`,
+          label: `🕯️ 이상 현상 조사 (${m.def.loc})`,
           run: () => inspectLore(m.def),
-          w: -0.25,
+          w: 0.55,
         });
       }
     },
