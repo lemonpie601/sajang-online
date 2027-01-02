@@ -94,18 +94,16 @@
     <div id="tkReplies" role="group" aria-label="내 대답"></div>
   </section>
   <form id="say" autocomplete="off">
-    <button type="button" id="emoBtn" aria-controls="emotes" aria-label="감정·변신"><i data-ic="mood"></i><span>감정</span><kbd aria-hidden="true">T</kbd></button>
-    <button type="button" id="stkBtn" aria-controls="stkPop" aria-expanded="false" aria-label="이모티콘"><i data-ic="star"></i></button>
+    <button type="button" id="emoBtn" aria-controls="emotes" aria-label="감정·이모티콘·변신"><i data-ic="mood"></i><span>감정</span><kbd aria-hidden="true">T</kbd></button>
     <button type="button" id="chatBtn" aria-controls="hChat" aria-expanded="false" aria-label="대화 기록 열기"><i data-ic="talk"></i><kbd aria-hidden="true">C</kbd></button>
     <button type="button" id="rangeBtn" aria-controls="ranges" aria-expanded="false"></button>
     <input id="msg" type="text" autocomplete="off" maxlength="80" placeholder="말하기" aria-label="말하기" enterkeyhint="send">
     <button id="sayGo" aria-label="말하기"><i data-ic="send"></i><span>말하기</span></button>
     <div id="ranges" role="group" aria-label="말할 범위" hidden></div>
   </form>
-  <div id="stkPop" role="group" aria-label="이모티콘 보내기" hidden></div>
   <div id="emotes" hidden>
     <h2>동작</h2><div id="hPoses"></div>
-    <div class="emHead"><h2>도장 · 이모티콘</h2><button type="button" class="emManage" id="hStkEdit">+ 이모티콘 관리</button></div><div id="hStamps"></div>
+    <div class="emHead"><h2>도장 · 이모티콘</h2><div class="emTools"><div class="emMode" role="group" aria-label="이모티콘 사용 방식"><button type="button" id="hStkModeStamp" aria-pressed="true">도장</button><button type="button" id="hStkModeChat" aria-pressed="false">채팅</button></div><button type="button" class="emManage" id="hStkEdit">+ 관리</button></div></div><div id="hStamps"></div>
     <div class="emHead"><h2>변신 (앞 · 뒤)</h2><button type="button" class="emManage" id="hMorphEdit">+ 변신 설정</button></div><div id="hMorphs"></div>
   </div>
   <div id="hStick" role="group" aria-label="이동 조이스틱"><i id="hNub"><i data-ic="star"></i></i></div>

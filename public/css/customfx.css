@@ -3,6 +3,10 @@
 /* 1) 감정표현 창(#emotes): 커스텀 도장 + 변신 구역 */
 #emotes .emHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:11px 0 7px}
 #emotes .emHead h2{margin:0}
+#emotes .emTools{display:flex;align-items:center;gap:6px}
+#emotes .emMode{display:inline-flex;padding:2px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
+#hud #emotes .emMode button{min-height:22px;padding:0 8px;border:0;border-radius:6px;background:none;color:#aeb5c5;font-size:11.5px;font-weight:700}
+#hud #emotes .emMode button[aria-pressed=true]{background:rgba(243,213,155,.22);color:#fff}
 #hud #emotes .emManage{min-height:26px;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#d7dce8;font-size:12px;font-weight:700}
 #hud #emotes .emManage:hover{background:rgba(243,213,155,.18);border-color:rgba(243,213,155,.5);color:#fff}
 #hud #hStamps button.cStk{padding:4px;outline:none;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.04);display:grid;place-items:center}
@@ -20,18 +24,7 @@
 .morphScaleHud input[type=range]{flex:1;min-width:0;height:26px!important}
 .morphScaleHud b{flex:none;min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
 
-/* 2) 기본 채팅창(#say) 빠른 이모티콘 버튼 & 팝업 */
-#say #stkBtn{min-width:38px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;color:var(--soft)}
-#say #stkBtn:is(:hover,[aria-expanded=true]){color:var(--ink);background:var(--in)}
-#stkPop{position:absolute;left:calc(var(--gap) + var(--sl));bottom:calc(var(--gap) + 58px + var(--sb));width:min(350px,calc(100vw - 24px));padding:10px 12px 12px;border-radius:var(--r);background:rgba(14,15,20,.96);border:1px solid var(--rim);box-shadow:var(--lift);z-index:5;pointer-events:auto;animation:rise .16s var(--ease)}
-#stkPop[hidden]{display:none}
-.stkPopHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12.5px;font-weight:700;color:#cfd4df}
-#hud .stkPopHead button{min-height:26px;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#f3d59b;font-size:12px;font-weight:700}
-.stkPopGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:210px;overflow:auto}
-#hud .stkPopGrid button{min-height:58px;padding:4px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);display:grid;place-items:center}
-#hud .stkPopGrid button:hover{background:rgba(243,213,155,.16);border-color:#f3d59b}
-.stkPopGrid img{width:46px;height:46px;object-fit:contain;display:block;pointer-events:none}
-.stkEmpty{margin:6px 0 2px;font-size:12.5px;color:#9ea4b2;text-align:center;line-height:1.5}
+.stkEmpty{grid-column:1/-1;margin:6px 0 2px;font-size:12.5px;color:#9ea4b2;text-align:center;line-height:1.5}
 
 /* 3) 머리 위 커스텀 도장 · 말풍선 이모티콘 · 채팅 로그 이모티콘 */
 .tag .stamp.custom{background:none;border:0;outline:0;padding:0;transform:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
@@ -85,7 +78,3 @@
 .cfScaleChips{display:flex;flex-wrap:wrap;gap:5px}
 .cfScaleChip{min-height:28px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--wash);border:1px solid var(--hair);color:var(--soft);cursor:pointer}
 .cfScaleChip:hover{border-color:var(--ink);color:var(--ink)}
-
-@media (max-width:559px){
-  #stkPop{left:0;right:0;bottom:calc(50px + var(--sb));width:auto;border-radius:var(--R) var(--R) 0 0;border-width:1px 0 0}
-}

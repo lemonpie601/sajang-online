@@ -142,7 +142,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
   function blocks(more = []) {
-    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#stkPop', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#hBrightBar', '#hExitBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#hBrightBar', '#hExitBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
   }
   function measure(now) {
@@ -247,21 +247,44 @@ export function createHud(G, handlers = {}) {
   });
 
   /* 감정: 내 캐릭터가 실제로 짓는 모습 + 커스텀 도장(이모티콘) + 커스텀 변신(앞/뒤) */
-  const poseBox = $('#hPoses'), stampBox = $('#hStamps'), morphBox = $('#hMorphs'); let shown = '';
+  const poseBox = $('#hPoses'), stampBox = $('#hStamps'), morphBox = $('#hMorphs'); let shown = '', stkMode = 'stamp';
+  const modeStampBtn = $('#hStkModeStamp'), modeChatBtn = $('#hStkModeChat');
+  const setStkMode = (m) => {
+    stkMode = m === 'chat' ? 'chat' : 'stamp';
+    modeStampBtn?.setAttribute('aria-pressed', String(stkMode === 'stamp'));
+    modeChatBtn?.setAttribute('aria-pressed', String(stkMode === 'chat'));
+    renderCustom();
+  };
+  modeStampBtn?.addEventListener('click', () => { click(); setStkMode('stamp'); });
+  modeChatBtn?.addEventListener('click', () => { click(); setStkMode('chat'); });
   const poses = Object.entries(POSES).map(([k, n], i) => { const c = h('canvas', { width: TILE, height: TILE, 'aria-hidden': 'true' }); return { k, c, b: h('button', { type: 'button', onclick: () => { tray.set(false); on('onPose', k); } }, c, i < 10 && h('kbd', { textContent: String((i + 1) % 10), 'aria-hidden': 'true' }), h('span', { textContent: n })) }; });
   poseBox.append(...poses.map((p) => p.b));
-  const stkPopEl = $('#stkPop');
   function renderCustom() {
     const stickers = G.custom?.listStickers() || [];
     const morphs = G.custom?.listMorphs() || [];
-    // 도장 + 커스텀 이모티콘 도장
-    stampBox.replaceChildren(
-      ...Object.entries(EMOTES).map(([k, t]) => h('button', { type: 'button', className: `s-${k}`, textContent: t, onclick: () => { tray.set(false); on('onEmote', k); } })),
-      ...stickers.map((s) => h('button', {
-        type: 'button', className: 'cStk', title: '커스텀 도장 띄우기',
-        onclick: () => { tray.set(false); on('onEmote', s.slot); },
-      }, h('img', { src: s.url, alt: '커스텀 도장' }))),
-    );
+    // 도장 모드: 기본 도장 + 커스텀 도장 / 채팅 모드: 커스텀 이모티콘 바로 채팅 전송
+    if (stkMode === 'chat') {
+      stampBox.replaceChildren(
+        ...(stickers.length
+          ? stickers.map((s) => h('button', {
+              type: 'button', className: 'cStk', title: '채팅으로 이모티콘 보내기',
+              onclick: () => {
+                tray.set(false);
+                if (!range.ready()) return;
+                on('onChat', s.tok, range.value);
+              },
+            }, h('img', { src: s.url, alt: '이모티콘' })))
+          : [h('p', { className: 'stkEmpty', textContent: '등록된 이모티콘이 없어요. 위의 [+ 관리]에서 이미지를 올려 보세요!' })]),
+      );
+    } else {
+      stampBox.replaceChildren(
+        ...Object.entries(EMOTES).map(([k, t]) => h('button', { type: 'button', className: `s-${k}`, textContent: t, onclick: () => { tray.set(false); on('onEmote', k); } })),
+        ...stickers.map((s) => h('button', {
+          type: 'button', className: 'cStk', title: '커스텀 도장 띄우기',
+          onclick: () => { tray.set(false); on('onEmote', s.slot); },
+        }, h('img', { src: s.url, alt: '커스텀 도장' }))),
+      );
+    }
     // 변신 목록 + 변신 중 실시간 크기/시야 조절 슬라이더
     if (morphBox) {
       const activeM = G.custom?.activeMorph;
@@ -294,30 +317,9 @@ export function createHud(G, handlers = {}) {
         ...(scaleBar ? [scaleBar] : []),
       );
     }
-    // 채팅창 빠른 이모티콘 팝업
-    if (stkPopEl) {
-      stkPopEl.replaceChildren(
-        h('div', { className: 'stkPopHead' },
-          h('span', { textContent: '내 이모티콘 보내기' }),
-          h('button', { type: 'button', textContent: '+ 추가 / 관리', onclick: () => { stkPop?.set(false); G.release?.(); G.custom?.openStickerManager(); } }),
-        ),
-        stickers.length
-          ? h('div', { className: 'stkPopGrid' }, ...stickers.map((s) => h('button', {
-              type: 'button',
-              onclick: () => {
-                stkPop?.set(false);
-                if (!range.ready()) return;
-                on('onChat', s.tok, range.value);
-              },
-            }, h('img', { src: s.url, alt: '이모티콘' }))))
-          : h('p', { className: 'stkEmpty', textContent: '등록된 이모티콘이 없어요.\n위의 [+ 추가 / 관리]에서 이미지를 올려 보세요!' }),
-      );
-    }
   }
   $('#hStkEdit')?.addEventListener('click', () => { click(); tray.set(false); G.release?.(); G.custom?.openStickerManager(); });
   $('#hMorphEdit')?.addEventListener('click', () => { click(); tray.set(false); G.release?.(); G.custom?.openMorphManager(); });
-  const stkBtn = $('#stkBtn');
-  const stkPop = stkBtn && stkPopEl ? pop(stkBtn, stkPopEl, () => renderCustom()) : null;
   const tray = pop($('#emoBtn'), $('#emotes'), () => {
     renderCustom();
     const a = G.me?.avatar; if (!a || shown === `${a.id}${a.version}`) return; shown = `${a.id}${a.version}`; const todo = poses.slice(), mine = shown;
