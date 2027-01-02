@@ -372,6 +372,7 @@ G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out
 function updateMe(dt) {
   let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (view === 2) ix = -ix; /* 카메라가 마주 보므로 화면의 오른쪽은 캐릭터의 왼쪽이다 */ if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
   if (me.seat) { if (len > 0.3) stand(); else { seatAt(me.pos, me.seat, me.disguise ? 1 : (me.actor?.morphScale ?? 1)); me.move = 0; return; } } const B = G.play.body; if (B?.held) { me.vel.set(0, 0, 0); me.move = 0; return; }
+  if (B?.drive) { B.drive(dt, ix, iy, keys, stick, space, yaw); return; }
   if (boards.on && len > 0.3) boards.stop(); // 걸으면 그리기를 그만둔다
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * (B?.k || 1) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
   if (len > 0.05 && me.pose) setPose(null);

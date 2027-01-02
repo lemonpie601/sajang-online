@@ -15,8 +15,9 @@ import { createEscape } from './escape.js';
 import { createCatchmind } from './catchmind.js';
 import { createPartyGame } from './party_game.js';
 import { createLore } from './lore.js';
+import { createRace } from './race.js';
 
-const GAMES = [createRps, createLadder, createOmok, createHide, createCatchmind, createPartyGame, createHunt, createStamp, createEscape, createLore];
+const GAMES = [createRps, createLadder, createOmok, createHide, createRace, createCatchmind, createPartyGame, createHunt, createStamp, createEscape, createLore];
 const MOVES = ['wave', 'clap', 'bow', 'cheer', 'dance'], REACH = 6;
 const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const NO = { far: (n) => `${n} 사원이 멀리 있어요. 가까이에서 다시 해 보세요.`, busy: (n) => `${n} 사원은 지금 다른 판을 하고 있어요.`, often: () => '조금 쉬었다가 다시 물어보세요.', no: (n) => `${n} 사원이 다음에 하자고 했어요.`, late: (n) => `${n} 사원이 대답하지 않았어요.` };
@@ -82,9 +83,10 @@ export function createPlay(x) {
   const each = (k, ...a) => { for (const g of games) if (g[k]) try { g[k](...a); } catch (e) { if (!g.bad) { g.bad = 1; console.error(e); } } };
   net.on('welcome', () => { each('reset'); net.send({ t: 'pl' }); }); net.on('pl', (m) => each('state', m)); net.on('down', () => each('reset'));
   const hide = games.find((g) => g.fakes);
+  const race = games.find((g) => g.isRace);
   return {
-    // 물건 숨바꼭질(hide.js)이 몸과 할 일과 길을 바꾸는 것: body 변한 몸(없으면 null), acts 하는 동안의 할 일 목록(없으면 null), solids 놓인 물건에 부딪히는 영역, movers 혼자 움직이는 물건, poke 찌르기
-    get body() { return hide?.body || null; }, get acts() { return hide?.acts || null; }, solids: () => hide?.solids() || [], movers: () => hide?.movers() || [], poke: (x, y) => !!hide?.poke(x, y), tags: (tag) => hide?.tags(tag),
+    // 물건 숨바꼭질(hide.js) · 의자 레이싱(race.js)이 몸과 할 일과 길을 바꾸는 것
+    get body() { return race?.body || hide?.body || null; }, get acts() { return race?.acts || hide?.acts || null; }, solids: () => hide?.solids() || [], movers: () => hide?.movers() || [], poke: (x, y) => !!hide?.poke(x, y), tags: (tag) => hide?.tags(tag),
     // 명함에서 바로 묻기
     ask(id, to) { const e = people.get(to); if (!e) return toast('방금 자리를 떠났어요.'); if (dist(e) > REACH) return toast('조금 더 가까이 가야 해요.'); games.flatMap((g) => g.items || []).find((o) => o.id === id)?.run(e); },
     get open() { return !box.hidden || [...panes.values()].some((p) => p.free); }, menu, toggle, games, c,
