@@ -214,3 +214,74 @@ html.horror .bub path{fill:rgba(14,16,22,.9);stroke:rgba(120,126,140,.45)}
 .hrInFlow i{font-style:normal;color:#e04852;font-weight:700}
 .hrInTip{margin:0;font:600 clamp(15px,3vw,19px)/1.55 var(--h-story);color:#dfd9d4}
 .hrInTip.red{color:#ff7b82;text-shadow:0 0 18px rgba(220,36,48,.55)}
+
+/* 상단 실시간 공포 나침반 HUD (방향 화살표 + 거리 + 다음 층 계단 자동 안내) */
+#hrCompass{position:fixed;top:calc(46px + var(--st,0px));left:50%;transform:translateX(-50%);z-index:18;pointer-events:none;display:inline-flex;align-items:center;gap:9px;padding:6px 14px;border-radius:999px;background:rgba(10,9,14,.9);border:1px solid rgba(226,56,66,.55);box-shadow:0 8px 26px rgba(0,0,0,.72),0 0 18px rgba(196,26,38,.22);backdrop-filter:blur(8px);max-width:calc(100vw - 24px);white-space:nowrap}
+#hrCompass[hidden]{display:none}
+#hrCompass .hcAct{font-style:normal;font:800 11px/1 var(--h-mono);letter-spacing:.12em;padding:3px 7px;border-radius:99px;background:rgba(218,40,52,.28);border:1px solid rgba(236,78,86,.5);color:#ff9aa0}
+#hrCompass .hcDial{width:26px;height:26px;border-radius:50%;background:rgba(220,36,48,.18);border:1.5px solid rgba(236,76,84,.72);display:grid;place-items:center;flex:0 0 auto}
+#hrCompass .hcArr{display:block;font-size:13px;line-height:1;color:#ff545e;text-shadow:0 0 8px rgba(255,68,78,.85);transition:transform .06s linear}
+#hrCompass .hcTxt{font:700 13.5px/1.15 var(--sans);color:#f5ede8;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+#hrCompass .hcDist{font:700 13px/1 var(--h-mono);color:#f4c57a;font-variant-numeric:tabular-nums}
+#hrCompass .hcTimer{font:800 14px/1 var(--h-mono);padding:3px 8px;border-radius:6px;background:rgba(225,28,40,.34);border:1px solid #ff525c;color:#fff;font-variant-numeric:tabular-nums}
+#hrCompass .hcTimer[hidden]{display:none}
+#hrCompass .hcTimer.urg{background:#d81c28;animation:hBlink .45s steps(2,end) infinite}
+#hrCompass.stairs{border-color:rgba(240,188,78,.65)}
+#hrCompass.stairs .hcDial{border-color:rgba(244,196,86,.8);background:rgba(232,174,60,.16)}
+#hrCompass.stairs .hcArr{color:#ffd272}
+#hrCompass.siren{border-color:#ff404c;background:rgba(40,6,10,.92);box-shadow:0 8px 32px rgba(210,18,30,.55);animation:hrSirenPulse 1s ease-in-out infinite}
+#hrCompass.siren .hcArr{color:#4ef29c;text-shadow:0 0 10px rgba(78,242,156,.9)}
+#hrCompass.siren .hcDial{border-color:#4ef29c;background:rgba(52,226,138,.18)}
+@keyframes hrSirenPulse{0%,100%{box-shadow:0 8px 26px rgba(190,16,28,.45)}50%{box-shadow:0 8px 36px rgba(255,44,56,.85)}}
+
+/* 붉은 시선(Red Gaze) 생존 경고 배너 */
+#hrGazeBanner{position:fixed;top:calc(96px + var(--st,0px));left:50%;transform:translateX(-50%);z-index:19;pointer-events:none;width:min(420px,calc(100vw - 28px));padding:10px 14px 12px;border-radius:10px;background:rgba(24,6,10,.94);border:1.5px solid rgba(242,92,72,.78);box-shadow:0 12px 34px rgba(0,0,0,.8),0 0 24px rgba(220,34,44,.42);display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center}
+#hrGazeBanner[hidden]{display:none}
+#hrGazeBanner.sweep{border-color:#ff2e3a;background:rgba(48,4,8,.96);animation:hTremor .2s infinite}
+#hrGazeBanner .hgIcon{font-size:24px;line-height:1}
+#hrGazeBanner .hgCopy{display:grid;gap:2px}
+#hrGazeBanner .hgCopy b{font:800 14px/1.2 var(--sans);color:#ffdad8}
+#hrGazeBanner .hgCopy small{font-size:12px;color:#e4b4b0}
+#hrGazeBanner .hgBar{grid-column:1 / -1;height:5px;margin-top:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+#hrGazeBanner .hgBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff3a44,#ffae52);transition:width .08s linear}
+
+/* 하단 생존 액션 바 (⚡ 섬광 [X] · 🫁 숨참기 [Z] · 🚪 B2 진입) */
+#hrActionBar{position:fixed;left:50%;bottom:calc(68px + var(--sb,0px));transform:translateX(-50%);z-index:18;display:flex;align-items:center;gap:8px;pointer-events:none}
+#hrActionBar[hidden]{display:none}
+#hrActionBar .hrActBtn{pointer-events:auto;position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(14,13,18,.9);color:#f4eee8;font:700 13px/1 var(--sans);cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.62);backdrop-filter:blur(8px);user-select:none;-webkit-user-select:none;touch-action:none}
+#hrActionBar .hrActBtn[hidden]{display:none}
+#hrActionBar .hrActBtn kbd{font:700 11px/1 var(--h-mono);padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.12);color:#e6dfd6}
+.touch #hrActionBar .hrActBtn kbd{display:none}
+#hrActionBar .hrActBtn.stun{border-color:rgba(246,204,96,.68);color:#ffe7a8}
+#hrActionBar .hrActBtn.stun:hover:not(.cd){background:rgba(232,174,48,.28)}
+#hrActionBar .hrActBtn.stun.cd{opacity:.52;border-color:rgba(255,255,255,.14);color:#a4a7b2}
+#hrActionBar .hrActBtn.breath{border-color:rgba(110,186,248,.62);color:#d2ecff}
+#hrActionBar .hrActBtn.breath .hrBfill{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(76,158,236,.24);pointer-events:none;transition:width .08s linear}
+#hrActionBar .hrActBtn.breath>span,#hrActionBar .hrActBtn.breath>kbd{position:relative;z-index:1}
+#hrActionBar .hrActBtn.breath.on{border-color:#68d8ff;background:rgba(22,74,116,.92);color:#fff;box-shadow:0 0 18px rgba(86,188,255,.55)}
+#hrActionBar .hrActBtn.breath.tired{opacity:.5;border-color:#c6484e}
+#hrActionBar .hrActBtn.b2{border-color:#ff545e;background:linear-gradient(135deg,rgba(182,22,34,.92),rgba(98,10,18,.94));color:#fff;animation:hrSirenPulse 1.5s infinite}
+
+/* 타이밍 게이지 미니게임 (차단기 & 발전기) */
+.hrTiming{display:grid;gap:12px;padding:4px 0}
+.hrTtrack{position:relative;height:38px;border-radius:8px;background:#08080e;border:1.5px solid rgba(255,255,255,.18);overflow:hidden;box-shadow:inset 0 2px 10px rgba(0,0,0,.85)}
+.hrTtrack.ok{border-color:#4ae08c;box-shadow:0 0 18px rgba(74,224,140,.45)}
+.hrTtrack.fail{border-color:#ff3a44;box-shadow:0 0 18px rgba(255,58,68,.6);animation:hTremor .2s 3}
+.hrTzone{position:absolute;top:0;bottom:0;background:linear-gradient(180deg,rgba(56,220,128,.35),rgba(34,174,94,.62));border-left:2px solid #68f5a6;border-right:2px solid #68f5a6}
+.hrTneedle{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2.5px;border-radius:3px;background:#fff;box-shadow:0 0 12px #fff,0 0 20px #ff545e}
+.hrTmsg{margin:0;text-align:center;font-size:13px;color:#dad4ce}
+#hud .hrHitBtn{min-height:46px;border-radius:9px;background:linear-gradient(135deg,#c92430,#901620);border:1px solid #ff646e;color:#fff;font:800 15px/1 var(--sans);letter-spacing:.03em;cursor:pointer}
+#hud .hrHitBtn:hover{filter:brightness(1.12)}
+
+/* ACT 4 45초 사이렌 & 숨참기 화면 연출 */
+html.hrSiren #horrorFx .hVig{box-shadow:inset 0 0 120px rgba(190,14,24,.78);animation:hrSirenVig 1.1s ease-in-out infinite}
+@keyframes hrSirenVig{0%,100%{box-shadow:inset 0 0 95px rgba(165,12,20,.45)}50%{box-shadow:inset 0 0 155px rgba(225,22,32,.88)}}
+html.hrBreath #horrorFx .hVig{box-shadow:inset 0 0 155px rgba(4,12,24,.94)}
+
+@media (max-width:720px){
+  #hrCompass{top:calc(96px + var(--st,0px));padding:5px 11px;gap:7px}
+  #hrCompass .hcTxt{font-size:12.5px;max-width:155px}
+  #hrGazeBanner{top:calc(142px + var(--st,0px))}
+  #hrActionBar{bottom:calc(112px + var(--sb,0px))}
+  #hrActionBar .hrActBtn{height:44px;padding:0 13px;font-size:12.5px}
+}

@@ -1,41 +1,16 @@
-// 공포 스토리 방탈출 협동 세션. 메모리에만 두고 참가자끼리 암호 시드·단서·진행도·조우 경보·무전기 핑을 실시간 동기화한다.
+// 공포 생존 탈출 협동 세션 (4막 액션·생존·추격 리부트).
+// 참가자끼리 4막 진행도(act 1~4), 완료 목표(done), 포획/손전등 구조, 섬광 스턴, 최종 45초 탈출을 실시간 동기화한다.
 const MAX_MEMBERS = 16;
-const TTL_MS = 45 * 60_000;
-const CLUE_RE = /^[a-z0-9_]{2,12}$/;
-const ENDINGS = new Set(['true', 'sac', 'normal', 'bad']);
-const MAX_CH = 8;
-
-function makeSeed() {
-  const n2 = String(11 + ((Math.random() * 78) | 0));
-  const code1 = '04' + n2;
-  const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  for (let i = digits.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [digits[i], digits[j]] = [digits[j], digits[i]];
-  }
-  const code2 = digits.slice(0, 3).join('');
-  const code4 = `${digits[3]}${digits[4]}04`;
-  const code6 = `04${digits[5]}${digits[6]}`;
-  const fuses = ['r', 'b', 'y'];
-  for (let i = fuses.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [fuses[i], fuses[j]] = [fuses[j], fuses[i]];
-  }
-  const fuses2 = ['y', 'r', 'b'];
-  for (let i = fuses2.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [fuses2[i], fuses2[j]] = [fuses2[j], fuses2[i]];
-  }
-  const voltIdx = (Math.random() * 3) | 0;
-  return { code1, n2, code2, d1: code2[0], d2: code2[1], d3: code2[2], code4, code6, fuses, fuses2, voltIdx };
-}
+const TTL_MS = 35 * 60_000;
+const NODE_RE = /^[a-z0-9_]{2,16}$/;
+const MAX_ACT = 4;
 
 export class Escape {
-  static rates = { esc: [12, 4000] };
+  static rates = { esc: [16, 4000] };
 
   constructor(play) {
     this.o = play.o;
-    this.run = null; // { seed, ch, hard, full, found:Set, secrets:Set, inv:[], enc, startAt, members:Set, timer }
+    this.run = null; // { act, hard, full, done:Set, enc, stuns, rescues, startAt, escapeEndsAt, members:Set, trapped:Map, timer }
   }
 
   nameOf(id) {
@@ -54,19 +29,18 @@ export class Escape {
       live: true,
       mine,
       n: r.members.size,
-      ch: r.ch,
+      act: r.act,
       hard: r.hard,
       full: r.full,
       members: this.names(),
       ...(mine ? {
-        seed: r.seed,
-        found: [...r.found],
-        secrets: [...r.secrets],
-        inv: r.inv,
+        done: [...r.done],
         enc: r.enc,
+        stuns: r.stuns,
+        rescues: r.rescues,
         startAt: r.startAt,
+        escapeEndsAt: r.escapeEndsAt || 0,
         trapped: [...r.trapped.entries()].map(([id, v]) => ({ id, name: this.nameOf(id), floor: v.floor, until: v.until })),
-        lever: r.lever && r.lever.until > Date.now() ? r.lever : null,
       } : {}),
     };
   }
@@ -101,18 +75,15 @@ export class Escape {
   left(a) {
     if (!this.run || !this.run.members.has(a.id)) return;
     this.run.members.delete(a.id);
-    if (!this.run.members.size) {
-      this.endRun();
-    } else {
-      this.broadcast({ ev: 'left', by: this.nameOf(a.id) }, true);
-    }
+    this.run.trapped.delete(a.id);
+    if (!this.run.members.size) this.endRun();
+    else this.broadcast({ ev: 'left', by: this.nameOf(a.id) }, true);
   }
 
   esc(ws, a, msg) {
     const k = typeof msg?.k === 'string' ? msg.k : '';
     if (k === 'start') {
       if (this.run && this.run.members.size > 0) {
-        // 이미 진행 중인 협동 판이 있으면 자연스럽게 합류시킨다
         if (this.run.members.size < MAX_MEMBERS) {
           this.run.members.add(a.id);
           this.touch();
@@ -123,18 +94,17 @@ export class Escape {
         return;
       }
       this.run = {
-        seed: makeSeed(),
-        ch: 1,
+        act: 1,
         hard: !!msg.hard,
         full: msg.full !== false,
-        found: new Set(),
-        secrets: new Set(),
-        inv: [],
+        done: new Set(),
         enc: 0,
+        stuns: 0,
+        rescues: 0,
         startAt: Date.now(),
+        escapeEndsAt: 0,
         members: new Set([a.id]),
         trapped: new Map(),
-        lever: null,
         timer: null,
       };
       this.touch();
@@ -143,13 +113,9 @@ export class Escape {
     }
 
     if (k === 'join') {
-      if (!this.run) {
-        this.o.send(ws, { t: 'esc', live: false, err: '진행 중인 협동 방탈출이 없어요.' });
-        return;
-      }
+      if (!this.run) return this.o.send(ws, { t: 'esc', live: false, err: '진행 중인 협동 탈출이 없어요.' });
       if (this.run.members.size >= MAX_MEMBERS && !this.run.members.has(a.id)) {
-        this.o.send(ws, { t: 'esc', ...this.snap(a.id), err: '협동 방탈출 인원이 가득 찼어요.' });
-        return;
+        return this.o.send(ws, { t: 'esc', ...this.snap(a.id), err: '인원이 가득 찼어요.' });
       }
       this.run.members.add(a.id);
       this.touch();
@@ -158,11 +124,7 @@ export class Escape {
     }
 
     if (k === 'leave') {
-      if (!this.run || !this.run.members.has(a.id)) return;
-      this.run.members.delete(a.id);
-      this.run.trapped.delete(a.id);
-      if (!this.run.members.size) this.endRun();
-      else this.broadcast({ ev: 'left', by: this.nameOf(a.id) }, true);
+      this.left(a);
       return;
     }
 
@@ -170,26 +132,18 @@ export class Escape {
     this.touch();
     const by = this.nameOf(a.id);
 
-    if (k === 'clue' && typeof msg.id === 'string' && CLUE_RE.test(msg.id)) {
-      const isSec = msg.id.startsWith('sec');
-      const set = isSec ? this.run.secrets : this.run.found;
-      if (!set.has(msg.id)) {
-        set.add(msg.id);
-        this.broadcast({ ev: isSec ? 'secret' : 'clue', id: msg.id, by });
+    if (k === 'node' && typeof msg.id === 'string' && NODE_RE.test(msg.id)) {
+      if (!this.run.done.has(msg.id)) {
+        this.run.done.add(msg.id);
+        this.broadcast({ ev: 'node', id: msg.id, by });
       }
-    } else if (k === 'solve' && Number.isInteger(msg.ch) && msg.ch === this.run.ch && this.run.ch < MAX_CH) {
-      this.run.ch = msg.ch + 1;
-      const items = Array.isArray(msg.items) ? msg.items.filter((x) => typeof x === 'string' && x.length <= 40).slice(0, 2) : [];
-      for (const it of items) if (!this.run.inv.includes(it)) this.run.inv.push(it);
-      this.broadcast({ ev: 'solve', ch: this.run.ch, by }, true);
-    } else if (k === 'enc') {
-      this.run.enc++;
-      const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
-      this.broadcast({ ev: 'enc', by, floor });
-    } else if (k === 'ping') {
-      const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
-      const room = typeof msg.room === 'string' ? msg.room.slice(0, 24) : '';
-      this.broadcast({ ev: 'ping', by, floor, room });
+    } else if (k === 'act' && Number.isInteger(msg.act) && msg.act > this.run.act && msg.act <= MAX_ACT) {
+      this.run.act = msg.act;
+      if (msg.act === 4) this.run.escapeEndsAt = Date.now() + (this.run.hard ? 38_000 : 48_000);
+      this.broadcast({ ev: 'act', act: this.run.act, by }, true);
+    } else if (k === 'stun') {
+      this.run.stuns++;
+      this.broadcast({ ev: 'stun', by, floor: a.f });
     } else if (k === 'trap') {
       const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
       const until = Date.now() + 14_000;
@@ -203,22 +157,21 @@ export class Escape {
     } else if (k === 'rescue' && typeof msg.to === 'string') {
       if (!this.run.trapped.has(msg.to)) return;
       this.run.trapped.delete(msg.to);
+      this.run.rescues++;
       this.broadcast({ ev: 'rescue', victim: msg.to, victimName: this.nameOf(msg.to), by });
-    } else if (k === 'lever') {
-      const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
-      this.run.lever = { byId: a.id, by, floor, until: Date.now() + 12_000 };
-      this.broadcast({ ev: 'lever', by, floor });
-    } else if (k === 'finish' && this.run.ch === MAX_CH) {
-      const ending = ENDINGS.has(msg.ending) ? msg.ending : 'normal';
-      const elapsed = Date.now() - this.run.startAt;
+    } else if (k === 'enc') {
+      this.run.enc++;
+      this.broadcast({ ev: 'enc', by, floor: typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f });
+    } else if (k === 'finish') {
+      const win = msg.win !== false;
       const res = {
         ev: 'finish',
-        ending,
+        win,
         by,
-        elapsed,
+        elapsed: Date.now() - this.run.startAt,
         enc: this.run.enc,
-        clues: this.run.found.size,
-        secrets: this.run.secrets.size,
+        stuns: this.run.stuns,
+        rescues: this.run.rescues,
         hard: this.run.hard,
         members: this.names(),
       };

@@ -1,408 +1,71 @@
-// 공포 스토리 + 멀티 협동 방탈출 8챕터 장편: 《04:04 — 말소된 야근자》
-// - 바닥/책상 밀착 실물 3D 소품(일기장·카세트 녹음기·고압 퓨즈·배터리팩·보안 단말기)
-// - 중앙 고정 시네마틱 대사 시퀀스 & 챕터 타이틀 카드
-// - 공포 전용 3D 맵 B2(폐쇄 지하 기록동) 연계 & 4종 멀티 엔딩
+// 공포 생존·추격 4막 액션 탈출: 《04:04 심야 탈출》
+// - 상단 실시간 공포 나침반(방향 화살표 + 거리 + 다음 층 계단 자동 안내)
+// - ACT 1: 1F 정전 차단기 3개 (타이밍 게이지 미니게임 · 실패 시 즉시 추격)
+// - ACT 2: 마스터키 2개 확보 +「붉은 시선」숨참기(Z)/소등(F) 생존 이벤트
+// - ACT 3: B2 폐쇄 지하동 퓨즈 3개 → 발전기 복구 + [X] 섬광 스턴 반격
+// - ACT 4: 45초 붉은 사이렌 대탈출 (B2 비상 탈출구 전력 질주)
 import * as THREE from 'three';
 import { Billboard } from '../actor.js';
 import { canEnter } from '../shared.js';
 import { getStalkerImage } from '../horror.js';
 import { buildHorrorProp, disposeHorrorProp } from './escape_props.js';
 
-const FLOOR_NAME = { '1F': '1층 로비·시설', '2F': '2층 일반업무', '3F': '3층 기록관리', RF: '옥상층', B2: 'B2 폐쇄 지하 기록동' };
-const FUSE_NAME = { r: '적색(R)', b: '청색(B)', y: '황색(Y)' };
-const VOLTS = [
-  { target: 404, vals: [180, 124, 100, 76], hint: '비상 중계기 정격 전압은 사건 시각과 동일한 404V.' },
-  { target: 360, vals: [150, 120, 90, 60], hint: '옥상 비상 안테나 가동 전압은 정확히 360V.' },
-  { target: 440, vals: [200, 140, 100, 80], hint: '지하 봉쇄 해제 송신 전압은 정확히 440V.' },
-];
-const MIRRORS = {
-  '1F': [430, 505],
-  '2F': [730, 560],
-  '3F': [860, 710],
-  B2: [1455, 330],
-};
-
-function makeSeed() {
-  const n2 = String(11 + ((Math.random() * 78) | 0));
-  const code1 = '04' + n2;
-  const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  for (let i = digits.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [digits[i], digits[j]] = [digits[j], digits[i]];
-  }
-  const code2 = digits.slice(0, 3).join('');
-  const code4 = `${digits[3]}${digits[4]}04`;
-  const code6 = `04${digits[5]}${digits[6]}`;
-  const fuses = ['r', 'b', 'y'];
-  for (let i = fuses.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [fuses[i], fuses[j]] = [fuses[j], fuses[i]];
-  }
-  const fuses2 = ['y', 'r', 'b'];
-  for (let i = fuses2.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [fuses2[i], fuses2[j]] = [fuses2[j], fuses2[i]];
-  }
-  const voltIdx = (Math.random() * VOLTS.length) | 0;
-  return { code1, n2, code2, d1: code2[0], d2: code2[1], d3: code2[2], code4, code6, fuses, fuses2, voltIdx };
-}
+const FLOOR_NAME = { '1F': '1층', '2F': '2층', '3F': '3층', RF: '옥상', B2: 'B2 지하동' };
+const FLOOR_ORDER = { B2: 0, B1: 1, '1F': 2, '2F': 3, '3F': 4, '4F': 5, RF: 6 };
+const MIRRORS = { '1F': [430, 505], '2F': [730, 560], '3F': [860, 710], B2: [1455, 330] };
+const CAM_DIR = new THREE.Vector3();
 
 function makeStalkerFallback() {
   const img = getStalkerImage();
   if (img) return img;
-  const c = document.createElement('canvas'); c.width = 160; c.height = 240;
-  const g = c.getContext('2d');
-  g.fillStyle = 'rgba(10,10,14,0.88)';
+  const cv = document.createElement('canvas');
+  cv.width = 160; cv.height = 240;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(10,10,14,0.9)';
   g.beginPath(); g.ellipse(80, 44, 18, 22, 0, 0, Math.PI * 2); g.fill();
   g.fillRect(46, 70, 68, 160);
-  return c;
+  return cv;
 }
 
-function buildScenario(full, seed) {
-  const { code1, n2, code2, d1, d2, d3, code4, code6, fuses, fuses2, voltIdx } = seed;
-  const v = VOLTS[voltIdx] || VOLTS[0];
-  const fTxt1 = fuses.map((k, i) => `${i + 1}번 ${FUSE_NAME[k]}`).join(' → ');
-  const fTxt2 = fuses2.map((k, i) => `${i + 1}번 ${FUSE_NAME[k]}`).join(' → ');
+function buildWorld(full) {
+  const keyFloor = full ? '2F' : '1F';
+  const k1 = full ? ['2F', 530, 315, '2F 전략기획실'] : ['1F', 495, 260, '1F 편의점'];
+  const k2 = full ? ['2F', 1120, 315, '2F 회의실'] : ['1F', 1395, 290, '1F 열람실'];
 
-  // 정식사원(1F→2F→3F→RF→B2) / 예비사원(1F→B2) 모두 공포 전용 맵 B2에서 후반 6~8챕터 진행!
-  const p = full ? {
-    c1: ['1F', 862, 650, '1F 로비 안내데스크'],
-    c2: ['1F', 1315, 815, '1F 관리실'],
-    p1: ['1F', 600, 610, '1F 로비 봉쇄 단말기'],
-    c3: ['2F', 530, 315, '2F 전략기획실'],
-    c4: ['2F', 1120, 315, '2F 회의실'],
-    p2: ['2F', 890, 730, '2F 복도 보안 금고'],
-    c5: ['2F', 735, 575, '2F 거울 복도'],
-    c6: ['3F', 540, 290, '3F 특수사업부'],
-    p3: ['3F', 860, 725, '3F 서고 릴레이 단말기'],
-    c7: ['3F', 1110, 320, '3F 기록관리실'],
-    c8: ['3F', 1085, 694, '3F 문서 보관실'],
-    p4: ['3F', 680, 515, '3F 인사기록 복호화 단말기'],
-    c9: ['RF', 1375, 225, 'RF 옥상 창고'],
-    p5: ['RF', 884, 598, 'RF 옥상 비상 중계기'],
-    sec1: ['1F', 1395, 290, '1F 자료 열람실 구석'],
-    sec2: ['2F', 1245, 645, '2F 동쪽 복도 끝'],
-    sec3: ['RF', 435, 425, 'RF 옥상 정원 벤치 옆'],
-    bat1: ['1F', 495, 260, '1F 편의점'],
-    bat2: ['2F', 490, 740, '2F 서쪽 계단 앞'],
-    bat3: ['3F', 475, 725, '3F 서쪽 복도'],
-    bat4: ['RF', 1240, 535, 'RF 흡연 구역'],
-  } : {
-    c1: ['1F', 862, 650, '1F 로비 안내데스크'],
-    c2: ['1F', 1315, 815, '1F 관리실'],
-    p1: ['1F', 600, 610, '1F 로비 봉쇄 단말기'],
-    c3: ['1F', 790, 295, '1F 사내 카페'],
-    c4: ['1F', 1135, 295, '1F 휴게실'],
-    p2: ['1F', 1015, 625, '1F 로비 동쪽 보안 금고'],
-    c5: ['1F', 455, 515, '1F 화장실 거울 앞'],
-    c6: ['1F', 1410, 535, '1F 방문객 대기실'],
-    p3: ['1F', 1225, 620, '1F 관리구역 릴레이 단말기'],
-    c7: ['1F', 1395, 290, '1F 자료 열람실'],
-    c8: ['1F', 445, 255, '1F 편의점 창고 쪽'],
-    p4: ['1F', 735, 625, '1F 인사기록 복호화 단말기'],
-    c9: ['1F', 1280, 795, '1F 관리실 배전반 옆'],
-    p5: ['1F', 862, 745, '1F 비상 중계 배전함'],
-    sec1: ['1F', 1455, 215, '1F 열람실 구석'],
-    sec2: ['1F', 645, 365, '1F 카페 구석'],
-    sec3: ['1F', 1270, 885, '1F 관리실 안쪽'],
-    bat1: ['1F', 495, 260, '1F 편의점'],
-    bat2: ['1F', 1150, 210, '1F 휴게실'],
-    bat3: ['1F', 1435, 605, '1F 대기실'],
-    bat4: ['1F', 560, 700, '1F 서쪽 계단 앞'],
-  };
-
-  // 후반 6~8챕터는 정식/예비사원 모두 공포 전용 맵 B2(폐쇄 지하 기록동)에서 진행!
-  const b2 = {
-    c10: ['B2', 495, 315, 'B2 폐쇄 격리 서고'],
-    c11: ['B2', 1125, 835, 'B2 지하 격리 숙직실'],
-    p6:  ['B2', 715, 595, 'B2 서고 구역 봉쇄 단말기'],
-    c12: ['B2', 935, 235, 'B2 침수 서버실 안쪽'],
-    c13: ['B2', 1210, 895, 'B2 숙직실 작업대'],
-    p7:  ['B2', 562, 735, 'B2 비상 발전실 고압 패널'],
-    p8:  ['B2', 1310, 250, 'B2 04:04 관제실 최종 봉인 콘솔'],
-    sec4: ['B2', 390, 225, 'B2 격리 서고 최심부'],
-    bat5: ['B2', 825, 595, 'B2 폐쇄 지하 통로'],
-    bat6: ['B2', 1310, 740, 'B2 숙직실 사물함 앞'],
-  };
-
-  const goals = {
-    1: {
-      floor: '1F', tag: 'CH.01', title: '04:04 — 정전',
-      goal: '1F 안내데스크 · 관리실 단서 → 로비 단말기 해제',
-      intro: [
-        ['04:04', '전 구역 정전. 붉은 불빛이 깜빡이는 곳부터 조사하자.'],
-      ],
-    },
-    2: {
-      floor: p.c3[0], tag: 'CH.02', title: '지워진 야근 대장',
-      goal: `${p.c3[3]} · ${p.c4[3]} 단서 → 보안 금고 해제`,
-      intro: [
-        ['카세트 #1', '"2019년 4월 4일… 제 이름이 야근 대장에서 지워졌어요…"'],
-      ],
-    },
-    3: {
-      floor: p.c5[0], tag: 'CH.03', title: '거울 속 반사',
-      goal: `${p.c5[3]} · ${p.c6[3]} 배선표 → 서고 릴레이 복구`,
-      intro: [
-        ['속삭임', '…거울 뒤를 봐. 네 뒤에 누가 서 있는지…'],
-      ],
-    },
-    4: {
-      floor: p.c7[0], tag: 'CH.04', title: '금지된 서고',
-      goal: `${p.c7[3]} · ${p.c8[3]} → 인사기록 복호화`,
-      intro: [
-        ['카세트 #2', '"…문 밖에서 철문을 잠갔어요… 제발 열어주세요…"'],
-      ],
-    },
-    5: {
-      floor: p.c9[0], tag: 'CH.05', title: '끊어진 구조 신호',
-      goal: `${p.c9[3]} 전압 확인 → ${p.p5[3]} 차단기 맞추기`,
-      intro: [
-        ['비상 방송', '도면에 없는 지하 2층(B2)… 봉쇄 해제 신호가 필요하다.'],
-      ],
-    },
-    6: {
-      floor: 'B2', tag: 'CH.06', title: 'B2 폐쇄 지하동',
-      goal: 'B2 격리 서고 · 숙직실 단서 → 발전실 철문 해제',
-      intro: [
-        ['이서연', '…드디어 여기까지 내려와 줬구나. 오래 기다렸어…'],
-      ],
-    },
-    7: {
-      floor: 'B2', tag: 'CH.07', title: '어둠 속 발전실',
-      goal: 'B2 서버실 · 숙직실 고압 퓨즈 2개 → 발전실 복구',
-      intro: [
-        ['경고', '발소리가 가까워진다! 들키면 F로 손전등을 끄고 숨어라.'],
-      ],
-    },
-    8: {
-      floor: 'B2', tag: 'FINAL', title: '04:04 관제실',
-      goal: 'B2 04:04 관제실 최종 콘솔에서 결말 선택',
-      intro: [
-        ['이서연', '…내 이름을 지운 채로 나갈 거야, 아니면 기억해 줄래?'],
-      ],
-    },
+  const acts = {
+    1: { tag: 'ACT 1', title: '04:04 정전', goal: '1F 차단기 3개 복구 (타이밍을 맞춰 올리세요)' },
+    2: { tag: 'ACT 2', title: '붉은 시선', goal: `${FLOOR_NAME[keyFloor]} 마스터키 2개 확보 (붉은 시선 시 숨참기 Z)` },
+    3: { tag: 'ACT 3', title: 'B2 지하 추격전', goal: 'B2 퓨즈 3개 회수 → 발전기 가동 (X 섬광으로 반격!)' },
+    4: { tag: 'FINAL', title: '45초 대탈출', goal: '사이렌이 울린다! B2 동쪽 비상 탈출구로 뛰어라!' },
   };
 
   const nodes = [
-    // CH.1
-    {
-      id: 'c1', ch: 1, kind: 'note', pos: p.c1, label: '피 묻은 당직 일지 조사', title: '당직 일지 · 04:04',
-      text: `당직자 메모 마지막 줄이 붉게 번져 있다. "04:04 정각, 전 부서장 호출 불응. 엘리베이터 정지. 1층 로비 봉쇄 코드 앞자리는 사건 시각 그대로 [04]. 뒷자리는 관리실 녹음기에 남김."`,
-      script: [
-        ['당직 일지', '03:58 — 지하 2층에서 노크 소리가 올라온다. 도면엔 지하 2층이 없는데.'],
-        ['당직 일지', '04:04 — 모든 부서장님이 한순간에 사라졌다. 봉쇄 코드 앞자리는 [04].'],
-      ],
-      say: ['내면', '봉쇄 코드 앞 두 자리는 [04]… 관리실에 남겨진 녹음기를 찾아보자.'],
-    },
-    {
-      id: 'c2', ch: 1, kind: 'tape', pos: p.c2, label: '카세트 녹음기 #1 재생', title: '카세트 #1 · 2019.04.04',
-      text: `지지직거리는 테이프 속에서 숨 가쁜 여성의 목소리가 들린다. "…전기가 끊겼어요… 봉쇄 코드 뒷 두 자리는 [${n2}]… 제발 누가 와주세요…"`,
-      script: [
-        ['이서연 (녹음)', '"치직— 야근 전산팀 이서연입니다. 심야 작업 중에 전원이 나갔어요."'],
-        ['이서연 (녹음)', '"1층 봉쇄 해제 뒷번호는 [' + n2 + ']번이에요… 그런데 아무도 대답을 안 해요…"'],
-      ],
-      say: ['이서연 (녹음)', `…봉쇄 코드 뒷자리는 [${n2}]… 합치면 [${code1}]이야. 로비 단말기로 가자.`],
-    },
-    {
-      id: 'p1', ch: 1, kind: 'lock', pos: p.p1, puzzle: 'keypad1', code: code1, need: ['c1', 'c2'],
-      label: '1F 로비 봉쇄 단말기 조작', title: '1F 내부 봉쇄 보안 단말기',
-      hint: '당직 일지의 앞 두 자리(04) + 관리실 카세트 #1의 뒷 두 자리를 입력하세요.',
-      reward: '1F 봉쇄 해제 카드',
-    },
+    // ACT 1 — 1F 차단기 3개 (타이밍 미니게임)
+    { id: 'b1', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 1315, 815, '1F 관리실 차단기'], label: '⚡ 관리실 차단기 복구' },
+    { id: 'b2', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 790, 295, '1F 카페 차단기'], label: '⚡ 카페 차단기 복구' },
+    { id: 'b3', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 600, 610, '1F 서쪽 로비 차단기'], label: '⚡ 서쪽 로비 차단기 복구' },
 
-    // CH.2
-    {
-      id: 'c3', ch: 2, kind: 'note', pos: p.c3, label: '찢긴 2019년 야근 대장 조사', title: '2019.04.04 야근 승인서',
-      text: `붉은 펜으로 난도질된 결재 서류. "심야 전산 이관 작업: 이서연(ERR-0404)". 하단 여백에 급히 적힌 숫자: [첫 번째: ${d1}] [두 번째: ${d2}].`,
-      script: [
-        ['야근 승인서', '2019년 4월 4일 심야 서버 이관 작업 — 단독 투입: 이서연.'],
-        ['붉은 메모', '상부 지시: 본 문서 및 관련 출입 기록 전량 파기. 금고 앞번호 [' + d1 + '], [' + d2 + '].'],
-      ],
-      say: ['내면', `금고 앞 두 자리는 [${d1}], [${d2}]… 회사가 일부러 기록을 파기하려 했던 거야.`],
-    },
-    {
-      id: 'c4', ch: 2, kind: 'tape', pos: p.c4, label: '카세트 녹음기 #2 재생', title: '카세트 #2 · 마지막 교신',
-      text: `테이프에서 날카로운 긁힘 소리가 난다. "…부서장님? 문 밖에 계시죠…? 왜 안 열어주세요…? 보안 금고 마지막 숫자는 [${d3}]…"`,
-      script: [
-        ['이서연 (녹음)', '"…밖에 누구 계시죠? 발소리 들렸어요! 여기 아직 사람 있어요!"'],
-        ['미상의 목소리', '"…서버실 화재 번지기 전에 격벽 닫아. 오늘 야근 명단은 없는 걸로 한다."'],
-        ['이서연 (녹음)', '"안 돼요! 금고 마지막 번호는 [' + d3 + ']… 누가 이 테이프를 들으면…"'],
-      ],
-      say: ['내면', `금고 마지막 숫자는 [${d3}]. 세 자리 [${code2}]로 보안 금고를 열 수 있어…!`],
-      scare: true,
-    },
-    {
-      id: 'p2', ch: 2, kind: 'lock', pos: p.p2, puzzle: 'keypad2', code: code2, need: ['c3', 'c4'],
-      label: '보안 금고 열기', title: '3자리 기밀 보안 금고',
-      hint: '야근 승인서(첫째·둘째 자리)와 카세트 #2(셋째 자리)를 순서대로 입력하세요.',
-      reward: '지워진 출입 로그 USB',
-    },
+    // ACT 2 — 마스터키 2개
+    { id: 'k1', act: 2, type: 'key', kind: 'lock', pos: k1, label: '🔑 지하 봉쇄 마스터키 A 확보' },
+    { id: 'k2', act: 2, type: 'key', kind: 'lock', pos: k2, label: '🔑 지하 봉쇄 마스터키 B 확보' },
 
-    // CH.3
-    {
-      id: 'c5', ch: 3, kind: 'note', pos: p.c5, label: '거울 앞 깨진 사원증 조사', title: '깨진 말소 사원증 케이스',
-      text: `거울 아래 떨어져 있던 사원증. 사진 부분이 손톱으로 깊게 긁혀 있고 뒷면에 쓰여 있다. "거울은 진짜 모습을 기억한다. 회사는 내 기록을 지웠지만."`,
-      script: [
-        ['사원증 뒷면', '소속: 심야 기록전산팀 · 식별코드: ERR-0404 · 성명: 이서연.'],
-        ['손톱 자국', '입사일 2019.01.02 / 퇴사일 — 기록 없음.'],
-      ],
-      say: ['이서연', '…내 얼굴이 어떻게 생겼었는지… 이젠 나도 기억이 안 나…'],
-      scare: true,
-    },
-    {
-      id: 'c6', ch: 3, kind: 'note', pos: p.c6, label: '보안실 릴레이 배선표 조사', title: '3색 서고 릴레이 배선표',
-      text: `기름때가 묻은 회로 도면. "기록관리실 철문 잠금 해제 릴레이 투입 순서: [${fTxt1}]. 순서가 틀리면 경보가 울리며 잔류자가 몰려옴."`,
-      script: [
-        ['회로 점검표', '기록실 비상 잠금 해제 순서: ' + fTxt1 + '.'],
-        ['주의', '오투입 시 과전류 스파크 및 위치 노출.'],
-      ],
-      say: ['내면', `릴레이 투입 순서는 [${fTxt1}]. 서고 단말기로 가서 회로를 복구하자.`],
-    },
-    {
-      id: 'p3', ch: 3, kind: 'panel', pos: p.p3, puzzle: 'fuses1', seq: fuses, need: ['c5', 'c6'],
-      label: '서고 릴레이 단말기 조작', title: '3색 서고 릴레이 회로',
-      hint: '보안실 배선표에 적힌 순서대로 3색 릴레이를 정확히 투입하세요.',
-      reward: '봉쇄 서고 마스터키',
-    },
+    // ACT 3 — B2 퓨즈 3개 + 비상 발전기
+    { id: 'f1', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 495, 315, 'B2 격리 서고 퓨즈'], label: '🔌 고압 퓨즈 #1 회수 (격리 서고)' },
+    { id: 'f2', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 935, 235, 'B2 침수 서버실 퓨즈'], label: '🔌 고압 퓨즈 #2 회수 (침수 서버실)' },
+    { id: 'f3', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 1125, 835, 'B2 숙직실 퓨즈'], label: '🔌 고압 퓨즈 #3 회수 (숙직실)' },
+    { id: 'gen', act: 3, type: 'generator', kind: 'panel', pos: ['B2', 562, 735, 'B2 비상 발전기'], label: '⚡ 비상 발전기 가동 (퓨즈 투입)' },
 
-    // CH.4
-    {
-      id: 'c7', ch: 4, kind: 'note', pos: p.c7, label: '봉인된 기밀 인사파일 조사', title: '봉인 문서 · B2 폐쇄 보고',
-      text: `검은 먹으로 절반이 지워진 기밀 보고서. "2019.04.04 지하 2층(B2) 격리 폐쇄. 복호화 앞번호 [${code4.slice(0, 2)}], 사건 분(分) [04]."`,
-      script: [
-        ['기밀 보고서', '사건번호 2019-0404: 지하 2층 전산실 봉쇄 결정 및 건축 도면 영구 삭제.'],
-        ['기밀 보고서', '잔류 인원 ERR-0404 처리: "전산상 기록 말소". 복호화 키 [' + code4 + '].'],
-      ],
-      say: ['내면', `지하 2층 자체를 도면에서 없애 버렸어… 복호화 코드는 [${code4}]다.`],
-    },
-    {
-      id: 'c8', ch: 4, kind: 'tape', pos: p.c8, label: '카세트 녹음기 #3 재생', title: '카세트 #3 · 끊어진 숨소리',
-      text: `축축한 물방울 소리 뒤로 약한 숨소리가 들린다. "…지하 2층 관제실이에요… 비상 안테나만 복구하면 지하 문이 열린대요… 누가 꼭 내려와 줘요…"`,
-      script: [
-        ['이서연 (녹음)', '"…물소리가 계속 들려요. 춥고… 손전등 배터리가 다 닳았어요…"'],
-        ['이서연 (녹음)', '"옥상 비상 중계기 전압만 맞추면 지하 2층 봉쇄가 풀린다고 적혀 있었어요… 제발…"'],
-      ],
-      say: ['내면', '복호화 단말기에 코드를 입력하고 지하 2층 봉쇄를 풀 방법을 찾자.'],
-      scare: true,
-    },
-    {
-      id: 'p4', ch: 4, kind: 'lock', pos: p.p4, puzzle: 'keypad4', code: code4, need: ['c7', 'c8'],
-      label: '인사기록 복호화 단말기 조작', title: '말소 기록 복호화 단말기',
-      hint: '봉인된 기밀 파일에 기록된 4자리 복호화 코드를 입력하세요.',
-      reward: 'B2 봉쇄 해제 좌표',
-    },
+    // ACT 4 — B2 최종 비상 탈출구
+    { id: 'exit', act: 4, type: 'exit', kind: 'gate', pos: ['B2', 1410, 790, 'B2 비상 탈출구'], label: '🚪 비상 탈출구 열기 (탈출!)' },
 
-    // CH.5
-    {
-      id: 'c9', ch: 5, kind: 'note', pos: p.c9, label: '비상 중계기 점검표 조사', title: '비상 송신 전압 점검표',
-      text: `젖은 점검표에 굵게 밑줄이 쳐져 있다. "${v.hint} 4개 차단기 조합으로 정확히 ${v.target}V를 맞출 것."`,
-      script: [
-        ['시설 점검표', v.hint],
-        ['시설 점검표', '송신 성공 시 1층 비상계단 하부 B2(폐쇄 지하 기록동) 전자 빗장이 해제된다.'],
-      ],
-      say: ['내면', `목표 전압은 정확히 ${v.target}V! 비상 중계기 차단기를 맞추면 B2 문이 열린다.`],
-    },
-    {
-      id: 'p5', ch: 5, kind: 'panel', pos: p.p5, puzzle: 'breakers', target: v.target, vals: v.vals, need: ['c9'],
-      label: '비상 중계기 전압 차단기 조작', title: '비상 중계기 전압 배전함',
-      hint: `차단기를 조합해 목표 전압 ${v.target}V를 정확히 맞추세요.`,
-      reward: 'B2 지하 봉쇄 해제 권한',
-    },
-
-    // CH.6 — 공포 전용 맵 B2(폐쇄 지하 기록동)
-    {
-      id: 'c10', ch: 6, kind: 'note', pos: b2.c10, label: '격리 서고의 출근부 조사', title: 'B2 마지막 출근부',
-      text: `곰팡이가 핀 2019년 출근부. 같은 날짜가 수십 장에 걸쳐 반복해서 적혀 있다. "2019.04.04 — 출근. 퇴근란 비어 있음. 서고 철문 코드 앞자리 [04], 뒷자리 [${code6.slice(2)}]."`,
-      script: [
-        ['B2 출근부', '4월 4일. 퇴근하지 못했다. 4월 4일. 아직 어둡다. 4월 4일. 아무도 오지 않는다.'],
-        ['B2 출근부', '서고 구역 봉쇄 코드: [' + code6 + '].'],
-      ],
-      say: ['내면', `여기 갇혀서 매일 4월 4일을 적고 있었어… 서고 단말기 코드는 [${code6}]다.`],
-    },
-    {
-      id: 'c11', ch: 6, kind: 'tape', pos: b2.c11, label: '카세트 녹음기 #4 재생', title: '카세트 #4 · 숙직실의 마지막 기록',
-      text: `떨리는 목소리가 이어진다. "…발전기 퓨즈 두 개가 끊어졌어요… 하나는 침수 서버실 안쪽, 하나는 숙직실 작업대 위에 예비품이 있어요… 배선 순서는 [${fTxt2}]…"`,
-      script: [
-        ['이서연 (녹음)', '"…여긴 이제 산소가 부족한 것 같아요. 관제실 컴퓨터만 켜면 내 퇴근 기록을 찍을 수 있는데…"'],
-        ['이서연 (녹음)', '"침수 서버실과 숙직실 작업대에 고압 퓨즈가 있어요. 발전실 순서는 ' + fTxt2 + '…"'],
-      ],
-      say: ['이서연 (녹음)', `…서고 단말기([${code6}])를 열면 발전실 구역으로 갈 수 있어…`],
-      scare: true,
-    },
-    {
-      id: 'p6', ch: 6, kind: 'lock', pos: b2.p6, puzzle: 'keypad6', code: code6, need: ['c10', 'c11'],
-      label: 'B2 서고 구역 단말기 조작', title: 'B2 발전실 구역 봉쇄 단말기',
-      hint: 'B2 마지막 출근부에 적힌 4자리 코드(04 + 뒷 두 자리)를 입력하세요.',
-      reward: 'B2 비상 발전실 열쇠',
-    },
-
-    // CH.7 — B2 퓨즈 회수 & 지하 추격전
-    {
-      id: 'c12', ch: 7, kind: 'fuse', pos: b2.c12, label: '고압 퓨즈 A 회수', title: '산업용 고압 퓨즈 A (서버실)',
-      text: `침수된 서버랙 사이 바닥에서 묵직한 유리·황동 고압 퓨즈를 회수했다. 등 뒤 어둠 속에서 젖은 발소리가 빨라진다…!`,
-      script: [
-        ['획득', '침수 서버실에서 [고압 퓨즈 A]를 회수했다.'],
-        ['내면', '등 뒤에서 소리가 가까워진다…! 숙직실 작업대의 두 번째 퓨즈도 빨리 챙기자!'],
-      ],
-      say: ['내면', '고압 퓨즈 A 확보! 이제 숙직실 작업대의 고압 퓨즈 B를 찾자.'],
-      scare: true,
-    },
-    {
-      id: 'c13', ch: 7, kind: 'fuse', pos: b2.c13, label: '고압 퓨즈 B 회수', title: '산업용 고압 퓨즈 B (숙직실)',
-      text: `숙직실 작업대 위에서 예비 고압 퓨즈 B를 챙겼다. 옆에 붉게 휘갈겨진 배선 순서: [${fTxt2}].`,
-      script: [
-        ['획득', '숙직실 작업대에서 [고압 퓨즈 B]를 회수했다.'],
-        ['메모', '발전실 3색 고압 퓨즈 투입 순서: ' + fTxt2 + '.'],
-      ],
-      say: ['내면', `퓨즈 2개 모두 확보했다! 비상 발전실 패널에 [${fTxt2}] 순서로 꽂아 전력을 올리자!`],
-    },
-    {
-      id: 'p7', ch: 7, kind: 'panel', pos: b2.p7, puzzle: 'fuses2', seq: fuses2, need: ['c12', 'c13'],
-      label: 'B2 비상 발전실 고압 패널 복구', title: 'B2 비상 발전실 고압 퓨즈 패널',
-      hint: '카세트 #4와 숙직실 메모에 적힌 순서대로 3색 퓨즈를 투입하세요.',
-      reward: '04:04 관제실 주전원',
-    },
-
-    // CH.8 — 최종 결말 (B2 04:04 관제실)
-    {
-      id: 'p8', ch: 8, kind: 'gate', pos: b2.p8, puzzle: 'ending', need: [],
-      label: '04:04 관제실 최종 봉인 콘솔 조작', title: 'ERR-0404 최종 봉인 콘솔',
-      hint: '말소된 사원 이서연의 기록과 봉쇄의 운명을 결정하세요.',
-    },
-
-    // 숨겨진 봉인 비밀 일기 4장 (4장 모두 모으면 TRUE ENDING 해금!)
-    {
-      id: 'sec1', ch: 0, secret: true, kind: 'secret', pos: p.sec1, label: '봉인된 비밀 일기 #1 읽기', title: '비밀 일기 #1 · 첫 출근의 기억',
-      text: `"2019년 1월 2일. 드디어 사장컴퍼니에 출근했다. 지하 전산실이 조금 낯설었지만 밤늦게까지 일해도 보람찼다. 언젠가 내 이름도 정식 명부에 오르겠지."`,
-      say: ['비밀 일기 #1', '…이서연도 우리와 똑같이 설레는 마음으로 출근했던 사원이었어.'],
-    },
-    {
-      id: 'sec2', ch: 0, secret: true, kind: 'secret', pos: p.sec2, label: '봉인된 비밀 일기 #2 읽기', title: '비밀 일기 #2 · 사라진 층',
-      text: `"2019년 3월 29일. 이상하다. 오늘 새 사옥 안내도에서 우리가 일하는 지하 2층이 통째로 빠져 있었다. 물어보니 '임시 공간이라 그렇다'고만 했다."`,
-      say: ['비밀 일기 #2', '…회사는 처음부터 지하 2층의 존재를 숨기고 있었던 건가.'],
-    },
-    {
-      id: 'sec3', ch: 0, secret: true, kind: 'secret', pos: p.sec3, label: '봉인된 비밀 일기 #3 읽기', title: '비밀 일기 #3 · 4월 4일 새벽',
-      text: `"2019년 4월 4일 04:02. 서버실에서 연기가 난다. 대피하려는데 비상계단 철문이 밖에서 잠겼다. 인터폰 너머로 '외부에 알려지면 안 된다'는 목소리가 들렸다."`,
-      say: ['비밀 일기 #3', '…사고가 아니었어. 은폐를 위해 문을 잠가 버린 거야…!'],
-    },
-    {
-      id: 'sec4', ch: 0, secret: true, kind: 'secret', pos: b2.sec4, label: '봉인된 비밀 일기 #4 읽기', title: '비밀 일기 #4 · 마지막 소원',
-      text: `"04:04. 난 누군가를 해치고 싶지 않아. 그저 내 사원증에 '퇴근' 도장 하나만 찍어 줘. 그리고 세상에 내 이름, 이서연이 여기 있었다고 전해 줘."`,
-      say: ['이서연', '…그것만 기억해 준다면… 이제 나도 편히 퇴근할 수 있을 것 같아…'],
-    },
-
-    // 비상용 전술 배터리 팩 6개 (바닥/책상 밀착)
-    { id: 'bat1', ch: 0, battery: true, kind: 'battery', pos: p.bat1, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
-    { id: 'bat2', ch: 0, battery: true, kind: 'battery', pos: p.bat2, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
-    { id: 'bat3', ch: 0, battery: true, kind: 'battery', pos: p.bat3, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
-    { id: 'bat4', ch: 0, battery: true, kind: 'battery', pos: p.bat4, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
-    { id: 'bat5', ch: 0, battery: true, kind: 'battery', pos: b2.bat5, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
-    { id: 'bat6', ch: 0, battery: true, kind: 'battery', pos: b2.bat6, label: '비상 배터리 팩 회수', title: '비상 배터리 팩' },
+    // 전술 배터리 팩 (체력/섬광 자원)
+    { id: 'bat1', act: 0, type: 'battery', kind: 'battery', pos: ['1F', 862, 650, '1F 로비'], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat2', act: 0, type: 'battery', kind: 'battery', pos: full ? ['2F', 890, 730, '2F 복도'] : ['1F', 1135, 295, '1F 휴게실'], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat3', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 788, 600, 'B2 중앙 통로'], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat4', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 1270, 560, 'B2 동쪽 통로'], label: '🔋 비상 배터리 팩 (+45%)' },
   ];
 
-  return { full, seed, goals, nodes };
+  return { full, keyFloor, acts, nodes };
 }
 
 function fmtTime(ms) {
@@ -418,27 +81,141 @@ export function createEscape(c) {
   let coop = false;
   let hard = false;
   let wantHard = false;
-  let scen = null;
-  let ch = 1;
+  let world = null;
+  let act = 1;
   let startAt = 0;
+  let escapeEndsAt = 0;
   let encounters = 0;
+  let stuns = 0;
+  let rescues = 0;
   let members = [];
   let coopLive = { live: false };
-  const trappedMap = new Map(); // id -> { id, name, floor, until }
-  let trappedUntil = 0;
-  let leverCd = 0;
-  const found = new Set();
-  const secrets = new Set();
+
+  const done = new Set();
   const batsUsed = new Set();
-  const inv = [];
   const props = new Map(); // id -> { node, mesh, x, y, z }
+  const trappedMap = new Map();
   const mirrorsDone = new Set();
+
+  let trappedUntil = 0;
   let floor = '';
   let pane = null;
   let stalker = null;
+  let banishT = 0;
+  let stunCd = 0;
+  let breath = 100;
+  let holdingBreath = false;
+  let breathExhausted = false;
+  let gaze = null; // { phase: 'warn'|'sweep', t, dur, caught }
+  let nextGazeT = 18;
+  let sirenTick = 0;
   let cleared = null;
-  let beaconLight = null, beaconPool = null, beaconNodeId = null, cueT = 2.5, introEl = null;
 
+  let beaconLight = null;
+  let beaconPool = null;
+  let beaconNodeId = null;
+  let cueT = 2.0;
+  let introEl = null;
+  let timingCleanup = null;
+
+  /* ── 상단 공포 나침반 + 붉은 시선 배너 + 하단 생존 액션 바 (HUD 내장) ── */
+  const compArrow = h('span', { className: 'hcArr', textContent: '▲' });
+  const compAct = h('em', { className: 'hcAct', textContent: 'ACT 1' });
+  const compTxt = h('b', { className: 'hcTxt', textContent: '목표 탐색 중' });
+  const compDist = h('span', { className: 'hcDist', textContent: '--m' });
+  const compTimer = h('span', { className: 'hcTimer', hidden: true, textContent: '45.0s' });
+  const compEl = h('div', { id: 'hrCompass', hidden: true },
+    compAct,
+    h('span', { className: 'hcDial' }, compArrow),
+    compTxt,
+    compDist,
+    compTimer,
+  );
+
+  const gazeIcon = h('span', { className: 'hgIcon', textContent: '👁️' });
+  const gazeMsg = h('b', { textContent: '붉은 시선이 다가온다!' });
+  const gazeSub = h('small', { textContent: '멈추고 숨 참기(Z) 또는 손전등 끄기(F)' });
+  const gazeBarFill = h('i');
+  const gazeEl = h('div', { id: 'hrGazeBanner', hidden: true },
+    gazeIcon,
+    h('div', { className: 'hgCopy' }, gazeMsg, gazeSub),
+    h('div', { className: 'hgBar' }, gazeBarFill),
+  );
+
+  const stunLbl = h('span', { textContent: '⚡ 섬광' });
+  const stunBtn = h('button', {
+    type: 'button',
+    className: 'hrActBtn stun',
+    onclick: () => triggerStun(),
+  }, stunLbl, h('kbd', { textContent: 'X' }));
+
+  const breathLbl = h('span', { textContent: '🫁 숨참기' });
+  const breathFill = h('i', { className: 'hrBfill' });
+  const breathBtn = h('button', {
+    type: 'button',
+    className: 'hrActBtn breath',
+  }, breathFill, breathLbl, h('kbd', { textContent: 'Z' }));
+
+  const b2Btn = h('button', {
+    type: 'button',
+    className: 'hrActBtn b2',
+    hidden: true,
+    onclick: () => { c.G.enterHorrorMap?.(); },
+  }, '🚪 B2 진입');
+
+  const actionBar = h('div', { id: 'hrActionBar', hidden: true }, stunBtn, breathBtn, b2Btn);
+
+  function setBreathHold(on) {
+    if (!active) { holdingBreath = false; return; }
+    if (on && breathExhausted) return;
+    holdingBreath = !!on;
+    breathBtn.classList.toggle('on', holdingBreath);
+  }
+
+  breathBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setBreathHold(true); });
+  breathBtn.addEventListener('pointerup', () => setBreathHold(false));
+  breathBtn.addEventListener('pointercancel', () => setBreathHold(false));
+  breathBtn.addEventListener('pointerleave', () => setBreathHold(false));
+
+  function ensureHudMounted() {
+    const hud = document.getElementById('hud') || document.body;
+    if (!compEl.parentElement) hud.append(compEl, gazeEl, actionBar);
+  }
+
+  function showHud(on) {
+    ensureHudMounted();
+    compEl.hidden = !on;
+    actionBar.hidden = !on;
+    if (!on) {
+      gazeEl.hidden = true;
+      b2Btn.hidden = true;
+      compTimer.hidden = true;
+      compEl.classList.remove('siren', 'stairs');
+      document.documentElement.classList.remove('hrSiren', 'hrBreath');
+    }
+  }
+
+  function typingNow() {
+    return /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  }
+
+  addEventListener('keydown', (e) => {
+    if (!active || typingNow() || pane) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyX' && !e.repeat) {
+      e.preventDefault();
+      triggerStun();
+    } else if (e.code === 'KeyZ' && !e.repeat) {
+      e.preventDefault();
+      setBreathHold(true);
+    }
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code === 'KeyZ') setBreathHold(false);
+  });
+  addEventListener('blur', () => setBreathHold(false));
+
+  /* ── 3D 비콘 & 소품 관리 ── */
   function clearBeacon() {
     if (beaconLight) { beaconLight.parent?.remove(beaconLight); beaconLight = null; }
     if (beaconPool) {
@@ -459,43 +236,173 @@ export function createEscape(c) {
     props.clear();
   }
 
-  // 지금 층에서 가장 먼저 가야 할 목표 소품(미발견 단서 → 퍼즐)을 고르고 붉은 비상등 공포 기운을 건다
+  function clearStalker() {
+    if (stalker?.b) stalker.b.dispose();
+    stalker = null;
+    horror()?.setTension(0);
+  }
+
+  function isNodeAvailable(node) {
+    if (node.type === 'battery') return !batsUsed.has(node.id);
+    if (node.act !== act) return false;
+    if (done.has(node.id)) return false;
+    if (node.type === 'generator') return done.has('f1') && done.has('f2') && done.has('f3');
+    return true;
+  }
+
   function syncBeacon() {
     clearBeacon();
-    if (!active || !scen || !props.size) return;
-    const chClue = [...props.values()].find((e) => !e.node.secret && !e.node.battery && !e.node.puzzle && e.node.ch === ch);
-    const chPuzzle = [...props.values()].find((e) => e.node.puzzle && e.node.ch === ch);
-    const target = chClue || chPuzzle;
-    if (!target) return;
-    beaconNodeId = target.node.id;
-    beaconLight = new THREE.PointLight('#e01a28', 2.4, 11.5, 1.65);
-    beaconLight.position.set(target.x, target.y + 1.15, target.z);
+    if (!active || !world || !props.size) return;
+    // 현재 층의 가장 가까운 핵심 목표를 비콘으로 지정
+    let best = null, bestD = Infinity;
+    for (const e of props.values()) {
+      if (e.node.type === 'battery') continue;
+      const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (!best) return;
+    beaconNodeId = best.node.id;
+    const isExit = best.node.type === 'exit';
+    beaconLight = new THREE.PointLight(isExit ? '#34e88a' : '#e61c2a', isExit ? 4.2 : 2.8, isExit ? 16 : 12, 1.55);
+    beaconLight.position.set(best.x, best.y + 1.25, best.z);
     c.scene.add(beaconLight);
 
-    const geo = new THREE.RingGeometry(0.18, 0.44, 24);
+    const geo = new THREE.RingGeometry(0.22, 0.56, 24);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xb81420, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({
+      color: isExit ? 0x2de084 : 0xd01824,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     beaconPool = new THREE.Mesh(geo, mat);
-    beaconPool.position.set(target.x, target.y + 0.025, target.z);
+    beaconPool.position.set(best.x, best.y + 0.025, best.z);
     c.scene.add(beaconPool);
   }
 
-  // 현재 챕터에서 확보한 핵심 암호/배선만 1초 만에 읽히게 요약
-  function codeHint(forCh = ch) {
-    if (!scen) return '';
-    const sd = scen.seed;
-    if (forCh === 1) return `1F 코드: ${found.has('c1') ? '04' : '??'}${found.has('c2') ? sd.n2 : '??'}`;
-    if (forCh === 2) return `금고: ${found.has('c3') ? `${sd.d1}·${sd.d2}` : '?·?'}·${found.has('c4') ? sd.d3 : '?'}`;
-    if (forCh === 3) return found.has('c6') ? `릴레이: ${sd.fuses.map((k) => k.toUpperCase()).join(' → ')}` : '릴레이 순서 미확인';
-    if (forCh === 4) return found.has('c7') ? `복호화: ${sd.code4}` : '복호화 코드 미확인';
-    if (forCh === 5) return found.has('c9') ? `목표 전압: ${(VOLTS[sd.voltIdx] || VOLTS[0]).target}V` : '전압 미확인';
-    if (forCh === 6) return found.has('c10') ? `B2 코드: ${sd.code6}` : 'B2 코드 미확인';
-    if (forCh === 7) return `퓨즈 ${found.has('c12') ? 'A✓' : 'A?'}/${found.has('c13') ? 'B✓' : 'B?'}${found.has('c11') || found.has('c13') ? ` · ${sd.fuses2.map((k) => k.toUpperCase()).join('→')}` : ''}`;
-    if (forCh === 8) return `비밀 일기 ${secrets.size}/4`;
-    return '';
+  function stand() {
+    clearProps();
+    if (!active || !world || !c.fl() || !me.prof) return;
+    floor = me.f;
+    const fl = c.fl(), S = c.space();
+    for (let i = 0; i < world.nodes.length; i++) {
+      const node = world.nodes[i];
+      if (node.pos[0] !== floor) continue;
+      if (!isNodeAvailable(node)) continue;
+      const rawX = fl.X(node.pos[1]), rawZ = fl.Z(node.pos[2]);
+      const [sx, sz] = S.snap(rawX, rawZ);
+      const isStand = node.kind === 'lock' || node.kind === 'panel' || node.kind === 'gate';
+      const base = Math.max(0, S.base(sx, sz));
+      const topY = !isStand ? S.top(sx, sz, base + 1.25) : base;
+      const py = !isStand && topY > base + 0.35 && topY < base + 1.15 ? topY : base;
+      const mesh = buildHorrorProp(node.kind, i + 1);
+      mesh.position.set(sx, py, sz);
+      c.scene.add(mesh);
+      props.set(node.id, { node, mesh, x: sx, y: py, z: sz });
+    }
+    syncBeacon();
   }
 
-  // 풀스크린 시네마틱 공포 인트로 (스토리 방향 + 환경 단서 안내, 언제든 건너뛰기 가능)
+  function actProgressText() {
+    if (act === 1) {
+      const n = ['b1', 'b2', 'b3'].filter((id) => done.has(id)).length;
+      return `차단기 ${n}/3`;
+    }
+    if (act === 2) {
+      const n = ['k1', 'k2'].filter((id) => done.has(id)).length;
+      return `마스터키 ${n}/2`;
+    }
+    if (act === 3) {
+      const n = ['f1', 'f2', 'f3'].filter((id) => done.has(id)).length;
+      return n < 3 ? `B2 퓨즈 ${n}/3` : 'B2 비상 발전기 가동!';
+    }
+    return '45초 사이렌 대탈출!';
+  }
+
+  function updateStatus() {
+    if (!active || !world) { c.status('escape', null); return; }
+    const a = world.acts[act];
+    b2Btn.hidden = !(act >= 3 && me.f !== 'B2');
+    c.status('escape', `${a.tag} · ${a.title}${coop ? ` (${members.length}인)` : ''}`, {
+      sub: actProgressText(),
+      hot: act >= 3 || hard,
+      go: { text: '상황판', run: openDossier },
+    });
+  }
+
+  /* ── 실시간 공포 나침반 계산 (같은 층 목표 OR 다음 층 비상계단 자동 안내) ── */
+  function getCompassTarget() {
+    const fl = c.fl();
+    if (!active || !world || !fl) return null;
+
+    // 1. 현재 층에 수행 가능한 목표가 있으면 가장 가까운 목표로!
+    let bestProp = null, bestD = Infinity;
+    for (const e of props.values()) {
+      if (e.node.type === 'battery') continue;
+      const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
+      if (d < bestD) { bestD = d; bestProp = e; }
+    }
+    if (bestProp) {
+      return { x: bestProp.x, z: bestProp.z, label: `${bestProp.node.pos[3]} · ${actProgressText()}`, stairs: false };
+    }
+
+    // 2. 현재 Act의 목표가 다른 층에 있으면 → 가장 가까운 비상계단으로 자동 안내!
+    const nextNode = world.nodes.find((n) => isNodeAvailable(n) && n.type !== 'battery');
+    if (!nextNode) return null;
+    const wantFloor = nextNode.pos[0];
+    const curOrd = FLOOR_ORDER[me.f] ?? 2;
+    const wantOrd = FLOOR_ORDER[wantFloor] ?? 2;
+    const wantDir = wantOrd > curOrd ? 1 : -1;
+
+    const stairs = fl.stairs || [];
+    const matching = stairs.filter((s) => s.dir === wantDir);
+    const pool = matching.length ? matching : stairs;
+    if (pool.length) {
+      let bestS = pool[0], sd = Infinity;
+      for (const s of pool) {
+        const d = Math.hypot(s.cx - me.pos.x, s.z1 - me.pos.z);
+        if (d < sd) { sd = d; bestS = s; }
+      }
+      const arrow = wantDir > 0 ? '▲' : '▼';
+      return { x: bestS.cx, z: bestS.z1, label: `${arrow} ${FLOOR_NAME[wantFloor]} 계단으로`, stairs: true };
+    }
+    return { x: me.pos.x, z: me.pos.z, label: `${FLOOR_NAME[wantFloor]}으로 이동`, stairs: true };
+  }
+
+  function updateCompass() {
+    if (!active || !world) return;
+    const tgt = getCompassTarget();
+    compAct.textContent = world.acts[act]?.tag || `ACT ${act}`;
+    compEl.classList.toggle('siren', act === 4);
+    if (!tgt) {
+      compTxt.textContent = actProgressText();
+      compDist.textContent = '';
+      return;
+    }
+    const dx = tgt.x - me.pos.x;
+    const dz = tgt.z - me.pos.z;
+    const dist = Math.hypot(dx, dz);
+    c.camera.getWorldDirection(CAM_DIR);
+    const camYaw = Math.atan2(CAM_DIR.x, CAM_DIR.z);
+    const tgtYaw = Math.atan2(dx, dz);
+    const deg = ((camYaw - tgtYaw) * 180) / Math.PI;
+    compArrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    compTxt.textContent = tgt.label;
+    compDist.textContent = `${Math.max(1, Math.round(dist))}m`;
+    compEl.classList.toggle('stairs', !!tgt.stairs);
+
+    if (act === 4 && escapeEndsAt > 0) {
+      const left = Math.max(0, (escapeEndsAt - Date.now()) / 1000);
+      compTimer.hidden = false;
+      compTimer.textContent = `⏱ ${left.toFixed(1)}s`;
+      compTimer.classList.toggle('urg', left <= 12);
+    } else {
+      compTimer.hidden = true;
+    }
+  }
+
+  /* ── 짧은 3비트 시네마틱 인트로 (5.5초 · 스킵 가능) ── */
   function playIntro(onDone) {
     introEl?.remove();
     let ended = false;
@@ -508,7 +415,7 @@ export function createEscape(c) {
       introEl?.classList.add('out');
       const el = introEl;
       introEl = null;
-      setTimeout(() => el?.remove(), 420);
+      setTimeout(() => el?.remove(), 360);
       onDone?.();
     };
     const onKey = (e) => {
@@ -521,8 +428,8 @@ export function createEscape(c) {
     addEventListener('keydown', onKey, true);
 
     const stage = h('div', { className: 'hrIntroStage' });
-    const skip = h('button', { type: 'button', className: 'hrIntroSkip', textContent: '건너뛰기 ▸', onclick: finish });
-    introEl = h('div', { id: 'hrIntro', role: 'dialog', 'aria-label': '공포 스토리 인트로' }, stage, skip);
+    const skip = h('button', { type: 'button', className: 'hrIntroSkip', textContent: '바로 시작 ▸', onclick: finish });
+    introEl = h('div', { id: 'hrIntro', role: 'dialog', 'aria-label': '공포 탈출 인트로' }, stage, skip);
     document.body.append(introEl);
 
     const show = (kids) => {
@@ -532,120 +439,94 @@ export function createEscape(c) {
       stage.classList.add('in');
     };
 
-    // Scene 1: 04:03 → 04:04 정전
     c.audio.play('horror_bell', { gain: 0.72 });
     show([
-      h('div', { className: 'hrInClock', textContent: '04:03' }),
-      h('p', { className: 'hrInSub', textContent: '사장컴퍼니 심야 야근 중…' }),
+      h('div', { className: 'hrInClock red', textContent: '04:04' }),
+      h('p', { className: 'hrInSub', textContent: '전 구역 정전. 비상 봉쇄 가동. 누군가 복도를 걷고 있다.' }),
     ]);
-    timers.push(setTimeout(() => {
-      c.audio.play('horror_flicker', { gain: 0.8 });
-      const clk = stage.querySelector('.hrInClock');
-      const sub = stage.querySelector('.hrInSub');
-      if (clk) { clk.textContent = '04:04'; clk.classList.add('red'); }
-      if (sub) sub.textContent = '전 구역 정전. 엘리베이터 정지. 모든 부서장이 사라졌다.';
-    }, 1150));
 
-    // Scene 2: 말소된 야근 사원증
     timers.push(setTimeout(() => {
-      c.audio.play('horror_static', { gain: 0.55 });
+      c.audio.play('horror_flicker', { gain: 0.7 });
       show([
-        h('div', { className: 'hrInCard' },
-          h('em', { textContent: 'DELETED RECORD · 2019.04.04' }),
-          h('strong', { textContent: 'ERR-0404 · 이서연' }),
-          h('span', { textContent: '소속: 심야 전산팀 · 상태: [퇴근 기록 없음]' }),
-        ),
-        h('p', { className: 'hrInQuote', textContent: '"…나를 여기 가둔 채 퇴근해 버렸어…"' }),
-      ]);
-    }, 3100));
-
-    // Scene 3: 명확한 스토리 방향 3단계
-    timers.push(setTimeout(() => {
-      show([
-        h('em', { className: 'hrInEyebrow', textContent: 'STORY OBJECTIVE' }),
-        h('h2', { className: 'hrInTitle', textContent: '04:04 — 말소된 야근자' }),
+        h('em', { className: 'hrInEyebrow', textContent: '4-ACT SURVIVAL ESCAPE' }),
+        h('h2', { className: 'hrInTitle', textContent: '04:04 심야 탈출' }),
         h('div', { className: 'hrInFlow' },
-          h('span', {}, h('b', { textContent: '1. 추적' }), h('small', { textContent: '1F~RF의 단서 확보' })),
+          h('span', {}, h('b', { textContent: '1. 차단기' }), h('small', { textContent: '타이밍 복구' })),
           h('i', { textContent: '→' }),
-          h('span', {}, h('b', { textContent: '2. 봉쇄 해제' }), h('small', { textContent: '지하 2층(B2) 진입' })),
+          h('span', {}, h('b', { textContent: '2. 마스터키' }), h('small', { textContent: '숨참기 생존' })),
           h('i', { textContent: '→' }),
-          h('span', {}, h('b', { textContent: '3. 탈출' }), h('small', { textContent: '04:04의 진실 선택' })),
+          h('span', {}, h('b', { textContent: '3. B2 발전' }), h('small', { textContent: '섬광 반격' })),
+          h('i', { textContent: '→' }),
+          h('span', {}, h('b', { textContent: '4. 45초 탈출' }), h('small', { textContent: '전력 질주' })),
         ),
       ]);
-    }, 6100));
+    }, 2000));
 
-    // Scene 4: 직관적 공포 유도 가이드
     timers.push(setTimeout(() => {
-      c.audio.play('horror_bell', { gain: 0.5 });
       show([
-        h('p', { className: 'hrInTip red', textContent: '붉은 불빛이 깜빡이고 소리가 새는 곳으로 가세요.' }),
-        h('p', { className: 'hrInTip', textContent: '발소리가 들리면 F(손전등)를 끄고 숨으세요.' }),
+        h('p', { className: 'hrInTip red', textContent: '상단 나침반 화살표만 따라가면 절대 길을 잃지 않습니다.' }),
+        h('p', { className: 'hrInTip', textContent: '⚡ [X] 섬광으로 귀신 기절 · 🫁 [Z] 숨참기로 붉은 시선 회피' }),
       ]);
-    }, 9000));
+    }, 4100));
 
-    timers.push(setTimeout(finish, 11400));
+    timers.push(setTimeout(finish, 6000));
   }
 
-  function clearStalker() {
-    if (stalker?.b) stalker.b.dispose();
-    stalker = null;
-    horror()?.setTension(0);
-  }
-
-  function stand() {
-    clearProps();
-    if (!active || !scen || !c.fl() || !me.prof) return;
-    floor = me.f;
-    const fl = c.fl(), S = c.space();
-    for (let i = 0; i < scen.nodes.length; i++) {
-      const node = scen.nodes[i];
-      if (node.pos[0] !== floor) continue;
-      if (node.secret) { if (secrets.has(node.id)) continue; }
-      else if (node.battery) { if (batsUsed.has(node.id)) continue; }
-      else {
-        if (node.ch !== ch) continue;
-        if (!node.puzzle && found.has(node.id)) continue;
-      }
-      const rawX = fl.X(node.pos[1]), rawZ = fl.Z(node.pos[2]);
-      const [sx, sz] = S.snap(rawX, rawZ);
-      const isStand = node.kind === 'lock' || node.kind === 'panel' || node.kind === 'gate';
-      // 작은 소품은 근처 책상 위가 있으면 책상 위에, 아니면 바닥에 정확히 밀착 배치 (공중 부유 제로!)
-      const base = Math.max(0, S.base(sx, sz));
-      const topY = !isStand ? S.top(sx, sz, base + 1.25) : base;
-      const py = !isStand && topY > base + 0.35 && topY < base + 1.15 ? topY : base;
-      const mesh = buildHorrorProp(node.kind, i + 1);
-      mesh.position.set(sx, py, sz);
-      c.scene.add(mesh);
-      props.set(node.id, { node, mesh, x: sx, y: py, z: sz });
-    }
-    syncBeacon();
-  }
-
-  function updateStatus() {
-    if (!active || !scen) {
-      c.status('escape', null);
+  /* ── 섬광 반격 ([X] / HUD 버튼) ── */
+  function triggerStun() {
+    if (!active) return;
+    const H = horror();
+    if (stunCd > 0) {
+      c.toast(`⚡ 섬광 재충전 중 (${Math.ceil(stunCd)}초)`, 1400);
       return;
     }
-    const g = scen.goals[ch];
-    const hint = codeHint();
-    const where = g.floor === me.f ? '붉은 불빛을 따라가세요' : `${FLOOR_NAME[g.floor]}으로 이동`;
-    c.status('escape', `${g.tag} · ${g.title}${coop ? ` (${members.length}인)` : ''}`, {
-      sub: `${hint ? `${hint} · ` : ''}${where}`,
-      hot: ch >= 5 || hard,
-      go: { text: '상황판', run: openDossier },
-    });
+    if ((H?.battery ?? 100) < 18) {
+      c.toast('배터리가 부족해요! (18% 이상 필요 · 손전등을 끄거나 배터리를 주우세요)', 2200);
+      return;
+    }
+    stunCd = hard ? 15 : 12;
+    H?.charge(-18);
+    H?.flash(false, 260);
+    c.audio.play('horror_flicker', { gain: 0.95 });
+
+    // 귀신이 같은 층 16m 이내에 있으면 즉시 8초 기절·퇴치!
+    if (stalker && stalker.floor === me.f) {
+      const dist = Math.hypot(stalker.x - me.pos.x, stalker.z - me.pos.z);
+      if (dist <= 16) {
+        stuns++;
+        banishT = hard ? 6.5 : 8.5;
+        clearStalker();
+        c.audio.play('horror_stinger', { gain: 0.85 });
+        H?.calm(16);
+        H?.subtitle('⚡ 섬광 명중!', `잔류자가 비명을 지르며 어둠 속으로 물러났다! (${Math.round(banishT)}초 안전)`, 3400);
+        if (coop && !net.solo) net.send({ t: 'esc', k: 'stun' });
+        return;
+      }
+    }
+    // 붉은 시선 경고 중 섬광을 쏘면 시선을 잠깐 흩트림
+    if (gaze && gaze.phase === 'warn') {
+      gaze = null;
+      gazeEl.hidden = true;
+      nextGazeT = 20;
+      H?.subtitle('⚡ 섬광 발사', '강렬한 빛에 붉은 시선이 잠시 흩어졌다!', 2600);
+      return;
+    }
+    c.toast('⚡ 섬광 발사! (가까이 온 귀신에게 맞추면 8초간 퇴치할 수 있어요)', 2200);
   }
 
-  function spawnStalker() {
+  /* ── 귀신(잔류자) 추격 AI ── */
+  function spawnStalker(forced = false, behind = false) {
     if (!active || !c.fl() || !c.space()) return;
+    if (!forced && banishT > 0) return;
     const S = c.space();
     let best = null, bestD = 0;
+    c.camera.getWorldDirection(CAM_DIR);
     for (let i = 0; i < 18; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = me.f === 'B2' ? 9 + Math.random() * 5 : 11 + Math.random() * 6;
-      const [sx, sz] = S.snap(me.pos.x + Math.cos(ang) * dist, me.pos.z + Math.sin(ang) * dist);
+      const baseAng = behind ? Math.atan2(-CAM_DIR.z, -CAM_DIR.x) + (Math.random() - 0.5) * 1.1 : Math.random() * Math.PI * 2;
+      const dist = act === 4 ? 7.5 + Math.random() * 4 : me.f === 'B2' ? 9 + Math.random() * 4.5 : 10.5 + Math.random() * 5.5;
+      const [sx, sz] = S.snap(me.pos.x + Math.cos(baseAng) * dist, me.pos.z + Math.sin(baseAng) * dist);
       const d = Math.hypot(sx - me.pos.x, sz - me.pos.z);
-      if (d > bestD && d > 7.5) { bestD = d; best = [sx, sz]; }
+      if (d > bestD && d > 6.5) { bestD = d; best = [sx, sz]; }
     }
     if (!best) return;
     clearStalker();
@@ -653,52 +534,447 @@ export function createEscape(c) {
     const img = makeStalkerFallback();
     b.image(img, img.height / 1.94);
     b.show(true);
-    stalker = { b, x: best[0], z: best[1], cd: 0, hideT: 0, active: true, floor: me.f, hitCd: 0, stepT: 0.4 };
-    horror()?.flicker(1.2);
-    c.audio.play('horror_bell', { gain: 0.55 });
-    horror()?.subtitle('경고', '어둠 속에서 젖은 발소리가 다가온다… F 키로 손전등을 끄고 숨을 죽여라!', 5200);
+    stalker = { b, x: best[0], z: best[1], hideT: 0, floor: me.f, hitCd: 0, stepT: 0.35 };
+    horror()?.flicker(0.95);
+    c.audio.play('horror_bell', { gain: 0.6 });
+    horror()?.subtitle('⚠️ 추격 시작!', '발소리가 쫓아온다! [X] 섬광으로 기절시키거나 불 끄고(F) 숨참기(Z)!', 4200);
   }
 
-  function applyRun({ seed, full, isCoop, isHard, initCh = 1, initFound = [], initSecrets = [], initInv = [], initEnc = 0, initStart = Date.now(), initMembers = [] }) {
+  function updateStalker(dt) {
+    if (!active) return;
+    if (banishT > 0) { banishT = Math.max(0, banishT - dt); return; }
+    const canAuto = act >= 3 || (act === 2 && hard) || me.f === 'B2';
+    if (!stalker) {
+      const rate = act === 4 ? 0.22 : me.f === 'B2' ? 0.065 : hard ? 0.045 : 0.028;
+      if (canAuto && !pane && Math.random() < dt * rate) spawnStalker(false, act === 4);
+      return;
+    }
+    if (stalker.floor !== me.f) { clearStalker(); return; }
+    if (stalker.hitCd > 0) stalker.hitCd -= dt;
+
+    const H = horror();
+    const dx = me.pos.x - stalker.x, dz = me.pos.z - stalker.z;
+    const dist = Math.hypot(dx, dz) || 0.01;
+    const quiet = !me.move && (holdingBreath || !H?.torch) && act !== 4;
+    const baseSpd = act === 4 ? (hard ? 2.85 : 2.5) : me.f === 'B2' ? (hard ? 2.45 : 2.1) : (hard ? 2.2 : 1.85);
+    const speed = quiet ? 0.42 : baseSpd + (H?.torch ? 0.25 : 0);
+
+    if (quiet && dist > 2.8) {
+      stalker.hideT += dt * (holdingBreath ? 1.85 : 1.15);
+      if (stalker.hideT > 3.6) {
+        H?.subtitle('안도', '…숨을 죽이자 발소리가 어둠 속으로 사라졌다…', 2800);
+        H?.calm(14);
+        clearStalker();
+        return;
+      }
+    } else {
+      stalker.hideT = Math.max(0, stalker.hideT - dt * 2.2);
+      const nx = stalker.x + (dx / dist) * speed * dt;
+      const nz = stalker.z + (dz / dist) * speed * dt;
+      const [sx, sz] = c.space().snap(nx, nz);
+      stalker.x = sx; stalker.z = sz;
+      if ((stalker.stepT -= dt) <= 0) {
+        stalker.stepT = Math.max(0.22, 0.65 - Math.max(0, 1 - dist / 14) * 0.38);
+        c.audio.play('horror_stomp', { x: stalker.x, z: stalker.z, gain: Math.min(1, 0.28 + (1 - Math.min(1, dist / 16)) * 0.72) });
+      }
+    }
+
+    const base = Math.max(0, c.space()?.base(stalker.x, stalker.z) || 0);
+    const b = stalker.b;
+    const liveImg = getStalkerImage();
+    if (liveImg && b.img !== liveImg) b.image(liveImg, liveImg.height / 1.94);
+    b.t += dt;
+    b.u.uT.value = b.t;
+    b.u.uSway.value = Math.sin(b.t * 4.6) * 0.045;
+    b.u.tint.value.setRGB(...c.lightAt(stalker.x, stalker.z));
+    b.place(stalker.x, base, stalker.z, c.camera.position.x, c.camera.position.z);
+
+    H?.setTension(Math.max(0, Math.min(1, 1 - (dist - 1.3) / 13)));
+
+    if (dist < 1.35 && stalker.hitCd <= 0) {
+      stalker.hitCd = 6;
+      if (coop && !net.solo && members.length >= 2) {
+        trappedUntil = Date.now() + 14_000;
+        net.send({ t: 'esc', k: 'trap', floor: me.f });
+        H?.scare('붙잡혔다! 동료가 손전등을 비춰 구해 줘야 한다! (14초)', { speaker: '어둠 속박', blackout: 0.75, red: true, ms: 4600, jump: 'hands' });
+        clearStalker();
+      } else {
+        encounters++;
+        if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
+        H?.scare('등 뒤에서 차가운 손이 어깨를 움켜쥐었다…!', { speaker: '조우!', blackout: 0.85, red: true, ms: 3800, jump: 'face' });
+        banishT = 4.5;
+        clearStalker();
+      }
+    }
+  }
+
+  /* ── 「붉은 시선 (Red Gaze)」 숨참기 생존 이벤트 (ACT 2 & ACT 3) ── */
+  function updateGaze(dt) {
+    if (!active || (act !== 2 && act !== 3)) {
+      if (gaze) { gaze = null; gazeEl.hidden = true; }
+      return;
+    }
+    if (pane || trappedUntil > 0) return;
+
+    if (!gaze) {
+      if ((nextGazeT -= dt) <= 0) {
+        gaze = { phase: 'warn', t: 0, dur: hard ? 2.6 : 3.2, caught: false };
+        gazeEl.hidden = false;
+        gazeEl.className = 'warn';
+        c.audio.play('horror_bell', { gain: 0.78 });
+        horror()?.flicker(0.8);
+      }
+      return;
+    }
+
+    gaze.t += dt;
+    const pct = Math.max(0, Math.min(1, 1 - gaze.t / gaze.dur));
+    gazeBarFill.style.width = `${(pct * 100).toFixed(1)}%`;
+
+    if (gaze.phase === 'warn') {
+      const left = Math.max(0, gaze.dur - gaze.t).toFixed(1);
+      gazeMsg.textContent = `👁️ 붉은 시선 접근! (${left}초)`;
+      gazeSub.textContent = '제자리에 멈추고 [Z 숨참기] 또는 [F 손전등 끄기]!';
+      if (gaze.t >= gaze.dur) {
+        gaze = { phase: 'sweep', t: 0, dur: 3.1, caught: false };
+        gazeEl.className = 'sweep';
+        c.audio.play('horror_stomp', { gain: 0.9 });
+        horror()?.setAlert(Math.max(0.55, act * 0.22));
+      }
+    } else {
+      const H = horror();
+      const safe = !me.move && (holdingBreath || !H?.torch);
+      gazeMsg.textContent = safe ? '🫁 숨 죽이는 중… 움직이지 마세요!' : '⚠️ 들켰다!!';
+      gazeSub.textContent = safe ? '기척이 바로 눈앞을 지나가고 있다…' : '움직이거나 불빛이 노출됐습니다!';
+
+      if (!safe && !gaze.caught && gaze.t > 0.22) {
+        gaze.caught = true;
+        gaze = null;
+        gazeEl.hidden = true;
+        nextGazeT = hard ? 18 : 24;
+        encounters++;
+        if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
+        H?.scare('붉은 시선에 들켰다! 발소리가 이쪽으로 달려온다!!', { speaker: '발각!', blackout: 0.6, red: true, ms: 3400, jump: 'face' });
+        spawnStalker(true, true);
+        return;
+      }
+
+      if (gaze.t >= gaze.dur) {
+        gaze = null;
+        gazeEl.hidden = true;
+        nextGazeT = hard ? 19 + Math.random() * 6 : 24 + Math.random() * 7;
+        horror()?.calm(15);
+        horror()?.subtitle('생존 성공', '…붉은 시선이 코앞을 스쳐 지나갔다…', 2600);
+      }
+    }
+  }
+
+  /* ── 타이밍 게이지 미니게임 (ACT 1 차단기 & ACT 3 발전기) ── */
+  function openTimingGame(node) {
+    pane?.close(true);
+    timingCleanup?.();
+    timingCleanup = null;
+
+    const isGen = node.type === 'generator';
+    const zoneW = isGen ? (hard ? 15 : 21) : (hard ? 18 : 25);
+    const zoneStart = 28 + Math.random() * (44 - zoneW);
+    const speed = isGen ? (hard ? 1.55 : 1.25) : (hard ? 1.35 : 1.02); // 왕복 속도
+    let pos = 0;
+    let dir = 1;
+    let raf = 0;
+    let last = performance.now();
+    let ended = false;
+
+    const zoneEl = h('div', { className: 'hrTzone' });
+    zoneEl.style.left = `${zoneStart}%`;
+    zoneEl.style.width = `${zoneW}%`;
+    const needleEl = h('div', { className: 'hrTneedle' });
+    const trackEl = h('div', { className: 'hrTtrack' }, zoneEl, needleEl);
+    const msgEl = h('p', { className: 'hrTmsg', textContent: '초록 구간에 바늘이 들어올 때 [Space] 또는 아래 버튼을 누르세요!' });
+
+    const cleanup = () => {
+      cancelAnimationFrame(raf);
+      removeEventListener('keydown', onKey, true);
+      timingCleanup = null;
+    };
+
+    const hit = () => {
+      if (ended) return;
+      const inZone = pos >= zoneStart && pos <= zoneStart + zoneW;
+      if (inZone) {
+        ended = true;
+        cleanup();
+        trackEl.classList.add('ok');
+        msgEl.textContent = isGen ? '⚡ 비상 발전기 가동 완료! 사이렌이 울린다!!' : '⚡ 차단기 복구 성공!';
+        c.audio.play('horror_unlock', { gain: 0.9 });
+        setTimeout(() => {
+          pane?.close(true);
+          pane = null;
+          completeNode(node);
+        }, 320);
+      } else {
+        ended = true;
+        cleanup();
+        trackEl.classList.add('fail');
+        msgEl.textContent = '💥 합선!! 큰 소리에 귀신이 이쪽으로 달려온다!!';
+        c.audio.play('horror_alarm', { gain: 0.9 });
+        horror()?.flash(true, 380);
+        horror()?.addTrauma(0.5);
+        setTimeout(() => {
+          pane?.close(true);
+          pane = null;
+          spawnStalker(true, false);
+        }, 550);
+      }
+    };
+
+    const onKey = (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        hit();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        ended = true;
+        cleanup();
+        pane?.close(true);
+        pane = null;
+      }
+    };
+
+    const loop = (now) => {
+      if (ended) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      pos += dir * speed * 100 * dt;
+      if (pos >= 100) { pos = 100; dir = -1; }
+      else if (pos <= 0) { pos = 0; dir = 1; }
+      needleEl.style.left = `${pos.toFixed(2)}%`;
+      raf = requestAnimationFrame(loop);
+    };
+
+    addEventListener('keydown', onKey, true);
+    timingCleanup = cleanup;
+    raf = requestAnimationFrame(loop);
+
+    pane = c.pane({
+      key: 'escape',
+      title: isGen ? '⚡ B2 비상 발전기 점화' : `⚡ ${node.pos[3]}`,
+      cls: 'plHorror',
+      body: [
+        h('div', { className: 'hrTiming' },
+          trackEl,
+          msgEl,
+          h('button', { type: 'button', className: 'hrHitBtn', onclick: hit }, isGen ? '⚡ 발전기 가동! (Space)' : '⚡ 지금 올리기! (Space)'),
+        ),
+      ],
+      onClose: () => { ended = true; cleanup(); pane = null; },
+    });
+  }
+
+  /* ── 목표 완료 & 막(ACT) 전환 ── */
+  function advanceAct(nextAct, by = null) {
+    if (!active || !world || nextAct <= act || nextAct > 4) return;
+    act = nextAct;
+    if (act === 4) {
+      if (!escapeEndsAt) escapeEndsAt = Date.now() + (hard ? 38_000 : 48_000);
+      document.documentElement.classList.add('hrSiren');
+      sirenTick = 0.2;
+      c.audio.play('horror_alarm', { gain: 1 });
+      horror()?.setAlert(0.95);
+    } else {
+      horror()?.setAlert(act === 3 ? 0.55 : 0.28);
+    }
+    horror()?.calm(25);
+    horror()?.charge(25);
+    c.G.fired?.('horror:step');
+    c.audio.play('horror_unlock', { gain: 0.92 });
+    stand();
+    updateStatus();
+
+    const a = world.acts[act];
+    horror()?.chapterTitle(a.tag, a.title, by ? `[협동 · ${by}] ${a.goal}` : a.goal);
+
+    if (act === 2) {
+      nextGazeT = 9;
+      horror()?.subtitle('ACT 2 시작', `나침반을 따라 ${FLOOR_NAME[world.keyFloor]} 마스터키 2개를 확보하세요! 붉은 시선이 오면 [Z] 숨참기!`, 5000);
+    } else if (act === 3) {
+      nextGazeT = 14;
+      horror()?.subtitle('B2 봉쇄 해제!', '하단 [🚪 B2 진입] 버튼 또는 1F 비상계단 아래로 B2 지하동에 들어가세요!', 5500);
+    } else if (act === 4) {
+      banishT = 0;
+      setTimeout(() => { if (active && act === 4) spawnStalker(true, true); }, 1800);
+      horror()?.subtitle('🚨 45초 대탈출!', '비상등이 켜졌다! 상단 나침반을 따라 B2 동쪽 비상 탈출구로 전력 질주!', 5000);
+    }
+  }
+
+  function checkActProgression() {
+    if (!active || !world) return;
+    if (act === 1 && done.has('b1') && done.has('b2') && done.has('b3')) {
+      if (coop && !net.solo) net.send({ t: 'esc', k: 'act', act: 2 });
+      else advanceAct(2);
+    } else if (act === 2 && done.has('k1') && done.has('k2')) {
+      if (coop && !net.solo) net.send({ t: 'esc', k: 'act', act: 3 });
+      else advanceAct(3);
+    } else if (act === 3 && done.has('gen')) {
+      if (coop && !net.solo) net.send({ t: 'esc', k: 'act', act: 4 });
+      else advanceAct(4);
+    }
+  }
+
+  function completeNode(node) {
+    if (!active || !world) return;
+    if (done.has(node.id)) return;
+    done.add(node.id);
+    if (coop && !net.solo) net.send({ t: 'esc', k: 'node', id: node.id });
+    stand();
+    updateStatus();
+
+    if (node.type === 'breaker') {
+      const n = ['b1', 'b2', 'b3'].filter((id) => done.has(id)).length;
+      if (n === 1) horror()?.subtitle('차단기 1/3', '전력이 일부 돌아왔다. 나침반을 따라 다음 차단기로!', 3000);
+      else if (n === 2) {
+        horror()?.flicker(1.4);
+        horror()?.subtitle('⚠️ 차단기 2/3 — 불이 꺼졌다!', '어둠 속에서 무언가 깨어났다! [X] 섬광으로 반격하거나 피해라!', 4200);
+        setTimeout(() => { if (active && act === 1) spawnStalker(true, false); }, 1100);
+      }
+    } else if (node.type === 'key') {
+      const n = ['k1', 'k2'].filter((id) => done.has(id)).length;
+      c.audio.play('horror_unlock', { gain: 0.78 });
+      horror()?.subtitle(`마스터키 ${n}/2 확보`, n === 1 ? '하나 더 남았다! 붉은 시선을 조심하며 나침반으로 이동!' : '마스터키 2개 확보 완료!', 3200);
+    } else if (node.type === 'fuse') {
+      const n = ['f1', 'f2', 'f3'].filter((id) => done.has(id)).length;
+      c.audio.play('stamp', { gain: 0.85 });
+      if (n === 2) spawnStalker(false, true);
+      horror()?.subtitle(`고압 퓨즈 ${n}/3 회수`, n < 3 ? '나침반을 따라 남은 퓨즈를 모으세요!' : '퓨즈 3개 모두 확보! B2 비상 발전실로 가세요!', 3400);
+    }
+    checkActProgression();
+  }
+
+  function inspectNode(node) {
+    if (!active || !world) return;
+    if (node.type === 'battery') {
+      batsUsed.add(node.id);
+      c.audio.play('switch', { gain: 0.9 });
+      horror()?.charge(45);
+      c.toast('🔋 비상 배터리 회수! 손전등 +45%', 2400);
+      stand();
+      return;
+    }
+    if (node.type === 'breaker' || node.type === 'generator') {
+      openTimingGame(node);
+      return;
+    }
+    if (node.type === 'key' || node.type === 'fuse') {
+      completeNode(node);
+      return;
+    }
+    if (node.type === 'exit') {
+      if (coop && !net.solo) net.send({ t: 'esc', k: 'finish', win: true });
+      else finishRun(true);
+    }
+  }
+
+  /* ── 시작 / 종료 / 결과 ── */
+  function computeRank(win, elapsed) {
+    if (!win) return 'F';
+    const min = elapsed / 60000;
+    if (hard && encounters === 0 && min <= 8) return 'S+';
+    if (encounters <= 1 && min <= 10) return 'S';
+    if (encounters <= 3) return 'A';
+    return 'B';
+  }
+
+  function finishRun(win, serverRes = null) {
+    const elapsed = serverRes?.elapsed ?? (Date.now() - startAt);
+    const enc = serverRes?.enc ?? encounters;
+    const stunN = serverRes?.stuns ?? stuns;
+    const rescN = serverRes?.rescues ?? rescues;
+    const rank = computeRank(win, elapsed);
+    const pts = win ? (rank === 'S+' ? 250 : rank === 'S' ? 200 : rank === 'A' ? 160 : 120) : 30;
+    cleared = { win, elapsed, encounters: enc, stuns: stunN, rescues: rescN, rank, pts, members: serverRes?.members || members };
+
+    timingCleanup?.();
+    active = false;
+    coop = false;
+    world = null;
+    gaze = null;
+    escapeEndsAt = 0;
+    setBreathHold(false);
+    clearProps();
+    clearStalker();
+    showHud(false);
+    c.status('escape', null);
+    horror()?.setAlert(0);
+
+    if (win) {
+      c.audio.play('success', { gain: 0.95 });
+      horror()?.setStory(false);
+      c.G.quests?.grantPoints?.(pts);
+      c.G.fired?.('horror:step');
+      openEnding();
+    } else {
+      horror()?.jumpscare('face', { force: true, dur: 0.78 });
+      horror()?.subtitle('탈출 실패', '제한 시간이 끝나며 비상 철문이 굳게 닫혔다…', 4200);
+      setTimeout(() => openEnding(), 950);
+    }
+  }
+
+  function applyRun({ full, isCoop, isHard, initAct = 1, initDone = [], initEnc = 0, initStuns = 0, initRescues = 0, initStart = Date.now(), initEscapeEnds = 0, initMembers = [] }) {
+    timingCleanup?.();
     active = true;
     coop = isCoop;
     hard = isHard;
-    scen = buildScenario(full, seed);
-    ch = initCh;
+    world = buildWorld(full);
+    act = initAct;
     startAt = initStart;
+    escapeEndsAt = initEscapeEnds || 0;
     encounters = initEnc;
+    stuns = initStuns;
+    rescues = initRescues;
     members = initMembers;
     cleared = null;
-    found.clear(); for (const x of initFound) found.add(x);
-    secrets.clear(); for (const x of initSecrets) secrets.add(x);
+    done.clear(); for (const x of initDone) done.add(x);
     batsUsed.clear();
-    inv.length = 0; for (const x of initInv) inv.push(x);
     mirrorsDone.clear();
+    trappedMap.clear();
+    trappedUntil = 0;
+    banishT = 0;
+    stunCd = 0;
+    breath = 100;
+    breathExhausted = false;
+    setBreathHold(false);
+    gaze = null;
+    nextGazeT = 16;
     clearStalker();
+
     horror()?.setStory(true, { hard });
-    horror()?.setAlert(ch >= 7 ? 0.8 : ch >= 5 ? 0.48 : ch >= 3 ? 0.2 : 0);
+    horror()?.setAlert(act === 4 ? 0.95 : act === 3 ? 0.55 : act === 2 ? 0.28 : 0.08);
+    if (act === 4) document.documentElement.classList.add('hrSiren');
     pane?.close(true);
     pane = null;
+
+    showHud(true);
     stand();
     updateStatus();
-    const g = scen.goals[ch];
-    if (initCh === 1 && !initFound.length) {
+    updateCompass();
+
+    const a = world.acts[act];
+    if (initAct === 1 && !initDone.length) {
       playIntro(() => {
         if (!active) return;
-        horror()?.chapterTitle(g.tag, g.title, g.goal);
-        setTimeout(() => { if (active) horror()?.dialogue(g.intro); }, 1500);
+        horror()?.chapterTitle(a.tag, a.title, a.goal);
       });
     } else {
-      c.audio.play('horror_bell', { gain: 0.72 });
-      horror()?.chapterTitle(g.tag, g.title, g.goal);
-      setTimeout(() => { if (active) horror()?.dialogue(g.intro); }, 1400);
+      c.audio.play('horror_bell', { gain: 0.7 });
+      horror()?.chapterTitle(a.tag, a.title, a.goal);
     }
   }
 
   function startSolo() {
     if (!me.prof) return;
     applyRun({
-      seed: makeSeed(),
       full: canEnter(me.prof.rank, '2F'),
       isCoop: false,
       isHard: wantHard,
@@ -720,11 +996,16 @@ export function createEscape(c) {
 
   function stopRun(keepTheme = false) {
     if (coop && !net.solo) net.send({ t: 'esc', k: 'leave' });
+    timingCleanup?.();
     active = false;
     coop = false;
-    scen = null;
+    world = null;
+    gaze = null;
+    escapeEndsAt = 0;
+    setBreathHold(false);
     clearProps();
     clearStalker();
+    showHud(false);
     c.status('escape', null);
     horror()?.setAlert(0);
     horror()?.setStory(false);
@@ -734,488 +1015,139 @@ export function createEscape(c) {
     pane = null;
   }
 
-  function onChapterUp(nextCh, item, msg, alert, by = null) {
-    if (item) for (const it of [].concat(item)) if (!inv.includes(it)) inv.push(it);
-    ch = nextCh;
-    horror()?.setAlert(alert);
-    horror()?.calm(22);
-    horror()?.charge(20);
-    c.G.fired?.('horror:step');
-    c.audio.play('horror_unlock', { gain: 0.9 });
-    if (pane && !pane.el.querySelector('.hrRank')) { pane.close(true); pane = null; }
-    stand();
-    updateStatus();
-    const g = scen?.goals[ch];
-    if (g) {
-      horror()?.chapterTitle(g.tag, g.title, by ? `[협동 · ${by}] ${msg}` : g.goal);
-      setTimeout(() => { if (active && ch === nextCh) horror()?.dialogue(g.intro); }, 1800);
-    }
-    if (ch === 4 || ch === 7) {
-      c.audio.play('horror_alarm', { gain: 0.65 });
-      setTimeout(() => { if (active && ch === nextCh) spawnStalker(); }, 3200);
-    }
-  }
-
-  function computeRank(elapsed, ending) {
-    const min = elapsed / 60000;
-    if (ending === 'bad') return 'C';
-    if (ending === 'true' && hard && encounters === 0 && min <= 18) return 'S+';
-    if (ending === 'true' && min <= 25) return 'S';
-    if (ending === 'sac' && encounters <= 2) return 'S';
-    if (encounters <= 1 && min <= 20) return 'A';
-    return 'B';
-  }
-
-  function finishRun(ending, serverRes = null) {
-    const elapsed = serverRes?.elapsed ?? (Date.now() - startAt);
-    const enc = serverRes?.enc ?? encounters;
-    const clueN = serverRes?.clues ?? found.size;
-    const secN = serverRes?.secrets ?? secrets.size;
-    const rank = computeRank(elapsed, ending);
-    cleared = { ending, elapsed, encounters: enc, clues: clueN, secrets: secN, rank, members: serverRes?.members || members };
-
-    active = false;
-    coop = false;
-    scen = null;
-    clearProps();
-    clearStalker();
-    c.status('escape', null);
-    horror()?.setAlert(0);
-
-    if (ending === 'bad') {
-      horror()?.jumpscare('face', { force: true, dur: 0.78 });
-      horror()?.dialogue([
-        ['???', '강제로 문을 열었지만… 거울에 비친 내 사원증 번호가 ERR-0404로 바뀌어 있다.', 5000],
-        ['이서연', '…고마워. 이제 네가 여기 남아 주는 거구나…', 5200],
-      ]);
-      setTimeout(() => openEnding(), 1100);
-    } else if (ending === 'true') {
-      c.audio.play('horror_unlock', { gain: 1 });
-      horror()?.setStory(false);
-      horror()?.dialogue([
-        ['이서연 (ERR-0404)', '…내 이름과 기록을 전부 되찾아 줬구나. 8년 만의 첫 퇴근이야.', 4800],
-        ['비상 방송', 'ERR-0404 이서연 사원 — 정상 퇴근 처리 완료. 전 층 봉쇄가 해제됩니다.', 5200],
-      ]);
-      openEnding();
-    } else if (ending === 'sac') {
-      c.audio.play('horror_bell', { gain: 0.85 });
-      horror()?.setStory(false);
-      horror()?.dialogue([
-        ['내면', '안쪽에서 봉쇄 레버를 당겼다. 1층 문이 열리고 동료들이 빠져나가는 소리가 들린다…', 5000],
-        ['이서연', '…혼자 두지 않아 줘서 고마워. 이제 어둠이 덜 무서울 것 같아.', 5000],
-      ]);
-      openEnding();
-    } else {
-      c.audio.play('horror_unlock', { gain: 0.9 });
-      horror()?.setStory(false);
-      horror()?.dialogue([
-        ['비상 방송', 'ERR-0404 퇴근 기록 승인. 사옥 주전원이 복구되었습니다.', 5000],
-      ]);
-      openEnding();
-    }
-  }
-
+  /* ── 협동 서버 동기화 ── */
   function handleServer(m) {
-    coopLive = m.live ? { live: true, n: m.n, ch: m.ch, hard: m.hard, members: m.members || [] } : { live: false };
-    if (m.err) { c.toast(m.err, 3200); return; }
+    if (!m) return;
+    if (m.err) c.toast(m.err, 3200);
+    coopLive = m.live ? { live: true, n: m.n, act: m.act, hard: m.hard, members: m.members || [] } : { live: false };
 
-    if (m.ev === 'finish') {
-      if (active || coop) finishRun(m.ending, m);
-      return;
-    }
     if (!m.live) {
-      if (coop) {
-        active = false; coop = false; scen = null;
-        clearProps(); clearStalker();
-        c.status('escape', null); horror()?.setAlert(0); horror()?.setStory(false);
-        pane?.close(true); pane = null;
+      trappedMap.clear();
+      trappedUntil = 0;
+      if (coop && active) {
+        if (m.ev === 'finish') finishRun(m.win !== false, m);
+        else { stopRun(false); c.toast('협동 공포 탈출이 종료됐어요.', 2600); }
       }
       return;
     }
 
     if (m.mine) {
       members = m.members || [];
+      trappedMap.clear();
+      for (const tr of m.trapped || []) trappedMap.set(tr.id, tr);
+
       if (!active || !coop) {
         applyRun({
-          seed: m.seed, full: m.full, isCoop: true, isHard: m.hard,
-          initCh: m.ch, initFound: m.found || [], initSecrets: m.secrets || [],
-          initInv: m.inv || [], initEnc: m.enc || 0, initStart: m.startAt || Date.now(),
+          full: m.full,
+          isCoop: true,
+          isHard: !!m.hard,
+          initAct: m.act || 1,
+          initDone: m.done || [],
+          initEnc: m.enc || 0,
+          initStuns: m.stuns || 0,
+          initRescues: m.rescues || 0,
+          initStart: m.startAt || Date.now(),
+          initEscapeEnds: m.escapeEndsAt || 0,
           initMembers: members,
         });
-      } else {
-        if (m.found) for (const x of m.found) found.add(x);
-        if (m.secrets) for (const x of m.secrets) secrets.add(x);
-        if (m.inv) { inv.length = 0; for (const x of m.inv) inv.push(x); }
-        if (typeof m.enc === 'number') encounters = m.enc;
-        trappedMap.clear();
-        if (Array.isArray(m.trapped)) for (const t of m.trapped) trappedMap.set(t.id, t);
-        if (!trappedMap.has(me.id)) trappedUntil = 0;
-        if (m.ev === 'clue' && m.by && m.by !== me.prof?.name) {
-          c.audio.play('paper', { gain: 0.65 });
-          horror()?.subtitle('협동 무전', `${m.by} 사원이 단서를 확보했습니다. 사건 수첩에 기록됨.`, 3600);
-          stand();
-        } else if (m.ev === 'secret' && m.by && m.by !== me.prof?.name) {
-          c.audio.play('horror_bell', { gain: 0.6 });
-          horror()?.subtitle('협동 무전', `${m.by} 사원이 [봉인된 비밀 일기]를 발견했습니다! (${secrets.size}/4)`, 4200);
-          stand();
-        } else if (m.ev === 'solve' && m.ch > ch) {
-          const alert = m.ch >= 7 ? 0.8 : m.ch >= 5 ? 0.48 : m.ch >= 3 ? 0.2 : 0;
-          onChapterUp(m.ch, null, `CH.${m.ch} 단계가 열렸습니다!`, alert, m.by);
-        } else if (m.ev === 'trap') {
-          if (m.victim === me.id) {
-            trappedUntil = m.until || (Date.now() + 14_000);
-          } else {
-            c.audio.play('horror_alarm', { gain: 0.65 });
-            horror()?.subtitle('🚨 긴급 구조 요청', `${m.by} 사원이 ${FLOOR_NAME[m.floor] || m.floor}에서 어둠에 붙잡혔습니다! 다가가 손전등으로 비춰 구하세요!`, 5500);
-          }
-        } else if (m.ev === 'rescue') {
-          if (m.victim === me.id) {
-            trappedUntil = 0;
-            horror()?.calm(40);
-            horror()?.charge(30);
-            c.audio.play('horror_unlock', { gain: 0.9 });
-            horror()?.subtitle('🔦 구조됨!', `${m.by} 사원의 손전등 불빛이 어둠을 흩어 구출해 주었습니다!`, 4600);
-          } else {
-            c.audio.play('horror_unlock', { gain: 0.7 });
-            horror()?.subtitle('🔦 협동 구조 성공', `${m.by} 사원이 ${m.victimName} 사원을 구출했습니다!`, 4200);
-          }
-          if (m.by === me.prof?.name) c.G.fired?.('horror:step');
-        } else if (m.ev === 'lever') {
-          horror()?.charge(25);
-          horror()?.calm(20);
-          c.audio.play('switch', { gain: 0.75 });
-          horror()?.subtitle('⚡ 협동 비상 전력', `${m.by} 사원이 비상 레버를 당겨 팀 전원 손전등 배터리를 +25% 충전했습니다!`, 4200);
-        } else if (m.ev === 'enc' && m.by !== me.prof?.name) {
-          horror()?.subtitle('협동 경보', `${m.by} 사원이 ${FLOOR_NAME[m.floor] || m.floor}에서 잔류자와 조우했습니다!`, 4200);
-          c.audio.play('horror_stinger', { gain: 0.55 });
-        } else if (m.ev === 'ping' && m.by !== me.prof?.name) {
-          c.audio.play('horror_static', { gain: 0.45 });
-          horror()?.subtitle('📡 무전기', `${m.by}: "${FLOOR_NAME[m.floor] || m.floor} ${m.room || ''}에 있다. 합류해!"`, 4600);
-        } else if (m.ev === 'join' && m.by !== me.prof?.name) {
-          horror()?.subtitle('협동 합류', `${m.by} 사원이 심야 사옥 탈출에 합류했습니다.`, 3400);
+        return;
+      }
+
+      if (Array.isArray(m.done)) {
+        for (const id of m.done) done.add(id);
+      }
+      if (m.escapeEndsAt) escapeEndsAt = m.escapeEndsAt;
+      if (typeof m.enc === 'number') encounters = m.enc;
+      if (typeof m.stuns === 'number') stuns = m.stuns;
+      if (typeof m.rescues === 'number') rescues = m.rescues;
+
+      if (m.ev === 'act' && m.act > act) {
+        advanceAct(m.act, m.by);
+      } else if (m.ev === 'node') {
+        stand();
+        updateStatus();
+        if (m.by && m.by !== me.prof?.name) c.toast(`🤝 ${m.by} 님이 목표를 완료했어요! (${actProgressText()})`, 2600);
+      } else if (m.ev === 'stun') {
+        banishT = Math.max(banishT, 6);
+        clearStalker();
+        if (m.by !== me.prof?.name) c.toast(`⚡ ${m.by} 님이 섬광으로 귀신을 기절시켰어요!`, 2600);
+      } else if (m.ev === 'trap') {
+        if (m.victim !== me.id) {
+          c.audio.play('horror_alarm', { gain: 0.72 });
+          c.toast(`🆘 ${m.by} 님이 ${FLOOR_NAME[m.floor] || m.floor}에서 잡혔어요! 손전등으로 구출하세요!`, 5000);
         }
+      } else if (m.ev === 'rescue') {
+        if (m.victim === me.id) {
+          trappedUntil = 0;
+          horror()?.calm(26);
+          horror()?.subtitle('구출 성공!', `${m.by} 사원의 손전등 빛이 어둠을 찢고 당신을 구해 냈다!`, 3600);
+        } else {
+          c.toast(`🔦 ${m.by} 님이 ${m.victimName || '동료'} 님을 구출했어요!`, 3200);
+        }
+      } else if (m.ev === 'join' || m.ev === 'left') {
         updateStatus();
       }
-    } else if (m.ev === 'start' && m.by !== me.prof?.name) {
-      c.toast(`🕯️ ${m.by} 사원이 공포 협동 방탈출을 시작했어요! (B → 심야 사옥 탈출에서 합류)`, 5200);
     }
   }
 
-  function recordClue(node) {
-    if (node.secret) {
-      if (!secrets.has(node.id)) {
-        secrets.add(node.id);
-        c.audio.play('horror_bell', { gain: 0.65 });
-        horror()?.calm(14);
-        if (coop && !net.solo) net.send({ t: 'esc', k: 'clue', id: node.id });
-      }
-    } else if (!found.has(node.id)) {
-      found.add(node.id);
-      if (coop && !net.solo) net.send({ t: 'esc', k: 'clue', id: node.id });
-    }
-    stand();
-  }
-
-  function solveChapter(expectedCh, reward, msg, alert) {
-    if (coop && !net.solo) {
-      net.send({ t: 'esc', k: 'solve', ch: expectedCh, items: reward ? [reward] : [] });
-    } else {
-      onChapterUp(expectedCh + 1, reward, msg, alert);
-    }
-  }
-
-  function inspectNode(node) {
-    if (!active || !scen) return;
-    c.audio.play(node.puzzle ? 'ui_click' : node.kind === 'tape' ? 'horror_static' : node.kind === 'fuse' ? 'switch' : 'paper', { gain: 0.8 });
-
-    if (node.battery) {
-      batsUsed.add(node.id);
-      horror()?.charge(55);
-      c.audio.play('horror_unlock', { gain: 0.65 });
-      horror()?.subtitle('보급품 회수', '비상용 전술 배터리 팩을 교체했다. (손전등 배터리 +55%)', 3400);
-      stand();
-      return;
-    }
-
-    if (!node.puzzle) {
-      const first = node.secret ? !secrets.has(node.id) : !found.has(node.id);
-      recordClue(node);
-      updateStatus();
-      if (node.say) horror()?.subtitle(node.say[0], node.say[1], 5200);
-      else horror()?.subtitle(node.title, node.text, 5200);
-      if (first) c.toast(`🔎 ${node.title} 확보 · ${codeHint()}`, 4200);
-      if (first && node.scare) {
-        setTimeout(() => {
-          if (!active) return;
-          if (Math.random() < 0.55) horror()?.jumpscare(node.kind === 'tape' ? 'static' : 'hands', { dur: 0.58 });
-          else horror()?.scare('…누군가 바로 등 뒤에서 숨을 쉬고 있다…', { speaker: '???', blackout: 0.45, red: true, ms: 4200 });
-          if (hard && !stalker && Math.random() < 0.55) spawnStalker();
-        }, 700);
-      }
-      return;
-    }
-
-    const missing = (node.need || []).filter((id) => !found.has(id));
-    if (node.puzzle === 'ending') return openEndingChoice();
-    if (node.puzzle === 'keypad1' || node.puzzle === 'keypad2' || node.puzzle === 'keypad4' || node.puzzle === 'keypad6') return openKeypad(node, missing);
-    if (node.puzzle === 'fuses1' || node.puzzle === 'fuses2') return openFuses(node, missing);
-    if (node.puzzle === 'breakers') return openBreakers(node, missing);
-  }
-
-  function openKeypad(node, missing) {
-    let val = '';
-    const maxLen = node.code.length;
-    const render = () => {
-      if (!pane) return;
-      pane.set(
-        h('span', { className: 'hrBadge', textContent: `CHAPTER 0${node.ch} · 보안 단말기` }),
-        h('div', { className: 'hrCard' },
-          h('b', { textContent: codeHint(node.ch) }),
-          h('small', { textContent: missing.length ? `붉은 불빛이 깜빡이는 단서 ${missing.length}곳을 먼저 찾으세요.` : '확보한 코드를 입력하세요.' }),
-        ),
-        h('div', { className: 'hrScreen', textContent: val.padEnd(maxLen, '·') }),
-        h('div', { className: 'hrPad' },
-          ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', '확인'].map((k) => h('button', {
-            type: 'button',
-            className: k === '확인' ? 'go' : '',
-            onclick: () => {
-              c.audio.play('ui_click', { gain: 0.7 });
-              if (k === '지움') { val = val.slice(0, -1); render(); return; }
-              if (k === '확인') {
-                if (val === node.code) {
-                  const alert = node.ch >= 6 ? 0.72 : node.ch >= 4 ? 0.42 : 0.16;
-                  solveChapter(node.ch, node.reward, `${node.title} 해제 완료!`, alert);
-                } else {
-                  c.audio.play('horror_alarm', { gain: 0.6 });
-                  horror()?.flash(true, 340);
-                  horror()?.addTrauma(0.45);
-                  horror()?.subtitle('경고', '암호 불일치! 경보음이 어둠 속으로 울려 퍼졌다…', 3400);
-                  val = '';
-                  render();
-                }
-                return;
-              }
-              if (val.length < maxLen) { val += k; render(); }
-            },
-          }, k)),
-        ),
-      );
-    };
-    pane = c.pane({ key: 'escape', title: node.title, cls: 'plHorror', body: [], onClose: () => { pane = null; } });
-    render();
-  }
-
-  function openFuses(node, missing) {
-    let seq = [];
-    const render = () => {
-      if (!pane) return;
-      pane.set(
-        h('span', { className: 'hrBadge', textContent: `CHAPTER 0${node.ch} · 3색 퓨즈 회로` }),
-        h('div', { className: 'hrCard' },
-          h('b', { textContent: codeHint(node.ch) }),
-          h('small', { textContent: missing.length ? `먼저 붉은 불빛이 있는 부품/단서를 찾으세요. (${missing.length}개 남음)` : '확보한 순서대로 투입하세요.' }),
-        ),
-        h('div', { className: 'hrFuseSeq' },
-          ...[0, 1, 2].map((i) => h('div', { className: `hrSlot ${seq[i] || ''}`, textContent: seq[i] ? seq[i].toUpperCase() : String(i + 1) })),
-        ),
-        h('div', { className: 'hrFuses' },
-          ...[['r', '적색 (R)'], ['b', '청색 (B)'], ['y', '황색 (Y)']].map(([k, name]) => h('button', {
-            type: 'button',
-            className: k,
-            disabled: seq.includes(k) || (node.ch === 7 && missing.length > 0),
-            onclick: () => {
-              c.audio.play('switch', { gain: 0.9 });
-              seq.push(k);
-              if (seq.length === 3) {
-                if (seq.join('') === node.seq.join('')) {
-                  solveChapter(node.ch, node.reward, `${node.title} 복구 완료!`, node.ch === 7 ? 0.85 : 0.3);
-                  return;
-                }
-                c.audio.play('horror_flicker', { gain: 0.95 });
-                horror()?.flicker(1.1);
-                horror()?.jumpscare('static', { dur: 0.52 });
-                horror()?.subtitle('과전류', '회로 순서가 틀렸다! 스파크와 함께 암전이 덮친다…', 3600);
-                seq = [];
-              }
-              render();
-            },
-          }, name)),
-        ),
-        h('div', { className: 'plBtns' }, h('button', { type: 'button', onclick: () => { seq = []; render(); } }, '순서 초기화')),
-      );
-    };
-    pane = c.pane({ key: 'escape', title: node.title, cls: 'plHorror', body: [], onClose: () => { pane = null; } });
-    render();
-  }
-
-  function openBreakers(node, missing) {
-    const on = [false, false, false, false];
-    const render = () => {
-      if (!pane) return;
-      const sum = node.vals.reduce((acc, v, i) => acc + (on[i] ? v : 0), 0);
-      const ok = sum === node.target;
-      pane.set(
-        h('span', { className: 'hrBadge', textContent: 'CHAPTER 05 · 비상 송신기 배전함' }),
-        h('div', { className: 'hrCard' },
-          h('p', { textContent: node.hint }),
-          missing.length ? h('small', { textContent: '점검표를 먼저 확인하면 목표 전압을 알 수 있습니다.' }) : h('small', { textContent: `목표 전압: ${node.target}V` }),
-        ),
-        h('div', { className: `hrVolt ${ok ? 'ok' : ''}` },
-          h('span', { textContent: '현재 출력 전압' }),
-          h('b', { textContent: `${sum} V` }),
-        ),
-        h('div', { className: 'hrBreakers' },
-          ...node.vals.map((v, i) => h('button', {
-            type: 'button',
-            className: on[i] ? 'on' : '',
-            onclick: () => {
-              on[i] = !on[i];
-              c.audio.play('switch', { gain: 0.9 });
-              render();
-            },
-          }, h('b', { textContent: `${v}V` }), h('small', { textContent: on[i] ? 'ON' : 'OFF' }))),
-        ),
-        h('div', { className: 'plBtns' },
-          h('button', {
-            type: 'button',
-            className: 'main',
-            onclick: () => {
-              if (sum === node.target) {
-                solveChapter(5, node.reward, '지하 2층(B2) 봉쇄 해제 완료!', 0.62);
-              } else {
-                c.audio.play('horror_alarm', { gain: 0.65 });
-                horror()?.flash(true, 320);
-                horror()?.subtitle('전압 불일치', `현재 ${sum}V — 정확한 목표 전압을 맞춰야 지하 봉쇄가 풀린다.`, 3200);
-              }
-            },
-          }, '지하 봉쇄 해제 신호 송신'),
-        ),
-      );
-    };
-    pane = c.pane({ key: 'escape', title: node.title, cls: 'plHorror', body: [], onClose: () => { pane = null; } });
-    render();
-  }
-
-  function openEndingChoice() {
-    const canTrue = secrets.size >= 4;
-    const pick = (ending) => {
-      if (coop && !net.solo) net.send({ t: 'esc', k: 'finish', ending });
-      else finishRun(ending);
-    };
-    pane = c.pane({
-      key: 'escape',
-      title: 'FINAL · ERR-0404 최종 콘솔',
-      cls: 'plHorror',
-      body: [
-        h('span', { className: 'hrBadge', textContent: 'CHAPTER 08 · 마지막 선택' }),
-        h('div', { className: 'hrScript' },
-          h('p', {}, h('em', { textContent: '[이서연]' }), '"여기까지 내려와 줬구나… 내 기록이 지워진 날부터 시간은 계속 04:04에 멈춰 있었어."'),
-          h('p', {}, h('em', { textContent: '[단말기]' }), `발견한 비밀 일기: ${secrets.size}/4장 · 잔류자 조우: ${encounters}회`),
-        ),
-        h('div', { className: 'hrChoice' },
-          canTrue ? h('button', { type: 'button', className: 'true', onclick: () => pick('true') },
-            h('b', { textContent: '★ [TRUE] 이서연의 기록·비밀 일기 4장 전면 복원 & 공표' }),
-            h('small', { textContent: '지워진 야근자의 이름을 되찾아 주고 사옥의 저주를 완전히 끝낸다.' }),
-          ) : h('button', { type: 'button', disabled: true },
-            h('b', { textContent: `🔒 [TRUE 잠김] 봉인된 비밀 일기 ${secrets.size}/4장 수집 필요` }),
-            h('small', { textContent: '1F·2F·RF·B2에 숨겨진 비밀 일기 4장을 모두 찾으면 진엔딩이 열립니다.' }),
-          ),
-          h('button', { type: 'button', onclick: () => pick('normal') },
-            h('b', { textContent: '[NORMAL] ERR-0404 정상 퇴근 승인 후 지상 복귀' }),
-            h('small', { textContent: '이서연의 마지막 퇴근 도장을 찍고 봉쇄를 해제해 지상으로 올라간다.' }),
-          ),
-          h('button', { type: 'button', onclick: () => pick('sac') },
-            h('b', { textContent: '[SACRIFICE] 안쪽에서 수동 레버를 잡아 동료들을 먼저 대피시킨다' }),
-            h('small', { textContent: '지하 2층에 남아 이서연의 마지막 밤을 지켜 준다.' }),
-          ),
-          h('button', { type: 'button', className: 'dark', onclick: () => pick('bad') },
-            h('b', { textContent: '[DARK] 기록을 덮어쓰고 강제 비상 탈출' }),
-            h('small', { textContent: '진실을 외면한 채 혼자서라도 문을 뜯고 도망친다…' }),
-          ),
-        ),
-      ],
-      onClose: () => { pane = null; },
+  /* ── 시작 메뉴 / 상황판 / 결과 창 (짧고 직관적!) ── */
+  function brightControl() {
+    const H = horror();
+    const cur = H?.brightness ?? 1;
+    const out = h('output', { textContent: `${Math.round(cur * 100)}%` });
+    const inp = h('input', {
+      type: 'range', min: '0.5', max: '2', step: '0.05', value: String(cur),
+      oninput: () => { const v = +inp.value; H?.setBrightness(v); out.textContent = `${Math.round(v * 100)}%`; },
     });
+    return h('label', { className: 'hrBright' }, h('span', { textContent: '☀ 화면 밝기' }), inp, out);
   }
 
   function openDossier() {
+    pane?.close(true);
     const H = horror();
-    const brightControl = () => {
-      const cur = H?.brightness ?? c.G.settings?.horrorBright ?? 1;
-      const out = h('output', { textContent: `${Math.round(cur * 100)}%` });
-      const inp = h('input', {
-        type: 'range',
-        min: '0.5',
-        max: '2',
-        step: '0.05',
-        value: String(cur),
-        'aria-label': '공포 화면 밝기',
-        oninput: () => { const v = +inp.value; out.textContent = `${Math.round(v * 100)}%`; c.G.setSetting('horrorBright', v); },
-      });
-      return h('label', { className: 'hrBright' }, h('span', { textContent: '☀ 공포 밝기' }), inp, out);
-    };
+
     if (!active) {
       const themeOn = !!H?.themeOn;
+      const sm = H?.scareMode || 'full';
       pane = c.pane({
         key: 'escape',
-        title: '04:04 — 말소된 야근자',
+        title: '04:04 심야 탈출',
         cls: 'plHorror',
         body: [
-          h('span', { className: 'hrBadge', textContent: '8-CHAPTER K-HORROR + DEDICATED B2 MAP' }),
-          !net.solo && coopLive?.live ? h('div', { className: 'hrCard coop' },
-            h('b', { textContent: `🟢 협동 방탈출 진행 중 (${coopLive.n}명 · CH.${coopLive.ch}/8)` }),
-            h('p', { textContent: `참가 사원: ${(coopLive.members || []).map((m) => m.name).join(', ') || '사원들'}` }),
-            h('div', { className: 'plBtns' }, h('button', { type: 'button', className: 'main', onclick: joinCoop }, '협동 파티 합류')),
-          ) : '',
           h('div', { className: 'hrCard goal' },
-            h('b', { textContent: '《04:04 — 말소된 야근자》' }),
-            h('p', { textContent: '정전된 사옥에서 붉은 불빛과 소리를 따라 말소된 야근자의 흔적을 추적하고, 봉쇄된 지하 2층(B2)에서 탈출하세요.' }),
-            h('div', { className: 'hrMode' },
-              h('button', { type: 'button', className: !wantHard ? 'on' : '', onclick: () => { wantHard = false; openDossier(); } }, '보통'),
-              h('button', { type: 'button', className: wantHard ? 'on' : '', onclick: () => { wantHard = true; openDossier(); } }, '하드코어'),
-            ),
+            h('b', { textContent: '4막 액션·생존 공포 탈출' }),
+            h('p', { textContent: '① 1F 차단기 타이밍 복구 → ② 붉은 시선 숨참기 & 열쇠 → ③ B2 퓨즈 & 섬광 반격 → ④ 45초 사이렌 탈출!' }),
+            h('small', { textContent: '🧭 상단 나침반 자동 안내 · ⚡ [X] 섬광 기절 · 🫁 [Z] 숨참기' }),
           ),
+          !net.solo && coopLive?.live ? h('div', { className: 'hrCard coop' },
+            h('span', { className: 'hrBadge coop', textContent: `🟢 협동 진행 중 · ${coopLive.n}명 · ACT ${coopLive.act}/4` }),
+            h('div', { className: 'plBtns' },
+              h('button', { type: 'button', className: 'main', onclick: joinCoop }, '협동 합류하기'),
+            ),
+          ) : '',
+          h('div', { className: 'hrMode' },
+            h('button', { type: 'button', className: !wantHard ? 'on' : '', onclick: () => { wantHard = false; openDossier(); } }, '표준 모드'),
+            h('button', { type: 'button', className: wantHard ? 'on' : '', onclick: () => { wantHard = true; openDossier(); } }, '하드코어'),
+          ),
+          h('div', { className: 'hrMode three' },
+            h('button', { type: 'button', className: sm === 'full' ? 'on' : '', onclick: () => { H?.setScareMode('full'); openDossier(); } }, '깜놀 최대'),
+            h('button', { type: 'button', className: sm === 'mild' ? 'on' : '', onclick: () => { H?.setScareMode('mild'); openDossier(); } }, '약하게'),
+            h('button', { type: 'button', className: sm === 'off' ? 'on' : '', onclick: () => { H?.setScareMode('off'); openDossier(); } }, '깜놀 끄기'),
+          ),
+          brightControl(),
           h('div', { className: 'plBtns' },
-            !net.solo ? h('button', { type: 'button', className: 'main', onclick: startCoop }, '동료와 협동 시작') : '',
-            h('button', { type: 'button', className: net.solo ? 'main' : '', onclick: startSolo }, '혼자 시작'),
-            h('button', { type: 'button', onclick: () => { pane?.close(); playIntro(); } }, '인트로 보기'),
+            h('button', { type: 'button', className: 'main', onclick: startSolo }, '혼자 시작'),
+            !net.solo ? h('button', { type: 'button', onclick: startCoop }, '동료와 협동 시작') : '',
           ),
-          h('div', { className: 'hrCard' },
-            h('b', { textContent: 'B2 공포 맵 · 환경 설정' }),
-            h('div', { className: 'plBtns' },
-              h('button', {
-                type: 'button',
-                className: 'hrMapBtn',
-                onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); },
-              }, me.f === 'B2' ? 'B2 중앙으로 이동' : '🚪 B2 폐쇄 지하동 바로 입장'),
-            ),
-            h('div', { className: 'hrMode three' },
-              ...[['full', '점프스케어 강함'], ['mild', '약하게'], ['off', '끄기']].map(([m, n]) => h('button', {
-                type: 'button',
-                className: (H?.scareMode || 'full') === m ? 'on' : '',
-                onclick: () => { H?.setScareMode(m); openDossier(); },
-              }, n)),
-            ),
-            brightControl(),
-            h('div', { className: 'plBtns' },
-              h('button', {
-                type: 'button',
-                onclick: () => {
-                  c.G.setSetting('theme', themeOn ? 'auto' : 'horror');
-                  c.toast(themeOn ? '공포 테마를 끄고 일반 조명으로 돌아왔어요.' : '공포 테마를 켰어요. F 키로 손전등을 끄고 켤 수 있어요.', 3600);
-                  openDossier();
-                },
-              }, themeOn ? '공포 분위기 끄기' : '공포 분위기만 켜기'),
-              h('button', {
-                type: 'button',
-                onclick: () => {
-                  const types = ['face', 'mirror', 'hands', 'static'];
-                  const pick = types[(Math.random() * types.length) | 0];
-                  if (!H?.active) { c.G.setSetting('theme', 'horror'); }
-                  setTimeout(() => H?.jumpscare(pick, { force: true, dur: 0.72 }), 80);
-                },
-              }, '점프스케어 테스트'),
-            ),
+          h('div', { className: 'hrMiniBtns' },
+            h('button', { type: 'button', onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); } }, '🚪 B2 맵 구경'),
+            h('button', {
+              type: 'button',
+              onclick: () => {
+                c.G.setSetting('theme', themeOn ? 'auto' : 'horror');
+                openDossier();
+              },
+            }, themeOn ? '공포 분위기 끄기' : '공포 분위기만 켜기'),
           ),
         ].filter(Boolean),
         onClose: () => { pane = null; },
@@ -1223,21 +1155,20 @@ export function createEscape(c) {
       return;
     }
 
-    const g = scen.goals[ch];
+    const a = world.acts[act];
     pane = c.pane({
       key: 'escape',
-      title: `상황판 · ${g.tag}`,
+      title: `상황판 · ${a.tag}`,
       cls: 'plHorror',
       body: [
         coop ? h('div', { className: 'hrParty' }, ...members.map((m) => h('span', { textContent: m.name }))) : '',
         h('div', { className: 'hrCard goal' },
-          h('b', { textContent: g.title }),
-          h('p', { textContent: g.goal }),
-          h('div', { className: 'hrCodeChip', textContent: codeHint() || '붉은 불빛이 깜빡이는 곳을 조사하세요' }),
-          h('small', { textContent: `${FLOOR_NAME[g.floor]} · 비밀 일기 ${secrets.size}/4 · 손전등 F` }),
+          h('b', { textContent: `${a.title} (${actProgressText()})` }),
+          h('p', { textContent: a.goal }),
+          h('small', { textContent: '⚡ [X] 섬광 기절 · 🫁 [Z] 숨참기 · 🔦 [F] 손전등' }),
         ),
-        ch >= 6 && me.f !== 'B2' ? h('div', { className: 'plBtns' },
-          h('button', { type: 'button', className: 'hrMapBtn', onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); } }, '🚪 B2 폐쇄 지하동으로 내려가기'),
+        act >= 3 && me.f !== 'B2' ? h('div', { className: 'plBtns' },
+          h('button', { type: 'button', className: 'hrMapBtn', onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); } }, '🚪 B2 폐쇄 지하동 바로 진입'),
         ) : '',
         brightControl(),
         h('div', { className: 'hrMiniBtns' },
@@ -1251,31 +1182,25 @@ export function createEscape(c) {
 
   function openEnding() {
     if (!cleared) return;
-    const META = {
-      true: ['true', 'TRUE ENDING · 지워진 이름의 복원', '비밀 일기 4장과 말소된 인사 기록이 모두 복원되며 이서연(ERR-0404)이 8년 만에 안식을 찾았습니다. 특별 칭호 [진실의 기록자]를 획득했습니다!'],
-      sac: ['true', 'SACRIFICE ENDING · 봉쇄의 계승자', '지하 2층에 남아 수동 레버를 붙든 덕분에 동료들은 모두 무사히 사옥을 빠져나갔습니다. 어둠 속에서 이서연의 미소가 희미하게 번진다.'],
-      normal: ['normal', 'NORMAL ENDING · 04:04 퇴근 완료', 'ERR-0404의 퇴근 도장이 찍히며 사옥 봉쇄가 풀렸습니다. (비밀 일기 4장을 모두 모으면 진엔딩이 열립니다)'],
-      bad: ['bad', 'DARK ENDING · 남겨진 자의 자리', '진실을 외면한 채 빠져나왔지만, 손에 들린 내 사원증 번호가 어느새 ERR-0404로 덮어쓰여 있었다…'],
-    };
-    const [cls, title, desc] = META[cleared.ending] || META.normal;
+    pane?.close(true);
     pane = c.pane({
       key: 'escape',
-      title: '사건 보고서 · ERR-0404',
+      title: cleared.win ? '탈출 성공!' : '탈출 실패',
       cls: 'plHorror',
       body: [
-        h('div', { className: `hrRank ${cls}` },
+        h('div', { className: `hrRank ${cleared.win ? 'true' : 'bad'}` },
           h('em', { textContent: cleared.rank }),
-          h('b', { textContent: title }),
-          h('p', { textContent: desc }),
+          h('b', { textContent: cleared.win ? '04:04 심야 대탈출 성공!' : '비상 철문이 닫혀 버렸다…' }),
+          h('p', { textContent: cleared.win ? `살아서 B2 비상 탈출구를 통과했습니다! (+${cleared.pts}P 지급)` : '제한 시간 안에 탈출구에 닿지 못했습니다. 다시 도전해 보세요!' }),
         ),
         cleared.members?.length > 1 ? h('div', { className: 'hrParty' }, ...cleared.members.map((m) => h('span', { textContent: m.name }))) : '',
         h('div', { className: 'hrStats' },
-          h('div', {}, h('span', { textContent: '클리어 시간' }), h('b', { textContent: fmtTime(cleared.elapsed) })),
-          h('div', {}, h('span', { textContent: '기록 / 일기' }), h('b', { textContent: `${cleared.clues}/13 · ${cleared.secrets}/4` })),
-          h('div', {}, h('span', { textContent: '잔류자 조우' }), h('b', { textContent: `${cleared.encounters}회` })),
+          h('div', {}, h('span', { textContent: '소요 시간' }), h('b', { textContent: fmtTime(cleared.elapsed) })),
+          h('div', {}, h('span', { textContent: '섬광 반격' }), h('b', { textContent: `${cleared.stuns}회` })),
+          h('div', {}, h('span', { textContent: '귀신 조우' }), h('b', { textContent: `${cleared.encounters}회` })),
         ),
         h('div', { className: 'plBtns' },
-          h('button', { type: 'button', className: 'main', onclick: openDossier }, '다시 도전하기'),
+          h('button', { type: 'button', className: 'main', onclick: startSolo }, '바로 다시 도전'),
           h('button', { type: 'button', onclick: () => { pane?.close(); if (c.G.settings?.theme === 'horror' || horror()?.active) c.G.setSetting('theme', 'auto'); } }, '일상으로 돌아가기'),
         ),
       ].filter(Boolean),
@@ -1283,83 +1208,15 @@ export function createEscape(c) {
     });
   }
 
-  /* ── 거울 이상 현상 & 잔류자 AI ── */
   function checkMirror() {
     const curFl = c.fl();
     if (!active || !curFl || mirrorsDone.has(curFl.f)) return;
     const mp = MIRRORS[curFl.f];
     if (!mp) return;
     const mx = curFl.X(mp[0]), mz = curFl.Z(mp[1]);
-    if (Math.hypot(mx - me.pos.x, mz - me.pos.z) < 2.5) {
+    if (Math.hypot(mx - me.pos.x, mz - me.pos.z) < 2.4) {
       mirrorsDone.add(curFl.f);
-      horror()?.scare('…거울 속 네 그림자가 반 박자 늦게 고개를 돌렸다…', { speaker: '거울 이상 현상', blackout: 0.45, red: false, ms: 4600, jump: 'mirror' });
-      horror()?.hallucinate('거울 뒤를 보지 마');
-    }
-  }
-
-  function updateStalker(dt) {
-    if (!active) return;
-    const canSpawn = (hard && ch >= 2) || ch >= 4 || me.f === 'B2';
-    if (!stalker) {
-      if (canSpawn && Math.random() < dt * (me.f === 'B2' ? 0.048 : hard ? 0.038 : 0.024)) spawnStalker();
-      return;
-    }
-    if (stalker.floor !== me.f) { clearStalker(); return; }
-    if (stalker.hitCd > 0) stalker.hitCd -= dt;
-
-    const H = horror();
-    const dx = me.pos.x - stalker.x, dz = me.pos.z - stalker.z;
-    const dist = Math.hypot(dx, dz) || 0.01;
-    const quiet = !H?.torch && !me.move;
-    const speed = quiet ? 0.48 : (hard || me.f === 'B2' ? 2.15 : 1.72) + (H?.torch ? 0.34 : 0);
-
-    if (quiet && dist > 3.2) {
-      stalker.hideT += dt;
-      if (stalker.hideT > 4.2) {
-        H?.subtitle('안도', '…젖은 발소리가 어둠 속으로 멀어졌다…', 3400);
-        H?.calm(12);
-        clearStalker();
-        return;
-      }
-    } else {
-      stalker.hideT = Math.max(0, stalker.hideT - dt * 2);
-      const nx = stalker.x + (dx / dist) * speed * dt;
-      const nz = stalker.z + (dz / dist) * speed * dt;
-      const [sx, sz] = c.space().snap(nx, nz);
-      stalker.x = sx; stalker.z = sz;
-      if ((stalker.stepT -= dt) <= 0) {
-        stalker.stepT = Math.max(0.26, 0.72 - Math.max(0, 1 - dist / 14) * 0.4);
-        c.audio.play('horror_stomp', { x: stalker.x, z: stalker.z, gain: Math.min(1, 0.25 + (1 - Math.min(1, dist / 16)) * 0.75) });
-      }
-    }
-
-    const base = Math.max(0, c.space()?.base(stalker.x, stalker.z) || 0);
-    const b = stalker.b;
-    const liveImg = getStalkerImage();
-    if (liveImg && b.img !== liveImg) b.image(liveImg, liveImg.height / 1.94);
-    b.t += dt;
-    b.u.uT.value = b.t;
-    b.u.uSway.value = Math.sin(b.t * 4.2) * 0.04;
-    b.u.tint.value.setRGB(...c.lightAt(stalker.x, stalker.z));
-    b.place(stalker.x, base, stalker.z, c.camera.position.x, c.camera.position.z);
-
-    const t = Math.max(0, Math.min(1, 1 - (dist - 1.4) / 13));
-    H?.setTension(t);
-
-    if (dist < 1.35 && stalker.hitCd <= 0) {
-      stalker.hitCd = 6;
-      if (coop && !net.solo && members.length >= 2) {
-        trappedUntil = Date.now() + 14_000;
-        net.send({ t: 'esc', k: 'trap', floor: me.f });
-        H?.scare('…붙잡았다… 동료가 빛을 비춰 주지 않으면 영원히 여기 남는 거야…', { speaker: '이서연 (어둠 속박 · 14초)', blackout: 0.85, red: true, ms: 5500, jump: 'hands' });
-        clearStalker();
-      } else {
-        encounters++;
-        if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-        H?.scare('…찾았다. 이제 나랑 같이 남는 거야…', { speaker: '이서연 (ERR-0404)', blackout: 1.0, red: true, ms: 5000, jump: 'face' });
-        H?.hallucinate('뒤돌아보지 마');
-        clearStalker();
-      }
+      horror()?.scare('…거울 속 그림자가 반 박자 늦게 고개를 돌렸다…', { speaker: '거울 이상 현상', blackout: 0.38, red: false, ms: 3400, jump: 'mirror' });
     }
   }
 
@@ -1369,11 +1226,11 @@ export function createEscape(c) {
     items: [{
       id: 'escape',
       icon: 'horror',
-      n: '04:04 — 말소된 야근자',
+      n: '04:04 심야 탈출',
       d: () => {
-        if (active) return `진행 중 · CH.${ch}/8${coop ? ` (협동 ${members.length}명)` : ''}`;
-        if (!net.solo && coopLive?.live) return `🟢 협동 진행 중 (${coopLive.n}명 · CH.${coopLive.ch}/8)`;
-        return horror()?.themeOn ? '공포 모드 ON · 8챕터 스토리 & B2 전용 맵' : '8챕터 공포 방탈출 · B2 폐쇄 지하동';
+        if (active) return `진행 중 · ACT ${act}/4 (${actProgressText()})${coop ? ` · ${members.length}인` : ''}`;
+        if (!net.solo && coopLive?.live) return `🟢 협동 진행 중 (${coopLive.n}명 · ACT ${coopLive.act}/4)`;
+        return '4막 액션 공포 탈출 · 나침반·타이밍·숨참기·섬광';
       },
       solo: true,
       alone: true,
@@ -1395,7 +1252,7 @@ export function createEscape(c) {
           put(ally.pos.x, ally.pos.z, 4.5, {
             id: `esc_rescue_${vid}`,
             y: ally.pos.y + 1.15,
-            label: horror()?.torch ? `🔦 ${info.name} 사원 손전등으로 구출하기` : `🔦 손전등 켜고 ${info.name} 사원 구출하기`,
+            label: `🔦 ${info.name} 사원 구출하기`,
             run: () => {
               if (!horror()?.torch) horror()?.toggleTorch?.();
               net.send({ t: 'esc', k: 'rescue', to: vid });
@@ -1406,12 +1263,12 @@ export function createEscape(c) {
       }
       for (const e of props.values()) {
         if (Math.abs(e.y - me.pos.y) < 2.2) {
-          put(e.x, e.z, 2.0, {
+          put(e.x, e.z, e.node.type === 'exit' ? 2.6 : 2.1, {
             id: `esc_${e.node.id}`,
             y: e.y + (e.mesh.userData.height || 0.35),
             label: e.node.label,
             run: () => inspectNode(e.node),
-            w: -0.6,
+            w: -0.7,
           });
         }
       }
@@ -1419,45 +1276,87 @@ export function createEscape(c) {
     update(dt) {
       if (!active || !me.prof || !c.fl()) return;
       if (floor !== me.f) { stand(); updateStatus(); }
+
+      // 섬광 쿨타임 & 숨참기 게이지 갱신
+      if (stunCd > 0) stunCd = Math.max(0, stunCd - dt);
+      stunBtn.classList.toggle('cd', stunCd > 0);
+      stunLbl.textContent = stunCd > 0 ? `⚡ ${Math.ceil(stunCd)}s` : '⚡ 섬광';
+
+      if (holdingBreath && !breathExhausted) {
+        breath = Math.max(0, breath - dt * 15); // ~6.6초 유지
+        if (breath <= 0.1) {
+          breathExhausted = true;
+          setBreathHold(false);
+          c.audio.play('horror_breath', { gain: 0.85 });
+          c.toast('숨이 차올라 더는 참을 수 없어요!', 1600);
+        }
+      } else {
+        breath = Math.min(100, breath + dt * 20);
+        if (breathExhausted && breath >= 35) breathExhausted = false;
+      }
+      breathFill.style.width = `${breath.toFixed(0)}%`;
+      breathBtn.classList.toggle('tired', breathExhausted);
+      document.documentElement.classList.toggle('hrBreath', holdingBreath);
+
+      // ACT 4 사이렌 카운트다운 & 주기 알람
+      if (act === 4 && escapeEndsAt > 0) {
+        if ((sirenTick -= dt) <= 0) {
+          sirenTick = 3.2;
+          c.audio.play('horror_alarm', { gain: 0.52 });
+        }
+        if (Date.now() >= escapeEndsAt) {
+          if (coop && !net.solo) net.send({ t: 'esc', k: 'finish', win: false });
+          else finishRun(false);
+          return;
+        }
+      }
+
+      // 3D 소품 LED & 비콘 불빛 + 공간 음향 유도
       const t = performance.now() / 1000;
       let targetNear = 99;
       for (const e of props.values()) {
-        // 바닥·책상에 고정된 실물 3D 소품의 미세 LED 맥동만 갱신
         const leds = e.mesh.userData.leds;
         if (leds?.length) {
-          const w = 0.5 + 0.5 * Math.sin(t * 3.1 + e.x * 1.7);
+          const w = 0.5 + 0.5 * Math.sin(t * 3.4 + e.x * 1.7);
           for (const ld of leds) if ('emissiveIntensity' in ld.m) ld.m.emissiveIntensity = ld.base + ld.pulse * w;
         }
-        const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
-        if ((e.node.id === beaconNodeId || e.node.secret) && d < targetNear) targetNear = d;
+        if (e.node.type !== 'battery') {
+          const d = Math.hypot(e.x - me.pos.x, e.z - me.pos.z);
+          if (d < targetNear) targetNear = d;
+        }
       }
-      // 목표 지점의 붉은 비상등 깜빡임 & 방향성 공간 음향 유도 (공포 기운이 짙은 곳이 곧 다음 길!)
+
       if (beaconLight && beaconNodeId) {
         const tgt = props.get(beaconNodeId);
-        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.35 : 0.85 + 0.35 * Math.sin(t * 3.4);
-        beaconLight.intensity = 2.6 * flicker;
+        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.4 : 0.9 + 0.35 * Math.sin(t * 3.6);
+        beaconLight.intensity = (tgt?.node.type === 'exit' ? 4.4 : 2.9) * flicker;
         if (beaconPool) {
-          beaconPool.material.opacity = 0.16 + 0.24 * flicker;
-          const sc = 0.92 + 0.16 * Math.sin(t * 2.6);
+          beaconPool.material.opacity = 0.18 + 0.28 * flicker;
+          const sc = 0.9 + 0.18 * Math.sin(t * 3.0);
           beaconPool.scale.set(sc, sc, 1);
         }
         if (tgt && (cueT -= dt) <= 0) {
           const d = Math.hypot(tgt.x - me.pos.x, tgt.z - me.pos.z);
-          cueT = 4.6 + Math.random() * 2.4;
-          if (d > 3.2 && d < 24) {
-            const sfxName = tgt.node.kind === 'tape' || tgt.node.puzzle ? 'horror_static' : 'horror_bell';
-            c.audio.play(sfxName, { x: tgt.x, z: tgt.z, gain: Math.min(0.55, 0.16 + (1 - d / 24) * 0.4) });
+          cueT = 4.2 + Math.random() * 2.0;
+          if (d > 3 && d < 26) {
+            c.audio.play(tgt.node.type === 'exit' ? 'horror_bell' : 'horror_static', {
+              x: tgt.x, z: tgt.z, gain: Math.min(0.55, 0.18 + (1 - d / 26) * 0.38),
+            });
           }
         }
       }
+
       horror()?.setEmf(targetNear < 3.6 ? 4 : targetNear < 8.5 ? 3 : targetNear < 15 ? 2 : 1);
+
       if (trappedUntil > 0 && Date.now() >= trappedUntil) {
         trappedUntil = 0;
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'untrap' });
-        horror()?.scare('…시간이 다 됐다. 어둠이 네 발목을 할퀴고 지나갔다…', { speaker: '이서연', blackout: 0.7, red: true, ms: 3800, jump: 'face' });
+        horror()?.scare('어둠이 발목을 할퀴고 지나갔다…', { speaker: '속박 해제', blackout: 0.65, red: true, ms: 3200, jump: 'face' });
       }
-      if (leverCd > 0) leverCd = Math.max(0, leverCd - dt);
+
+      updateCompass();
+      updateGaze(dt);
       checkMirror();
       updateStalker(dt);
     },
@@ -1470,13 +1369,18 @@ export function createEscape(c) {
       else horror()?.setStory(false);
     },
     reset() {
+      timingCleanup?.();
       introEl?.remove();
       introEl = null;
       active = false;
       coop = false;
-      scen = null;
+      world = null;
+      gaze = null;
+      escapeEndsAt = 0;
+      setBreathHold(false);
       clearProps();
       clearStalker();
+      showHud(false);
       c.status('escape', null);
       horror()?.setStory(false);
       pane?.close(true);
