@@ -69,6 +69,7 @@ dialog .links button:hover{background:var(--wash);color:var(--ink)}
 
 /* 적고 고르는 것 */
 .field{display:grid;gap:6px;font-weight:700;font-size:14px}
+.field small{font-weight:500;font-size:12.5px;line-height:1.45;color:var(--soft)}
 .field input:not([type=radio]),.field select,.field textarea,.line input{border:1px solid var(--line);border-radius:var(--r);background:var(--paper);padding:10px 13px;font-size:16px;font-weight:600;width:100%;min-width:0;min-height:46px}
 .field textarea{font-weight:500;line-height:1.5;resize:vertical;min-height:104px}
 dialog :is(.field input:not([type=radio]),.field select,.field textarea,.line input){background-color:var(--wash)}

@@ -23,7 +23,7 @@ vec3 g(vec2 u) { vec4 c = texture2D(uT, u); vec3 l = pow(c.rgb, vec3(2.2)); retu
 void main() { gl_FragColor = vec4((g(vUv + uPx * vec2(-1., -1.)) + g(vUv + uPx * vec2(1., -1.)) + g(vUv + uPx * vec2(-1., 1.)) + g(vUv + uPx)) * .25, 1.); }`;
 const DOWN = 'varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = texture2D(uT, vUv).rgb * .5; for (int i = 0; i < 4; i++) c += texture2D(uT, vUv + uPx * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.)).rgb * .125; gl_FragColor = vec4(c, 1.); }';
 const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, vUv + uPx * vec2(float(x), float(y))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
-const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl; uniform vec2 uPx; uniform vec3 uK; uniform float uAsp; uniform vec3 uHor; uniform float uHbr;
+const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl, uD, uGi; uniform vec2 uPx, uNF; uniform vec3 uK, uHor, uVol, uSunPos, uVolCol, uFogCol, uGrade; uniform float uAsp, uHbr;
 void main() {
   vec2 dv = vUv - .5;
   float r2 = dot(dv, dv);
@@ -35,9 +35,62 @@ void main() {
     c.r = texture2D(uT, clamp(vUv + dir, 0., 1.)).r;
     c.b = texture2D(uT, clamp(vUv - dir, 0., 1.)).b;
   }
-  float o = texture2D(uAo, vUv).r; o = mix(1., o, uK.x * t.a); c *= mix(vec3(.2, .21, .25), vec3(1.), o); // 그늘은 까맣지 않고 조금 푸르다
-  vec3 b = texture2D(uBl, vUv).rgb * uK.y; c = 1. - (1. - c) * (1. - clamp(pow(b, vec3(.4545)), 0., 1.));
-  c = mix(c, c * c * (3. - 2. * c), uK.z * .34); float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1. + uK.z * .07); vec2 v = dv * vec2(min(uAsp, 1.6) / 1.6, 1.); c *= 1. - uK.z * .2 * smoothstep(.3, .95, length(v) * 1.25);
+  // 1) Ambient Occlusion (SSAO: 구석·틈새 잔음영)
+  float o = texture2D(uAo, vUv).r; o = mix(1., o, uK.x * t.a); c *= mix(vec3(.18, .20, .26), vec3(1.), o);
+  // 2) Screen-Space GI (간접광 색번짐 반사)
+  if (uVol.z > .001) {
+    vec3 gi = texture2D(uGi, vUv).rgb;
+    float lum0 = dot(c, vec3(.299, .587, .114));
+    c += gi * (1. - clamp(lum0, 0., 1.) * .72) * uVol.z * (1. - uHor.x * .85);
+  }
+  // 3) Bloom (빛 번짐)
+  vec3 b = texture2D(uBl, vUv).rgb * uK.y;
+  c = 1. - (1. - c) * (1. - clamp(pow(max(b, vec3(1e-6)), vec3(.4545)) - .0019, 0., 1.));
+  // 4) Volumetric Lighting (빛줄기 God Rays) + 대기 산란(Atmospheric Depth Scattering)
+  if ((uVol.x > .001 || uVol.y > .001) && uHor.x < .5) {
+    vec2 sunUv = clamp(uSunPos.xy, vec2(-.35), vec2(1.35));
+    float dither = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+    #if VOLTAPS > 0
+    if (uVol.x > .001) {
+      vec2 stepUv = (sunUv - vUv) * (.82 / float(VOLTAPS));
+      vec2 pUv = vUv + stepUv * dither;
+      vec3 rays = vec3(0.);
+      float decay = 1.;
+      for (int i = 0; i < VOLTAPS; i++) {
+        pUv += stepUv;
+        vec2 cUv = clamp(pUv, vec2(0.002), vec2(0.998));
+        vec3 s = texture2D(uBl, cUv).rgb;
+        float skyM = uNF.y > 0. ? smoothstep(.965, .999, texture2D(uD, cUv).r) * .28 : 0.;
+        rays += (s + vec3(skyM)) * decay;
+        decay *= .88;
+      }
+      rays /= float(VOLTAPS);
+      float sunDist = length((vUv - sunUv) * vec2(min(uAsp, 1.6) / 1.6, 1.));
+      float cone = mix(.48, 1.25, smoothstep(1.35, 0., sunDist)) * (.32 + .68 * uSunPos.z);
+      c += rays * uVolCol * uVol.x * cone * 1.35;
+    }
+    #endif
+    if (uVol.y > .001 && uNF.y > 0.) {
+      float zd = texture2D(uD, vUv).r;
+      float zLin = (uNF.x * uNF.y) / max(.001, uNF.y - zd * (uNF.y - uNF.x));
+      float scat = (1. - exp(-max(0., zLin - 3.5) * .014)) * step(zd, .9995);
+      float mie = pow(max(.0001, 1. - length((vUv - sunUv) * vec2(min(uAsp, 1.6) / 1.6, 1.)) * .85), 2.4) * uSunPos.z;
+      c = mix(c, uFogCol, clamp(scat * uVol.y * .48, 0., .34));
+      c += uVolCol * (scat * .48 + .07) * mie * uVol.y * .26;
+    }
+  }
+  // 5) Post-Processing: Filmic Tone Compression, Color Grading & Vignette
+  c = c / (1. + max(vec3(0.), c - vec3(.82)) * (.38 * uGrade.x));
+  c = mix(c, c * c * (3. - 2. * c), uGrade.x);
+  float l = dot(c, vec3(.299, .587, .114));
+  c = mix(vec3(l), c, 1. + uGrade.y);
+  // 필름 톤 분리: 하이라이트는 따뜻하게, 암부는 깊고 차분하게
+  if (uGrade.z > .001 && uHor.x < .5) {
+    vec3 splitTone = mix(vec3(.96, .98, 1.04), vec3(1.04, 1.01, .96), smoothstep(.18, .82, l));
+    c *= mix(vec3(1.), splitTone, uGrade.z);
+  }
+  vec2 v = dv * vec2(min(uAsp, 1.6) / 1.6, 1.);
+  c *= 1. - uK.z * .2 * smoothstep(.3, .95, length(v) * 1.25);
   if (uHor.x > .01) {
     float lum = dot(c, vec3(.299, .587, .114));
     // 실사 저조도 시네마 색보정: 차가운 암부 + 낮은 채도 + 붉은 피 색감만 유지 + 필름 암부 콘트라스트
@@ -54,20 +107,64 @@ void main() {
     cold *= 1. - (.36 + uHor.y * .18) * mix(1., .42, hLift) * smoothstep(.24, .92, length(v) * 1.32);
     c = mix(c, clamp(cold, 0., 1.), uHor.x);
   }
+  c = clamp(c, 0., 1.);
   c += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837)))) - .5) / 255.; gl_FragColor = vec4(c, 1.);
 }`;
+const _V3 = new THREE.Vector3(), _CD = new THREE.Vector3();
 export class Fx {
   constructor(r) {
-    this.r = r; this.on = false; this.ao = true; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.r = r; this.on = false; this.ao = true; this.vol = false; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this.quad = new THREE.Mesh(g); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad); this.eye = new THREE.Camera(); const mk = (f, u, d) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: Object.fromEntries(Object.entries({ uPx: new THREE.Vector2(), ...u }).map(([k, v]) => [k, { value: v }])), defines: d || {}, depthTest: false, depthWrite: false, toneMapped: false });
-    this.m = { ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }), blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }), pick: mk(PICK, { uT: null }), down: mk(DOWN, { uT: null }), up: mk(UP, { uT: null, uB: null, uK: 0.85 }), last: mk(LAST, { uT: null, uAo: null, uBl: null, uK: new THREE.Vector3(1, 0.7, 1), uAsp: 1, uHor: new THREE.Vector3(0, 0, 0), uHbr: 1 }) };
+    this.m = {
+      ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }),
+      blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }),
+      pick: mk(PICK, { uT: null }),
+      down: mk(DOWN, { uT: null }),
+      up: mk(UP, { uT: null, uB: null, uK: 0.85 }),
+      last: mk(LAST, {
+        uT: null, uAo: null, uBl: null, uD: null, uGi: null,
+        uNF: new THREE.Vector2(0.1, 0),
+        uK: new THREE.Vector3(1, 0.7, 1),
+        uAsp: 1,
+        uHor: new THREE.Vector3(0, 0, 0),
+        uHbr: 1,
+        uVol: new THREE.Vector3(0, 0, 0),
+        uSunPos: new THREE.Vector3(0.5, 0.78, 0.5),
+        uVolCol: new THREE.Vector3(1.0, 0.91, 0.76),
+        uFogCol: new THREE.Vector3(0.76, 0.83, 0.92),
+        uGrade: new THREE.Vector3(0.34, 0.08, 0.06),
+      }, { VOLTAPS: 0 }),
+    };
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true;
+    this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
   }
   setTaps(n) { if (this.m.ao.defines.TAPS === n) return; this.m.ao.defines.TAPS = n; this.m.ao.needsUpdate = true; }
+  setVolTaps(n) { if (this.m.last.defines.VOLTAPS === n) return; this.m.last.defines.VOLTAPS = n; this.m.last.needsUpdate = true; }
+  setParams({ ao = 0, bloom = 0.68, vig = 0.85, rays = 0, scatter = 0, gi = 0, grade = [0.34, 0.08, 0.06] } = {}) {
+    const u = this.m.last.uniforms;
+    u.uK.value.set(ao, bloom, vig);
+    u.uVol.value.set(rays, scatter, gi);
+    u.uGrade.value.set(grade[0], grade[1], grade[2]);
+  }
+  setLight(cam, sunDir, volCol, fogCol) {
+    const u = this.m.last.uniforms;
+    if (volCol) u.uVolCol.value.set(volCol[0], volCol[1], volCol[2]);
+    if (fogCol) u.uFogCol.value.set(fogCol[0], fogCol[1], fogCol[2]);
+    if (!cam || !sunDir) return;
+    cam.getWorldDirection(_CD);
+    const dot = _CD.dot(sunDir);
+    const facing = Math.max(0, Math.min(1, dot * 0.72 + 0.38));
+    _V3.copy(sunDir).multiplyScalar(80).add(cam.position).project(cam);
+    if (dot < -0.15) _V3.set(-_V3.x, Math.max(0.35, -_V3.y), 0.5);
+    u.uSunPos.value.set(_V3.x * 0.5 + 0.5, _V3.y * 0.5 + 0.5, facing);
+  }
   make(w, h) {
-    this.dispose(); this.w = w; this.h = h; const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
-    this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: this.ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8'; if (this.ao) { this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter; for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
-    this.d = (this.ao ? [4, 8, 16] : [4, 8]).map((k) => T(w / k, h / k, HF)); this.t = (this.ao ? [4, 8] : [4]).map((k) => T(w / k, h / k, HF));
+    this.dispose(); this.w = w; this.h = h; const needDepth = this.ao || this.vol;
+    const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { depthBuffer: false, generateMipmaps: false, ...o }), HF = { type: THREE.HalfFloatType };
+    this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: needDepth ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8';
+    if (needDepth) this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter;
+    if (this.ao) { for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
+    this.d = (needDepth ? [4, 8, 16] : [4, 8]).map((k) => T(w / k, h / k, HF)); this.t = (needDepth ? [4, 8] : [4]).map((k) => T(w / k, h / k, HF));
   }
   dispose() { for (const t of [this.main, this.a, this.b, ...(this.d || []), ...(this.t || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.main = this.a = this.b = null; this.d = this.t = null; this.w = 0; }
   run(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }
@@ -75,7 +172,7 @@ export class Fx {
   render(scene, cam) {
     const r = this.r, s = r.getDrawingBufferSize(this.sz ||= new THREE.Vector2()); if (s.x !== this.w || s.y !== this.h) this.make(s.x, s.y); const { m, main } = this, w = this.w, h = this.h, ac = r.shadowMap.autoUpdate;
     GLOW.value = 1; r.setRenderTarget(main); r.render(scene, cam); GLOW.value = 0; r.shadowMap.autoUpdate = false; const t0 = r.autoClear; r.autoClear = false;
-    if (this.ao) {
+    if (this.ao && main.depthTexture) {
       const ua = m.ao.uniforms; ua.uD.value = main.depthTexture; ua.uPi.value = cam.projectionMatrixInverse; ua.uP.value = cam.projectionMatrix; ua.uPx.value.set(1 / w, 1 / h); this.run(m.ao, this.a);
       const ub = m.blur.uniforms; ub.uPx.value.set(2 / w, 2 / h); ub.uT.value = this.a.texture; ub.uDir.value.set(1, 0); this.run(m.blur, this.b); ub.uT.value = this.b.texture; ub.uDir.value.set(0, 1); this.run(m.blur, this.a);
     }
@@ -83,7 +180,14 @@ export class Fx {
     upk.uT.value = main.texture; upk.uPx.value.set(1 / w, 1 / h); this.run(m.pick, d[0]);
     for (let i = 1; i < d.length; i++) { ud.uT.value = d[i - 1].texture; ud.uPx.value.set(1 / d[i - 1].width, 1 / d[i - 1].height); this.run(m.down, d[i]); }
     let up = d[d.length - 1]; for (let i = t.length - 1; i >= 0; i--) { uu.uT.value = up.texture; uu.uB.value = d[i].texture; uu.uPx.value.set(1 / up.width, 1 / up.height); this.run(m.up, t[i]); up = t[i]; }
-    ul.uT.value = main.texture; ul.uAo.value = this.ao ? this.a.texture : this.white; ul.uBl.value = up.texture; ul.uAsp.value = w / h; this.run(m.last, null);
+    ul.uT.value = main.texture;
+    ul.uAo.value = this.ao && this.a ? this.a.texture : this.white;
+    ul.uBl.value = up.texture;
+    ul.uGi.value = d[d.length - 1].texture;
+    ul.uD.value = main.depthTexture || this.white;
+    ul.uNF.value.set(cam.near || 0.1, main.depthTexture ? (cam.far || 200) : 0);
+    ul.uAsp.value = w / h;
+    this.run(m.last, null);
     r.autoClear = t0; r.shadowMap.autoUpdate = ac;
   }
 }

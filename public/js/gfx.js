@@ -1,47 +1,133 @@
-// 그림을 더 진짜처럼 보이게 하는 것들을 한데 모은다: 거울, 부드러운 그늘과 햇빛, 사람 그림자, 바닥 반사, 빛 번짐. 화질마다 무엇을 얼마나 할지도 여기서만 정한다.
-// 거울은 늘 비친다. 나머지는 설정의 '실감 그래픽'(settings.real)을 따른다. 느려지면 ease() 가 무거운 것부터 하나씩 끈다.
+// 그림을 더 진짜처럼 보이게 하는 그래픽 파이프라인:
+// Shadow Mapping → PBR → GI(간접광) → SSR(바닥 반사) → Post-Processing(Tone Mapping, Bloom, 색보정) → SSAO / Volumetric(빛줄기·대기 산란).
+// 설정의 '필터'(off / low / mid / high)에 따라 단계별로 적용하고, 느려지면 ease() 가 무거운 단계부터 자동으로 낮춘다.
 import * as THREE from 'three';
 import { createMirrors } from './world/mirror.js';
 import { Shade } from './world/shade.js';
-import { MODE } from './world/materials.js';
+import { LF, MODE } from './world/materials.js';
 import { createFalls } from './falls.js';
 import { Fx } from './fx.js';
 import { kst } from './time.js';
 
 const MIRROR = { lite: { max: 224, k: 0.35, gap: 140, ms: 0, far: 14 }, low: { max: 256, k: 0.45, gap: 110, ms: 0, far: 16 }, mid: { max: 384, k: 0.55, gap: 80, ms: 0, far: 20 }, high: { max: 640, k: 0.8, gap: 28, ms: 0, far: 30 } }, FALLS = { lite: 4, low: 8, mid: 12, high: 30 };
+const ORDER = ['off', 'low', 'mid', 'high'];
+const FILTERS = {
+  off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.86, fallsMul: 0.45, exposure: 0.96, fog: 0 },
+  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.46, vig: 0.52, vol: false, volTaps: 0,  rays: 0,    scatter: 0.14, giScreen: 0.08, giWorld: 0.24, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.02, fallsMul: 0.85, exposure: 0.98, fog: 0 },
+  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.68, vig: 0.82, vol: true,  volTaps: 8,  rays: 0.36, scatter: 0.26, giScreen: 0.18, giWorld: 0.46, reflect: true,  reflWide: 320, reflGap: 64, shade: true,  shadowSize: 1024, pbrEnv: 1.18, fallsMul: 1.0,  exposure: 1.00, fog: 0.35 },
+  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.06, bloom: 0.90, vig: 1.00, vol: true,  volTaps: 14, rays: 0.56, scatter: 0.42, giScreen: 0.30, giWorld: 0.72, reflect: true,  reflWide: 600, reflGap: 22, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 1.02, fog: 0.60 },
+};
+const GRADES = {
+  off:  [0, 0, 0],
+  low:  [0.22, 0.06, 0.04],
+  mid:  [0.34, 0.10, 0.07],
+  high: [0.42, 0.14, 0.10],
+};
+const VOL_PAL = {
+  day:   { ray: [1.00, 0.90, 0.74], fog: [0.82, 0.87, 0.94], sceneFog: '#cfd8e4' },
+  dusk:  { ray: [1.00, 0.68, 0.44], fog: [0.74, 0.56, 0.48], sceneFog: '#a87d6d' },
+  night: { ray: [0.58, 0.72, 1.00], fog: [0.10, 0.14, 0.24], sceneFog: '#111726' },
+};
+
 export function createGfx(host) {
-  const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0, shadeSkip = 0, busyFrame = false; if (shade) shade.touch = touch;
-  const real = () => !!settings.real;
-  // 화면 전체에 드는 효과. 2 전부, 1 빛 번짐과 색만, 0 없음. 폰과 낮은 화질에서는 쓰지 않는다
-  const level = () => (real() && !touch && (settings.quality === 'mid' || settings.quality === 'high') ? Math.max(0, 2 - (settings.ease || 0)) : 0);
+  const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space, isHorror } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0, shadeSkip = 0, busyFrame = false, curPh = 'day'; if (shade) shade.touch = touch;
+  const pickFilter = () => {
+    const raw = ORDER.includes(settings.filter) ? settings.filter : (settings.real === false ? 'off' : 'mid');
+    const idx = Math.max(0, ORDER.indexOf(raw) - (settings.ease || 0));
+    return ORDER[idx];
+  };
+  const spec = () => FILTERS[pickFilter()];
+  const real = () => settings.real !== false && pickFilter() !== 'off';
+  const level = () => ORDER.indexOf(pickFilter());
   // 사람 그림자. 1인칭에서도 내 발밑의 그림자는 보인다
   const who = []; function cast(dt) {
-    who.length = 0; if (!fl) return; if (real() && !fl.F.roof) {
+    who.length = 0; if (!fl) return; const sp = spec();
+    if (real() && !fl.F.roof && sp.fallsMul > 0) {
       const add = (b, y) => { if (y < 1e6) who.push({ b, y, d: b.root.position.distanceToSquared(camera.position) }); }; if (me.actor?.img && !me.disguise) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
-      for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); who.length = Math.min(who.length, FALLS[settings.quality]);
+      for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); who.length = Math.min(who.length, Math.max(2, Math.round(FALLS[settings.quality] * sp.fallsMul)));
     }
-    sunDir.copy(host.light.sun.position).normalize();
+    sunDir.copy(shade?.sun?.dir || host.light.sun.position).normalize();
     falls.update(dt, who, fl.lightmap, (x, z) => fl.f === '1F' && z > fl.d / 2, sunDir);
   }
   return {
     mirrors, shade, falls, fx,
-    get level() { return level(); }, get busy() { return !!shade?.job; },
+    get level() { return level(); }, get filter() { return pickFilter(); }, get shadowSize() { return spec().shadowSize; }, get busy() { return !!shade?.job; },
     apply() {
-      const n = level(), q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
+      const name = pickFilter(), sp = FILTERS[name], q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
       mirrors.set({ ...MIRROR[mq], off: settings.mirror === false });
-      if (shade) shade.on = real();
-      if (reflect) { reflect.wide = q === 'high' ? 560 : 320; reflect.gap = q === 'high' ? 24 : 80; reflect.on = q === 'high' && ease < 2 && real(); }
-      if (fx) { const on = n > 0 && (q === 'high' || ease === 0), ao = q === 'high' && n > 1, ms = q === 'high' ? 4 : 0; fx.setTaps(q === 'high' ? 7 : 5); if (!on || ao !== fx.ao || ms !== fx.ms) fx.dispose(); fx.on = on; fx.ao = ao; fx.ms = ms; }
+      if (renderer) renderer.toneMappingExposure = sp.exposure;
+      const horrorOn = !!isHorror?.();
+      LF.uGi.value = horrorOn ? sp.giWorld * 0.14 : sp.giWorld;
+      if (shade) shade.on = real() && sp.shade;
+      if (reflect) {
+        const allowRefl = !MODE.lite && sp.reflect && settings.real !== false;
+        reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 384 : 256) : sp.reflWide;
+        reflect.gap = touch ? Math.max(sp.reflGap, 72) : sp.reflGap;
+        reflect.on = allowRefl;
+      }
+      if (fx) {
+        const on = sp.fx;
+        const ao = on && sp.ao;
+        const vol = on && sp.vol;
+        const ms = on && !touch && name === 'high' && q !== 'lite' && q !== 'low' ? 4 : 0;
+        const aoTaps = touch ? Math.min(6, sp.aoTaps) : sp.aoTaps;
+        const volTaps = vol ? (touch ? Math.min(10, sp.volTaps) : sp.volTaps) : 0;
+        fx.setTaps(aoTaps);
+        fx.setVolTaps(volTaps);
+        fx.setParams({ ao: ao ? sp.aoK : 0, bloom: sp.bloom, vig: sp.vig, rays: vol ? sp.rays : 0, scatter: vol ? sp.scatter : 0, gi: sp.giScreen, grade: GRADES[name] });
+        if (!on || ao !== fx.ao || vol !== fx.vol || ms !== fx.ms) fx.dispose();
+        fx.on = on; fx.ao = ao; fx.vol = vol; fx.ms = ms;
+      }
     },
     prep(f) { reflect?.prep(f); },
     floor(f, cars) { fl = f; mirrors.floor(fl, cars); },
-    // 층을 옮기거나 시간대가 바뀔 때. 그늘을 이 층과 이 시각에 맞춘다. 햇빛과 그늘이 살도록 고르게 깔린 빛은 조금 낮춘다
-    dress(ph) { if (!shade || !fl) return; shade.on = real(); const k = kst(); shade.floor(fl, ph, k.h + k.m / 60); if (real() && !fl.F.roof) { const day = ph === 'day'; light.lampGain *= day ? 0.82 : 0.88; light.sun.intensity *= 0.72; scene.environmentIntensity *= day ? 0.86 : 0.92; } },
+    // 층을 옮기거나 시간대가 바뀔 때: 그림자(Shade)·PBR 반사·GI 간접광·대기 안개(Volumetric Fog) 동기화
+    dress(ph, horrorOn = false) {
+      curPh = ph === 'dusk' || ph === 'night' ? ph : 'day';
+      const sp = spec();
+      LF.uGi.value = horrorOn ? sp.giWorld * 0.14 : sp.giWorld;
+      if (!horrorOn && scene.fog) {
+        const roof = !!fl?.F?.roof;
+        if (sp.fog > 0) {
+          const pal = VOL_PAL[curPh] || VOL_PAL.day;
+          scene.fog.color.set(pal.sceneFog);
+          scene.fog.near = roof ? 22 : 16;
+          scene.fog.far = (roof ? 145 : 78) / (0.65 + sp.fog * 0.55);
+        } else {
+          scene.fog.color.set('#ffffff');
+          scene.fog.near = 400;
+          scene.fog.far = 900;
+        }
+      }
+      if (!horrorOn && !MODE.lite && scene.environment) {
+        scene.environmentIntensity *= sp.pbrEnv;
+      }
+      if (!shade || !fl) return;
+      shade.on = real() && sp.shade;
+      const k = kst();
+      shade.floor(fl, ph, k.h + k.m / 60);
+      if (shade.on && !fl.F.roof && !horrorOn) {
+        const day = ph === 'day';
+        light.lampGain *= day ? 0.82 : 0.88;
+        light.sun.intensity *= 0.72;
+        scene.environmentIntensity *= day ? 0.86 : 0.92;
+      }
+    },
     tick(dt) { const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (shade?.job && !ranMirror) { const pace = !MODE.fine && shade.job.q.worn; if (!pace || (++shadeSkip & 1) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
     before(dt) { if (light) cast(dt); }, // 3D를 못 켜는 브라우저에는 빛이 없다
-    draw() { reflect.render(camera, busyFrame); if (fx?.on) fx.render(scene, camera); else renderer.render(scene, camera); },
-    // 느릴 때 무거운 것부터 하나 끈다. 껐으면 참
-    ease() { if (!level()) return false; settings.ease = (settings.ease || 0) + 1; this.apply(); return true; },
+    draw() {
+      reflect.render(camera, busyFrame);
+      if (fx?.on) {
+        const pal = VOL_PAL[curPh] || VOL_PAL.day;
+        sunDir.copy(shade?.sun?.dir || light.sun.position).normalize();
+        fx.setLight(camera, sunDir, pal.ray, pal.fog);
+        fx.render(scene, camera);
+      } else {
+        renderer.render(scene, camera);
+      }
+    },
+    // 느릴 때 무거운 필터 단계부터 자동으로 한 칸씩 낮춘다
+    ease() { if (level() <= 0) return false; settings.ease = (settings.ease || 0) + 1; this.apply(); return true; },
     lend: (x) => shade?.lend(x),
   };
 }
