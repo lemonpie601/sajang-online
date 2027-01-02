@@ -15,6 +15,23 @@ const FLOOR_ORDER = { B2: 0, B1: 1, '1F': 2, '2F': 3, '3F': 4, '4F': 5, RF: 6 };
 const MIRRORS = { '1F': [430, 505], '2F': [730, 560], '3F': [860, 710], B2: [1455, 330] };
 const CAM_DIR = new THREE.Vector3();
 
+let softGlowTex = null;
+function getSoftGlowTex() {
+  if (softGlowTex) return softGlowTex;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  const rg = g.createRadialGradient(64, 64, 0, 64, 64, 62);
+  rg.addColorStop(0, 'rgba(255,255,255,0.95)');
+  rg.addColorStop(0.28, 'rgba(255,255,255,0.45)');
+  rg.addColorStop(0.62, 'rgba(255,255,255,0.12)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 128, 128);
+  softGlowTex = new THREE.CanvasTexture(cv);
+  return softGlowTex;
+}
+
 function makeStalkerFallback() {
   const img = getStalkerImage();
   if (img) return img;
@@ -111,7 +128,7 @@ export function createEscape(c) {
   let sirenTick = 0;
   let cleared = null;
 
-  let beaconShaft = null;
+  let beaconLed = null;
   let beaconPool = null;
   let beaconNodeId = null;
   let cueT = 2.0;
@@ -217,11 +234,10 @@ export function createEscape(c) {
 
   /* ── 3D 비콘 & 소품 관리 ── */
   function clearBeacon() {
-    if (beaconShaft) {
-      beaconShaft.parent?.remove(beaconShaft);
-      beaconShaft.geometry?.dispose();
-      beaconShaft.material?.dispose();
-      beaconShaft = null;
+    if (beaconLed) {
+      beaconLed.parent?.remove(beaconLed);
+      beaconLed.material?.dispose();
+      beaconLed = null;
     }
     if (beaconPool) {
       beaconPool.parent?.remove(beaconPool);
@@ -268,32 +284,36 @@ export function createEscape(c) {
     if (!best) return;
     beaconNodeId = best.node.id;
     const isExit = best.node.type === 'exit';
-    // 동적 PointLight 대신 가벼운 Additive 빛기둥 + 바닥 링 사용 (셰이더 재컴파일 렉 0ms + 원거리 가시성 극대화)
-    const shaftGeo = new THREE.CylinderGeometry(isExit ? 0.14 : 0.09, isExit ? 0.48 : 0.34, 2.6, 14, 1, true);
-    const shaftMat = new THREE.MeshBasicMaterial({
-      color: isExit ? 0x34e88a : 0xe61c2a,
+    const col = isExit ? 0x34e88a : 0xd8202c;
+    const tex = getSoftGlowTex();
+
+    // 기기 위 작은 비상 LED 잔광 + 바닥에 부드럽게 번지는 빛 (하드 엣지 원뿔/링 제거)
+    const ledMat = new THREE.SpriteMaterial({
+      map: tex,
+      color: col,
       transparent: true,
-      opacity: isExit ? 0.28 : 0.22,
+      opacity: isExit ? 0.65 : 0.52,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
       depthWrite: false,
     });
-    beaconShaft = new THREE.Mesh(shaftGeo, shaftMat);
-    beaconShaft.position.set(best.x, best.y + 1.32, best.z);
-    c.scene.add(beaconShaft);
+    beaconLed = new THREE.Sprite(ledMat);
+    const ledH = best.mesh.userData.height || 0.72;
+    beaconLed.position.set(best.x, best.y + ledH, best.z);
+    beaconLed.scale.set(isExit ? 0.65 : 0.42, isExit ? 0.65 : 0.42, 1);
+    c.scene.add(beaconLed);
 
-    const geo = new THREE.RingGeometry(0.22, 0.56, 24);
+    const geo = new THREE.PlaneGeometry(isExit ? 2.4 : 1.75, isExit ? 2.4 : 1.75);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
-      color: isExit ? 0x2de084 : 0xd01824,
+      map: tex,
+      color: col,
       transparent: true,
-      opacity: 0.44,
+      opacity: isExit ? 0.34 : 0.24,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
       depthWrite: false,
     });
     beaconPool = new THREE.Mesh(geo, mat);
-    beaconPool.position.set(best.x, best.y + 0.025, best.z);
+    beaconPool.position.set(best.x, best.y + 0.02, best.z);
     c.scene.add(beaconPool);
   }
 
@@ -1342,14 +1362,13 @@ export function createEscape(c) {
         }
       }
 
-      if (beaconShaft && beaconNodeId) {
+      if (beaconLed && beaconNodeId) {
         const tgt = props.get(beaconNodeId);
-        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.35 : 0.85 + 0.3 * Math.sin(t * 3.6);
-        beaconShaft.material.opacity = (tgt?.node.type === 'exit' ? 0.28 : 0.2) * flicker;
+        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.28 : 0.8 + 0.25 * Math.sin(t * 3.4);
+        const isExit = tgt?.node.type === 'exit';
+        beaconLed.material.opacity = (isExit ? 0.65 : 0.5) * flicker;
         if (beaconPool) {
-          beaconPool.material.opacity = 0.22 + 0.3 * flicker;
-          const sc = 0.9 + 0.18 * Math.sin(t * 3.0);
-          beaconPool.scale.set(sc, sc, 1);
+          beaconPool.material.opacity = (isExit ? 0.34 : 0.22) * flicker;
         }
         if (tgt && (cueT -= dt) <= 0) {
           const d = Math.hypot(tgt.x - me.pos.x, tgt.z - me.pos.z);

@@ -3,6 +3,22 @@
 // - 발견 시 팝업으로 몰입을 깨지 않고 짧은 시네마 자막과 음향으로 괴담을 전달한다.
 import * as THREE from 'three';
 
+let loreGlowTex = null;
+function getLoreGlowTex() {
+  if (loreGlowTex) return loreGlowTex;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 96;
+  const g = cv.getContext('2d');
+  const rg = g.createRadialGradient(48, 48, 0, 48, 48, 46);
+  rg.addColorStop(0, 'rgba(255,255,255,0.85)');
+  rg.addColorStop(0.35, 'rgba(255,255,255,0.32)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 96, 96);
+  loreGlowTex = new THREE.CanvasTexture(cv);
+  return loreGlowTex;
+}
+
 export const LORE_LIST = [
   {
     id: 'l_lobby_book', floor: '1F', x: 860, z: 660, loc: '1F 안내데스크', nightOnly: false,
@@ -100,13 +116,14 @@ export function createLore(c) {
       if (def.floor !== fl.f) continue;
       const x = fl.X(def.x), z = fl.Z(def.z);
       const y = (c.space?.()?.base(x, z) || 0) + 0.03;
-      const geo = new THREE.RingGeometry(0.14, 0.34, 20);
+      const geo = new THREE.PlaneGeometry(0.92, 0.92);
       geo.rotateX(-Math.PI / 2);
       const mat = new THREE.MeshBasicMaterial({
+        map: getLoreGlowTex(),
         color: 0xc81c28,
         transparent: true,
-        opacity: 0.34,
-        side: THREE.DoubleSide,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
