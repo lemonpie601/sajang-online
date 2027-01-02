@@ -68,7 +68,7 @@ hydrate();
 const $ = (s) => document.querySelector(s), rand = (a) => a[Math.floor(Math.random() * a.length)], V3 = THREE.Vector3, UP = { B2: 0, B1: 0, '1F': 0, '2F': 3.6, '3F': 7.2, '4F': 10.8, RF: 14.4 };
 const enc = (v) => Math.max(0, Math.min(8000, Math.round((v + 40) * 100))), dec = (v) => v / 100 - 40, deg = (h) => ((Math.round(h * 180 / Math.PI) % 360) + 360) % 360, rad = (d) => wrap(d * Math.PI / 180);
 const coarse = matchMedia('(pointer: coarse)').matches, saved = store.get();
-const settings = { ...ui.defaultSettings(), quality: 'mid', filter: coarse ? 'low' : 'mid', ...(saved.settings || {}) };
+const settings = { ...ui.defaultSettings(), quality: 'mid', filter: coarse ? 'low' : 'mid', ...(saved.settings || {}), ease: 0 };
 // 이전 버전에서 모바일 기본값이 low 로 저장만 됐고 사용자가 직접 고른 적(picked)이 없다면 선명한 mid 로 자연스럽게 승격
 if (coarse && !settings.picked && settings.quality === 'low') settings.quality = 'mid';
 // fine 은 스스로 낮추는 해상도 배율, tired 는 그림자를 끈 상태, soft 는 그래픽 장치 없이 그리는 브라우저
@@ -103,7 +103,7 @@ const logoReady = LOGO ? new Promise((ok) => { const i = new Image(); i.onload =
 const G = (window.SAJANG = {
   met(p) { daily.addTo('met', p.name); },
   net, settings, hidden, people, get me() { return me; }, get floor() { return me.f; }, get night() { return night; }, sfx: (n) => audio.play(n), audio,
-  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; roof = 2; tired = false; } if (k === 'quality' || k === 'filter' || k === 'real' || k === 'mirror') settings.ease = 0; store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') { horror?.setTheme(v === 'horror'); if (v !== 'horror') { G.play?.stopEscape?.(); horror?.setStory(false); } theme(true); } if (k === 'horrorBright') horror?.setBrightness(v, true); if (k === 'quality' || k === 'filter') { applyQuality(); if (fl) dress(); } if (k === 'real') { gfx.apply(); resize(); dress(); } if (k === 'mirror') gfx.apply(); if (k === 'span') { camera.fov = baseFov(); camera.updateProjectionMatrix(); } },
+  setSetting(k, v) { settings[k] = v; if (k === 'quality') { settings.picked = true; fine = 1; tired = false; } if (k === 'quality' || k === 'filter' || k === 'real' || k === 'mirror') settings.ease = 0; store.set({ settings }); if (k === 'quality' && (v === 'lite') !== MODE.lite) return again(); if (['master', 'sfx', 'ambient', 'music'].includes(k)) audio.setVolume({ [k]: v }); if (k === 'theme') { horror?.setTheme(v === 'horror'); if (v !== 'horror') { G.play?.stopEscape?.(); horror?.setStory(false); } theme(true); } if (k === 'horrorBright') horror?.setBrightness(v, true); if (k === 'quality' || k === 'filter') { applyQuality(); if (fl) dress(); } if (k === 'real') { gfx.apply(); resize(); dress(); } if (k === 'mirror') gfx.apply(); if (k === 'span') { camera.fov = baseFov(); camera.updateProjectionMatrix(); } },
   hold: (i) => IA.hold(i), offer: (to, kind) => IA.offer(to, kind), cheer: (to, k) => IA.cheer(to, k),
   onProfile(p) { Object.assign(me.prof, p); me.actor?.avatar.update(me.prof); refreshPeople(); IA.refit(); },
   hide(id, on) { on ? hidden.add(id) : hidden.delete(id); store.set({ hidden: [...hidden] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); G.mail.refresh(); }, unhideAll() { hidden.clear(); store.set({ hidden: [] }); hud.refreshChat(); boards.refresh(); G.posts.refresh(); G.mail.refresh(); },
@@ -541,15 +541,19 @@ function enter(profile, first) {
 function tellId(profile) { if (net.solo || store.get().login || store.get().askedId) return; setTimeout(() => { if (me.prof !== profile || net.solo || store.get().login || !$('#banner').hidden) return; store.set({ askedId: 1 }); hud.banner('아이디를 만들어 두면 다른 기기에서도 아이디와 비밀번호로 들어올 수 있어요.', [{ text: '만들기', onClick: () => { release(); ui.use(G); account(G); } }, { text: '나중에' }]); }, 15000); }
 // 1인칭이면 마우스를 붙잡는다. 방금(age ms 전) 누른 것이 있으면 그 손짓으로 바로, 아니면 클릭해 달라고 알려 준다
 function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && aim.ask())) hud.toast('화면을 클릭하면 마우스로 둘러봐요.', 4000); }
-// 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
-// 보통 화질은 한 장에 24ms 를 넘으면 점의 수부터 0.78배까지 줄인다. 느려졌던 해상도(roof)까지는 다시 올리지 않는다
-let slowN = 0, slowT = 0, ups = 0, warm = 0, roof = 2; function adapt(dt, cap = 0.016, quiet = false) {
-  if (paused || quiet || !renderer || dt > 1.5 || jobs.size || (warm += dt) < 3.0) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 1.8) return; const avg = slowT / slowN; slowN = slowT = 0;
-  const okT = Math.max(0.020, cap * 1.15), easeT = Math.max(0.036, cap * 1.8), hardT = Math.max(0.048, cap * 2.3);
-  if (avg < okT && fine < 1 && ups < 4 && Math.min(1, fine * 1.15) < roof) { ups++; fine = Math.min(1, fine * 1.15); resize(); return; }
-  if (avg > easeT && gfx.ease()) { store.set({ settings }); resize(); return; }
-  if (avg < hardT) return;
-  if (!tired && settings.quality !== 'lite') { tired = true; applyQuality(); } else if (fine > 0.82) { roof = fine; fine = Math.max(0.82, fine * 0.9); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('화면이 느리면 설정에서 필터나 그래픽 품질을 낮춰 보세요.', 7000); }
+// 해상도(fine)를 몰래 떨어뜨려 화면이 갑자기 흐려지지 않도록 해상도는 항상 1.0 고정 유지.
+// 그림자/조명 굽기(gfx.busy)가 끝난 뒤에도 4초 이상 지속적으로 심각하게 느릴 때만(18fps 미만) 무거운 후처리만 한 단계 완화한다.
+let slowN = 0, slowT = 0, slowStreak = 0, warm = 0; function adapt(dt, cap = 0.016, quiet = false) {
+  if (paused || quiet || !renderer || dt > 1.5 || jobs.size || gfx?.busy || (warm += dt) < 6.0) { slowN = slowT = 0; return; }
+  slowN++; slowT += dt; if (slowT < 2.2) return;
+  const avg = slowT / slowN; slowN = slowT = 0;
+  const hardT = Math.max(0.055, cap * 2.5);
+  if (avg < hardT) { slowStreak = 0; return; }
+  if (++slowStreak < 2) return;
+  slowStreak = 0;
+  if (gfx.ease()) { resize(); return; }
+  if (!tired && settings.quality !== 'lite') { tired = true; applyQuality(); }
+  else if (!G.toldSlow) { G.toldSlow = true; hud.toast('화면이 느리면 설정에서 필터나 그래픽 품질을 낮춰 보세요.', 7000); }
 }
 // 멈추기 전에 있던 층과 자리로 돌려보낸다
 function comeBack() { const { f, x, z } = hurt; hurt.on = false; try { sessionStorage.setItem(HURT, JSON.stringify(hurt)); } catch { /* 다음에도 여기로 올 뿐이다 */ } hud.toast('다시 열었어요. 가벼운 그림으로 보여 드릴게요.', 5000); if (f && f !== me.f && canEnter(me.prof.rank, f)) changeFloor(f); if (f === me.f && Number.isFinite(x) && Number.isFinite(z)) { const [a, b] = space.snap(x, z); me.pos.set(a, 0, b); snapCam(); } }

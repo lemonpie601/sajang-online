@@ -72,7 +72,7 @@ export function createGfx(host) {
         const on = sp.fx && (!touch || name !== 'low');
         const ao = on && sp.ao;
         const vol = on && sp.vol;
-        const ms = on && !touch && q !== 'lite' && q !== 'low' ? (name === 'high' ? 4 : 2) : 0;
+        const ms = on && !touch && q !== 'lite' ? (name === 'high' ? 4 : 2) : 0;
         const aoTaps = touch ? Math.min(name === 'high' ? 6 : 4, sp.aoTaps) : sp.aoTaps;
         const volTaps = vol ? (touch ? Math.min(name === 'high' ? 8 : 5, sp.volTaps) : sp.volTaps) : 0;
         fx.setTaps(aoTaps);
