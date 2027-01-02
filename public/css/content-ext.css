@@ -102,20 +102,20 @@
 body.pgNight::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(circle at 50% 45%, rgba(8,12,24,.36), rgba(3,5,12,.82)); transition: opacity .6s ease; }
 
 /* ── 사옥 도시전설 도감 ── */
-.lrPane { width: min(460px, calc(100vw - 24px)) !important; }
-.lrHead { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 11px; background: rgba(180, 32, 36, .16); border: 1px solid rgba(210, 52, 56, .34); margin-bottom: 8px; }
-.lrHead strong { font-size: 15px; color: #ff9c9c; }
-.lrHead small { font-size: 11.5px; color: var(--dim); }
+.lrPane { width: min(420px, calc(100vw - 24px)) !important; background: #0b0a0e !important; border-color: rgba(205, 48, 56, .45) !important; }
+.lrHead { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; background: rgba(180, 26, 34, .18); border: 1px solid rgba(220, 56, 64, .38); margin-bottom: 8px; }
+.lrHead strong { font-size: 15px; color: #ff9c9c; letter-spacing: -.01em; }
+.lrHead small { font-size: 11.5px; color: #c4bfc2; }
 .lrTabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
-.lrTabs button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--dim); border-radius: 99px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
-.lrTabs button.on { background: #c93838; color: #fff; border-color: transparent; }
-.lrList { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding-right: 2px; }
-.lrCard { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 5px; }
-.lrCard.on { background: rgba(160, 28, 34, .12); border-color: rgba(210, 60, 66, .32); }
+.lrTabs button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #a8aab4; border-radius: 99px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.lrTabs button.on { background: #c92e36; color: #fff; border-color: transparent; }
+.lrList { display: flex; flex-direction: column; gap: 7px; max-height: 50vh; overflow-y: auto; padding-right: 2px; }
+.lrCard { padding: 9px 11px; border-radius: 10px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 4px; }
+.lrCard.on { background: rgba(165, 24, 32, .14); border-color: rgba(224, 66, 74, .42); }
 .lrCard.hi { box-shadow: 0 0 0 2px rgba(246, 201, 89, .55); }
 .lrCard header { display: flex; align-items: center; gap: 6px; }
-.lrFl { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.12); }
-.lrCard b { font-size: 13px; color: var(--ink); flex: 1; }
+.lrFl { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.12); color: #f2e9e6; }
+.lrCard b { font-size: 13px; color: #f5ede8; flex: 1; }
 .lrNight { font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 99px; background: rgba(114, 134, 255, .2); color: #b5c6ff; }
-.lrCard p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink); opacity: .9; }
-.lrCard small { font-size: 11px; color: var(--dim); }
+.lrCard p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #e2dcd6; }
+.lrCard small { font-size: 11px; color: #9a969e; }
