@@ -44,6 +44,7 @@ import { hydrate } from './icons.js';
 import { newFrame, setSharp } from './avatar.js';
 import { LAMP } from './world/hall.js';
 import { again, isAgain, setupGate } from './gate.js';
+import { watchUpdates } from './update_check.js';
 import { lensOf } from './lens.js';
 import { createHorror } from './horror.js';
 import { account, login } from './login.js';
@@ -524,6 +525,7 @@ G.cctv = createCctv({ shade: (x) => gfx.lend(x), scene, renderer, light, sky, np
 
 /* ---------- 서버에서 온 소식 ---------- */
 const given = new Set(), P = (id) => people.get(id);
+watchUpdates({ net, reload: () => again() });
 net.on('welcome', (m) => { hud.banner(null); if (m.rec) records.hello(m.rec); for (const [id, e] of people) if (!m.people.some((p) => p.id === id)) { e.actor?.dispose(); IA.leave(e); boards.leave(e); people.delete(id); } me.id = m.id; Object.assign(me.prof, m.me); if (m.lifts) { lifts.load(m.lifts, true); lifts.again(); } me.actor.avatar.update(me.prof); store.set({ profile: m.me }); hud.refreshCustom?.(); for (const p of m.people) { const { f, x, y, z, h, a, i, u, s, d, r, ph, fl, mf, lc, ...prof } = p, e = putPerson(prof); settle(e, p, true); IA.setHand(e, i, u); } const held = me.i, mine = held && (typeof held === 'string' ? held : held.o === me.id ? held.s : null); IA.welcome(m); if (!m.bag && mine && mine !== 'emptycup' && mine !== 'wrapper') net.send({ t: 'hold', i: mine }); if (me.seat) setPose('sit', true); else if (me.pose) setPose(me.pose, true); refreshPeople(); sent.a = -1; });
 net.on('join', ({ p }) => { const { f, x, y, z, h, a, i, u, s, d, r, ph, fl, mf, lc, ...prof } = p, e = putPerson(prof); settle(e, p, true); IA.setHand(e, i, u); hud.log('', `${p.name} 출근`, true, e); refreshPeople(); });
 net.on('leave', ({ id }) => { const e = P(id); if (!e) return; hud.log('', `${e.prof.name} 퇴근`, true, e); e.actor?.dispose(); IA.leave(e); boards.leave(e); people.delete(id); refreshPeople(); });

@@ -760,7 +760,7 @@ export class Office extends DurableObject {
     if (path === '/api/config' && method === 'GET') {
       // now: 모두의 시계를 맞춘다. tube: 유튜브 검색이 되나(열쇠가 있나). login: 아이디와 비밀번호를 쓸 수 있나. records: 기록이 기기를 따라가나. x: X 직접 이미지 트윗이 되나
       const records = await this.records.able();
-      return json({ needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able(), records, x: this.x.able() });
+      return json({ ver: this.env.CF_VERSION_METADATA?.id || '', needCode: Boolean(this.env.STAFF_CODE), online: this.online.size, now: Date.now(), tube: Boolean(this.env.YOUTUBE_KEY), login: this.logins.able(), records, x: this.x.able() });
     }
     if (path === '/api/join' && method === 'POST') return this.join(request);
     if (path === '/api/me') {

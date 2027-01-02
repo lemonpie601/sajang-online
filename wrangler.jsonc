@@ -3,6 +3,7 @@
   "name": "sajangcompany",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
