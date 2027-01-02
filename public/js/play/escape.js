@@ -619,14 +619,20 @@ export function createEscape(c) {
     const dx = me.pos.x - stalker.x, dz = me.pos.z - stalker.z;
     const dist = Math.hypot(dx, dz) || 0.01;
     const quiet = !me.move && (holdingBreath || !H?.torch) && act !== 4;
+    const sprinting = me.move === 2;
     const baseSpd = act === 4 ? (hard ? 2.85 : 2.5) : me.f === 'B2' ? (hard ? 2.45 : 2.1) : (hard ? 2.2 : 1.85);
-    const speed = quiet ? 0.42 : baseSpd + (H?.torch ? 0.25 : 0);
+    const speed = quiet ? (dist < 5.2 ? 0.3 : 0.44) : baseSpd + (H?.torch ? 0.22 : 0) + (sprinting ? 0.32 : 0);
 
-    if (quiet && dist > 2.8) {
-      stalker.hideT += dt * (holdingBreath ? 1.85 : 1.15);
-      if (stalker.hideT > 3.6) {
-        H?.subtitle('안도', '…숨을 죽이자 발소리가 어둠 속으로 사라졌다…', 2800);
-        H?.calm(14);
+    if (quiet && dist > 2.4) {
+      stalker.hideT += dt * (holdingBreath ? 1.9 : 1.15);
+      // 지근거리(5.5m 이내) 대치 중에는 거친 숨소리가 코앞에서 들려 극도의 긴장감 형성
+      if (dist < 5.8 && (stalker.breathT = (stalker.breathT || 0) - dt) <= 0) {
+        stalker.breathT = 1.6;
+        c.audio.play('horror_breath', { x: stalker.x, z: stalker.z, gain: 0.78 });
+      }
+      if (stalker.hideT > 3.4) {
+        H?.subtitle('', '…발소리가 어둠 너머로 멀어졌다…', 2400);
+        H?.calm(16);
         clearStalker();
         return;
       }
@@ -655,17 +661,38 @@ export function createEscape(c) {
     H?.setTension(Math.max(0, Math.min(1, 1 - (dist - 1.3) / 13)));
 
     if (dist < 1.35 && stalker.hitCd <= 0) {
-      stalker.hitCd = 6;
+      stalker.hitCd = 7;
       if (coop && !net.solo && members.length >= 2) {
         trappedUntil = Date.now() + 14_000;
         net.send({ t: 'esc', k: 'trap', floor: me.f });
-        H?.scare('붙잡혔다! 동료가 손전등을 비춰 구해 줘야 한다! (14초)', { speaker: '어둠 속박', blackout: 0.75, red: true, ms: 4600, jump: 'hands' });
+        H?.charge(-25);
+        if (H?.torch) H.toggleTorch(false);
+        H?.scare('붙잡혔다! 동료가 손전등을 비춰 구해 줘야 한다! (14초)', { speaker: '어둠 속박', blackout: 2.2, red: true, ms: 4600, jump: 'hands' });
         clearStalker();
       } else {
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-        H?.scare('등 뒤에서 차가운 손이 어깨를 움켜쥐었다…!', { speaker: '조우!', blackout: 0.85, red: true, ms: 3800, jump: 'face' });
-        banishT = 4.5;
+        // 실제로 붙잡혔을 때의 체감 패널티: 손전등 강제 쇼트(배터리 -30% + 암전) + 물리적 후퇴/끌려감
+        H?.charge(-30);
+        if (H?.torch) H.toggleTorch(false);
+        if (act === 4 && escapeEndsAt > 0) {
+          escapeEndsAt = Math.max(Date.now() + 3000, escapeEndsAt - 5000);
+          H?.scare('어깨를 움켜잡혀 5초를 빼앗겼다! 손전등이 꺼졌다!', { speaker: '', blackout: 2.4, red: true, ms: 3200, jump: 'face' });
+        } else if (encounters >= 2 && c.fl()?.start && c.space()) {
+          const [rx, rz] = c.space().snap(...c.fl().start);
+          me.pos.set(rx, 0, rz);
+          me.vel.set(0, 0, 0);
+          c.G.turn?.(Math.random() * Math.PI * 2, 0.08);
+          H?.scare('어둠 속으로 끌려갔다… 손전등이 고장 나고 입구로 내동댕이쳐졌다.', { speaker: '', blackout: 3.6, red: true, ms: 3800, jump: 'face' });
+        } else {
+          if (c.space()) {
+            const [bx, bz] = c.space().snap(me.pos.x + (dx / dist) * 2.2, me.pos.z + (dz / dist) * 2.2);
+            me.pos.x = bx; me.pos.z = bz;
+          }
+          c.G.turn?.(Math.atan2(stalker.x - me.pos.x, stalker.z - me.pos.z), 0.06);
+          H?.scare('차가운 손에 붙잡혀 손전등이 쇼트 났다! (배터리 -30%)', { speaker: '', blackout: 3.2, red: true, ms: 3400, jump: 'face' });
+        }
+        banishT = 6.5;
         clearStalker();
       }
     }
@@ -745,7 +772,12 @@ export function createEscape(c) {
         nextGazeT = (hard ? 18 : 24) + Math.random() * 8;
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-        H?.scare('', { blackout: 0.65, red: true, jump: 'face' });
+        // 붉은 기척에 들키면 갑툭튀 대신 손전등 강제 암전(-20%) + 추격자가 암흑 속에서 달려듦
+        H?.charge(-20);
+        if (H?.torch) H.toggleTorch(false);
+        c.audio.play('horror_slam', { gain: 0.88 });
+        H?.flash(true, 340);
+        H?.scare('', { blackout: 2.6, red: true, jump: false });
         spawnStalker(true, true);
         return;
       }
@@ -1549,7 +1581,11 @@ export function createEscape(c) {
     const mx = curFl.X(mp[0]), mz = curFl.Z(mp[1]);
     if (Math.hypot(mx - me.pos.x, mz - me.pos.z) < 2.4) {
       mirrorsDone.add(curFl.f);
-      horror()?.scare('…거울 속 그림자가 반 박자 늦게 고개를 돌렸다…', { speaker: '거울 이상 현상', blackout: 0.38, red: false, ms: 3400, jump: 'mirror' });
+      // 냅다 갑툭튀 대신 서늘한 유리 균열음 + 조명 깜빡임 + 귓가 속삭임의 심리적 이상 현상
+      c.audio.play('horror_glass', { x: mx, z: mz, gain: 0.42 });
+      c.audio.play('horror_whisper', { x: mx, z: mz, gain: 0.62 });
+      horror()?.flicker(0.95);
+      horror()?.subtitle('', '…거울 속 그림자가 반 박자 늦게 고개를 돌렸다…', 3400);
     }
   }
 
@@ -1692,7 +1728,8 @@ export function createEscape(c) {
         trappedUntil = 0;
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'untrap' });
-        horror()?.scare('어둠이 발목을 할퀴고 지나갔다…', { speaker: '속박 해제', blackout: 0.65, red: true, ms: 3200, jump: 'face' });
+        horror()?.charge(-20);
+        horror()?.scare('어둠이 발목을 할퀴고 지나갔다…', { speaker: '', blackout: 1.8, red: true, ms: 3000, jump: false });
       }
 
       updateCompass();

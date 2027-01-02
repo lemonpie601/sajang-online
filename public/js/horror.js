@@ -537,6 +537,7 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
   const ecgCtx = ecgCv.getContext('2d');
   const ecgBuf = new Float32Array(72);
 
+  const camRecTxt = h('span', { textContent: 'REC' });
   const camTime = h('span', { className: 'hcTime', textContent: '04:04:00' });
   const camZone = h('span', { className: 'hcZone', textContent: 'AXON-1F' });
   const camBpm = h('span', { className: 'hcBpm', textContent: '♥ 72' });
@@ -544,7 +545,7 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
   const camBat = h('span', { className: 'hcBat', textContent: 'BAT 100%' });
   const camSan = h('span', { className: 'hcSan', textContent: 'SAN 100%' });
   const camBar = h('div', { className: 'hCam' },
-    h('span', { className: 'hcRec' }, h('i'), 'REC'),
+    h('span', { className: 'hcRec' }, h('i'), camRecTxt),
     camTime,
     camZone,
     ecgCv,
@@ -626,7 +627,10 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
   let silenceT = 0;
   let nextSilence = 24;
   let nextWatcher = 20;
-  let nextDoorCreak = 28;
+  let nextDoorCreak = 26;
+  let nextAnomaly = 24; // 빈 방 전화벨 · 벽 너머 발소리 · 이름 부르기 등 심리적 이상 현상
+  let paceGhost = null; // { x, z, dx, dz, left, t } 벽 너머를 걸어가는 보이지 않는 발소리
+  let phantomRing = null; // { x, z, left, t } 다가가면 뚝 멈추는 빈 방 내선전화/종소리
   let watcher = null; // 시야 가장자리에만 서 있다가 돌아보면 0.12초 만에 사라지는 응시자
   let walkDur = 0;
   let wasMoving = false;
@@ -772,17 +776,72 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
     const curFl = fl(), S = space?.();
     if (!active || !curFl || !S || phantom) return;
     camera.getWorldDirection(CAM_DIR);
-    const spread = (Math.random() - 0.5) * 1.05;
+    // 복도 정면~약간 측면 어둠 끝에 서서 플레이어를 응시 — 눈을 돌리면 다가오고, 비추면 얼어붙다 깜빡임 속으로 사라진다(갑툭튀 없음)
+    const spread = (Math.random() - 0.5) * 0.85;
     const ang = Math.atan2(CAM_DIR.x, CAM_DIR.z) + spread;
-    const dist = 9 + Math.random() * 4;
+    const dist = 10 + Math.random() * 4.5;
     const [sx, sz] = S.snap(me.pos.x + Math.sin(ang) * dist, me.pos.z + Math.cos(ang) * dist);
-    if (Math.hypot(sx - me.pos.x, sz - me.pos.z) < 6.2) return;
+    if (Math.hypot(sx - me.pos.x, sz - me.pos.z) < 6.8) return;
     const b = new Billboard(scene);
     const art = getPhantomArt();
     b.image(art, art.height / 1.88);
-    b.u.uFade.value = 0.86;
+    b.u.uFade.value = 0.88;
     b.show(true);
-    phantom = { b, x: sx, z: sz, seenT: 0, ttl: 10, willJump: Math.random() < 0.48 };
+    phantom = { b, x: sx, z: sz, seenT: 0, ttl: 15, stepT: 0.7 };
+  }
+
+  // 빈 방에서 들리는 보이지 않는 존재의 활동 (전화벨/벽 너머 발소리/이름 속삭임)
+  function triggerOfficeAnomaly() {
+    const S = space?.();
+    if (!active || !S) return;
+    camera.getWorldDirection(CAM_DIR);
+    const roll = Math.random();
+    if (roll < 0.34 && !paceGhost) {
+      // A) 벽 너머/인접 복도를 천천히 가로지르는 발소리 (스테레오 패닝으로 지나가는 느낌)
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const sx = me.pos.x + (-CAM_DIR.z * side * 5.2) + CAM_DIR.x * 2.5;
+      const sz = me.pos.z + (CAM_DIR.x * side * 5.2) + CAM_DIR.z * 2.5;
+      const [px, pz] = S.snap(sx, sz);
+      paceGhost = { x: px, z: pz, dx: -CAM_DIR.x * 0.95, dz: -CAM_DIR.z * 0.95, left: 4 + ((Math.random() * 3) | 0), t: 0.1 };
+    } else if (roll < 0.66 && !phantomRing) {
+      // B) 어두운 빈 사무실에서 울리는 신호음 — 가까이 가면 뚝 멈춘다
+      const ang = Math.atan2(CAM_DIR.x, CAM_DIR.z) + (Math.random() - 0.5) * 2.2;
+      const dist = 7.5 + Math.random() * 5;
+      const [rx, rz] = S.snap(me.pos.x + Math.sin(ang) * dist, me.pos.z + Math.cos(ang) * dist);
+      if (Math.hypot(rx - me.pos.x, rz - me.pos.z) > 5.5) {
+        phantomRing = { x: rx, z: rz, left: 3, t: 0.05 };
+      }
+    } else {
+      // C) 귓가 바로 뒤에서 내 이름을 부르는 나지막한 속삭임 (비명·갑툭튀 없이 심리적 소름)
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const wx = me.pos.x + (-CAM_DIR.z * side * 0.85) - CAM_DIR.x * 0.7;
+      const wz = me.pos.z + (CAM_DIR.x * side * 0.85) - CAM_DIR.z * 0.7;
+      audio.play('horror_whisper', { x: wx, z: wz, gain: 0.65 });
+      const nm = me.prof?.name;
+      showHallucination(nm ? `${nm}… 뒤돌아보지 마` : '방금 네 이름 부르지 않았어?');
+    }
+  }
+
+  // 등 뒤 닫힌 문이 혼자 끼이익 열리거나, 방금 지나온 열린 문이 쾅 닫히는 기이한 현상
+  function creakBehindDoor() {
+    const curFl = fl();
+    if (!curFl?.doors?.length) return;
+    camera.getWorldDirection(CAM_DIR);
+    for (const d of curFl.doors) {
+      if (d.kind === 'gate' || d.kind === 'stall') continue;
+      const dx = d.x - me.pos.x, dz = d.z - me.pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 2.4 || dist > 10) continue;
+      const dot = (dx / dist) * CAM_DIR.x + (dz / dist) * CAM_DIR.z;
+      if (dot > -0.1) continue; // 등 뒤 문만 선택
+      if (d.open > 0.45) {
+        d.open = 0;
+        audio.play('horror_slam', { x: d.x, z: d.z, gain: 0.62 });
+      } else {
+        d.open = 0.42;
+        audio.play('horror_creak', { x: d.x, z: d.z, gain: 0.72 });
+      }
+      return;
+    }
   }
 
   // 시야 가장자리(38~54도 옆) 어둠 속에만 서 있다가 쳐다보면 소리 없이 사라지는 응시자
@@ -802,23 +861,6 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
     b.show(true);
     b.shadow.visible = false;
     watcher = { b, x: sx, z: sz, ttl: 9, fadeOut: 0 };
-  }
-
-  // 등 뒤 닫힌 문이 혼자 끼이익 열렸다 닫히는 기이한 현상
-  function creakBehindDoor() {
-    const curFl = fl();
-    if (!curFl?.doors?.length) return;
-    camera.getWorldDirection(CAM_DIR);
-    for (const d of curFl.doors) {
-      if (d.kind === 'gate' || d.kind === 'stall' || d.open > 0.2) continue;
-      const dx = d.x - me.pos.x, dz = d.z - me.pos.z, dist = Math.hypot(dx, dz);
-      if (dist < 2.6 || dist > 9.5) continue;
-      const dot = (dx / dist) * CAM_DIR.x + (dz / dist) * CAM_DIR.z;
-      if (dot > -0.15) continue; // 등 뒤 문만 선택
-      d.open = 0.34;
-      audio.play('horror_creak', { x: d.x, z: d.z, gain: 0.72 });
-      return;
-    }
   }
 
   function syncTorchUi() {
@@ -849,7 +891,9 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       nextPhantom = 16 + Math.random() * 16;
       silenceT = 0; nextSilence = 20 + Math.random() * 16;
       nextWatcher = 14 + Math.random() * 14;
-      nextDoorCreak = 22 + Math.random() * 18;
+      nextDoorCreak = 20 + Math.random() * 16;
+      nextAnomaly = 18 + Math.random() * 16;
+      paceGhost = null; phantomRing = null;
       walkDur = 0; wasMoving = false; echoStepAt = 0; echoStepCd = 8;
       hudAnomalyT = 0; nextHudAnomaly = 15 + Math.random() * 14;
       fovShift = 0;
@@ -865,7 +909,7 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       preloadHorrorAssets();
     } else {
       alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; hardcore = false;
-      silenceT = 0; hudAnomalyT = 0; fovShift = 0;
+      silenceT = 0; hudAnomalyT = 0; fovShift = 0; paceGhost = null; phantomRing = null;
       audio.setMusicDip?.(1, 0.3);
       jumpState = null;
       clearDecor();
@@ -982,7 +1026,13 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
   function jumpscare(type = 'face', { force = false, dur = 0.68 } = {}) {
     if (!active && !force) return;
     const now = performance.now();
-    if (!force && now - lastJumpAt < 3800) return;
+    // 갑툭튀 남발 방지: 최소 38초 쿨타임 (정말 잡혔을 때만 희소하고 강렬하게 발동)
+    if (!force && now - lastJumpAt < 38000) {
+      flash(true, 280);
+      trauma = Math.min(1, trauma + 0.55);
+      audio.play('horror_slam', { gain: 0.85 });
+      return;
+    }
     lastJumpAt = now;
 
     if (scareMode === 'off' && !force) {
@@ -1184,14 +1234,43 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       spawnWatcher();
     }
     if ((nextDoorCreak -= dt) <= 0) {
-      nextDoorCreak = (silenceT > 0 ? 16 : 30) + Math.random() * 20;
+      nextDoorCreak = (silenceT > 0 ? 15 : 26) + Math.random() * 18;
       creakBehindDoor();
+    }
+    if ((nextAnomaly -= dt) <= 0) {
+      nextAnomaly = (silenceT > 0 ? 16 : 26) + Math.random() * 18;
+      triggerOfficeAnomaly();
+    }
+    if (paceGhost) {
+      paceGhost.t -= dt;
+      if (paceGhost.t <= 0) {
+        paceGhost.t = 0.68 + Math.random() * 0.22;
+        paceGhost.x += paceGhost.dx;
+        paceGhost.z += paceGhost.dz;
+        audio.play('horror_stomp', { x: paceGhost.x, z: paceGhost.z, gain: 0.58 });
+        if (--paceGhost.left <= 0) paceGhost = null;
+      }
+    }
+    if (phantomRing) {
+      const rd = Math.hypot(phantomRing.x - me.pos.x, phantomRing.z - me.pos.z);
+      if (rd < 4.2) {
+        // 가까이 다가가면 뚝 끊기는 섬뜩한 정적
+        phantomRing = null;
+        audio.play('switch', { gain: 0.5 });
+      } else {
+        phantomRing.t -= dt;
+        if (phantomRing.t <= 0) {
+          phantomRing.t = 2.6;
+          audio.play('horror_bell', { x: phantomRing.x, z: phantomRing.z, gain: 0.55 });
+          if (--phantomRing.left <= 0) phantomRing = null;
+        }
+      }
     }
     if (hudAnomalyT > 0) hudAnomalyT -= dt;
     else if ((nextHudAnomaly -= dt) <= 0) {
-      nextHudAnomaly = 16 + Math.random() * 18;
-      hudAnomalyT = 2.1 + Math.random() * 1.6;
-      hudAnomalyKind = (Math.random() * 3) | 0;
+      nextHudAnomaly = 15 + Math.random() * 16;
+      hudAnomalyT = 2.4 + Math.random() * 1.6;
+      hudAnomalyKind = (Math.random() * 4) | 0;
     }
 
     if ((nextFlicker -= dt) <= 0) {
@@ -1390,23 +1469,41 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       const dx = phantom.x - camera.position.x, dz = phantom.z - camera.position.z;
       const d = Math.hypot(dx, dz) || 1;
       const dot = (dx / d) * CAM_DIR.x + (dz / d) * CAM_DIR.z;
-      if (torch && dot > 0.78 && d < 15) {
-        if (phantom.seenT === 0) audio.play('horror_static', { gain: 0.65 });
+      const lit = torch && dot > 0.72 && d < 16;
+      if (lit) {
+        // 비추면 그 자리에 얼어붙어 노려보다가 짧은 정전 깜빡임과 함께 흔적 없이 사라짐 (갑툭튀 없음)
+        if (phantom.seenT === 0) audio.play('horror_static', { gain: 0.52 });
         phantom.seenT += dt;
+      } else if (dot < 0.35 && d > 2.8) {
+        // 고개를 돌린 사이에만 조용히 한 발씩 다가오는 '우는 천사'형 공포 연출
+        const S = space?.();
+        const nx = phantom.x - (dx / d) * 1.45 * dt;
+        const nz = phantom.z - (dz / d) * 1.45 * dt;
+        if (S) { const [sx, sz] = S.snap(nx, nz); phantom.x = sx; phantom.z = sz; }
+        else { phantom.x = nx; phantom.z = nz; }
+        if ((phantom.stepT -= dt) <= 0) {
+          phantom.stepT = 0.75 + Math.random() * 0.3;
+          audio.play('horror_echo_step', { x: phantom.x, z: phantom.z, gain: 0.55 });
+        }
       }
-      if (phantom.ttl <= 0 || phantom.seenT > 0.5 || d < 3.4) {
-        if (phantom.seenT > 0.5 && phantom.willJump) {
-          jumpscare(Math.random() < 0.5 ? 'static' : 'hands', { dur: 0.62 });
-          showHallucination('여기 있었구나');
-        } else if (phantom.seenT > 0.5) {
-          flash(false, 200);
+      if (phantom.ttl <= 0 || phantom.seenT > 0.95 || d < 3.0) {
+        if (d < 3.0) {
+          // 등 뒤 코앞까지 다가왔을 때: 비명 대신 목덜미 숨소리 + 짧은 암전
+          audio.play('horror_breath', { x: phantom.x, z: phantom.z, gain: 0.9 });
+          blackoutT = Math.max(blackoutT, 1.3);
+          flicker(0.75);
+          const nm = me.prof?.name;
+          showHallucination(nm ? `${nm}… 바로 뒤에 있어` : '바로 뒤에 있어');
+        } else if (phantom.seenT > 0.95) {
+          flicker(0.35);
+          flash(false, 160);
         }
         phantom.b.dispose();
         phantom = null;
       } else {
         if (stalkerCanvas && phantom.b.img !== stalkerCanvas) phantom.b.image(stalkerCanvas, stalkerCanvas.height / 1.88);
         const baseY = Math.max(0, space?.()?.base(phantom.x, phantom.z) || 0);
-        phantom.b.u.uSway.value = Math.sin(phaseT * 4.5) * 0.045;
+        phantom.b.u.uSway.value = lit ? 0 : Math.sin(phaseT * 3.8) * 0.035;
         tintActor(dLit, phantom.x, phantom.z);
         phantom.b.u.tint.value.setRGB(Math.max(0.014, dLit[0]), Math.max(0.014, dLit[1] * 0.96), Math.max(0.018, dLit[2] * 1.02));
         phantom.b.place(phantom.x, baseY, phantom.z, camera.position.x, camera.position.z);
@@ -1445,17 +1542,18 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       const sec = Math.floor(phaseT) % 60;
       const emf = Math.max(emfLv, phantom || watcher ? 3 : 1, tension > 0.7 ? 5 : tension > 0.4 ? 4 : tension > 0.15 ? 3 : alertLv > 0.5 ? 2 : 1);
       // 정적/이상 현상 구간에서는 바디캠 시계가 거꾸로 흐르거나 문구가 미세하게 어긋나는 심리적 이질감 연출
+      camRecTxt.textContent = hudAnomalyT > 0 && hudAnomalyKind === 3 ? 'WATCHING' : 'REC';
       if (hudAnomalyT > 0 && hudAnomalyKind === 0) {
         camTime.textContent = `04:04:${String((60 - sec) % 60).padStart(2, '0')}`;
         camZone.textContent = `AXON-${fl()?.f || '1F'}`;
       } else if (hudAnomalyT > 0 && hudAnomalyKind === 1) {
         camTime.textContent = '04:04:04';
-        camZone.textContent = silenceT > 0 ? 'BEHIND-YOU' : 'ERR-0404';
+        camZone.textContent = silenceT > 0 ? 'BEHIND-YOU' : '4F-SEALED';
       } else {
         camTime.textContent = `04:04:${String(sec).padStart(2, '0')}`;
         camZone.textContent = `AXON-${fl()?.f || '1F'}`;
       }
-      camBpm.textContent = hudAnomalyT > 0 && hudAnomalyKind === 2 ? '♥ ---' : `♥ ${bpm}`;
+      camBpm.textContent = hudAnomalyT > 0 && hudAnomalyKind === 2 ? '♥ 00' : `♥ ${bpm}`;
       camBpm.classList.toggle('hot', bpm >= 115);
       camEmf.textContent = emf >= 5 ? 'EMF 5!' : `EMF ${emf}`;
       camEmf.classList.toggle('hot', emf >= 4);
