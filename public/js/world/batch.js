@@ -7,8 +7,12 @@ import { mirrorMesh } from './mirror.js';
 import { gradePixels } from './tone.js';
 
 const M = THREE.Matrix4, V = THREE.Vector3; const _m = new M(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V(), _s = new V(), _c = new THREE.Color();
-// 가벼운·보통 모드에서는 둥근 것의 면 수를 줄인다
-const cap = (n, max) => (MODE.lite ? Math.min(n, max) : MODE.fine ? n : Math.min(n, Math.round(max * 1.35)));
+// 가벼운·보통 모드에서는 둥근 것의 면 수를 줄이고, 아주 작은 부품은 반지름에 맞춰 면 수를 더 아낀다
+const cap = (n, max, rad = 1) => {
+  const rCap = !MODE.fine && rad < 0.025 ? 6 : !MODE.fine && rad < 0.06 ? 9 : max;
+  const m = Math.min(max, rCap);
+  return MODE.lite ? Math.min(n, Math.min(m, 8)) : MODE.fine ? Math.min(n, rad < 0.02 ? 10 : n) : Math.min(n, Math.round(m * 1.25));
+};
 const mat4 = (x, y, z, o = {}) => new M().compose(new V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new V(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1));
 
 // 모서리가 둥근 상자. 실제 가구는 모서리에 빛이 맺혀야 진짜처럼 보인다.
@@ -42,16 +46,22 @@ export class Batch {
   geo(name, g, m, tint) { const [k0, col] = parseMat(name); let kind = k0, k = 1; if (MODE.lite) { if (!g.boundingSphere) g.computeBoundingSphere(); [kind, k] = drawKind(k0, g.boundingSphere.radius); } material(kind); if (!this.parts.has(kind)) this.parts.set(kind, []); this.parts.get(kind).push({ g, m: m ? this.top.clone().multiply(m) : this.top.clone(), c: this.hue(k0, tint || col), k }); return this; }
   hue(kind, c) { return this.tone && c ? this.tone(kind, c, this.goods) : c; }
   // 상자: 밑면 가운데가 (x,y,z). o = {r 모서리 둥글기, seg, rx, ry, rz}
-  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) { if (MODE.lite) o = { ...o, r: o.r > 0.045 ? o.r : 0, seg: 1 }; else if (!MODE.fine) o = { ...o, r: o.r > 0.012 ? o.r : 0, seg: Math.min(o.seg || (o.r > 0.03 ? 2 : 1), 2) }; const g = boxGeo(w, h, d, o.r || 0, o.seg || (o.r > 0.03 ? 3 : 1)); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
+  box(name, w, h, d, x = 0, y = 0, z = 0, o = {}) {
+    const big = Math.max(w, h, d);
+    if (MODE.lite) o = { ...o, r: o.r > 0.05 && big >= 0.25 ? o.r : 0, seg: 1 };
+    else if (!MODE.fine) o = { ...o, r: o.r > 0.022 && big >= 0.2 ? o.r : 0, seg: 1 };
+    else o = { ...o, r: o.r > 0.012 && big >= 0.12 ? o.r : 0, seg: Math.min(o.seg || (o.r > 0.04 ? 2 : 1), 2) };
+    const g = boxGeo(w, h, d, o.r || 0, o.seg || 1); return this.geo(name, g, mat4(x, y + h / 2, z, o));
+  }
   // 원기둥: 밑면 가운데가 (x,y,z). 눕히려면 o.rz/rx = PI/2 (가운데 기준 회전)
-  cyl(name, rTop, rBot, h, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.CylinderGeometry(rTop, rBot, h, cap(o.seg || 20, 9), 1, o.open || false, o.from || 0, o.arc || Math.PI * 2).toNonIndexed(), Math.max(rTop, rBot) * 6.28, h); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
+  cyl(name, rTop, rBot, h, x = 0, y = 0, z = 0, o = {}) { const rMax = Math.max(rTop, rBot); const g = uvScale(new THREE.CylinderGeometry(rTop, rBot, h, cap(o.seg || 20, 9, rMax), 1, o.open || false, o.from || 0, o.arc || Math.PI * 2).toNonIndexed(), rMax * 6.28, h); return this.geo(name, g, mat4(x, y + h / 2, z, o)); }
   // 공: 가운데가 (x,y,z). o = {sx,sy,sz}
-  ball(name, r, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.SphereGeometry(r, cap(o.seg || 18, 9), cap(o.segV || 12, 6), 0, Math.PI * 2, 0, o.cut || Math.PI).toNonIndexed(), r * 6, r * 3); return this.geo(name, g, mat4(x, y, z, o)); }
-  ring(name, r, tube, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.TorusGeometry(r, tube, cap(o.segT || 8, 4), cap(o.seg || 28, 14), o.arc || Math.PI * 2).toNonIndexed(), mat4(x, y, z, o)); }
+  ball(name, r, x = 0, y = 0, z = 0, o = {}) { const g = uvScale(new THREE.SphereGeometry(r, cap(o.seg || 18, 9, r), cap(o.segV || 12, 6, r), 0, Math.PI * 2, 0, o.cut || Math.PI).toNonIndexed(), r * 6, r * 3); return this.geo(name, g, mat4(x, y, z, o)); }
+  ring(name, r, tube, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.TorusGeometry(r, tube, cap(o.segT || 8, 4, tube), cap(o.seg || 28, 12, r), o.arc || Math.PI * 2).toNonIndexed(), mat4(x, y, z, o)); }
   // 회전체: pts = [[반지름, 높이]...]
-  lathe(name, pts, x = 0, y = 0, z = 0, o = {}) { return this.geo(name, new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), cap(o.seg || 24, 10)).toNonIndexed(), mat4(x, y, z, o)); }
+  lathe(name, pts, x = 0, y = 0, z = 0, o = {}) { let rMax = 0; for (const [a] of pts) if (a > rMax) rMax = a; return this.geo(name, new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), cap(o.seg || 24, 10, rMax)).toNonIndexed(), mat4(x, y, z, o)); }
   // 관: pts = [[x,y,z]...]
-  tube(name, pts, r, o = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V(...p)), o.closed || false, 'catmullrom', o.tension ?? 0.3); return this.geo(name, new THREE.TubeGeometry(c, o.n || pts.length * 5, r, cap(o.seg || 8, 4), o.closed || false).toNonIndexed(), null); }
+  tube(name, pts, r, o = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V(...p)), o.closed || false, 'catmullrom', o.tension ?? 0.3); return this.geo(name, new THREE.TubeGeometry(c, o.n || pts.length * (MODE.fine ? 5 : 4), r, cap(o.seg || 8, 4, r), o.closed || false).toNonIndexed(), null); }
   // 눌러 뽑은 도형: pts=[[x,y]...] 를 z로 depth 만큼 (z 가운데)
   extrude(name, pts, depth, x = 0, y = 0, z = 0, o = {}) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth, bevelEnabled: Boolean(o.bevel), bevelSize: o.bevel || 0, bevelThickness: o.bevel || 0, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -depth / 2); return this.geo(name, g.index ? g.toNonIndexed() : g, mat4(x, y, z, o)); }
   // 판: 가운데가 (x,y,z), 앞이 +Z
@@ -86,7 +96,7 @@ export class Batch {
   build() { const g = this.steps(); for (;;) { const r = g.next(); if (r.done) return r.value; } }
   *steps() {
     const group = new THREE.Group();
-    for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1, !isGlow(kind) && !isGlass(kind)), material(kind)); mesh.name = kind; const solid = !isGlass(kind) && !isGlow(kind) && (MODE.fine || !kind.startsWith('leaf')); mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
+    for (const [kind, all] of this.parts) for (const list of split(all)) { yield; const mesh = new THREE.Mesh(merge(list, isGlow(kind) ? material(kind).userData.glow : 1, !isGlow(kind) && !isGlass(kind)), material(kind)); mesh.name = kind; const tiny = !MODE.fine && (kind.startsWith('leaf') || kind === 'paper' || kind === 'rubber' || kind === 'soil' || kind === 'stem'); const solid = !isGlass(kind) && !isGlow(kind) && !tiny; mesh.castShadow = solid; mesh.receiveShadow = !isGlow(kind); if (isGlass(kind)) mesh.renderOrder = 5; mesh.matrixAutoUpdate = false; group.add(mesh); }
     for (const p of this.pages) { yield; const src = trim(p), t = new THREE.CanvasTexture(src); t.userData = { w: src.width, h: src.height }; t.onUpdate = () => { t.onUpdate = null; src.width = src.height = 1; }; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MODE.lite ? 2 : 4; const m = p.glow ? new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false }) : MODE.lite ? new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.35 }) : new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.6, envMapIntensity: 0.7, alphaTest: 0.35 }); if (!p.glow) patchLight(m); m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4; for (const list of split(p.geos)) { yield; const mesh = new THREE.Mesh(merge(list), m); mesh.name = 'decal'; mesh.receiveShadow = !p.glow; mesh.matrixAutoUpdate = false; group.add(mesh); } }
     for (const d of this.dynamic) group.add(d);
     return group;
@@ -97,10 +107,10 @@ function trim(p) {
   const S = p.c.width, H = Math.min(S, Math.max(64, Math.ceil(p.y / 64) * 64)); if (H > S - 64) return p.c; const c = makeCanvas(S, H); c.getContext('2d', CPU).drawImage(p.c, 0, 0); p.c.width = p.c.height = 1;
   for (const g of new Set(p.geos.map((q) => q.g))) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (1 - uv.getY(i)) * S / H); } return c;
 }
-// 넓은 층을 구역으로 나눠 두면 안 보이는 쪽은 그리지 않는다(폰·2층에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
-const CELL_X = 14, CELL_Z = 11;
+// 넓은 층을 구역으로 나눠 두면 안 보이는 방·쪽은 그리지 않는다(2층·3층 사무실 군집에서 큰 차이). 삼각형이 적은 재질은 나누지 않는다
+const CELL_X = 12, CELL_Z = 10;
 function split(list) {
-  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < (MODE.lite ? 18000 : 12000)) return [list]; const cells = new Map(), v = new V();
+  let n = 0; for (const { g } of list) n += g.attributes.position.count; if (n < (MODE.lite ? 16000 : 12000)) return [list]; const cells = new Map(), v = new V();
   for (const q of list) { const g = q.g; if (!g.boundingSphere) g.computeBoundingSphere(); v.copy(g.boundingSphere.center).applyMatrix4(q.m); const k = `${Math.round(v.x / CELL_X)},${Math.round(v.z / CELL_Z)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(q); } return [...cells.values()];
 }
 // 네모 하나는 삼각형 둘이라 꼭짓점 여섯 중 둘이 겹친다. 모양마다 한 번만 겹친 것을 찾아 둔다

@@ -47,7 +47,7 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
   if (!renderer) return { tick() {}, floor() {}, set() {}, stats: { n: 0, ms: 0 } };
   const eye = new THREE.PerspectiveCamera(), C = new V3(), N = new V3(), X = new V3(), Y = new V3(), P = new V3(), Q = new V3(), E = new V3(), basis = new THREE.Matrix4(), cone = new THREE.Frustum(), pm = new THREE.Matrix4(), ball = new THREE.Sphere(new V3(), 0.95), stats = { n: 0, ms: 0, w: 0, h: 0 };
   const lastCamPos = new V3(1e9, 1e9, 1e9), lastCamQ = new THREE.Quaternion(), pickCamPos = new V3(1e9, 1e9, 1e9), pickCamQ = new THREE.Quaternion();
-  let rt = null, list = [], cars = [], now = null, picked = null, pickAt = 0, last = 0, cost = 0, pace = 0.016, seen = 0, anyMoving = false, opt = { max: 512, k: 0.65, gap: 36, ms: 0, far: 26, off: false };
+  let rt = null, list = [], cars = [], curFl = null, now = null, picked = null, pickAt = 0, last = 0, cost = 0, pace = 0.016, seen = 0, anyMoving = false, opt = { max: 512, k: 0.65, gap: 36, ms: 0, far: 26, off: false };
   // 화면에 바로 그릴 때와 똑같은 색으로 담는다. 그래야 재질을 새로 짓지 않아서 거울 앞에 처음 섰을 때 멈칫하지 않는다
   function target() { if (rt) return rt; rt = new THREE.WebGLRenderTarget(opt.max, opt.max, { samples: opt.ms, colorSpace: THREE.SRGBColorSpace, generateMipmaps: false, depthBuffer: true, stencilBuffer: false }); rt.isXRRenderTarget = true; rt.texture.internalFormat = 'RGBA8'; rt.scissorTest = true; return rt; }
   function drop() { rt?.dispose(); rt = null; if (now) now.material.uniforms.uOn.value = 0; now = null; picked = null; pickAt = 0; for (const m of list) m.material.uniforms.uOn.value = 0; }
@@ -105,14 +105,14 @@ export function createMirrors({ scene, renderer, camera, me, people, hidden, npc
     E.subVectors(C, eye.position); const ex = -E.dot(X), ey = E.dot(Y), l = ex - w / 2 + R.x * w, b = ey - h / 2 + R.y * h; eye.projectionMatrix.makePerspective(l, l + R.z * w, b + R.w * h, b, d, opt.far || 26); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); cone.setFromProjectionMatrix(pm.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
     // 화면에 비치는 크기만큼만 그린다
     const t = target(), tall = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)) / d * opt.k, W = Math.max(48, Math.min(opt.max, Math.round(R.z * w * tall))), H = Math.max(48, Math.min(opt.max, Math.round(R.w * h * tall))); stats.w = W; stats.h = H; t.viewport.set(0, 0, W, H); t.scissor.set(0, 0, W, H); u.uS.value.set(W / opt.max, H / opt.max);
-    const back = [], off = (o) => { if (o.visible) { o.visible = false; back.push(() => { o.visible = true; }); } }; for (const q of list) off(q); if (reflect) for (const q of reflect.meshes) { const v = q.material.userData.refl; if (v) { const k = v.value; v.value = 0; back.push(() => { v.value = k; }); } }
+    const back = [], off = (o) => { if (o.visible) { o.visible = false; back.push(() => { o.visible = true; }); } }; for (const q of list) off(q); for (const g of curFl?.lookGroups || []) off(g); if (reflect) for (const q of reflect.meshes) { const v = q.material.userData.refl; if (v) { const k = v.value; v.value = 0; back.push(() => { v.value = k; }); } }
     const was = renderer.getRenderTarget(), au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
     turn(back); try { renderer.setRenderTarget(t); renderer.render(scene, eye); } finally { renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = au; for (const f of back.reverse()) f(); } u.map.value = t.texture;
   }
   return {
     stats,
     // 지금 층의 거울과 엘리베이터 거울. 엘리베이터 거울은 문 안쪽이라 벽에 가리는지 따지지 않는다
-    floor(fl, more = cars) { cars = more; for (const m of cars) m.userData.mirror.free = true; list = [...cars]; fl.group.traverse((o) => { if (o.name === 'mirror') list.push(o); }); picked = null; pickAt = 0; dimAt = 0; if (now && !list.includes(now)) { now.material.uniforms.uOn.value = 0; now = null; } },
+    floor(fl, more = cars) { curFl = fl; cars = more; for (const m of cars) m.userData.mirror.free = true; list = [...cars]; fl.group.traverse((o) => { if (o.name === 'mirror') list.push(o); }); picked = null; pickAt = 0; dimAt = 0; if (now && !list.includes(now)) { now.material.uniforms.uOn.value = 0; now = null; } },
     // max 그림판 한 변, k 화면에 견준 또렷함, gap 다음 장까지 쉬는 시간(ms), ms 계단 줄이기, far 반사 거리, off 끄기
     set(o) { const n = { ...opt, ...o }; if (n.off || n.max !== opt.max || n.ms !== opt.ms) drop(); opt = n; },
     // 한 프레임을 시작할 때마다. 앞 프레임의 카메라로 그리고, 사람들의 방향은 뒤이어 도는 갱신이 다시 맞춘다

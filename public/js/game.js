@@ -456,9 +456,9 @@ let sub = false; function step(dt) {
 }
 // 책이나 서랍을 들여다보는 동안 뒤의 3D 는 멈춘 그림으로 둔다. 그래야 책장이 부드럽게 넘어간다
 const DLG = document.querySelector('#dlg'), behind = () => DLG.open && DLG.classList.contains('read');
-// 아주 낮음에서는 멀리 있는 작은 물건을 그리지 않는다. 벽과 바닥은 그대로라 방 모양은 변하지 않는다
-const SMALL = new Set(['leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal']); let far = null; const MID = new V3();
-function thin() { if ((!MODE.lite && !coarse) || !fl) return; if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 9) far.list.push(o); }); } const p = camera.position; if (far.at && far.at.distanceToSquared(p) < 1) return; far.at = p.clone(); const lim = MODE.lite ? 16 : 22; for (const o of far.list) { const b = o.geometry.boundingSphere; o.visible = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius < lim; } }
+// 멀리 있는 잔소품(잎사귀·데칼·종이·고무 등)은 방 너머로 보이지 않을 거리에서 숨겨 2·3층 가구 밀집 구역의 드로우콜을 아낀다
+const SMALL = new Set(['leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal', 'paper', 'rubber', 'soil', 'stem']); let far = null; const MID = new V3();
+function thin() { if (MODE.fine || !fl) return; if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 8.5) far.list.push(o); }); } const p = camera.position; if (far.at && far.at.distanceToSquared(p) < 0.75) return; far.at = p.clone(); const lim = MODE.lite ? 14 : coarse ? 16 : 19; for (const o of far.list) { const b = o.geometry.boundingSphere; o.visible = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius < lim; } }
 // 컴퓨터를 켠 동안 뒤에 어둡게 비치는 사옥은 가끔만 그린다. CCTV 를 그린 프레임은 구석에 그 그림이 남으므로 꼭 덮는다
 let shot = 0; function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; if (G.pc.on) { const n = G.cctv.stats.n; if (tick % (G.pc.calm ? 20 : 4) && n === shot) return; shot = n; } thin(); gfx.draw(); G.lens?.afterDraw?.(); }
 // 사내폰 카메라(phone/viewfinder.js)가 켜져 있는 동안 시점을 빌려 준다. n: 1 뒷카메라, 2 앞카메라. 카메라 자리는 l.cam(dt) 이 정하고, 저장해 둔 시점은 그대로다

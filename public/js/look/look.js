@@ -32,7 +32,7 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   function* make(e) {
     if (!mods.has(e.file)) { let bad = null; file(e.file).then((m) => mods.set(e.file, m), (x) => { bad = x; }); while (!mods.has(e.file)) { if (bad) throw bad; yield 'wait'; } }
     const s = (e.spec = mods.get(e.file)[e.id]); if (!s) throw new Error('없는 구경거리: ' + e.id); const key = keyOf(e), b = new Batch(), c = ctx(e); b.S = s.page || 1024; b.fine = MODE.lite ? 1 : MODE.fine ? 1.5 : 1.2; b.stack = [e.m.clone()]; s.make?.(b, c); yield; const g = yield* b.steps(), R = G.state.renderer; if (R) yield* textures(R, g);
-    if (e.gone) return trash(g); const old = e.g; g.name = 'look'; g.visible = !!old?.visible; g.traverse((o) => { if (o.isMesh) o.castShadow = false; }); e.hit = {}; e.n = {}; e.key = key; e.g = g; e.movers = b.movers; e.home.group.add(g); for (const m of e.movers) { run(e, m, 0); m.r = 9; m.far = false; if (!m.g) continue; const w = new THREE.Box3().setFromObject(m.g); m.r = w.isEmpty() ? 9 : w.getSize(P).length() / 2; } if (old) trash(old);
+    if (e.gone) return trash(g); const old = e.g; g.name = 'look'; g.visible = !!old?.visible; g.traverse((o) => { if (o.isMesh) o.castShadow = false; }); e.hit = {}; e.n = {}; e.key = key; e.g = g; e.movers = b.movers; e.home.group.add(g); const lg = (e.home.lookGroups ||= []); if (old) { const oi = lg.indexOf(old); if (oi >= 0) lg.splice(oi, 1); } lg.push(g); for (const m of e.movers) { run(e, m, 0); m.r = 9; m.far = false; if (!m.g) continue; const w = new THREE.Box3().setFromObject(m.g); m.r = w.isEmpty() ? 9 : w.getSize(P).length() / 2; } if (old) trash(old);
   }
   const fail = (e, x) => { console.error('구경거리', e.id, x); e.bad = performance.now(); e.job = null; };
   // 한 걸음. 다 됐으면 참
@@ -46,17 +46,18 @@ export function createLook({ G, hud, me, audio, fired, camera, free }) {
   // ms 만큼 이어서 한다. 층을 기다리는 동안에는 많이, 걸어 다닐 때는 조금씩
   function pump(x, ms) { const L = x?.looked; if (!L?.job) return false; const end = performance.now() + ms; let r; try { do r = L.job.next(); while (!r.done && r.value !== 'wait' && performance.now() < end); } catch (q) { console.error('구경거리 준비', q); r = { done: true }; } if (r.done) { L.job = null; L.done = true; } return r.value !== 'wait' && !r.done; }
   const bake = (b) => { const g = b.steps(); return new Promise((ok, no) => { const go = () => { try { const end = performance.now() + 5; let r; do r = g.next(); while (!r.done && performance.now() < end); r.done ? ok(r.value) : setTimeout(go, 0); } catch (x) { no(x); } }; go(); }); };
-  function drop(e) { const g = e.g; e.g = null; e.movers = []; if (g) trash(g); }
-  function forget(x) { for (const e of x.looked?.list || []) { e.gone = true; e.job = null; drop(e); } x.looked = null; }
+  function drop(e) { const g = e.g; e.g = null; e.movers = []; if (g) { const lg = e.home?.lookGroups; if (lg) { const i = lg.indexOf(g); if (i >= 0) lg.splice(i, 1); } trash(g); } }
+  function forget(x) { for (const e of x.looked?.list || []) { e.gone = true; e.job = null; drop(e); } x.looked = null; if (x.lookGroups) x.lookGroups.length = 0; }
   function trash(g) { g.parent?.remove(g); g.traverse((o) => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); if (o.name === 'decal' || o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
   // run(g, s): moving.js 와 같은 값에 on(지금 보고 있나), i(보고 있는 것의 번호), hit(그 부품을 만진 뒤 지난 초), c(위의 값)를 더했다
   const S = { t: 0, dt: 0, hit: Infinity, n: 0, on: false, i: 0, d: 0, c: null };
   function run(e, m, dt) { const k = m.toy; S.t = (now() / 1000 + 9 * 3600) % 86400; S.dt = dt; S.hit = k && e.hit[k] ? (performance.now() - e.hit[k]) / 1000 : Infinity; S.n = (k && e.n[k]) || 0; S.on = on === e; S.i = S.on ? idx : -1; S.d = e.d || 0; S.c = e.c ||= ctx(e); m.run?.(m.g, S, m); }
+  const touch = matchMedia('(pointer: coarse)').matches;
   function update(dt) {
-    if (!fl) return; const c = camera.position, t = performance.now(), NEAR = fl.F.roof ? 12 : 7.5, VIS = fl.F.roof ? 18 : 12.5; still = me.move ? 0 : still + dt; tick += dt; if (tick > 0.15) {
+    if (!fl) return; const c = camera.position, t = performance.now(), NEAR = fl.F.roof ? 10 : touch ? 4.2 : 5.5, VIS = fl.F.roof ? 15 : touch ? 5.8 : 8.2, CLOSE = touch ? 2.4 : 2.8; still = me.move ? 0 : still + dt; tick += dt; if (tick > 0.15) {
       tick = 0; const min = Math.floor(now() / 6e4); for (const e of list) {
-        e.d = Math.hypot(e.x - c.x, e.z - c.z); if (e.auto || !e.g) continue; if (e === on || e.d < 4 || (e.d < VIS && sees(c, e))) e.seenAt = t; e.g.visible = e === on || (e.d < VIS + 1.5 && t - e.seenAt < 1500); // 멀거나 기둥 뒤 전시는 그리지 않는다
-        for (const m of e.movers) { if (!m.g) continue; const far = e !== on && m.r / e.d < 0.004; if (far !== m.far) { m.far = far; m.g.traverse((o) => { if (o.isMesh) o.layers.mask = far ? 0 : 1; }); } } // 멀어서 점만 한 부품은 그리지 않는다
+        e.d = Math.hypot(e.x - c.x, e.z - c.z); if (e.auto || !e.g) continue; if (e === on || e.d < CLOSE || (e.d < VIS && sees(c, e))) e.seenAt = t; e.g.visible = e === on || (e.d < VIS + 1.2 && t - e.seenAt < 1200); // 멀거나 기둥·벽 뒤 전시는 그리지 않는다
+        for (const m of e.movers) { if (!m.g) continue; const far = e !== on && m.r / Math.max(0.4, e.d) < 0.012; if (far !== m.far) { m.far = far; m.g.traverse((o) => { if (o.isMesh) o.layers.mask = far ? 0 : 1; }); } } // 멀어서 점만 한 부품은 그리지 않는다
         if (e.c && e.min !== min) { e.min = min; Object.assign(e.c, { k: kst(), ms: now(), day: today() }); }
       }
       // 날짜가 바뀌었거나 그사이 본 것이 늘었으면 새로 짓는다. 걷는 동안에는 하지 않는다

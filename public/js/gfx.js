@@ -14,8 +14,8 @@ const ORDER = ['off', 'low', 'mid', 'high'];
 const FILTERS = {
   off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    sharp: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.92, fallsMul: 0.45, exposure: 0.97, fog: 0 },
   low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.08, giScreen: 0.04, giWorld: 0.34, sharp: 0.30, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.12, fallsMul: 0.85, exposure: 0.98, fog: 0 },
-  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.14, giScreen: 0.08, giWorld: 0.46, sharp: 0.42, reflect: true,  reflWide: 320, reflGap: 72, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.18 },
-  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.24, giScreen: 0.13, giWorld: 0.66, sharp: 0.48, reflect: true,  reflWide: 600, reflGap: 26, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.32 },
+  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.14, giScreen: 0.08, giWorld: 0.46, sharp: 0.42, reflect: true,  reflWide: 320, reflGap: 95, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.18 },
+  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.24, giScreen: 0.13, giWorld: 0.66, sharp: 0.48, reflect: true,  reflWide: 512, reflGap: 45, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.32 },
 };
 const GRADES = {
   off:  [0, 0, 0],
@@ -64,7 +64,7 @@ export function createGfx(host) {
         const allowRefl = !MODE.lite && sp.reflect && settings.real !== false;
         reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 320 : 224) : sp.reflWide;
         reflect.gap = touch ? Math.max(sp.reflGap, name === 'high' ? 85 : 130) : sp.reflGap;
-        reflect.idleGap = touch ? 420 : 220;
+        reflect.idleGap = touch ? 460 : 320;
         reflect.on = allowRefl;
       }
       if (fx) {
@@ -116,7 +116,7 @@ export function createGfx(host) {
         scene.environmentIntensity *= day ? 0.86 : 0.92;
       }
     },
-    tick(dt) { const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (shade?.job && !ranMirror) { const pace = !MODE.fine && shade.job.q.worn; if (!pace || (++shadeSkip & 1) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
+    tick(dt) { const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (shade?.job && !ranMirror) { const mod = touch ? 3 : !MODE.fine ? 2 : 1; if (mod === 1 || (++shadeSkip % mod) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
     before(dt) { if (light) cast(dt); }, // 3D를 못 켜는 브라우저에는 빛이 없다
     draw() {
       reflect.render(camera, busyFrame);
