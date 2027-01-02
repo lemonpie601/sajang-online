@@ -44,8 +44,8 @@ function norm(s) {
 
 export class Catchmind {
   static rates = {
-    cm: [18, 4000],
-    cmd: [55, 2000],
+    cm: [20, 4000],
+    cmd: [80, 2000],
   };
 
   constructor(play) {
@@ -344,33 +344,58 @@ export class Catchmind {
     }
   }
 
-  // 실시간 그림 획 중계 (출제자만)
+  // 실시간 그림 획 중계 (출제자만 · 배치 패킷 op:'p' 지원으로 WS 폭주/튕김 방지)
   cmd(ws, a, msg) {
     const g = this.g;
     if (!g || g.ph !== 'draw' || g.drawer !== a.id) return;
     const op = msg?.op;
     if (op === 'c') {
       g.strokes = [];
-    } else if (op === 's' || op === 'm') {
+      for (const id of g.players) {
+        if (id === a.id) continue;
+        const p = this.o.online.get(id);
+        if (p) this.o.send(p.ws, { t: 'cmd', op: 'c' });
+      }
+      return;
+    }
+    const c = typeof msg.c === 'string' && /^#[0-9a-f]{3,6}$/i.test(msg.c) ? msg.c : '#17181b';
+    const w = Math.max(2, Math.min(28, Math.round(Number(msg.w) || 5)));
+
+    if (op === 'p' && Array.isArray(msg.pts) && msg.pts.length >= 2) {
+      const lim = Math.min(msg.pts.length - (msg.pts.length % 2), 80); // 최대 40점/패킷
+      const pts = [];
+      for (let i = 0; i < lim; i += 2) {
+        pts.push(
+          Math.max(0, Math.min(1000, Math.round(Number(msg.pts[i]) || 0))),
+          Math.max(0, Math.min(1000, Math.round(Number(msg.pts[i + 1]) || 0))),
+        );
+      }
+      if (pts.length < 2) return;
+      const cont = msg.cont ? 1 : 0;
+      for (let i = 0; i < pts.length; i += 2) {
+        if (g.strokes.length >= 4200) break;
+        if (i === 0 && !cont) g.strokes.push([1, pts[0], pts[1], c, w]);
+        else g.strokes.push([2, pts[i], pts[i + 1]]);
+      }
+      const pkt = { t: 'cmd', op: 'p', c, w, cont, pts };
+      for (const id of g.players) {
+        if (id === a.id) continue;
+        const p = this.o.online.get(id);
+        if (p) this.o.send(p.ws, pkt);
+      }
+      return;
+    }
+
+    if (op === 's' || op === 'm') {
       const x = Math.max(0, Math.min(1000, Math.round(Number(msg.x) || 0)));
       const y = Math.max(0, Math.min(1000, Math.round(Number(msg.y) || 0)));
-      const c = typeof msg.c === 'string' && /^#[0-9a-f]{3,6}$/i.test(msg.c) ? msg.c : '#17181b';
-      const w = Math.max(2, Math.min(28, Math.round(Number(msg.w) || 5)));
       const item = op === 's' ? [1, x, y, c, w] : [2, x, y];
-      if (g.strokes.length < 3600) g.strokes.push(item);
+      if (g.strokes.length < 4200) g.strokes.push(item);
       for (const id of g.players) {
         if (id === a.id) continue;
         const p = this.o.online.get(id);
         if (p) this.o.send(p.ws, { t: 'cmd', op, x, y, ...(op === 's' ? { c, w } : {}) });
       }
-      return;
-    } else {
-      return;
-    }
-    for (const id of g.players) {
-      if (id === a.id) continue;
-      const p = this.o.online.get(id);
-      if (p) this.o.send(p.ws, { t: 'cmd', op: 'c' });
     }
   }
 }

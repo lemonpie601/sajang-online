@@ -9,10 +9,49 @@ export function createCatchmind(c) {
   let pane = null;
   let cv = null, ctx2d = null;
   let color = COLORS[0], width = SIZES[1], drawing = false, lastX = 0, lastY = 0;
+  let lastNormX = -99, lastNormY = -99;
+  let batch = null, batchTimer = 0; // { c, w, cont, pts: [] } — 50ms 단위로 묶어 전송해 WS 폭주(튕김) 방지
+  let localStrokes = [];
+  let lastSec = -1;
   let guessLog = [];
   let timerEl = null, noteEl = null, logEl = null;
 
   const isDrawer = () => st.ph === 'draw' && st.drawer === me.id;
+
+  function dropBatch() {
+    if (batchTimer) { clearTimeout(batchTimer); batchTimer = 0; }
+    batch = null;
+  }
+
+  function flushBatch() {
+    if (batchTimer) { clearTimeout(batchTimer); batchTimer = 0; }
+    if (!batch || batch.pts.length < 2) { batch = null; return; }
+    const b = batch;
+    batch = null;
+    if (isDrawer()) {
+      send({ t: 'cmd', op: 'p', c: b.c, w: b.w, cont: b.cont, pts: b.pts });
+    }
+  }
+
+  function queuePoint(nx, ny, isStart) {
+    if (!isStart && Math.hypot(nx - lastNormX, ny - lastNormY) < 4) return;
+    lastNormX = nx; lastNormY = ny;
+    if (localStrokes.length < 4200) {
+      localStrokes.push(isStart ? [1, nx, ny, color, width] : [2, nx, ny]);
+    }
+    if (isStart) {
+      if (batch) flushBatch();
+      batch = { c: color, w: width, cont: 0, pts: [nx, ny] };
+    } else {
+      if (!batch) batch = { c: color, w: width, cont: 1, pts: [nx, ny] };
+      else batch.pts.push(nx, ny);
+    }
+    if (batch.pts.length >= 64) {
+      flushBatch();
+    } else if (!batchTimer) {
+      batchTimer = setTimeout(flushBatch, 55);
+    }
+  }
 
   function clearCanvas() {
     if (!ctx2d) return;
@@ -24,7 +63,7 @@ export function createCatchmind(c) {
     if (!ctx2d) return;
     const x = (nx / 1000) * CW;
     const y = (ny / 1000) * CH;
-    if (op === 'c') return clearCanvas();
+    if (op === 'c') { localStrokes = []; return clearCanvas(); }
     if (op === 's') {
       ctx2d.strokeStyle = col || '#17181b';
       ctx2d.lineWidth = w || 6;
@@ -41,6 +80,27 @@ export function createCatchmind(c) {
       ctx2d.lineTo(x, y);
       ctx2d.stroke();
       lastX = x; lastY = y;
+    }
+  }
+
+  function drawPacket(m) {
+    if (!m) return;
+    if (m.op === 'c') { localStrokes = []; clearCanvas(); return; }
+    if (m.op === 'p' && Array.isArray(m.pts)) {
+      if (m.c) ctx2d && (ctx2d.strokeStyle = m.c);
+      if (m.w) ctx2d && (ctx2d.lineWidth = m.w);
+      if (ctx2d) { ctx2d.lineCap = 'round'; ctx2d.lineJoin = 'round'; }
+      for (let i = 0; i + 1 < m.pts.length; i += 2) {
+        const isStart = i === 0 && !m.cont;
+        const nx = m.pts[i], ny = m.pts[i + 1];
+        if (localStrokes.length < 4200) localStrokes.push(isStart ? [1, nx, ny, m.c, m.w] : [2, nx, ny]);
+        drawOp(isStart ? 's' : 'm', nx, ny, m.c, m.w);
+      }
+      return;
+    }
+    if (m.op === 's' || m.op === 'm') {
+      if (localStrokes.length < 4200) localStrokes.push(m.op === 's' ? [1, m.x, m.y, m.c, m.w] : [2, m.x, m.y]);
+      drawOp(m.op, m.x, m.y, m.c, m.w);
     }
   }
 
@@ -171,50 +231,58 @@ export function createCatchmind(c) {
       cv.addEventListener('pointerdown', (e) => {
         if (!isDrawer()) return;
         e.preventDefault();
-        cv.setPointerCapture(e.pointerId);
+        try { cv.setPointerCapture(e.pointerId); } catch {}
         drawing = true;
         const [nx, ny] = toNorm(e);
         drawOp('s', nx, ny, color, width);
-        send({ t: 'cmd', op: 's', x: nx, y: ny, c: color, w: width });
+        queuePoint(nx, ny, true);
       });
       cv.addEventListener('pointermove', (e) => {
         if (!drawing || !isDrawer()) return;
         const [nx, ny] = toNorm(e);
         drawOp('m', nx, ny);
-        send({ t: 'cmd', op: 'm', x: nx, y: ny });
+        queuePoint(nx, ny, false);
       });
-      const stopDraw = () => { drawing = false; };
+      const stopDraw = () => { if (drawing) { drawing = false; flushBatch(); } };
       cv.addEventListener('pointerup', stopDraw);
       cv.addEventListener('pointercancel', stopDraw);
     }
     cv.classList.toggle('canDraw', isDrawer());
-    if (st.strokes) replayStrokes(st.strokes);
+    if (localStrokes.length) replayStrokes(localStrokes);
+    else if (st.strokes?.length) replayStrokes(st.strokes);
 
     let tools = null;
     if (isDrawer()) {
+      const colBtns = COLORS.map((col) => {
+        const b = h('button', {
+          type: 'button',
+          className: `cmCol${color === col ? ' on' : ''}`,
+          style: `background:${col}`,
+          'aria-label': col === '#ffffff' ? '지우개' : col,
+          onclick: () => {
+            color = col;
+            for (const x of colBtns) x.classList.toggle('on', x === b);
+          },
+        });
+        return b;
+      });
+      const szBtns = SIZES.map((sz, i) => {
+        const b = h('button', {
+          type: 'button',
+          className: width === sz ? 'on' : '',
+          textContent: ['얇게', '보통', '굵게'][i],
+          onclick: () => {
+            width = sz;
+            for (const x of szBtns) x.classList.toggle('on', x === b);
+          },
+        });
+        return b;
+      });
       tools = h('div', { className: 'cmTools' },
-        h('div', { className: 'cmCols' }, ...COLORS.map((col) =>
-          h('button', {
-            type: 'button',
-            className: `cmCol${color === col ? ' on' : ''}`,
-            style: `background:${col}`,
-            'aria-label': col === '#ffffff' ? '지우개' : col,
-            onclick: () => {
-              color = col;
-              renderPane();
-            },
-          }),
-        )),
-        h('div', { className: 'cmSizes' }, ...SIZES.map((sz, i) =>
-          h('button', {
-            type: 'button',
-            className: width === sz ? 'on' : '',
-            textContent: ['얇게', '보통', '굵게'][i],
-            onclick: () => { width = sz; renderPane(); },
-          }),
-        )),
-        h('button', { type: 'button', className: 'cmAct', textContent: '지우기', onclick: () => { click(); clearCanvas(); send({ t: 'cm', k: 'clear' }); } }),
-        h('button', { type: 'button', className: 'cmAct', textContent: '패스', onclick: () => { click(); send({ t: 'cm', k: 'skip' }); } }),
+        h('div', { className: 'cmCols' }, ...colBtns),
+        h('div', { className: 'cmSizes' }, ...szBtns),
+        h('button', { type: 'button', className: 'cmAct', textContent: '지우기', onclick: () => { click(); dropBatch(); localStrokes = []; clearCanvas(); send({ t: 'cm', k: 'clear' }); } }),
+        h('button', { type: 'button', className: 'cmAct', textContent: '패스', onclick: () => { click(); dropBatch(); send({ t: 'cm', k: 'skip' }); } }),
       );
     }
 
@@ -268,18 +336,25 @@ export function createCatchmind(c) {
     const prevRound = st.round;
     st = m || { ph: 'idle' };
     if (st.ev === 'round' && st.round !== prevRound) {
+      dropBatch();
+      drawing = false;
       guessLog = [];
+      localStrokes = [];
       clearCanvas();
       if (st.mine) {
         snd('pen');
         G.fired?.('play:cm');
       }
+    } else if (Array.isArray(st.strokes) && !localStrokes.length && st.strokes.length) {
+      localStrokes = st.strokes.slice();
     }
     if (st.ev === 'hit') {
+      dropBatch(); drawing = false;
       snd('success');
       if (st.winner === me.id || st.drawer === me.id) G.fired?.('play:cm_ok');
       if (st.note) toast(st.note, 3800);
     } else if (st.ev === 'end') {
+      dropBatch(); drawing = false;
       snd('success');
       if (st.note) toast(st.note, 4500);
     } else if (st.ev === 'open' && !st.mine) {
@@ -293,7 +368,7 @@ export function createCatchmind(c) {
   }
 
   net.on('cm', onCm);
-  net.on('cmd', (m) => { if (st.mine) drawOp(m.op, m.x, m.y, m.c, m.w); });
+  net.on('cmd', (m) => { if (st.mine) drawPacket(m); });
   net.on('cmg', (m) => {
     if (!st.mine) return;
     guessLog.push({ by: m.by, m: m.m });
@@ -322,10 +397,16 @@ export function createCatchmind(c) {
     update() {
       if (!st || st.ph === 'idle') return;
       const left = Math.max(0, Math.ceil(((st.endsAt || 0) - Date.now()) / 1000));
+      if (left === lastSec) return;
+      lastSec = left;
       if (timerEl) timerEl.textContent = `${left}초`;
       updateStatusBar();
     },
     reset() {
+      dropBatch();
+      drawing = false;
+      localStrokes = [];
+      lastSec = -1;
       st = { ph: 'idle' };
       guessLog = [];
       c.status('cm', null);
