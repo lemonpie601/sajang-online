@@ -8,16 +8,16 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const AO = `varying vec2 vUv; uniform sampler2D uD; uniform mat4 uPi, uP; uniform vec2 uPx; uniform float uR;
 vec3 px(ivec2 t) { ivec2 z = textureSize(uD, 0); t = clamp(t, ivec2(0), z - 1); vec4 p = uPi * vec4(vec3((vec2(t) + .5) / vec2(z), texelFetch(uD, t, 0).r) * 2. - 1., 1.); return p.xyz / p.w; } // 점의 한가운데에서 잰다. 어긋나면 비스듬한 면에 줄이 생긴다
 void main() {
-  ivec2 me = ivec2(gl_FragCoord.xy) * 2; vec3 p = px(me); if (p.z < -45.) { gl_FragColor = vec4(1., 1., 1., 1.); return; }
+  ivec2 me = ivec2(gl_FragCoord.xy) * 2; vec3 p = px(me); if (p.z < -30.) { gl_FragColor = vec4(1., 1., 1., 1.); return; }
   vec3 a = px(me + ivec2(1, 0)) - p, b = p - px(me - ivec2(1, 0)), c = px(me + ivec2(0, 1)) - p, d = p - px(me - ivec2(0, 1)); if (me.x == 0) b = a; if (me.y == 0) d = c; vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));
-  float rot = 6.2832 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .005837)))), s = 0., w = 0., k = uR * uP[1][1] * .5 / -p.z, far = smoothstep(45., 20., -p.z); vec2 asp = vec2(uPx.x / uPx.y, 1.); k = clamp(k, uPx.y * 3., .24);
+  float rot = 6.2832 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .005837)))), s = 0., w = 0., k = uR * uP[1][1] * .5 / -p.z, far = smoothstep(30., 14., -p.z); vec2 asp = vec2(uPx.x / uPx.y, 1.); k = clamp(k, uPx.y * 3., .24);
   for (int i = 0; i < TAPS; i++) { float r = (float(i) + .5) / float(TAPS), t = rot + float(i) * 2.39996; vec2 u = vUv + asp * k * r * vec2(cos(t), sin(t)); if (u != clamp(u, 0., 1.)) continue; vec3 q = px(ivec2(u / uPx)) - p; float l = length(q), v = dot(q, n) / (l + 1e-4); s += max(0., v - .09 - .02 / (l + .1)) * smoothstep(uR * 1.6, uR * .3, l); }
   float dz = clamp(-p.z / 60., 0., .999) * 255.; gl_FragColor = vec4(clamp(1. - s * 2.5 / float(TAPS) * far, 0., 1.), floor(dz) / 255., fract(dz), 1.); // 거리는 두 칸에 나눠 적는다. 한 칸으로는 띠가 생긴다
 }`;
 const BLUR = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx, uDir;
 vec4 at(int i) { return texelFetch(uT, clamp(ivec2(gl_FragCoord.xy) + ivec2(uDir) * i, ivec2(0), textureSize(uT, 0) - 1), 0); } float dist(vec4 c) { return c.g + c.b / 255.; }
 void main() { vec4 c = at(0); float s = c.r, w = 1., z = dist(c), a = dist(at(1)) - z, b = z - dist(at(-1)), k = abs(a) < abs(b) ? a : b; // k: 비스듬한 벽도 한 면으로 보고 섞는다
-  for (int i = -3; i < 4; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .17); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
+  for (int i = -2; i < 3; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .22); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
 const PICK = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx;
 vec3 g(vec2 u) { vec4 c = texture2D(uT, clamp(u, vec2(.001), vec2(.999))); vec3 l = pow(max(c.rgb, vec3(1e-5)), vec3(2.2)); vec3 v = l * clamp(1. - c.a, 0., 1.); return min(v, vec3(1.35)); }
 float kw(vec3 c) { return 1. / (1. + dot(c, vec3(.299, .587, .114))); }
@@ -41,7 +41,7 @@ void main() {
   }
   gl_FragColor = vec4(acc / max(wSum, .001), 1.);
 }`;
-const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, clamp(vUv + uPx * vec2(float(x), float(y)), vec2(.001), vec2(.999))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
+const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec2 d = uPx * .75; vec3 c = texture2D(uT, clamp(vUv + vec2(-d.x, -d.y), vec2(.001), vec2(.999))).rgb + texture2D(uT, clamp(vUv + vec2(d.x, -d.y), vec2(.001), vec2(.999))).rgb + texture2D(uT, clamp(vUv + vec2(-d.x, d.y), vec2(.001), vec2(.999))).rgb + texture2D(uT, clamp(vUv + vec2(d.x, d.y), vec2(.001), vec2(.999))).rgb; gl_FragColor = vec4(texture2D(uB, vUv).rgb + c * .25 * uK, 1.); }';
 const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl, uD, uGi; uniform vec2 uPx, uNF; uniform vec3 uK, uHor, uVol, uSunPos, uVolCol, uFogCol, uGrade; uniform float uAsp, uHbr, uSharp;
 void main() {
   vec2 dv = vUv - .5;
@@ -67,7 +67,10 @@ void main() {
     c.b = texture2D(uT, clamp(vUv - dir, 0., 1.)).b;
   }
   // 1) Ambient Occlusion (SSAO: 구석·틈새 잔음영)
-  float o = texture2D(uAo, vUv).r; o = mix(1., o, uK.x * t.a); c *= mix(vec3(.18, .20, .26), vec3(1.), o);
+  if (uK.x > .001) {
+    float o = mix(1., texture2D(uAo, vUv).r, uK.x * t.a);
+    c *= mix(vec3(.18, .20, .26), vec3(1.), o);
+  }
   // 2) Screen-Space GI (눈부심 없는 은은한 간접광 색번짐)
   if (uVol.z > .001) {
     vec3 gi = texture2D(uGi, vUv).rgb;
@@ -92,8 +95,8 @@ void main() {
       for (int i = 0; i < VOLTAPS; i++) {
         pUv += stepUv;
         vec2 cUv = clamp(pUv, vec2(0.004), vec2(0.996));
-        vec3 s = mix(texture2D(uBl, cUv).rgb, texture2D(uGi, cUv).rgb, .45);
-        rays += (s / (1. + s * 1.3)) * decay;
+        vec3 s = texture2D(uBl, cUv).rgb;
+        rays += (s / (1. + s * 1.2)) * decay;
         decay *= .86;
       }
       rays /= float(VOLTAPS);
@@ -145,7 +148,7 @@ void main() {
 const _V3 = new THREE.Vector3(), _CD = new THREE.Vector3();
 export class Fx {
   constructor(r) {
-    this.r = r; this.on = false; this.ao = true; this.vol = false; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.r = r; this.on = false; this.ao = true; this.vol = false; this.hi = false; this.ms = 2; this.w = this.h = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this.quad = new THREE.Mesh(g); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad); this.eye = new THREE.Camera(); const mk = (f, u, d) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: f, uniforms: Object.fromEntries(Object.entries({ uPx: new THREE.Vector2(), ...u }).map(([k, v]) => [k, { value: v }])), defines: d || {}, depthTest: false, depthWrite: false, toneMapped: false });
     this.m = {
       ao: mk(AO, { uD: null, uPi: null, uP: null, uR: 0.55 }, { TAPS: 7 }),
@@ -198,7 +201,8 @@ export class Fx {
     this.main = T(w, h, { depthBuffer: true, samples: this.ms, colorSpace: THREE.SRGBColorSpace, depthTexture: needDepth ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null }); this.main.isXRRenderTarget = true; this.main.texture.internalFormat = 'RGBA8';
     if (needDepth) this.main.depthTexture.minFilter = this.main.depthTexture.magFilter = THREE.NearestFilter;
     if (this.ao) { for (const k of ['a', 'b']) { this[k] = T(w / 2, h / 2); this[k].texture.minFilter = this[k].texture.magFilter = THREE.LinearFilter; } }
-    this.d = (needDepth ? [4, 8, 16] : [4, 8]).map((k) => T(w / k, h / k, HF)); this.t = (needDepth ? [4, 8] : [4]).map((k) => T(w / k, h / k, HF));
+    const deep = needDepth && this.hi;
+    this.d = (deep ? [4, 8, 16] : [4, 8]).map((k) => T(w / k, h / k, HF)); this.t = (deep ? [4, 8] : [4]).map((k) => T(w / k, h / k, HF));
   }
   dispose() { for (const t of [this.main, this.a, this.b, ...(this.d || []), ...(this.t || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.main = this.a = this.b = null; this.d = this.t = null; this.w = 0; }
   run(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.eye); }

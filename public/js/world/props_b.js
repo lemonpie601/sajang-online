@@ -3,7 +3,7 @@
 // 천장에 다는 것: 원점이 천장면이고 아래로 내려온다.
 import * as THREE from 'three';
 import { rng } from './textures.js';
-import { material } from './materials.js';
+import { material, MODE } from './materials.js';
 
 const PI = Math.PI, HP = PI / 2;
 const F = (px, w = 700) => `${w} ${px}px "Pretendard Variable", Pretendard, "Noto Sans KR", "WenQuanYi Zen Hei", sans-serif`;
@@ -12,7 +12,7 @@ const CER = 'gloss:#f3f3ef', STEEL = 'metal:#dfe2e4', CHROME = 'chrome:#e3e5e7',
 
 /* ---------- 도형 도우미 ---------- */
 // 둘레 점들. w 폭, f 앞쪽 반지름, k 뒤쪽 반지름, e 각진 정도(1 타원, 0.4 둥근 네모)
-const oval = (w, f, k = f, { e = 1, n = 28, x = 0, z = 0, y = 0 } = {}) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [x + p(s) * w / 2, y, z + p(c) * (c > 0 ? f : k)]; });
+const oval = (w, f, k = f, { e = 1, n = 28, x = 0, z = 0, y = 0 } = {}) => { const nn = !MODE.fine && n > 14 ? Math.max(12, Math.round(n * (MODE.lite ? 0.55 : 0.65))) : n; return Array.from({ length: nn }, (_, i) => { const a = i / nn * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [x + p(s) * w / 2, y, z + p(c) * (c > 0 ? f : k)]; }); };
 // 둘레를 차례로 이어 만든 매끈한 껍질. 같은 둘레를 두 번 넣으면 그 자리가 각진다. bot/top: 막기
 function loft(b, name, rings, o = {}) {
   let R = [...rings]; const mid = (r) => { const c = [0, 0, 0]; for (const p of r) for (let k = 0; k < 3; k++) c[k] += p[k] / r.length; return r.map(() => c); };
@@ -82,7 +82,7 @@ class Tools {
 const R = {
   // 변기 0.45(조작부 포함) x 0.72 x 0.82
   toilet(b) {
-    const n = 26, ov = (w, f, k, y, z, e = 0.85) => oval(w, f, k, { n, y, z, e });
+    const n = MODE.fine ? 26 : MODE.lite ? 14 : 16, ov = (w, f, k, y, z, e = 0.85) => oval(w, f, k, { n, y, z, e });
     // 몸통: 치마형 받침 → 변기 테두리 → 안쪽 그릇
     loft(b, CER, [ov(0.235, 0.2, 0.31, 0, 0.0, 0.7), ov(0.24, 0.205, 0.312, 0.02, 0, 0.7), ov(0.235, 0.2, 0.31, 0.06, 0, 0.72), ov(0.25, 0.22, 0.31, 0.16, 0, 0.75), ov(0.3, 0.275, 0.31, 0.26, 0, 0.8), ov(0.352, 0.325, 0.31, 0.345, 0), ov(0.37, 0.345, 0.31, 0.375, 0), ov(0.37, 0.345, 0.31, 0.392, 0), ov(0.355, 0.337, 0.305, 0.4, 0),
       ov(0.27, 0.27, 0.12, 0.4, 0.02, 0.95), ov(0.255, 0.26, 0.11, 0.39, 0.02, 0.95), ov(0.25, 0.24, 0.1, 0.33, 0.02, 0.95), ov(0.2, 0.18, 0.08, 0.25, 0.02, 0.95), ov(0.12, 0.1, 0.06, 0.19, 0.0, 1), ov(0.1, 0.08, 0.05, 0.15, 0, 1)], { bot: 0 });
@@ -117,7 +117,7 @@ const R = {
   },
   // 소변기 0.4 x 0.38, 옆 가림판 포함 폭 0.86 (가림판은 +X쪽, o.panel=false 로 끔). 뒷면 z=0
   urinal(b, { panel = true } = {}) {
-    const n = 30, D = (hw, d, y, e = 0.55) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [p(s) * hw, y, Math.max(0, 0.08 + (c > 0 ? c ** 0.75 * (d - 0.08) : p(c) * 0.16))]; });
+    const n = MODE.fine ? 30 : MODE.lite ? 16 : 18, D = (hw, d, y, e = 0.55) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [p(s) * hw, y, Math.max(0, 0.08 + (c > 0 ? c ** 0.75 * (d - 0.08) : p(c) * 0.16))]; });
     // 아래 그릇
     loft(b, CER, [D(0.1, 0.14, 0.36), D(0.13, 0.2, 0.4), D(0.165, 0.29, 0.48), D(0.185, 0.345, 0.55), D(0.19, 0.36, 0.59), D(0.19, 0.36, 0.605), D(0.182, 0.352, 0.613), D(0.158, 0.325, 0.61), D(0.152, 0.315, 0.6), D(0.14, 0.28, 0.52), D(0.1, 0.2, 0.44), D(0.05, 0.12, 0.42)].map((r, j) => (j > 7 ? r.map((p) => [p[0], p[1], Math.max(0.055, p[2])]) : r)), { bot: 1, top: 1 });
     // 위 몸통: 앞이 오목하게 파인 껍질. 바깥선은 아래 그릇과 똑같이 잡아 이음새가 없다
@@ -158,7 +158,7 @@ const R = {
   },
   // 손 건조기 0.28 x 0.2, 높이 1.05~1.4. 뒷면 z=0
   handDryer(b) {
-    const D = (w, d, y, e = 0.5) => Array.from({ length: 28 }, (_, i) => { const a = i / 28 * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [p(s) * w / 2, y, Math.max(0, p(c) * d)]; });
+    const n = MODE.fine ? 28 : 16, D = (w, d, y, e = 0.5) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2, s = Math.sin(a), c = Math.cos(a), p = (v) => Math.sign(v) * Math.abs(v) ** e; return [p(s) * w / 2, y, Math.max(0, p(c) * d)]; });
     loft(b, 'gloss:#e4e6e7', [D(0.2, 0.13, 1.07), D(0.23, 0.165, 1.075), D(0.262, 0.185, 1.1), D(0.28, 0.195, 1.18), D(0.28, 0.19, 1.3), D(0.27, 0.175, 1.38), D(0.25, 0.155, 1.405), D(0.2, 0.12, 1.413)], { bot: 1, top: 1 });
     loft(b, STEEL, [D(0.284, 0.199, 1.165), D(0.284, 0.199, 1.178)]); loft(b, DARK, [D(0.13, 0.1, 1.068, 0.4), D(0.13, 0.1, 1.069, 0.4)], { bot: 1 }); b.box(CHROME, 0.12, 0.012, 0.05, 0, 1.062, 0.09, { r: 0.004 }); b.box('glow:#57b7ff', 0.06, 0.003, 0.004, 0, 1.092, 0.183);
     dec(b, 'd2', 0.12, 0.09, (g, w, h) => { g.fillStyle = '#5d5d5e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#eef3f5'; g.fillStyle = '#eef3f5'; g.lineWidth = w * 0.03; g.lineCap = 'round'; for (const s of [-1, 0, 1]) { g.beginPath(); for (let i = 0; i <= 10; i++) { const y = h * (0.1 + i * 0.032), x = w / 2 + s * w * 0.13 + Math.sin(i * 0.7) * w * 0.022; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); } g.font = F(h * 0.26); g.textAlign = 'center'; g.fillText('손을 넣어 주세요', w / 2, h * 0.82, w * 0.95); }, 0, 1.285, 0.1925, { rx: -0.04 });

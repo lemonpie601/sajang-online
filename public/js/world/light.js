@@ -17,15 +17,15 @@ export class Lighting {
     this.r = renderer; this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer); this.cache = new Map();
     this.hemi = new THREE.HemisphereLight('#ffffff', '#85868a', 1); this.sun = new THREE.DirectionalLight('#fff4e2', 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 4; scene.add(this.hemi, this.sun, this.sun.target);
   }
-  setShadowSize(n) { const s = this.sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; s.needsUpdate = true; }
+  setShadowSize(n) { const s = this.sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; s.needsUpdate = true; this.r.shadowMap.needsUpdate = true; }
   // opt = {night, outdoor, w, d}
   set({ night = false, outdoor = false, basement = false, w = 32, d = 22 }) {
     const k = `${night}|${outdoor}`; if (!this.cache.has(k)) this.cache.set(k, this.pm.fromScene(envScene(night, outdoor), 0.03).texture); this.scene.environment = this.cache.get(k); this.scene.environmentIntensity = outdoor ? (night ? 1.25 : 0.9) : night ? 0.56 : 0.64;
     const c = this.sun.shadow.camera; const R = Math.hypot(w, d) / 2 + 1; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.near = 1; c.far = 60; c.updateProjectionMatrix();
     if (outdoor) { this.sun.position.set(night ? -9 : 12, 22, night ? -8 : 9); this.sun.color.set(night ? '#b4c4ee' : '#fff3e0'); this.sun.intensity = night ? 1.5 : 3; this.hemi.color.set(night ? '#7c8cbc' : '#d3e2f5'); this.hemi.groundColor.set(night ? '#4a4a55' : '#85868a'); this.hemi.intensity = night ? 1.5 : 1; this.lampGain = night ? 6.5 : 0.9; }
     else { this.sun.position.set(3.2, 24, 4.6); this.sun.color.set(basement ? '#eef3ff' : night ? '#fff2e4' : '#fffaf3'); this.sun.intensity = night ? 0.9 : 1.1; this.lampGain = night ? 2.4 : 1.85; this.hemi.color.set(basement ? '#e8eef5' : night ? '#fff6ea' : '#fbfcff'); this.hemi.groundColor.set('#8f9094'); this.hemi.intensity = night ? 0.34 : 0.5; }
-    if (MODE.lite) { this.scene.environment = null; this.hemi.intensity += outdoor ? 1.1 : 0.75; } this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = true;
+    if (MODE.lite) { this.scene.environment = null; this.hemi.intensity += outdoor ? 1.1 : 0.75; } this.sun.shadow.autoUpdate = false; this.sun.shadow.needsUpdate = true; this.r.shadowMap.needsUpdate = true;
   }
-  refresh() { this.sun.shadow.needsUpdate = true; }
+  refresh() { this.sun.shadow.needsUpdate = true; this.r.shadowMap.needsUpdate = true; }
 }
-export function setupRenderer(r) { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.96; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; }
+export function setupRenderer(r) { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.96; r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; }

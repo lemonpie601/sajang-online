@@ -80,8 +80,12 @@ export function material(kind) {
     if (s.leaf) { o.alphaTest = 0.45; o.side = THREE.DoubleSide; } if (s.glass) { o.transparent = true; o.opacity = s.glass; o.depthWrite = false; o.side = THREE.DoubleSide; }
     m = new THREE.MeshLambertMaterial(o); if (!s.glass || kind === 'frost') patchLight(m, Boolean(s.leaf)); if (s.leaf) m.userData.even = true;
   }
-  else if (s.leaf) { const t = tex(kind, true); m = new THREE.MeshStandardMaterial({ map: t.map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.5 }); m.userData.even = true; patchLight(m, true); }
+  else if (s.leaf) { const t = tex(kind, true); m = MODE.fine ? new THREE.MeshStandardMaterial({ map: t.map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.5 }) : new THREE.MeshLambertMaterial({ map: t.map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide }); m.userData.even = true; patchLight(m, true); }
   else if (s.glass) { m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: s.glass, roughness: kind === 'frost' ? 0.6 : 0.04, metalness: 0, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }); }
+  else if (!MODE.fine && (kind === 'paper' || kind === 'rubber' || kind === 'soil' || kind === 'ceil')) {
+    const t = s.tex ? tex(s.tex) : {};
+    m = new THREE.MeshLambertMaterial({ vertexColors: true, map: t.map || null }); patchLight(m, false);
+  }
   else {
     const t = s.tex ? tex(s.tex) : {};
     m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.r, metalness: s.m || 0, envMapIntensity: s.env ?? 0.85, ...t }); if (t.normalMap && s.n) m.normalScale.setScalar(s.n); patchLight(m, Boolean(s.thin));

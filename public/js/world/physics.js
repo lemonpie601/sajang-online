@@ -40,9 +40,9 @@ export class Space {
   }
 
   // a와 b 사이에 벽(유리벽, 잠긴 문도)이 있나. 가구는 세지 않는다. 벽에 걸린 것은 b 가 벽 면에 닿아 있으므로 끝 3cm 는 보지 않는다
-  walled(ax, az, bx, bz, y = 1.3) {
+  walled(ax, az, bx, bz, y = 1.3, opaqueOnly = false) {
     const L = Math.hypot(bx - ax, bz - az), k = L > 0.03 ? 1 - 0.03 / L : 0, dx = (bx - ax) * k, dz = (bz - az) * k; if (!k) return false;
-    for (const c of this.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) { if (!c.wall || y < c.y0 || y > c.top) continue; const ox = ax - c.x, oz = az - c.z, u = ox * c.cs - oz * c.sn, v = ox * c.sn + oz * c.cs, du = dx * c.cs - dz * c.sn, dv = dx * c.sn + dz * c.cs; let t0 = 0, t1 = 1; for (const [p, d, h] of [[u, du, c.hw], [v, dv, c.hd]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) t0 = 2; } else { const a = (-h - p) / d, e = (h - p) / d; t0 = Math.max(t0, Math.min(a, e)); t1 = Math.min(t1, Math.max(a, e)); } } if (t0 < t1) return true; }
+    for (const c of this.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) { if (!c.wall || (opaqueOnly && c.glass) || y < c.y0 || y > c.top) continue; const ox = ax - c.x, oz = az - c.z, u = ox * c.cs - oz * c.sn, v = ox * c.sn + oz * c.cs, du = dx * c.cs - dz * c.sn, dv = dx * c.sn + dz * c.cs; let t0 = 0, t1 = 1; for (const [p, d, h] of [[u, du, c.hw], [v, dv, c.hd]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) t0 = 2; } else { const a = (-h - p) / d, e = (h - p) / d; t0 = Math.max(t0, Math.min(a, e)); t1 = Math.min(t1, Math.max(a, e)); } } if (t0 < t1) return true; }
     return false;
   }
 
