@@ -24,7 +24,7 @@ function pack(url) { let p = packs.get(url); if (p) return p; p = new Promise((o
 const SMALL = 420, BIG = 900, MINE = small ? 640 : BIG, hot = new Set(), bigs = new Set(); let beat = 0, held = 0, opening = 0;
 export const sharp = { people: 8, bytes: 140 * 1048576, drop: null, get stats() { return { people: hot.size, pics: bigs.size, mb: Math.round(held / 1048576) }; } };
 const cost = (c) => c.width * c.height * 4 * 2.34;
-export function setSharp(q) { const [n, mb] = small ? { lite: [2, 28], low: [3, 40], mid: [4, 56], high: [5, 72] }[q] : { lite: [4, 64], low: [6, 96], mid: [8, 140], high: [12, 220] }[q]; sharp.people = n; sharp.bytes = mb * 1048576; }
+export function setSharp(q) { const [n, mb] = small ? { lite: [3, 32], low: [4, 48], mid: [6, 72], high: [8, 96] }[q] : { lite: [4, 64], low: [6, 96], mid: [9, 150], high: [14, 240] }[q]; sharp.people = n; sharp.bytes = mb * 1048576; }
 function tidy(now) { for (const a of [...hot]) if (now - a.near.at > 1500) a.focus(false); for (const b of [...bigs]) if (now - b.e.used > 12000) b.a.shrink(b.e); while (held > sharp.bytes && bigs.size) { let o = null; for (const b of bigs) if (!o || b.e.used < o.e.used) o = b; if (now - o.e.used < 200) break; o.a.shrink(o.e); } }
 const decode = async (blob, tall) => { const b = await createImageBitmap(blob), q = Math.min(1, tall / b.height), c = mk(Math.max(1, Math.round(b.width * q)), Math.max(1, Math.round(b.height * q))), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); c.q = q; c.full = b.height; b.close(); return c; }; // 크기와 상관없이 꼭 캔버스에 옮긴다. ImageBitmap을 그대로 3D 그림으로 쓰면 위아래가 뒤집힌다
 export class Avatar {

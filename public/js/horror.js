@@ -379,7 +379,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   scene.add(spot, spill, target, glow, alertLight);
 
   // 어둠 속 부유 먼지 입자 (90개, 단일 draw call)
-  const MOTE_N = 90;
+  const MOTE_N = MODE.lite || matchMedia('(pointer: coarse)').matches ? 42 : 90;
   const motePos = new Float32Array(MOTE_N * 3);
   const moteSeed = new Float32Array(MOTE_N);
   for (let i = 0; i < MOTE_N; i++) {

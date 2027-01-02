@@ -9,13 +9,13 @@ import { createFalls } from './falls.js';
 import { Fx } from './fx.js';
 import { kst } from './time.js';
 
-const MIRROR = { lite: { max: 224, k: 0.35, gap: 140, ms: 0, far: 14 }, low: { max: 256, k: 0.45, gap: 110, ms: 0, far: 16 }, mid: { max: 384, k: 0.55, gap: 80, ms: 0, far: 20 }, high: { max: 640, k: 0.8, gap: 28, ms: 0, far: 30 } }, FALLS = { lite: 4, low: 8, mid: 12, high: 30 };
+const MIRROR = { lite: { max: 200, k: 0.32, gap: 180, ms: 0, far: 13 }, low: { max: 240, k: 0.42, gap: 140, ms: 0, far: 15 }, mid: { max: 384, k: 0.55, gap: 95, ms: 0, far: 19 }, high: { max: 640, k: 0.8, gap: 32, ms: 0, far: 28 } }, FALLS = { lite: 4, low: 8, mid: 12, high: 28 };
 const ORDER = ['off', 'low', 'mid', 'high'];
 const FILTERS = {
-  off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.86, fallsMul: 0.45, exposure: 0.96, fog: 0 },
-  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.10, giScreen: 0.04, giWorld: 0.22, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.02, fallsMul: 0.85, exposure: 0.96, fog: 0 },
-  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.20, giScreen: 0.08, giWorld: 0.42, reflect: true,  reflWide: 320, reflGap: 64, shade: true,  shadowSize: 1024, pbrEnv: 1.16, fallsMul: 1.0,  exposure: 0.97, fog: 0.30 },
-  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.32, giScreen: 0.13, giWorld: 0.64, reflect: true,  reflWide: 600, reflGap: 22, shade: true,  shadowSize: 2048, pbrEnv: 1.32, fallsMul: 1.4,  exposure: 0.98, fog: 0.50 },
+  off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.92, fallsMul: 0.45, exposure: 0.97, fog: 0 },
+  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.10, giScreen: 0.04, giWorld: 0.34, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.12, fallsMul: 0.85, exposure: 0.98, fog: 0 },
+  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.20, giScreen: 0.08, giWorld: 0.46, reflect: true,  reflWide: 320, reflGap: 72, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.30 },
+  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.32, giScreen: 0.13, giWorld: 0.66, reflect: true,  reflWide: 600, reflGap: 26, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.50 },
 };
 const GRADES = {
   off:  [0, 0, 0],
@@ -32,7 +32,7 @@ const VOL_PAL = {
 export function createGfx(host) {
   const { renderer, scene, camera, settings, light, me, people, npcs, reflect, space, isHorror } = host, mirrors = createMirrors(host), shade = renderer && new Shade(renderer), falls = createFalls(scene), fx = renderer && new Fx(renderer), touch = matchMedia('(pointer: coarse)').matches, sunDir = new THREE.Vector3(); let fl = null, look = 0, shadeSkip = 0, busyFrame = false, curPh = 'day'; if (shade) shade.touch = touch;
   const pickFilter = () => {
-    const raw = ORDER.includes(settings.filter) ? settings.filter : (settings.real === false ? 'off' : 'mid');
+    const raw = ORDER.includes(settings.filter) ? settings.filter : (settings.real === false ? 'off' : touch ? 'low' : 'mid');
     const idx = Math.max(0, ORDER.indexOf(raw) - (settings.ease || 0));
     return ORDER[idx];
   };
@@ -44,7 +44,7 @@ export function createGfx(host) {
     who.length = 0; if (!fl) return; const sp = spec();
     if (real() && !fl.F.roof && sp.fallsMul > 0) {
       const add = (b, y) => { if (y < 1e6) who.push({ b, y, d: b.root.position.distanceToSquared(camera.position) }); }; if (me.actor?.img && !me.disguise) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
-      for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); who.length = Math.min(who.length, Math.max(2, Math.round(FALLS[settings.quality] * sp.fallsMul)));
+      for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); const cap = Math.round(FALLS[settings.quality] * sp.fallsMul * (touch ? 0.65 : 1)); who.length = Math.min(who.length, Math.max(2, cap));
     }
     sunDir.copy(shade?.sun?.dir || host.light.sun.position).normalize();
     falls.update(dt, who, fl.lightmap, (x, z) => fl.f === '1F' && z > fl.d / 2, sunDir);
@@ -54,24 +54,27 @@ export function createGfx(host) {
     get level() { return level(); }, get filter() { return pickFilter(); }, get shadowSize() { return spec().shadowSize; }, get busy() { return !!shade?.job; },
     apply() {
       const name = pickFilter(), sp = FILTERS[name], q = settings.quality, ease = settings.ease || 0, mq = ease >= 2 ? 'lite' : ease === 1 && q === 'high' ? 'mid' : ease === 1 && q === 'mid' ? 'low' : q;
-      mirrors.set({ ...MIRROR[mq], off: settings.mirror === false });
+      const mOpt = MIRROR[mq];
+      mirrors.set({ ...mOpt, max: touch ? Math.min(mOpt.max, 256) : mOpt.max, gap: touch ? Math.max(mOpt.gap, 160) : mOpt.gap, off: settings.mirror === false });
       if (renderer) renderer.toneMappingExposure = sp.exposure;
       const horrorOn = !!isHorror?.();
       LF.uGi.value = horrorOn ? sp.giWorld * 0.14 : sp.giWorld;
       if (shade) shade.on = real() && sp.shade;
       if (reflect) {
         const allowRefl = !MODE.lite && sp.reflect && settings.real !== false;
-        reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 384 : 256) : sp.reflWide;
-        reflect.gap = touch ? Math.max(sp.reflGap, 72) : sp.reflGap;
+        reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 320 : 224) : sp.reflWide;
+        reflect.gap = touch ? Math.max(sp.reflGap, name === 'high' ? 85 : 130) : sp.reflGap;
+        reflect.idleGap = touch ? 420 : 220;
         reflect.on = allowRefl;
       }
       if (fx) {
-        const on = sp.fx;
+        // 모바일 '가벼움'은 네이티브 MSAA + 512px PBR + GI + 동적 그림자로 선명하게 유지하면서 FBO 후처리를 생략해 발열을 대폭 절감
+        const on = sp.fx && (!touch || name !== 'low');
         const ao = on && sp.ao;
         const vol = on && sp.vol;
         const ms = on && !touch && name === 'high' && q !== 'lite' && q !== 'low' ? 4 : 0;
-        const aoTaps = touch ? Math.min(6, sp.aoTaps) : sp.aoTaps;
-        const volTaps = vol ? (touch ? Math.min(10, sp.volTaps) : sp.volTaps) : 0;
+        const aoTaps = touch ? Math.min(name === 'high' ? 6 : 4, sp.aoTaps) : sp.aoTaps;
+        const volTaps = vol ? (touch ? Math.min(name === 'high' ? 8 : 5, sp.volTaps) : sp.volTaps) : 0;
         fx.setTaps(aoTaps);
         fx.setVolTaps(volTaps);
         fx.setParams({ ao: ao ? sp.aoK : 0, bloom: sp.bloom, vig: sp.vig, rays: vol ? sp.rays : 0, scatter: vol ? sp.scatter : 0, gi: sp.giScreen, grade: GRADES[name] });

@@ -66,7 +66,7 @@ const sheen = () => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return { map: t };
 };
 const texCache = new Map(), matCache = new Map();
-const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) { TEX_OPT.size = MODE.fine ? 512 : 256; TEX_OPT.lite = MODE.lite; texCache.set(k, (leaf ? LEAF : TEX)[name]()); } return texCache.get(k); };
+const tex = (name, leaf) => { const k = name; if (!texCache.has(k)) { TEX_OPT.size = MODE.lite ? 256 : 512; TEX_OPT.lite = MODE.lite; texCache.set(k, (leaf ? LEAF : TEX)[name]()); } return texCache.get(k); };
 
 export const parseMat = (name) => { const i = name.indexOf(':'); return i < 0 ? [name, null] : [name.slice(0, i), name.slice(i + 1)]; };
 // 그래픽 장치가 없거나 약한 컴퓨터용. 요철과 반사를 빼고 가장 단순한 재질로 그린다. 방을 짓기 전에 정해야 한다.
