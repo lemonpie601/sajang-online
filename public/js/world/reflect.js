@@ -26,8 +26,10 @@ export class Reflect {
     const projDiff = Math.abs(pe[0] - this._pe[0]) > 1e-4 || Math.abs(pe[5] - this._pe[1]) > 1e-4 || Math.abs(pe[8] - this._pe[2]) > 1e-4 || Math.abs(pe[9] - this._pe[3]) > 1e-4;
     if (this._has && this._fl === this.fl && !projDiff) {
       const d2 = this._cp.distanceToSquared(p), dot = Math.abs(this._cq.dot(cq));
-      if (d2 < 0.25 && dot > 0.9997) {
-        const moved = d2 > 1e-4 || dot < 0.999995;
+      // 순간이동급 큰 변화(3m 이상 이동 또는 23도 이상 급회전)가 아니면 항상 gap 주기를 지켜 로비 뚝뚝 끊김 방지
+      const snap = d2 > 9 || dot < 0.92;
+      if (!snap) {
+        const moved = d2 > 1e-4 || dot < 0.99999;
         if (now - this._at < (moved ? this.gap : this.idleGap)) return;
       }
     }

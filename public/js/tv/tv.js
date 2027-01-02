@@ -77,7 +77,7 @@ export function createTv(c) {
   // 한 화면(프레임)에 하나만, 가장 늦은 것부터 그린다. 멀리 있으면 드문드문, 보이지 않으면 그리지 않는다
   function update() {
     wall.update();
-    const now = performance.now(), q = c.quality(), gap = c.soft ? 140 : q === 'high' ? 40 : 85;
+    const now = performance.now(), q = c.quality(), gap = c.soft ? 160 : q === 'high' ? 60 : 120;
     if (now - lastPaint < gap) return;
     const t = clock(), cap = c.soft ? 4 : CAP[q] || 8; let best = null, bestFar = 0;
     for (const v of views) {

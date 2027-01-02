@@ -242,7 +242,33 @@ const IMG_PATHS = {
 };
 const loadedImgs = {};
 const assetWaiters = new Map();
+const bakedScares = {}; // key -> { normal: Canvas, ir: Canvas } (필터·리사이즈를 로드 시 1회만 사전 베이킹)
 let stalkerCanvas = null, handCanvas = null;
+
+function bakeScareCanvas(img, ir = false) {
+  const W = 480, H = 360;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#020203';
+  g.fillRect(0, 0, W, H);
+  const ratio = img.naturalWidth / Math.max(1, img.naturalHeight), cr = W / H;
+  const dw = ratio > cr ? H * ratio : W, dh = ratio > cr ? H : W / ratio;
+  try { g.filter = ir ? 'grayscale(1) contrast(1.52) brightness(1.06)' : 'contrast(1.18) saturate(0.82)'; } catch {}
+  g.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  try { g.filter = 'none'; } catch {}
+  if (ir) {
+    g.fillStyle = 'rgba(28,62,42,0.28)';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(232,245,236,0.9)'; g.font = '700 15px monospace';
+    g.fillText('CH-04  CORRIDOR  IR-NIGHT', 18, 28);
+    g.fillText('2027-01-01  04:04:04', 18, H - 18);
+    g.fillStyle = 'rgba(240,56,64,0.92)'; g.font = '900 18px monospace';
+    g.fillText('SIGNAL HIJACK // ERR-0404', 18, H - 42);
+  }
+  return c;
+}
+
 function loadAsset(key, onReady) {
   const cur = loadedImgs[key];
   if (cur && cur.complete && cur.naturalWidth > 0) {
@@ -266,6 +292,9 @@ function loadAsset(key, onReady) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       if (key === 'stalker') stalkerCanvas = c; else handCanvas = c;
       payload = c;
+    } else if (key === 'face' || key === 'mirror' || key === 'hands') {
+      // 점프스케어 순간 필터 연산·디코딩 프리징 방지를 위해 로드 직후 저용량 비트맵으로 사전 베이킹
+      bakedScares[key] = { normal: bakeScareCanvas(img, false), ir: key === 'face' ? bakeScareCanvas(img, true) : null };
     }
     const list = assetWaiters.get(key);
     if (list) { assetWaiters.delete(key); for (const fn of list) fn(payload); }
@@ -299,53 +328,45 @@ function getPhantomArt() {
 function renderJumpscare(cv, type, u, now) {
   const W = cv.width, H = cv.height, g = cv.getContext('2d');
   const key = type === 'mirror' ? 'mirror' : type === 'hands' ? 'hands' : 'face';
-  const img = loadAsset(key);
-  const ready = img && img.complete && img.naturalWidth > 0;
-  const lunge = 0.96 + Math.pow(Math.min(1, u * 1.4), 0.5) * 0.44;
-  const shake = (1 - u * 0.32) * 26;
+  const isIr = type === 'static';
+  let src = bakedScares[key]?.[isIr ? 'ir' : 'normal'];
+  if (!src) {
+    const img = loadAsset(key);
+    if (img && img.complete && img.naturalWidth > 0) {
+      bakedScares[key] ||= { normal: bakeScareCanvas(img, false), ir: null };
+      if (isIr && !bakedScares[key].ir) bakedScares[key].ir = bakeScareCanvas(img, true);
+      src = bakedScares[key][isIr ? 'ir' : 'normal'];
+    }
+  }
+  const lunge = 0.98 + Math.pow(Math.min(1, u * 1.4), 0.5) * 0.36;
+  const shake = (1 - u * 0.32) * 18;
   const jx = (Math.random() - 0.5) * shake;
   const jy = (Math.random() - 0.5) * shake;
-  const rot = (Math.random() - 0.5) * 0.055;
+  const rot = (Math.random() - 0.5) * 0.05;
 
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#020203';
   g.fillRect(0, 0, W, H);
 
-  if (ready) {
-    // 4:3/화면에 cover 비율로 꽉 차게 그린다
-    const ir = img.naturalWidth / img.naturalHeight, cr = W / H;
-    const dw = ir > cr ? H * ir : W, dh = ir > cr ? H : W / ir;
-    const drawLayer = (sc, ox, oy, alpha, comp = 'source-over', filt = '') => {
-      g.save();
-      g.globalAlpha = alpha;
-      g.globalCompositeOperation = comp;
-      if (filt) g.filter = filt;
-      g.translate(W / 2 + ox, H / 2 + oy);
-      g.rotate(rot);
-      g.scale(sc, sc);
-      g.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-      g.restore();
-    };
-    const isIr = type === 'static';
-    const baseFilt = isIr ? 'grayscale(1) contrast(1.55) brightness(1.06)' : 'contrast(1.16) saturate(0.82)';
-    drawLayer(lunge * 1.07, jx * 1.4, jy * 1.4, 0.3, 'source-over', baseFilt);
-    drawLayer(lunge, jx, jy, 0.98, 'source-over', baseFilt);
-    // 카메라 충격 광학 색수차
-    drawLayer(lunge * 1.015, jx - 8, jy, 0.22, 'screen', 'contrast(1.2)');
+  if (src) {
+    // 런타임 ctx.filter·자기 자신 drawImage(cv) 리드백 완전 제거 → 사전 베이크 비트맵 고속 블릿
+    g.save();
+    g.translate(W / 2 + jx, H / 2 + jy);
+    g.rotate(rot);
+    g.scale(lunge, lunge);
+    g.drawImage(src, -W / 2, -H / 2, W, H);
+    g.restore();
+
+    // 원본 비트맵에서 직접 2개 슬라이스만 잘라 테이프 찢김 효과 (self-blit 0회)
+    for (let i = 0; i < 2; i++) {
+      const sy = (Math.random() * (H - 18)) | 0, sh = 6 + ((Math.random() * 14) | 0);
+      const sx = (Math.random() - 0.5) * 32;
+      g.drawImage(src, 0, sy, W, sh, sx, sy, W, sh);
+    }
 
     if (isIr) {
-      // 적외선(IR) CCTV 야간투시 오버레이 + OSD
-      g.fillStyle = 'rgba(28,62,42,0.28)';
-      g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 16; i++) {
-        g.fillStyle = i % 3 === 0 ? 'rgba(235,255,240,0.16)' : 'rgba(0,0,0,0.32)';
-        g.fillRect(0, (Math.random() * H) | 0, W, 2 + ((Math.random() * 6) | 0));
-      }
-      g.fillStyle = 'rgba(232,245,236,0.9)'; g.font = '700 22px monospace';
-      g.fillText('CH-04  CORRIDOR  IR-NIGHT', 26, 42);
-      g.fillText('2027-01-01  04:04:04', 26, H - 28);
-      g.fillStyle = 'rgba(240,56,64,0.92)'; g.font = '900 26px monospace';
-      g.fillText('SIGNAL HIJACK // ERR-0404', 26, H - 62);
+      g.fillStyle = 'rgba(235,255,240,0.16)';
+      for (let i = 0; i < 5; i++) g.fillRect(0, (Math.random() * H) | 0, W, 2 + ((Math.random() * 4) | 0));
     }
   }
 
@@ -354,15 +375,8 @@ function renderJumpscare(cv, type, u, now) {
     g.fillStyle = `rgba(255,248,242,${(1 - u / 0.11) * 0.65})`;
     g.fillRect(0, 0, W, H);
   } else if (Math.sin(now * 0.095) > 0.68) {
-    g.fillStyle = type === 'static' ? 'rgba(210,235,218,0.16)' : 'rgba(165,14,20,0.2)';
+    g.fillStyle = isIr ? 'rgba(210,235,218,0.15)' : 'rgba(165,14,20,0.18)';
     g.fillRect(0, 0, W, H);
-  }
-
-  // 아날로그 테이프 찢김 슬라이스
-  for (let i = 0; i < 4; i++) {
-    const sy = (Math.random() * H) | 0, sh = 4 + ((Math.random() * 14) | 0);
-    const sx = (Math.random() - 0.5) * 44;
-    g.drawImage(cv, 0, sy, W, sh, sx, sy, W, sh);
   }
 }
 
@@ -511,8 +525,8 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
   const hallu = h('div', { className: 'hHallu', hidden: true });
   const jumpCv = document.createElement('canvas');
   jumpCv.className = 'hJump';
-  jumpCv.width = 720;
-  jumpCv.height = 540;
+  jumpCv.width = 480;
+  jumpCv.height = 360;
   jumpCv.hidden = true;
 
   // 바디캠 REC 상단 상태바 + 실시간 ECG + EMF
@@ -841,6 +855,12 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
       fovShift = 0;
       beatT = 0.5;
       audio.setMusicDip?.(1, 0.4);
+      // 공포 점프스케어·효과음 버퍼를 워커에서 미리 구워 갑툭튀 순간 메인 스레드 프리징 방지
+      audio.ahead?.([
+        'horror_scream', 'horror_slam', 'horror_glass', 'horror_hijack', 'horror_stinger',
+        'horror_static', 'horror_heartbeat', 'horror_flicker', 'horror_breath', 'horror_whisper',
+        'horror_knock', 'horror_creak', 'horror_drip', 'horror_echo_step', 'horror_tinnitus', 'horror_alarm',
+      ]);
       buildDecor();
       preloadHorrorAssets();
     } else {
@@ -1084,10 +1104,12 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
 
     if (jumpState) {
       jumpState.t += dt;
+      jumpState.acc = (jumpState.acc || 0) + dt;
       if (jumpState.t >= jumpState.dur) {
         jumpState = null;
         jumpCv.hidden = true;
-      } else {
+      } else if (jumpState.acc >= 0.033) {
+        jumpState.acc = 0;
         renderJumpscare(jumpCv, jumpState.type, jumpState.t / jumpState.dur, performance.now());
       }
     }
@@ -1551,6 +1573,7 @@ export function createHorror({ scene, camera, light, renderer, audio, me, fl, sp
 
   return {
     get active() { return active; },
+    get jumping() { return !!jumpState; },
     get torch() { return torch; },
     get themeOn() { return themeOn; },
     get storyOn() { return storyOn; },

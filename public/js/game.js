@@ -467,9 +467,9 @@ function updateTags(dt) {
 }
 
 /* ---------- 한 걸음 ---------- */
-let tick = 0;
+let tick = 0, movingFrame = false;
 let sub = false; function step(dt) {
-  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; aim.tick(); made = 0; newFrame(); if (!sub) work(paused ? 14 : lifts.riding ? 8 : fading ? 10 : 2.5); if (!sub && !G.still) { G.cctv.tick(); gfx.tick(dt); } const now = clock();
+  if (!fl) return; dt = Math.min(dt, 0.05); time += dt; tick++; aim.tick(); made = 0; newFrame(); if (!sub && (paused || lifts.riding || fading || !movingFrame)) work(paused ? 14 : lifts.riding ? 8 : fading ? 10 : 2.0); if (!sub && !G.still) { G.cctv.tick(); gfx.tick(dt); } const now = clock();
   if (!paused) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); if (r?.stair) prewarmNext(); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night, horror: !!horror?.active }); music(); }
     if (tick % (coarse ? 9 : 6) === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
@@ -481,9 +481,9 @@ let sub = false; function step(dt) {
 const DLG = document.querySelector('#dlg'), behind = () => DLG.open && DLG.classList.contains('read');
 // 멀리 있는 잔소품(잎사귀·데칼·종이·고무 등)은 방 너머로 보이지 않을 거리에서 숨겨 2·3층 가구 밀집 구역의 드로우콜을 아낀다
 const SMALL = new Set(['leafBig', 'leafBush', 'leafGrass', 'leafFlower', 'decal', 'paper', 'rubber', 'soil', 'stem']); let far = null; const MID = new V3();
-function thin() { const hor = !!horror?.active; if (!fl) return; if (MODE.fine && !hor) { if (far?.hor) { for (const o of far.list) o.visible = true; far.hor = false; far.at = null; } return; } if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 8.5) far.list.push(o); }); } const p = camera.position; if (far.at && far.hor === hor && far.at.distanceToSquared(p) < 0.75) return; far.at = p.clone(); far.hor = hor; const lim = hor ? Math.min(coarse ? 13 : 16, (scene.fog?.far || 14) + 1.5) : MODE.lite ? 14 : coarse ? 16 : 19, wallMin = hor ? 5.2 : coarse ? 6.5 : 7.5, indoor = !fl.F.roof && !!space; for (const o of far.list) { const b = o.geometry.boundingSphere; const d = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius; o.visible = d < lim && !(indoor && b.radius < 4.5 && d > wallMin && space.walled(p.x, p.z, MID.x, MID.z, 1.3, true)); } }
+function thin() { const hor = !!horror?.active; if (!fl) return; if (MODE.fine && !hor) { if (far?.hor) { for (const o of far.list) o.visible = true; far.hor = false; far.at = null; } return; } if (far?.fl !== fl) { far = { fl, list: [] }; fl.group.traverse((o) => { if (o.isMesh && SMALL.has(o.name) && o.geometry.boundingSphere?.radius < 8.5) far.list.push(o); }); } const p = camera.position; if (far.at && far.hor === hor && far.at.distanceToSquared(p) < 0.75) return; (far.at ||= new V3()).copy(p); far.hor = hor; const lim = hor ? Math.min(coarse ? 13 : 16, (scene.fog?.far || 14) + 1.5) : MODE.lite ? 14 : coarse ? 16 : 19, wallMin = hor ? 5.2 : coarse ? 6.5 : 7.5, indoor = !fl.F.roof && !!space; for (const o of far.list) { const b = o.geometry.boundingSphere; const d = p.distanceTo(MID.copy(b.center).applyMatrix4(o.matrixWorld)) - b.radius; o.visible = d < lim && !(indoor && b.radius < 4.5 && d > wallMin && space.walled(p.x, p.z, MID.x, MID.z, 1.3, true)); } }
 // 컴퓨터를 켠 동안 뒤에 어둡게 비치는 사옥은 가끔만 그린다. CCTV 를 그린 프레임은 구석에 그 그림이 남으므로 꼭 덮는다
-let shot = 0; function draw() { if (!renderer || G.still || (lobby.shut && tick > 4)) return; if (G.pc.on) { const n = G.cctv.stats.n; if (tick % (G.pc.calm ? 20 : 4) && n === shot) return; shot = n; } thin(); gfx.draw(); G.lens?.afterDraw?.(); }
+let shot = 0; function draw() { if (!renderer || G.still || horror?.jumping || (lobby.shut && tick > 4)) return; if (G.pc.on) { const n = G.cctv.stats.n; if (tick % (G.pc.calm ? 20 : 4) && n === shot) return; shot = n; } thin(); gfx.draw(); G.lens?.afterDraw?.(); }
 // 사내폰 카메라(phone/viewfinder.js)가 켜져 있는 동안 시점을 빌려 준다. n: 1 뒷카메라, 2 앞카메라. 카메라 자리는 l.cam(dt) 이 정하고, 저장해 둔 시점은 그대로다
 let lent = 0; function lend(l, n) { if (l && !G.lens) lent = view; const was = G.lens; G.lens = l; if (l) view = n; else if (was) { view = lent; if (view === 2 && space && me.prof) roomyYaw(); camera.clearViewOffset(); camera.fov = baseFov(); camera.updateProjectionMatrix(); snapCam(); } }
 // 화면의 네모(px)만 그림판에 꽉 차게 그려 옮긴다. 렌더 타깃을 새로 만들지 않고, 그림판은 그 품질에서 쓰던 점의 수까지만 잠깐 키운다
@@ -594,16 +594,18 @@ function frame(t) {
   // VSync 끊김(judder) 방지: 조작 중엔 PC 무제한(네이티브 VSync), 모바일은 60Hz 정박자(120Hz 폰만 60fps로 절반 제한)
   // 완전 정지(2.5초 이상)일 때만 모바일 30fps, 설정/사내폰 창이 화면을 덮었을 때만 16~30fps로 발열 절감
   const moved = me.move || me.air || Math.abs(me.pos.x - prevX) > 0.001 || Math.abs(me.pos.z - prevZ) > 0.001 || Math.abs(yaw - prevYaw) > 0.0005 || Math.abs(pitch - prevPitch) > 0.0005 || boards.on || !!G.lens || lifts?.riding;
+  movingFrame = !!moved;
   if (moved) { lastAct = t; prevX = me.pos.x; prevZ = me.pos.z; prevYaw = yaw; prevPitch = pitch; }
-  const idle = t - lastAct > 2500;
+  const idle = t - lastAct > 4000;
   const modal = ui.isOpen() || phone?.on || tutorial?.isOpen || paused;
+  // 60Hz 모바일 VSync(16.67ms) 지터로 프레임이 건너뛰지 않도록 0.011s로 설정(120Hz는 60Hz로 깔끔하게 반감)
   const minDt = coarse
-    ? (modal ? 0.058 : idle ? 0.031 : 0.014)
+    ? (modal ? 0.058 : idle ? 0.028 : 0.011)
     : (modal ? 0.030 : 0);
   if (last && minDt > 0 && dt < minDt) return;
   last = t;
   adapt(dt, Math.max(0.016, minDt), idle || modal);
-  try { if (dt > 0.05 && dt < 1.5) { const n = Math.min(3, Math.ceil(dt / 0.05)), st = G.still; G.still = sub = true; for (let i = 1; i < n; i++) step(dt / n); G.still = st; sub = false; step(dt / n); } else step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } }
+  try { if (dt > 0.05 && dt < 1.5) { const n = Math.min(2, Math.ceil(dt / 0.05)), st = G.still; G.still = sub = true; for (let i = 1; i < n; i++) step(dt / n); G.still = st; sub = false; step(dt / n); } else step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } }
 }
 function refreshClock() {
   const k = kst(), ny = newYear();

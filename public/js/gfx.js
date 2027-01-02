@@ -14,8 +14,8 @@ const ORDER = ['off', 'low', 'mid', 'high'];
 const FILTERS = {
   off:  { fx: false, ao: false, aoTaps: 4, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0, rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    sharp: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.92, fallsMul: 0.45, exposure: 0.97, fog: 0 },
   low:  { fx: true,  ao: false, aoTaps: 4, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0, rays: 0,    scatter: 0.08, giScreen: 0.04, giWorld: 0.34, sharp: 0.30, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.12, fallsMul: 0.85, exposure: 0.98, fog: 0 },
-  mid:  { fx: true,  ao: true,  aoTaps: 4, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 5, rays: 0.15, scatter: 0.14, giScreen: 0.08, giWorld: 0.46, sharp: 0.42, reflect: true,  reflWide: 320, reflGap: 95, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.18 },
-  high: { fx: true,  ao: true,  aoTaps: 6, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 8, rays: 0.24, scatter: 0.24, giScreen: 0.13, giWorld: 0.66, sharp: 0.48, reflect: true,  reflWide: 512, reflGap: 45, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.32 },
+  mid:  { fx: true,  ao: true,  aoTaps: 4, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 5, rays: 0.15, scatter: 0.14, giScreen: 0.08, giWorld: 0.46, sharp: 0.42, reflect: true,  reflWide: 256, reflGap: 120, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.18 },
+  high: { fx: true,  ao: true,  aoTaps: 6, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 8, rays: 0.24, scatter: 0.24, giScreen: 0.13, giWorld: 0.66, sharp: 0.48, reflect: true,  reflWide: 384, reflGap: 55,  shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.32 },
 };
 const GRADES = {
   off:  [0, 0, 0],
@@ -62,10 +62,11 @@ export function createGfx(host) {
       LF.uGi.value = horrorOn ? sp.giWorld * 0.14 : sp.giWorld;
       if (shade) shade.on = real() && sp.shade && !horrorOn;
       if (reflect) {
-        const allowRefl = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn;
-        reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 320 : 224) : sp.reflWide;
-        reflect.gap = touch ? Math.max(sp.reflGap, name === 'high' ? 85 : 130) : sp.reflGap;
-        reflect.idleGap = touch ? 460 : 320;
+        // 모바일에서는 '높음' 필터에서만 평면 바닥 반사(장면 2회 렌더)를 켜고, '보통'까지는 PBR 환경 반사로 60fps 매끄럽게 유지
+        const allowRefl = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn && (!touch || name === 'high');
+        reflect.wide = touch ? 192 : sp.reflWide;
+        reflect.gap = touch ? 160 : sp.reflGap;
+        reflect.idleGap = touch ? 520 : 420;
         reflect.on = allowRefl;
       }
       if (fx) {
@@ -109,7 +110,7 @@ export function createGfx(host) {
       }
       if (!shade || !fl) return;
       shade.on = real() && sp.shade && !horrorOn;
-      if (reflect) reflect.on = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn;
+      if (reflect) reflect.on = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn && (!touch || pickFilter() === 'high');
       if (horrorOn) return;
       const k = kst();
       shade.floor(fl, ph, k.h + k.m / 60);
