@@ -181,8 +181,12 @@ html.horror .tag.npc .nm em{background:#2d313b;color:#cfd4df}
 html.horror .bub{color:#d5d8e0}
 html.horror .bub path{fill:rgba(14,16,22,.9);stroke:rgba(120,126,140,.45)}
 
-/* 상황판 핵심 암호 칩 */
+/* 상황판 핵심 암호 칩 & 콤팩트 버튼 */
 .hrCodeChip{padding:9px 12px;border-radius:8px;background:rgba(10,8,12,.85);border:1px solid rgba(235,96,96,.55);font:700 16px/1.2 var(--h-mono);letter-spacing:.12em;color:#ffb4a2;text-align:center}
+.hrMiniBtns{display:flex;gap:8px}
+#hud .hrMiniBtns button{flex:1;min-height:36px;height:36px;padding:0 12px;border-radius:8px;font:600 12.5px/1 var(--sans);white-space:nowrap;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:#e6e2de}
+#hud .hrMiniBtns button:hover{background:rgba(255,255,255,.12)}
+#hud .hrMiniBtns button.stop{background:rgba(165,24,32,.2);border-color:rgba(218,60,68,.45);color:#ffb4b8}
 
 /* 풀스크린 공포 시네마틱 인트로 */
 #hrIntro{position:fixed;inset:0;z-index:9998;background:#040407;display:grid;place-items:center;padding:24px;transition:opacity .4s ease}

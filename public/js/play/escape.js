@@ -1240,27 +1240,10 @@ export function createEscape(c) {
           h('button', { type: 'button', className: 'hrMapBtn', onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); } }, '🚪 B2 폐쇄 지하동으로 내려가기'),
         ) : '',
         brightControl(),
-        h('div', { className: 'plBtns' }, ...[
-          coop && !net.solo ? h('button', {
-            type: 'button',
-            onclick: () => {
-              const rName = c.fl()?.roomAt(me.pos.x, me.pos.z)?.name || '';
-              net.send({ t: 'esc', k: 'ping', floor: me.f, room: rName });
-            },
-          }, '📡 무전') : null,
-          coop && !net.solo ? h('button', {
-            type: 'button',
-            disabled: leverCd > 0,
-            onclick: () => {
-              if (leverCd > 0) return;
-              leverCd = 30;
-              net.send({ t: 'esc', k: 'lever', floor: me.f });
-              openDossier();
-            },
-          }, leverCd > 0 ? `⚡ 전력 (${Math.ceil(leverCd)}초)` : '⚡ 팀 배터리 +25%') : null,
+        h('div', { className: 'hrMiniBtns' },
           h('button', { type: 'button', onclick: () => { H?.toggleTorch(); openDossier(); } }, H?.torch ? '손전등 끄기' : '손전등 켜기'),
-          h('button', { type: 'button', onclick: () => stopRun(false) }, '중단'),
-        ].filter(Boolean)),
+          h('button', { type: 'button', className: 'stop', onclick: () => stopRun(false) }, '중단'),
+        ),
       ].filter(Boolean),
       onClose: () => { pane = null; },
     });
