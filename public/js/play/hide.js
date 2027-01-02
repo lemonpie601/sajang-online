@@ -154,7 +154,7 @@ export function createHide(c) {
   net.on('hidep', put);
   net.on('hide', (m) => {
     if (m.k === 'me') mine(m); else if (m.k === 'you') { if (g?.in) { wear(m); pad(); } } else if (m.k === 'on') other(m); else if (m.k === 'got') got(m); else if (m.k === 'miss') miss(m); else if (m.k === 'end') end(m); else if (m.k === 'at') { if (g?.in) { g.until = Date.now() + m.ms; paint(); } }
-    else if (m.k === 'no') { if (/^(door|wall)$/.test(m.why) && my) { my.lock = false; pad(); } if (m.why === 'away' && g?.in) { clear(true); g = { id: g.id, ph: g.ph, f: g.f, until: g.until, n: g.who.length - 1, then: 180_000 }; } c.snd(m.why === 'far' ? 'ui_click' : 'door_locked', { gain: 0.6 }); c.toast(m.why === 'rest' ? `조금 전에 끝났어요. ${Math.max(1, Math.ceil(m.ms / 1000))}초 뒤에 부를 수 있어요.` : NO[m.why] || NO.late); }
+    else if (m.k === 'no') { if (/^(door|wall)$/.test(m.why) && my) { my.lock = false; pad(); } if (m.why === 'away' && g?.in) { clear(true); g = { id: g.id, ph: g.ph, f: g.f, until: g.until, n: g.who.length - 1, then: 180_000 }; paint(); } c.snd(m.why === 'far' ? 'ui_click' : 'door_locked', { gain: 0.6 }); c.toast(m.why === 'rest' ? `조금 전에 끝났어요. ${Math.max(1, Math.ceil(m.ms / 1000))}초 뒤에 부를 수 있어요.` : NO[m.why] || NO.late); }
   });
 
   /* game.js 가 묻는 것 */

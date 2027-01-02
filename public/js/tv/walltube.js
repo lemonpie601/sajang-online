@@ -231,6 +231,7 @@ export function createWallTube(c) {
     activeAt = 0;
     toldLen = false;
     needsTap = hushed = false;
+    tried = 0;
     unblockBtn.hidden = true;
     lastVol = -1;
     setMode('off');
@@ -255,6 +256,7 @@ export function createWallTube(c) {
     if (same) return;
     toldLen = false;
     needsTap = false;
+    tried = 0;
     unblockBtn.hidden = true;
     lastVol = -1;
     lastDriftAt = performance.now();

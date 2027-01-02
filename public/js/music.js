@@ -769,7 +769,6 @@ export function createMusic({ G, scene, camera, audio, net, me, people, hidden, 
       tickAcc = 0;
       if (speakers.size || source === 'auto') scanNearby();
       if (playing) {
-        lastGain = -1;
         applyAudioGain();
         if (track?.k === 'yt' && player && ytReady) {
           try {

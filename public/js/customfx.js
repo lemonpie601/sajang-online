@@ -213,10 +213,11 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     emit();
   }
 
-  async function applyActorMorph(actor, key, frontUrl, backUrl, scale = 1) {
+  async function applyActorMorph(actor, key, frontUrl, backUrl, scale = 1, stillValid = null) {
     if (!actor) return;
     if (!frontUrl && !backUrl) { actor.setMorph(null); return; }
     const [front, back] = await Promise.all([loadImage(frontUrl), loadImage(backUrl)]);
+    if (stillValid && !stillValid()) return;
     if (!front && !back) { actor.setMorph(null); return; }
     actor.setMorph({ key, front, back, scale });
   }
@@ -274,10 +275,7 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     const fUrl = +fv > 0 ? `/api/sprite/${e.id}/${slot}f?v=${fv}` : null;
     const bUrl = +bv > 0 ? `/api/sprite/${e.id}/${slot}b?v=${bv}` : null;
     const key = `${e.id}:${mf}`;
-    applyActorMorph(e.actor, key, fUrl, bUrl, sc / 100).then(() => {
-      // 비동기 로드 중 다른 상태로 바뀌었으면 덮어쓰지 않음
-      if (e.mf !== mf && e.actor) applyRemoteMorph(e, e.mf);
-    });
+    applyActorMorph(e.actor, key, fUrl, bUrl, sc / 100, () => e.mf === mf && !!e.actor);
   }
 
   // 다른 사원의 변신 상태 멀티플레이 수신
