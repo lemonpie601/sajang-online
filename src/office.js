@@ -91,6 +91,7 @@ const RATES = {
   ...TV_RATES,
   ...READ_RATES,
   ...PHONE_RATES,
+  fl: [16, 4000],
   ...SPEAKER_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
@@ -206,6 +207,7 @@ function personJson(head, a) {
   if (a.d) out += `,"d":${JSON.stringify(a.d)}`;
   if (a.r) out += `,"r":${JSON.stringify(a.r)}`;
   if (a.ph) out += `,"ph":${JSON.stringify(a.ph)}`;
+  if (a.fl) out += ',"fl":1';
   if (a.lc != null) out += `,"lc":${a.lc}`;
   return `${out},"i":${a.i == null ? 'null' : JSON.stringify(a.i)},"u":${a.u ?? 0}}`;
 }
@@ -388,7 +390,7 @@ function stow(a) {
 }
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
-const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.ph ? { ph: a.ph } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
+const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.ph ? { ph: a.ph } : {}), ...(a.fl ? { fl: 1 } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
 
 function parseFields(form, current) {
   const get = (key) => {
@@ -2387,6 +2389,14 @@ const HANDLERS = {
   ...READ_HANDLERS,
   ...PHONE_HANDLERS,
   ...SPEAKER_HANDLERS,
+
+  fl(ws, a, msg) {
+    const on = msg.on ? 1 : 0;
+    if ((a.fl || 0) === on) return;
+    a.fl = on;
+    this.save(ws, a);
+    this.broadcast({ t: 'fl', id: a.id, on }, { floor: a.f, except: ws, cams: true });
+  },
 
   move(ws, a, msg) {
     const x = coord(msg.x);

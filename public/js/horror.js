@@ -365,7 +365,7 @@ function renderJumpscare(cv, type, u, now) {
   }
 }
 
-export function createHorror({ scene, camera, light, audio, me, fl, space, fx, onChange, onExit, onBright }) {
+export function createHorror({ scene, camera, light, audio, me, fl, space, fx, net, people, hidden, view, onChange, onExit, onBright }) {
   // 실사 광학 렌즈 쿠키 손전등(중심 코어) + 부드러운 외곽 확산 + 근거리 바운스 + 비상 적색등
   const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.44, 0.62, 1.25);
   if (!MODE.lite) spot.map = getTorchCookie();
@@ -377,6 +377,116 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
   const alertLight = new THREE.PointLight('#b8181c', 0, 16, 1.5);
   spot.visible = spill.visible = glow.visible = alertLight.visible = false;
   scene.add(spot, spill, target, glow, alertLight);
+
+  // 멀티플레이 공포 손전등: 다른 사원들의 3D 손전등 + 볼류메트릭 빛 원뿔 + 근거리 실시간 조명 풀
+  const isMobile = matchMedia('(pointer: coarse)').matches;
+  const PEER_SPOT_N = MODE.lite || isMobile ? 1 : 2;
+  const peerSpots = Array.from({ length: PEER_SPOT_N }, () => {
+    const sp = new THREE.SpotLight('#fff0d6', 0, 18, 0.5, 0.72, 1.4);
+    const tg = new THREE.Object3D();
+    sp.target = tg;
+    sp.visible = false;
+    scene.add(sp, tg);
+    return { sp, tg };
+  });
+  let beamTex = null, lensTex = null, torchRes = null;
+  function getTorchRes() {
+    if (torchRes) return torchRes;
+    const bc = document.createElement('canvas'); bc.width = 64; bc.height = 256;
+    const bg = bc.getContext('2d');
+    const gr = bg.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, 'rgba(255,244,218,0.34)');
+    gr.addColorStop(0.22, 'rgba(255,236,198,0.16)');
+    gr.addColorStop(0.65, 'rgba(255,226,178,0.045)');
+    gr.addColorStop(1, 'rgba(255,220,170,0)');
+    bg.fillStyle = gr; bg.fillRect(0, 0, 64, 256);
+    beamTex = new THREE.CanvasTexture(bc);
+    beamTex.colorSpace = THREE.SRGBColorSpace;
+
+    const lc = document.createElement('canvas'); lc.width = lc.height = 64;
+    const lg = lc.getContext('2d');
+    const lgr = lg.createRadialGradient(32, 32, 1, 32, 32, 30);
+    lgr.addColorStop(0, 'rgba(255,252,240,0.95)');
+    lgr.addColorStop(0.35, 'rgba(255,236,196,0.45)');
+    lgr.addColorStop(1, 'rgba(255,220,165,0)');
+    lg.fillStyle = lgr; lg.fillRect(0, 0, 64, 64);
+    lensTex = new THREE.CanvasTexture(lc);
+    lensTex.colorSpace = THREE.SRGBColorSpace;
+
+    const bodyGeo = new THREE.CylinderGeometry(0.022, 0.018, 0.22, 8);
+    bodyGeo.rotateX(Math.PI / 2);
+    const headGeo = new THREE.CylinderGeometry(0.032, 0.023, 0.05, 8);
+    headGeo.rotateX(Math.PI / 2);
+    headGeo.translate(0, 0, 0.12);
+    const lensGeo = new THREE.CircleGeometry(0.027, 10);
+    lensGeo.translate(0, 0, 0.146);
+    const coneGeo = new THREE.ConeGeometry(0.92, 1, 14, 1, true);
+    coneGeo.rotateX(-Math.PI / 2); // 꼭짓점(0,0,-0.5) → 입구(0,0,+0.5)
+    coneGeo.translate(0, 0, 0.5);  // 꼭짓점이 원점(0,0,0), +Z 방향으로 길이 1 뻗음
+
+    torchRes = {
+      bodyGeo, headGeo, lensGeo, coneGeo,
+      bodyMat: new THREE.MeshLambertMaterial({ color: '#1b1d22', emissive: '#0a0b0e' }),
+      headMat: new THREE.MeshLambertMaterial({ color: '#2b2e36', emissive: '#14161c' }),
+      lensMat: new THREE.MeshBasicMaterial({ color: '#fff7e4' }),
+      coneMat: new THREE.MeshBasicMaterial({
+        map: beamTex, transparent: true, opacity: 0.78, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      }),
+      haloMat: new THREE.SpriteMaterial({
+        map: lensTex, transparent: true, opacity: 0.85, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    };
+    return torchRes;
+  }
+  function makeTorchRig() {
+    const r = getTorchRes();
+    const root = new THREE.Group();
+    root.visible = false;
+    const body = new THREE.Mesh(r.bodyGeo, r.bodyMat);
+    const head = new THREE.Mesh(r.headGeo, r.headMat);
+    const lens = new THREE.Mesh(r.lensGeo, r.lensMat);
+    const cone = new THREE.Mesh(r.coneGeo, r.coneMat);
+    cone.position.z = 0.145;
+    cone.renderOrder = 3;
+    const halo = new THREE.Sprite(r.haloMat);
+    halo.position.z = 0.155;
+    halo.scale.set(0.24, 0.24, 1);
+    halo.renderOrder = 4;
+    for (const m of [body, head, lens, cone, halo]) { m.frustumCulled = false; root.add(m); }
+    scene.add(root);
+    return { root, cone, halo };
+  }
+  const peerRigs = new Map();
+  let selfRig = null;
+  const peerBeams = []; // [{ x, y, z, dx, dz }] 현재 같은 층에서 손전등을 켠 동료 목록
+
+  function hidePeerTorches() {
+    peerBeams.length = 0;
+    for (const p of peerSpots) { p.sp.visible = false; p.sp.intensity = 0; }
+    for (const q of peerRigs.values()) q.root.visible = false;
+    if (selfRig) selfRig.root.visible = false;
+  }
+
+  function syncTorchNet() {
+    const want = active && torch ? 1 : 0;
+    if ((me.fl || 0) === want) return;
+    me.fl = want;
+    if (net && !net.solo) net.send({ t: 'fl', on: want });
+  }
+
+  if (net) {
+    const later = (fn) => (m) => queueMicrotask(() => fn(m));
+    const putFl = (id, on) => { const e = people?.get(id); if (e) e.fl = on ? 1 : 0; };
+    net.on('fl', (m) => putFl(m.id, m.on));
+    net.on('join', later((m) => putFl(m.p?.id, m.p?.fl)));
+    net.on('floor', later((m) => putFl(m.id, m.fl)));
+    net.on('welcome', later((m) => {
+      for (const p of m.people || []) putFl(p.id, p.fl);
+      if (active && torch && !net.solo) { me.fl = 1; net.send({ t: 'fl', on: 1 }); }
+    }));
+  }
 
   // 어둠 속 부유 먼지 입자 (90개, 단일 draw call)
   const MOTE_N = MODE.lite || matchMedia('(pointer: coarse)').matches ? 42 : 90;
@@ -708,6 +818,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     torchLabel.textContent = storyOn
       ? (torch ? `손전등 ${Math.round(battery)}%` : `손전등 꺼짐 (${Math.round(battery)}%)`)
       : (torch ? '손전등 켜짐' : '손전등 꺼짐');
+    syncTorchNet();
   }
 
   function applyActive() {
@@ -739,6 +850,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
       audio.setMusicDip?.(1, 0.3);
       jumpState = null;
       clearDecor();
+      hidePeerTorches();
       applyBuildingAge(false, fl());
       sub.hidden = true; hallu.hidden = true; titleCard.hidden = true; jumpCv.hidden = true;
       clearTimeout(subTimer); clearTimeout(titleTimer); clearTimeout(glitchTimer); clearTimeout(halluTimer);
@@ -1117,6 +1229,78 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     alertLight.position.set(me.pos.x, me.pos.y + 2.4, me.pos.z);
     alertLight.intensity = redPulse * (MODE.lite ? 1.2 : 6.0);
 
+    // 다른 사원들(및 3인칭 본인)의 3D 손전등 + 볼류메트릭 빛줄기 + 근거리 실시간 스포트라이트
+    {
+      const S = space?.();
+      const showSelf = view?.() === 3 && beamK > 0.05 && me.actor?.root.visible && !me.disguise;
+      if (showSelf) {
+        selfRig ||= makeTorchRig();
+        const ax = AIM_DIR.x, az = AIM_DIR.z, al = Math.hypot(ax, az) || 1;
+        const fx0 = ax / al, fz0 = az / al, rx = -fz0, rz = fx0;
+        const hy = me.pos.y + (me.pose === 'sit' ? 0.78 : 1.04) + (me.actor.u?.uHop?.value || 0);
+        const hx = me.pos.x + rx * 0.24 + fx0 * 0.16;
+        const hz = me.pos.z + rz * 0.24 + fz0 * 0.16;
+        selfRig.root.visible = true;
+        selfRig.root.position.set(hx, hy, hz);
+        selfRig.root.lookAt(hx + AIM_DIR.x * 4, hy + AIM_DIR.y * 4, hz + AIM_DIR.z * 4);
+        const len = S ? Math.max(0.55, Math.min(4.8, S.ray(hx, hy, hz, hx + AIM_DIR.x * 4.8, hy + AIM_DIR.y * 4.8, hz + AIM_DIR.z * 4.8, 0, 1.5) * 4.8)) : 4.4;
+        selfRig.cone.scale.set(0.75, 0.75, len);
+      } else if (selfRig) {
+        selfRig.root.visible = false;
+      }
+
+      peerBeams.length = 0;
+      const litPeers = [];
+      if (people) {
+        for (const e of people.values()) {
+          const ok = e.fl && e.f === me.f && !hidden?.has(e.id) && !e.disguise && e.actor?.root.visible;
+          if (!ok) {
+            const q = peerRigs.get(e);
+            if (q) q.root.visible = false;
+            continue;
+          }
+          const dx = Math.sin(e.heading || 0), dz = Math.cos(e.heading || 0);
+          const rx = -dz, rz = dx;
+          const hy = e.pos.y + (e.pose === 'sit' ? 0.78 : 1.04) + (e.actor.u?.uHop?.value || 0);
+          const hx = e.pos.x + rx * 0.24 + dx * 0.16;
+          const hz = e.pos.z + rz * 0.24 + dz * 0.16;
+          let q = peerRigs.get(e);
+          if (!q) { q = makeTorchRig(); peerRigs.set(e, q); }
+          q.root.visible = true;
+          q.root.position.set(hx, hy, hz);
+          q.root.lookAt(hx + dx * 5, hy - 0.18, hz + dz * 5);
+          const hit = S ? S.ray(hx, hy, hz, hx + dx * 5.2, hy - 0.15, hz + dz * 5.2, 0, 1.5) : 1;
+          const beamLen = Math.max(0.55, Math.min(5.2, hit * 5.2));
+          q.cone.scale.set(0.95, 0.95, beamLen);
+          const d2 = (e.pos.x - me.pos.x) ** 2 + (e.pos.z - me.pos.z) ** 2;
+          if (d2 < 324) {
+            const item = { x: hx, y: hy, z: hz, dx, dz, d2 };
+            peerBeams.push(item);
+            litPeers.push(item);
+          }
+        }
+        // 떠난 사원의 리그는 정리
+        for (const [e, q] of peerRigs) {
+          if (!people.has(e.id)) { q.root.parent?.remove(q.root); peerRigs.delete(e); }
+        }
+      }
+      litPeers.sort((a, b) => a.d2 - b.d2);
+      const peerPow = (MODE.lite ? 2.4 : 15.5) * (0.72 + 0.28 * br + brExtra * 0.32) * (blackoutT > 0 ? 0.18 : 1);
+      for (let i = 0; i < peerSpots.length; i++) {
+        const slot = peerSpots[i], p = litPeers[i];
+        if (p) {
+          slot.sp.visible = true;
+          slot.sp.position.set(p.x, p.y, p.z);
+          slot.tg.position.set(p.x + p.dx * 8, p.y - 0.3, p.z + p.dz * 8);
+          slot.tg.updateMatrixWorld();
+          slot.sp.intensity = peerPow;
+        } else {
+          slot.sp.visible = false;
+          slot.sp.intensity = 0;
+        }
+      }
+    }
+
     const pa = moteGeo.attributes.position.array;
     for (let i = 0; i < MOTE_N; i++) {
       const ix = i * 3;
@@ -1284,6 +1468,24 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
         boost += cone * fall * 1.12 * batK;
       }
     }
+    // 다른 사원이 비추는 손전등도 캐릭터와 이름표를 실제로 밝힌다
+    for (let i = 0; i < peerBeams.length && i < 6; i++) {
+      const p = peerBeams[i];
+      const pdx = x - p.x, pdz = z - p.z, pdist = Math.hypot(pdx, pdz);
+      if (pdist > 14) continue;
+      if (pdist < 1.8) boost += (1 - pdist / 1.8) * 0.18;
+      else {
+        const pdot = (pdx / pdist) * p.dx + (pdz / pdist) * p.dz;
+        if (pdot > 0.74) {
+          const pClear = !S || S.ray(p.x, Math.max(0.8, p.y), p.z, x, 1.1, z, 0, 1.65) > 0.94;
+          if (pClear) {
+            const pCone = Math.pow(Math.min(1, (pdot - 0.74) / 0.22), 1.6);
+            const pFall = Math.pow(Math.max(0, 1 - pdist / 14), 1.5);
+            boost += pCone * pFall * 0.88 * (blackoutT > 0 ? 0.2 : 1);
+          }
+        }
+      }
+    }
     const red = alertLv > 0 ? (0.5 + 0.5 * Math.sin(phaseT * 3.8)) * alertLv * 0.14 : 0;
     out[0] = Math.min(1.06, base + boost + red);
     out[1] = Math.min(1.02, base * 0.94 + boost * 0.93);
@@ -1342,6 +1544,6 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, o
     applyCamera,
     tintActor,
     lightLevel,
-    reset() { themeOn = false; storyOn = false; hardcore = false; alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; jumpState = null; applyActive(); },
+    reset() { themeOn = false; storyOn = false; hardcore = false; alertLv = 0; tension = 0; emfLv = 1; trauma = 0; blackoutT = 0; flickerT = 0; jumpState = null; hidePeerTorches(); me.fl = 0; if (people) for (const e of people.values()) e.fl = 0; applyActive(); },
   };
 }
