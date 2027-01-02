@@ -142,7 +142,7 @@ export function createHud(G, handlers = {}) {
   const GAP = 30, EDGE = 12, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let W = innerWidth, H = innerHeight; addEventListener('resize', () => { W = innerWidth; H = innerHeight; size = null; });
   // 글자와 단추가 놓인 자리들. 선택지와 말풍선(tags.js)이 비켜 간다
   function blocks(more = []) {
-    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#hBrightBar', '#hExitBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
+    const out = []; for (const q of [...more, '#toast', '.hSign', '#hMenuBtn', '#banner', '#hNet', '.hTodo', '#hTasks', '#hItem', '#hFullBtn', '#hViewBtn', '#hPhoneBtn', '#phone', '#phPing', '#say', '#ranges', '#stkPop', '#hOffer', '#emotes', '#hMenu', '#hChat', '#plBtn', '#hTorchBtn', '#hBrightBar', '#hExitBtn', '#plLines', '.plPane:not([hidden])']) { const e = $(q); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) out.push([r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]); }
     const last = $('#chatlog').lastElementChild; if (last && !last.classList.contains('old')) { const r = $('#chatlog').getBoundingClientRect(); if (r.height) out.push([r.left, r.top - 6, r.right + 6, r.bottom + 6]); } return out;
   }
   function measure(now) {
@@ -246,15 +246,68 @@ export function createHud(G, handlers = {}) {
     if (e.key === 'Enter' && !e.repeat && !/^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); msg.focus(); }
   });
 
-  /* 감정: 내 캐릭터가 실제로 짓는 모습을 보여 준다 */
-  const poseBox = $('#hPoses'); let shown = '';
+  /* 감정: 내 캐릭터가 실제로 짓는 모습 + 커스텀 도장(이모티콘) + 커스텀 변신(앞/뒤) */
+  const poseBox = $('#hPoses'), stampBox = $('#hStamps'), morphBox = $('#hMorphs'); let shown = '';
   const poses = Object.entries(POSES).map(([k, n], i) => { const c = h('canvas', { width: TILE, height: TILE, 'aria-hidden': 'true' }); return { k, c, b: h('button', { type: 'button', onclick: () => { tray.set(false); on('onPose', k); } }, c, i < 10 && h('kbd', { textContent: String((i + 1) % 10), 'aria-hidden': 'true' }), h('span', { textContent: n })) }; });
   poseBox.append(...poses.map((p) => p.b));
-  $('#hStamps').append(...Object.entries(EMOTES).map(([k, t]) => h('button', { type: 'button', className: `s-${k}`, textContent: t, onclick: () => { tray.set(false); on('onEmote', k); } })));
+  const stkPopEl = $('#stkPop');
+  function renderCustom() {
+    const stickers = G.custom?.listStickers() || [];
+    const morphs = G.custom?.listMorphs() || [];
+    // 도장 + 커스텀 이모티콘 도장
+    stampBox.replaceChildren(
+      ...Object.entries(EMOTES).map(([k, t]) => h('button', { type: 'button', className: `s-${k}`, textContent: t, onclick: () => { tray.set(false); on('onEmote', k); } })),
+      ...stickers.map((s) => h('button', {
+        type: 'button', className: 'cStk', title: '커스텀 도장 띄우기',
+        onclick: () => { tray.set(false); on('onEmote', s.slot); },
+      }, h('img', { src: s.url, alt: '커스텀 도장' }))),
+    );
+    // 변신 목록
+    if (morphBox) {
+      const activeM = G.custom?.activeMorph;
+      const readyM = morphs.filter((m) => m.ready);
+      morphBox.replaceChildren(
+        ...(activeM ? [h('button', { type: 'button', className: 'reset', onclick: () => { tray.set(false); G.custom.morphTo(null); } }, icon('undo'), h('span', { textContent: '원래 모습' }))] : []),
+        ...readyM.map((m) => h('button', {
+          type: 'button', className: m.active ? 'on' : '',
+          onclick: () => { tray.set(false); G.custom.morphTo(m.active ? null : m.slot); },
+        }, h('img', { src: m.frontUrl || m.backUrl, alt: m.name }), h('span', { textContent: m.name }))),
+        h('button', {
+          type: 'button',
+          onclick: () => { tray.set(false); G.release?.(); G.custom?.openMorphManager(); },
+        }, icon('edit'), h('span', { textContent: readyM.length ? '변신 편집' : '변신 추가' })),
+      );
+    }
+    // 채팅창 빠른 이모티콘 팝업
+    if (stkPopEl) {
+      stkPopEl.replaceChildren(
+        h('div', { className: 'stkPopHead' },
+          h('span', { textContent: '내 이모티콘 보내기' }),
+          h('button', { type: 'button', textContent: '+ 추가 / 관리', onclick: () => { stkPop?.set(false); G.release?.(); G.custom?.openStickerManager(); } }),
+        ),
+        stickers.length
+          ? h('div', { className: 'stkPopGrid' }, ...stickers.map((s) => h('button', {
+              type: 'button',
+              onclick: () => {
+                stkPop?.set(false);
+                if (!range.ready()) return;
+                on('onChat', s.tok, range.value);
+              },
+            }, h('img', { src: s.url, alt: '이모티콘' }))))
+          : h('p', { className: 'stkEmpty', textContent: '등록된 이모티콘이 없어요.\n위의 [+ 추가 / 관리]에서 이미지를 올려 보세요!' }),
+      );
+    }
+  }
+  $('#hStkEdit')?.addEventListener('click', () => { click(); tray.set(false); G.release?.(); G.custom?.openStickerManager(); });
+  $('#hMorphEdit')?.addEventListener('click', () => { click(); tray.set(false); G.release?.(); G.custom?.openMorphManager(); });
+  const stkBtn = $('#stkBtn');
+  const stkPop = stkBtn && stkPopEl ? pop(stkBtn, stkPopEl, () => renderCustom()) : null;
   const tray = pop($('#emoBtn'), $('#emotes'), () => {
+    renderCustom();
     const a = G.me?.avatar; if (!a || shown === `${a.id}${a.version}`) return; shown = `${a.id}${a.version}`; const todo = poses.slice(), mine = shown;
     const step = () => { const p = todo.shift(); if (!p || shown !== mine) return; const g = p.c.getContext('2d'), { img } = a.get(p.k), f = img.isDoll ? img : figure(a, p.k), side = img.isDoll ? 480 : Math.max(f.width, f.height * 0.66), k = TILE / side; g.clearRect(0, 0, TILE, TILE); g.imageSmoothingQuality = 'high'; g.drawImage(f, (TILE - f.width * k) / 2, img.isDoll ? -36 * k : 2, f.width * k, f.height * k); requestAnimationFrame(step); }; step();
   });
+  renderCustom();
 
   /* 터치 조작: 왼쪽 반 아무 곳이나 누르면 손가락 위치로 조이스틱이 이동(플로팅 조이스틱) */
   let movePad = $('#hMove');
@@ -354,8 +407,11 @@ export function createHud(G, handlers = {}) {
     // who: 말한 사원 {id, prof}. 가린 사원의 줄은 나오지 않는다
     log(name, text, sys = false, who = null, r = null) {
       const mine = !!who && who.id === G.me?.id; chat.add(sys ? { kind: 'sys', name, text, who: who && { id: who.id, prof: who.prof } } : { kind: 'say', text, who: mine ? self() : { id: who?.id ?? name, name, prof: who?.prof }, jump: mine, range: r }); if (who && !mine && (G.hidden.has(who.id) || !chat.hears(r))) return;
-      const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, r && rangeTag(r), name && h('b', { textContent: name }), text); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
+      const stkUrl = !sys && G.custom?.urlOf(text);
+      const bodyNode = stkUrl ? h('img', { className: 'chatStk', src: stkUrl, alt: '이모티콘', draggable: false }) : text;
+      const l = $('#chatlog'), li = h('li', { className: `${sys ? 'sys' : ''}${chat.open ? ' old' : ''}`.trim() }, r && rangeTag(r), name && h('b', { textContent: name }), bodyNode); l.append(li); setTimeout(() => li.classList.add('old'), 14000); while (l.children.length > 40) l.firstChild.remove(); trimLog();
     },
+    refreshCustom: renderCustom,
     // 간부가 대화 창 밖에서 한 말(헤어지는 인사). 기록에만 남는다
     fitLog() { wallsAt = 0; trimLog(); }, said, refreshChat: () => chat.refresh(), chat,
     toast,

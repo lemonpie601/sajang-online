@@ -54,8 +54,34 @@ export function makeTags(root, host) {
     // 매 화면마다, 보일 만한 사람마다 한 번. y 는 머리 바로 위
     tag(key, x, y, z, name, sub, say, stamp, npc) {
       const t = all.get(key) || make(key, npc), c = camera.position, W = vw, H = vh; t.seen = true; say ||= ''; stamp ||= '';
-      const nm = name + (sub ? `\n${sub}` : ''); if (t.nm !== nm) { t.nm = nm; t.nh = 0; t.n.replaceChildren(...(npc ? [Object.assign(el('em', ''), { textContent: 'NPC' })] : []), name, ...(sub ? [Object.assign(el('small', ''), { textContent: sub })] : [])); } if (t.st !== stamp) { t.st = stamp; t.nh = 0; t.s.textContent = stamp; t.s.hidden = !stamp; }
-      if (t.m !== say) { if (!t.m || !say) { t.ox = null; t.at = ''; } t.m = say; t.w = 0; if (say) t.say.textContent = say; t.b.hidden = !say; }
+      const nm = name + (sub ? `\n${sub}` : ''); if (t.nm !== nm) { t.nm = nm; t.nh = 0; t.n.replaceChildren(...(npc ? [Object.assign(el('em', ''), { textContent: 'NPC' })] : []), name, ...(sub ? [Object.assign(el('small', ''), { textContent: sub })] : [])); }
+      if (t.st !== stamp) {
+        t.st = stamp; t.nh = 0;
+        const stUrl = stamp && host.sticker?.(stamp);
+        t.s.classList.toggle('custom', !!stUrl);
+        if (stUrl) {
+          const im = Object.assign(el('img', 'stImg'), { src: stUrl, alt: '도장', draggable: false });
+          im.onload = () => { t.nh = 0; };
+          t.s.replaceChildren(im);
+        } else {
+          t.s.textContent = stamp;
+        }
+        t.s.hidden = !stamp;
+      }
+      if (t.m !== say) {
+        if (!t.m || !say) { t.ox = null; t.at = ''; }
+        t.m = say; t.w = 0;
+        const sayUrl = say && host.sticker?.(say);
+        t.b.classList.toggle('isStk', !!sayUrl);
+        if (sayUrl) {
+          const im = Object.assign(el('img', 'bubImg'), { src: sayUrl, alt: '이모티콘', draggable: false });
+          im.onload = () => { t.w = 0; };
+          t.say.replaceChildren(im);
+        } else if (say) {
+          t.say.textContent = say;
+        }
+        t.b.hidden = !say;
+      }
       pt.set(x, y, z); const d = pt.distanceTo(c); pt.project(camera); const px = (pt.x + 1) / 2 * W, py = (1 - pt.y) / 2 * H, k = H / 2 / Math.tan(camera.fov * Math.PI / 360) / Math.max(0.25, pt.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z * -1), ahead = pt.z < -0.05;
       const inside = ahead && px > -W * 0.05 && px < W * 1.05 && py < H * 1.1; let vis = inside && py > -H * 0.1 && d < (say ? 16 : 11), says = !!say && d < 16 && inside && py > -H * (d < 2.5 ? 0.9 : 0.1);
       const dim = host.dim ? host.dim(x, z) : 1;

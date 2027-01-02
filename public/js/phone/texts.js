@@ -195,9 +195,35 @@ function talk(ctx, id) {
   const log = h('div', { className: 'txLog', role: 'log', 'aria-live': 'off', 'aria-label': '나눈 문자' }, inner), voice = h('p', { className: 'vh', 'aria-live': 'polite' }), more = h('button', { type: 'button', className: 'txNew', hidden: true, onclick: () => bottom() }, icon('open'), moreTxt);
   const left = h('p', { className: 'txLeft', role: 'status', hidden: true }), text = h('textarea', { rows: 1, maxLength: MAX, placeholder: '문자 쓰기', 'aria-label': '문자 쓰기', autocomplete: 'off', value: box.drafts.get(id) || '' }), send = h('button', { type: 'submit', className: 'main', 'aria-label': '보내기' }, icon('send'));
   const file = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm', className: 'vh', tabIndex: -1, 'aria-hidden': 'true', onchange: () => { const f = file.files[0]; file.value = ''; if (f) attach(f); } });
-  const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진이나 동영상 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
-  const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진·동영상 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서')), menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
-  const form = h('form', { className: 'dvWrite' }, plus, text, send, file), el = h('div', { className: 'txTalk' }, h('div', { className: 'txBody' }, log, more), voice, from, clip, left, form);
+  const plus = h('button', { type: 'button', className: 'txPlus', 'aria-label': '사진이나 동영상 붙이기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); emoMenu(false); menu(from.hidden); } }, icon('image')), clip = h('div', { className: 'txClip', hidden: true });
+  const emoBtn = h('button', { type: 'button', className: 'txEmoBtn', 'aria-label': '이모티콘 보내기', 'aria-expanded': 'false', onclick: () => { ctx.sfx('ui_click'); menu(false); emoMenu(emoTray.hidden); } }, icon('mood'));
+  const emoTray = h('div', { className: 'txEmoTray', role: 'group', 'aria-label': '이모티콘 고르기', hidden: true });
+  const from = h('div', { className: 'txFrom', role: 'group', 'aria-label': '사진·동영상 고르기', hidden: true }, h('button', { type: 'button', onclick: () => { ctx.sfx('ui_click'); ctx.go('album', { to: id }); } }, icon('camera'), '사내폰 사진첩에서'), h('button', { type: 'button', onclick: () => { menu(false); file.click(); } }, icon('phone'), '내 기기에서'));
+  const menu = (o) => { from.hidden = !o; plus.setAttribute('aria-expanded', String(o)); };
+  function drawEmoTray() {
+    const list = G.custom?.listStickers() || [];
+    emoTray.replaceChildren(
+      h('div', { className: 'txEmoHead' },
+        h('span', { textContent: '내 이모티콘' }),
+        h('button', { type: 'button', textContent: '+ 추가 / 관리', onclick: () => { ctx.sfx('ui_click'); emoMenu(false); G.custom?.openStickerManager(); } }),
+      ),
+      list.length
+        ? h('div', { className: 'txEmoGrid' }, ...list.map((s) => h('button', {
+            type: 'button',
+            onclick: () => {
+              ctx.sfx('stamp');
+              emoMenu(false);
+              forceBottom = true;
+              box.send(id, s.tok, null);
+              bottom();
+            },
+          }, h('img', { src: s.url, alt: '이모티콘' }))))
+        : h('p', { className: 'stkEmpty', textContent: '등록된 이모티콘이 없어요. [+ 추가 / 관리]에서 이미지를 올려 보세요!' }),
+    );
+  }
+  const emoMenu = (o) => { if (o) drawEmoTray(); emoTray.hidden = !o; emoBtn.setAttribute('aria-expanded', String(o)); };
+  const offEmo = G.custom?.onChange(() => { if (!emoTray.hidden) drawEmoTray(); });
+  const form = h('form', { className: 'dvWrite' }, plus, emoBtn, text, send, file), el = h('div', { className: 'txTalk' }, h('div', { className: 'txBody' }, log, more), voice, from, emoTray, clip, left, form);
   const atEndNow = () => log.scrollHeight - log.scrollTop - log.clientHeight <= NEAR;
   const clearMore = () => { unreadNew = 0; more.hidden = true; moreTxt.textContent = '새 문자'; };
   const bottom = () => { clearMore(); log.scrollTop = log.scrollHeight; };
@@ -388,7 +414,8 @@ function talk(ctx, id) {
     }
     const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
     const picEl = x.x ? shot(x) : null;
-    const txtEl = (x.m || !x.x) ? h('p', { className: `txB ${x.st || ''}`.trim() }, h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m) : null;
+    const stkUrl = x.m && G.custom?.urlOf(x.m);
+    const txtEl = (x.m || !x.x) ? h('p', { className: `txB ${stkUrl ? 'txStkB ' : ''}${x.st || ''}`.trim() }, h('span', { className: 'vh', textContent: `${senderName}: ` }), stkUrl ? h('img', { className: 'txStk', src: stkUrl, alt: '이모티콘', draggable: false }) : x.m) : null;
     // 기존 그룹 끝 footEl 앞에 새 말풍선을 끼워 넣는다
     const ref = grpObj.footEl;
     if (picEl) ref ? grpObj.el.insertBefore(picEl, ref) : grpObj.el.append(picEl);
@@ -491,9 +518,10 @@ function talk(ctx, id) {
       }
       if (rec.txtEl && (rec.st !== (x.st || '') || rec.m !== (x.m || ''))) {
         rec.st = x.st || ''; rec.m = x.m || '';
-        rec.txtEl.className = `txB ${rec.st}`.trim();
+        const stkUrl = x.m && G.custom?.urlOf(x.m);
+        rec.txtEl.className = `txB ${stkUrl ? 'txStkB ' : ''}${rec.st}`.trim();
         const senderName = x.me ? '나' : (grp ? (box.memberOf(id, x.by)?.name || GONE) : name());
-        rec.txtEl.replaceChildren(h('span', { className: 'vh', textContent: `${senderName}: ` }), x.m);
+        rec.txtEl.replaceChildren(h('span', { className: 'vh', textContent: `${senderName}: ` }), stkUrl ? h('img', { className: 'txStk', src: stkUrl, alt: '이모티콘', draggable: false }) : x.m);
       }
     }
 
@@ -539,5 +567,5 @@ function talk(ctx, id) {
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
   const off = box.watch(id); draw(); drawClip();
-  return { back() { if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); lastClientH = log.clientHeight; bottom(); forceBottom = false; if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); eye?.disconnect(); look?.disconnect(); off(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
+  return { back() { if (!emoTray.hidden) { emoMenu(false); return true; } if (from.hidden) return false; menu(false); return true; }, el, fixed: true, title: titleText(), acts: acts(box.get(id)?.l.length), on: { texts: draw }, focus() { fit(); lastClientH = log.clientHeight; bottom(); forceBottom = false; if (!touch()) text.focus({ preventScroll: true }); }, close() { clearTimeout(waitT); eye?.disconnect(); look?.disconnect(); off(); offEmo?.(); const m = text.value; m.trim() ? box.drafts.set(id, m) : box.drafts.delete(id); } };
 }

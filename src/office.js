@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  ALBUM, DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, SPRITES, MOVES, POSES,
+  ALBUM, DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, STICKERS, MORPHS, MORPH_SLOTS, SPRITES, MOVES, POSES,
   LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, passProblem, readBag,
 } from '../public/js/shared.js';
 import { pack, unpack } from '../public/js/pack.js';
@@ -73,8 +73,14 @@ const SWITCHES = 40; // 한 층의 전등 스위치 수
 const ALL_PER_10S = 40; // 전체 말하기는 사옥을 통틀어 10초에 이만큼까지
 const SEATS = 300; // 의자 번호 범위
 const CHEERS = ['toast', 'five'];
-// 그림을 올릴 수 있는 자리 전부: 동작, 신분 서류, 물건
-const SLOTS = { ...SPRITES, ...PAPERS, ...Object.fromEntries(THINGS.map((k) => [k, '물건'])) };
+// 그림을 올릴 수 있는 자리 전부: 동작, 신분 서류, 물건, 커스텀 이모티콘(도장), 커스텀 변신(앞/뒤)
+const SLOTS = {
+  ...SPRITES,
+  ...PAPERS,
+  ...Object.fromEntries(THINGS.map((k) => [k, '물건'])),
+  ...Object.fromEntries(STICKERS.map((k) => [k, '이모티콘'])),
+  ...Object.fromEntries(MORPH_SLOTS.map((k) => [k, '변신'])),
+};
 const RATES = {
   move: [12, 1000], pose: [4, 1000], chat: [5, 10_000], emote: [3, 1000],
   take: [12, 1000], cheer: [2, 1000], sw: [3, 1000], offer: [4, 5000], // offer 는 상대 화면에 창을 띄운다
@@ -92,6 +98,7 @@ const RATES = {
   ...READ_RATES,
   ...PHONE_RATES,
   fl: [16, 4000],
+  morph: [10, 4000],
   ...SPEAKER_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
@@ -208,6 +215,7 @@ function personJson(head, a) {
   if (a.r) out += `,"r":${JSON.stringify(a.r)}`;
   if (a.ph) out += `,"ph":${JSON.stringify(a.ph)}`;
   if (a.fl) out += ',"fl":1';
+  if (a.mf) out += `,"mf":${JSON.stringify(a.mf)}`;
   if (a.lc != null) out += `,"lc":${a.lc}`;
   return `${out},"i":${a.i == null ? 'null' : JSON.stringify(a.i)},"u":${a.u ?? 0}}`;
 }
@@ -390,7 +398,7 @@ function stow(a) {
 }
 const today = () => Math.floor(Date.now() / DAY); // 무료 플랜 한도와 같은 UTC 날짜
 
-const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.ph ? { ph: a.ph } : {}), ...(a.fl ? { fl: 1 } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
+const place = (a) => ({ f: a.f, x: a.x, y: a.y, z: a.z, h: a.h, a: a.p, ...(a.s == null ? {} : { s: a.s }), ...(a.d ? { d: a.d } : {}), ...(a.r ? { r: a.r } : {}), ...(a.ph ? { ph: a.ph } : {}), ...(a.fl ? { fl: 1 } : {}), ...(a.mf ? { mf: a.mf } : {}), ...(a.lc == null ? {} : { lc: a.lc }) });
 
 function parseFields(form, current) {
   const get = (key) => {
@@ -2398,6 +2406,23 @@ const HANDLERS = {
     this.broadcast({ t: 'fl', id: a.id, on }, { floor: a.f, except: ws, cams: true });
   },
 
+  morph(ws, a, msg) {
+    let next = null;
+    if (typeof msg.s === 'string' && MORPHS.includes(msg.s)) {
+      const sp = this.profile(a.id)?.sp || {};
+      const fv = sp[`${msg.s}f`] || 0;
+      const bv = sp[`${msg.s}b`] || 0;
+      if (!fv && !bv) return;
+      next = `${msg.s}/${fv}/${bv}`;
+    } else if (msg.s !== null) {
+      return;
+    }
+    if ((a.mf || null) === next) return;
+    a.mf = next;
+    this.save(ws, a);
+    this.broadcast({ t: 'morph', id: a.id, mf: next }, { floor: a.f, except: ws, cams: true });
+  },
+
   move(ws, a, msg) {
     const x = coord(msg.x);
     const y = coord(msg.y);
@@ -2526,7 +2551,12 @@ const HANDLERS = {
   },
 
   emote(ws, a, msg) {
-    if (isKey(EMOTES, msg.e)) this.broadcast({ t: 'emote', id: a.id, e: msg.e }, { floor: a.f, except: ws });
+    if (isKey(EMOTES, msg.e)) {
+      this.broadcast({ t: 'emote', id: a.id, e: msg.e }, { floor: a.f, except: ws });
+    } else if (typeof msg.e === 'string' && STICKERS.includes(msg.e)) {
+      const v = this.profile(a.id)?.sp?.[msg.e];
+      if (v) this.broadcast({ t: 'emote', id: a.id, e: `[emo:${a.id}/${msg.e}/${v}]` }, { floor: a.f, except: ws });
+    }
   },
 
   hold(ws, a, msg) {

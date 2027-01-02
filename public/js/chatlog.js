@@ -65,7 +65,9 @@ export function createChatlog({ root, G, before, btn, tapOn, press, change, onUn
   function add(o, id = HOME) {
     if (o.jump && off.has(o.range)) mute(o.range, false); // 끈 범위로 내가 말하면 다시 켠다
     const r = rooms.get(id) || room(id, id), at = Date.now(), hm = kst(at).hm, w = o.who, g0 = r.last, same = g0 && g0.kind === o.kind && (o.kind === 'sys' ? g0.hm === hm : g0.key === w.id && g0.r === o.range && at - g0.at < GAP), g = same ? g0 : group(r, o, at, hm); g.at = at;
-    const l = { id: w?.prof && !w.me ? w.id : null, r: o.range, g, p: h('p', {}, o.name && h('b', { textContent: o.name }), o.text) }; veil(l); g.body.append(l.p); if (!same) r.el.append(g); if (o.kind === 'sys' || !same) veilGroup(g); r.lines.push(l);
+    const stkUrl = o.kind === 'say' && G.custom?.urlOf(o.text);
+    const bodyNode = stkUrl ? h('img', { className: 'chatStk', src: stkUrl, alt: '이모티콘', draggable: false }) : o.text;
+    const l = { id: w?.prof && !w.me ? w.id : null, r: o.range, g, p: h('p', {}, o.name && h('b', { textContent: o.name }), bodyNode) }; veil(l); g.body.append(l.p); if (!same) r.el.append(g); if (o.kind === 'sys' || !same) veilGroup(g); r.lines.push(l);
     if (r.lines.length > CAP) { const was = r.el.scrollHeight; while (r.lines.length > CAP) { const x = r.lines.shift(); x.p.remove(); if (!x.g.body.children.length) x.g.remove(); else veilGroup(x.g); } if (!r.end) r.el.scrollTop -= was - r.el.scrollHeight; } // 오래된 줄이 빠진 만큼 올려 읽던 자리를 지킨다
     if (l.p.hidden) return; const here = open && r === cur; if (here && (r.end || o.jump)) return seen(r); if (o.kind === 'npc' ? here : o.kind === 'say' && !w.me) { r.unread++; marks(); }
   }

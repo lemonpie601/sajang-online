@@ -1,5 +1,5 @@
 // 문자에 붙이는 사진·동영상: 사진은 보내기 전에 새로 그려 줄이고, 동영상은 형식과 용량을 확인하며, 받은 미디어는 받아 두고 저장한다
-import { LIMITS } from '../shared.js';
+import { LIMITS, STICKER_RE } from '../shared.js';
 import { inApp, keepImage } from '../inapp.js';
 const SIDES = [1200, 1000, 820, 640, 480], QUALITY = [0.84, 0.74, 0.64], KEEP = 80, FILE_MAX = 40 * 1024 * 1024;
 const NO = '사진을 열 수 없어요. 다른 사진을 골라 주세요.';
@@ -100,4 +100,7 @@ export async function savePic(blob, isVid = false) {
   const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 // 목록과 알림에 쓰는 한 줄
-export const gist = (x) => (x.x ? `${isVideoX(x.x) ? '동영상' : '사진'}${x.m ? `: ${x.m}` : ''}` : x.m);
+export const gist = (x) => {
+  const m = STICKER_RE.test((x.m || '').trim()) ? '이모티콘' : (x.m || '');
+  return x.x ? `${isVideoX(x.x) ? '동영상' : '사진'}${m ? `: ${m}` : ''}` : m;
+};

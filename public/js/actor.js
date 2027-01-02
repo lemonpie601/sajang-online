@@ -70,7 +70,8 @@ export const MOOD_MARK = { joy: '♪', sad: 'tear', angry: 'vein', surprise: '!'
 
 // 사원 한 명: 그림 고르기 + 움직임
 export class Actor extends Billboard {
-  constructor(scene, prof, opt) { super(scene); this.avatar = new Avatar(prof, opt); this.pos = new THREE.Vector3(); this.heading = 0; this.move = 0; this.pose = null; this.poseT = 0; this.vy = 0; this.ph0 = 0; this.blinkAt = 2 + Math.random() * 3; this.w = 0; this.run = 0; this.lag = 0; this.lastH = 0; }
+  constructor(scene, prof, opt) { super(scene); this.avatar = new Avatar(prof, opt); this.morph = null; this.morphKey = ''; this.pos = new THREE.Vector3(); this.heading = 0; this.move = 0; this.pose = null; this.poseT = 0; this.vy = 0; this.ph0 = 0; this.blinkAt = 2 + Math.random() * 3; this.w = 0; this.run = 0; this.lag = 0; this.lastH = 0; }
+  setMorph(m) { this.morph = m && (m.front || m.back) ? m : null; this.morphKey = this.morph ? (this.morph.key || 'm') : ''; this.av = -1; }
   setPose(p) { if (this.pose === p) return; this.pose = p; this.poseT = 0; }
   update(dt, cam, ground, light) {
     this.t += dt; this.poseT += dt; const u = this.u, moving = this.move === 1 || this.move === 2, air = this.move === 3; this.w = damp(this.w, moving ? 1 : 0, 12, dt); this.run = damp(this.run, this.move === 2 ? 1 : 0, 8, dt); const rate = 8.2 + this.run * 5.2; if (moving) this.ph0 += dt * rate; const step = Math.sin(this.ph0);
@@ -80,9 +81,34 @@ export class Actor extends Billboard {
     // 올린 그림은 뒤에서 볼 때 그 동작의 뒷면을 쓴다. 서서 하는 감정 표현은 보는 사람 쪽을 향한다
     const behind = this.isBack && (moving || air || !this.pose || this.pose === 'sit') ? (air ? 'jump' : moving ? (this.move === 2 ? 'run' : step > 0 ? 'walk1' : 'walk2') : this.pose || 'idle') : null; if (behind) want = this.avatar.custom ? behind : want;
     if (dt > 0 && lens.k && !this.cctv && this.avatar.lazy) { const x = this.pos.x - cam.x, z = this.pos.z - cam.z, l = Math.max(0.5, Math.hypot(x, z)); this.avatar.seen(BODY * lens.k / l * (x * lens.x + z * lens.z > -0.3 ? 1 : 0.7)); }
-    const got = this.avatar.get(want, frame, blink && !this.isBack, behind), to = (this.aim = got.own ? (got.dir === 'f' ? (got.rear ? -1 : 1) : got.dir === 'l' ? -this.flipTo : this.flipTo) : this.flipTo); this.flip = damp(this.flip, to, 16, dt); if (Math.abs(this.flip) < 0.08) this.flip = 0.08 * to; const still = got.own && got.state !== want && !(want === 'run' && /^walk/.test(got.state)); if (this.img) texOf(this.img);
-    const adj = got.own && got.adj ? got.adj : null, adjKey = adj ? `${adj.s},${adj.x},${adj.y}` : '';
-    if (got.img !== this.img || this.av !== this.avatar.version || this.adjKey !== adjKey) { this.av = this.avatar.version; this.adjKey = adjKey; if (got.own) { const idle = this.avatar.get('idle').img, b = bodyBox(idle), sc = (adj?.s || 100) / 100; this.image(got.img, (b.bot - b.top) * b.h / (idle.q || 1) * (got.q || 1) * (got.k || 1) / (BODY * sc)); this.offX = ((adj?.x || 0) / 100) * 0.8; this.offY = ((adj?.y || 0) / 100) * 0.8; } else { this.image(got.img, 400 * (got.img.dollK || 1), 752 / 768); this.offX = this.offY = 0; } }
+    const mf = this.morph;
+    let got, to, still;
+    if (mf && (mf.front || mf.back)) {
+      const wantBack = this.isBack && !!mf.back;
+      const mImg = wantBack ? mf.back : (mf.front || mf.back);
+      got = { img: mImg, own: true, state: wantBack ? 'back' : 'idle', dir: 'r' };
+      to = (this.aim = this.flipTo);
+      this.flip = damp(this.flip, to, 16, dt); if (Math.abs(this.flip) < 0.08) this.flip = 0.08 * to;
+      still = true;
+      if (this.img) texOf(this.img);
+      const mk = `${this.morphKey}|${wantBack ? 'b' : 'f'}`;
+      if (mImg !== this.img || this.adjKey !== mk) {
+        this.adjKey = mk;
+        const refImg = mf.front || mf.back;
+        const b = bodyBox(refImg);
+        const hPx = Math.max(1, (b.bot - b.top) * b.h);
+        this.image(mImg, hPx / BODY);
+        this.offX = this.offY = 0;
+      }
+    } else {
+      got = this.avatar.get(want, frame, blink && !this.isBack, behind);
+      to = (this.aim = got.own ? (got.dir === 'f' ? (got.rear ? -1 : 1) : got.dir === 'l' ? -this.flipTo : this.flipTo) : this.flipTo);
+      this.flip = damp(this.flip, to, 16, dt); if (Math.abs(this.flip) < 0.08) this.flip = 0.08 * to;
+      still = got.own && got.state !== want && !(want === 'run' && /^walk/.test(got.state));
+      if (this.img) texOf(this.img);
+      const adj = got.own && got.adj ? got.adj : null, adjKey = adj ? `${adj.s},${adj.x},${adj.y}` : '';
+      if (got.img !== this.img || this.av !== this.avatar.version || this.adjKey !== adjKey) { this.av = this.avatar.version; this.adjKey = adjKey; if (got.own) { const idle = this.avatar.get('idle').img, b = bodyBox(idle), sc = (adj?.s || 100) / 100; this.image(got.img, (b.bot - b.top) * b.h / (idle.q || 1) * (got.q || 1) * (got.k || 1) / (BODY * sc)); this.offX = ((adj?.x || 0) / 100) * 0.8; this.offY = ((adj?.y || 0) / 100) * 0.8; } else { this.image(got.img, 400 * (got.img.dollK || 1), 752 / 768); this.offX = this.offY = 0; } }
+    }
     // 움직임 합치기
     const m = this.pose && !moving && !air ? MOOD[this.pose]?.(this.poseT, this.poseT) || {} : {}, gain = got.own ? 1 : 0.45, bob = Math.abs(step); u.uT.value = this.t; u.uWalk.value = this.w; u.uPh.value = this.ph0; u.uLeg.value = damp(u.uLeg.value, moving && still ? 1 : 0, 10, dt);
     const turn = wrap(this.heading - this.lastH) / Math.max(dt, 0.001); this.lastH = this.heading; this.lag = damp(this.lag, Math.max(-1, Math.min(1, turn * 0.05)), 6, dt);
