@@ -1,0 +1,151 @@
+/* 사옥 대서사시: 황금 사원증 원정대 (28칸 8x8 대형 스토리 보드게임 UI) */
+#bgOverlay { position: fixed; inset: 0; z-index: 42; background: rgba(6, 7, 11, .84); display: grid; place-items: center; padding: max(10px, var(--st, 0px)) max(10px, var(--sr, 0px)) max(10px, var(--sb, 0px)) max(10px, var(--sl, 0px)); color: #f4f4f6; }
+#bgOverlay[hidden] { display: none; }
+.bgModal { width: min(1160px, 100%); height: min(820px, 100%); display: flex; flex-direction: column; border-radius: 14px; background: #101218; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 24px 64px rgba(0, 0, 0, .75); overflow: hidden; }
+.bgHeader { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: #090b0f; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.bgHeader b { font: 800 15px/1.2 var(--serif); letter-spacing: .02em; color: #f6d57a; }
+.bgHeadBtns button { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #eceef2; }
+.bgHeadBtns button:hover { background: rgba(255, 255, 255, .16); }
+.bgBody { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; }
+
+/* 대기실 */
+.bgLobby, .bgEmpty { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; padding: 10px 4px; }
+.bgEmpty { text-align: center; justify-items: center; padding: 48px 16px; }
+.bgLobbyHead { display: grid; gap: 6px; padding: 16px 18px; border-radius: 12px; background: linear-gradient(135deg, rgba(245, 158, 11, .16), rgba(30, 35, 52, .85)); border: 1px solid rgba(245, 158, 11, .38); }
+.bgLobbyHead em { font-style: normal; font: 700 11px/1 var(--sans); letter-spacing: .16em; color: #fbbf24; }
+.bgLobbyHead h2 { font: 900 22px/1.25 var(--serif); margin: 0; color: #fff; }
+.bgLobbyHead p { margin: 0; font-size: 13.5px; line-height: 1.55; color: #d5d7df; }
+.bgLobbySec { display: grid; gap: 8px; }
+.bgLobbySec h3 { font-size: 13.5px; color: #b7bcc8; margin: 0; }
+.bgSub { font-size: 13px; color: #c7ccd8; }
+.bgSegRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bgSegRow button { min-height: 40px; font-size: 12.5px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14); color: #cfd3de; }
+.bgSegRow button.on { background: rgba(245, 158, 11, .22); border-color: #f59e0b; color: #fff; }
+.bgJobGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bgJobCard { display: grid; gap: 3px; text-align: left; justify-items: start; padding: 10px 12px; min-height: 58px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .12); color: #eceef4; }
+.bgJobCard.on { background: rgba(56, 189, 248, .16); border-color: #38bdf8; }
+.bgJobCard b { font-size: 14px; }
+.bgJobCard small { font-size: 12px; font-weight: 500; color: #b6bcc8; }
+.bgRosterHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bgAiBtns { display: flex; gap: 6px; }
+.bgAiBtns button { min-height: 32px; padding: 0 10px; font-size: 12px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #f4f4f6; }
+.bgRoster { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 7px; }
+.bgRosterItem { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); font-size: 13px; }
+.bgRosterItem.me { border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .1); }
+.bgRosterItem span { margin-left: auto; font-size: 11.5px; color: #aeb4c2; }
+.bgDot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
+.bgLobbyFoot { display: flex; gap: 10px; flex-wrap: wrap; }
+.bgStartBtn { flex: 1 1 220px; min-height: 46px; font-size: 15px; background: linear-gradient(135deg, #f59e0b, #d97706) !important; color: #111 !important; border-color: #fbbf24 !important; font-weight: 800; }
+.bgLeaveBtn { min-height: 46px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .16); color: #d6dae4; }
+
+/* 메인 보드 플레이 레이아웃 */
+.bgPlayLayout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 12px; height: 100%; min-height: 540px; }
+.bgGrid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 4px; aspect-ratio: 1 / 1; max-height: 100%; width: 100%; margin: 0 auto; }
+
+/* 28칸 타일 */
+.bgTile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8px 2px 3px; min-height: 0; border-radius: 7px; background: #181b24; border: 1.5px solid var(--own, rgba(255, 255, 255, .12)); color: #eef0f5; overflow: hidden; text-align: center; }
+.bgTile:hover { border-color: #fff; background: #222634; }
+.bgTile.cur { box-shadow: 0 0 0 2px #fde047, inset 0 0 12px rgba(253, 224, 71, .2); }
+.bgTile.corner { background: #1f2330; border-color: rgba(245, 158, 11, .45); }
+.bgTile.t-story { background: #20192b; border-color: rgba(167, 139, 250, .4); }
+.bgTile.t-card { background: #15222c; border-color: rgba(56, 189, 248, .38); }
+.bgTile.t-audit { background: #2a1419; border-color: rgba(244, 63, 94, .48); }
+.bgBar { position: absolute; left: 0; right: 0; top: 0; height: 5px; }
+.bgTic { font-size: clamp(13px, 1.8vw, 18px); line-height: 1; }
+.bgTnm { font-size: clamp(8.5px, .95vw, 10.5px); font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96%; }
+.bgTpr { font-size: 9px; color: #f6d57a; font-weight: 700; line-height: 1; }
+.bgTokens { position: absolute; left: 2px; right: 2px; bottom: 2px; display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; pointer-events: none; }
+.bgTok { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 900; color: #0c0c0f; border: 1.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .65); }
+.bgTok.turn { transform: scale(1.18); box-shadow: 0 0 0 2px #fde047, 0 2px 8px rgba(0, 0, 0, .8); }
+
+/* 보드 중앙 6x6 스테이지 */
+.bgCenter { grid-row: 2 / 8; grid-column: 2 / 8; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: radial-gradient(circle at 50% 0%, #1c2030, #11131b 75%); border: 1px solid rgba(255, 255, 255, .1); overflow: hidden; min-height: 0; }
+.bgStageTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bgChapBadge { display: flex; align-items: baseline; gap: 7px; }
+.bgChapBadge em { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 99px; background: rgba(245, 158, 11, .2); color: #fbbf24; }
+.bgChapBadge strong { font: 800 14.5px/1.2 var(--serif); color: #fff; }
+.bgMetaPills { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.bgMetaPills span { padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, .07); color: #e2e6f0; font-variant-numeric: tabular-nums; }
+.bgMetaPills .jp { background: rgba(245, 158, 11, .16); color: #fde68a; }
+.bgMetaPills .bgTimer { background: rgba(244, 63, 94, .2); color: #fda4af; }
+
+.bgInspect { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .35); font-size: 12px; }
+.bgInspect small { color: #cbe6f8; flex: 1; }
+.bgInspect button { min-height: 24px; padding: 0 7px; background: none; border: 0; color: #fff; }
+
+.bgDiceStrip { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: #c7ccd8; }
+.bgDie { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: #111; display: grid; place-items: center; font-size: 15px; font-weight: 900; box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
+.bgDiceStrip em { font-style: normal; font-weight: 800; color: #fbbf24; }
+
+.bgRollBox, .bgActionCard, .bgStoryCard, .bgWaitCard, .bgEnding { padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .12); display: grid; gap: 8px; }
+.bgRollBox { text-align: center; justify-items: center; padding: 16px 14px; border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .08); }
+.bgTurnMsg { font-size: 13px; color: #fde68a; font-weight: 600; }
+.bgRollBtn { min-height: 46px; padding: 0 26px; font-size: 16px; font-weight: 900; border-radius: 10px; background: linear-gradient(135deg, #fbbf24, #d97706) !important; color: #111 !important; border-color: #fde68a !important; }
+.bgActionCard.hot { border-color: rgba(244, 63, 94, .55); background: rgba(244, 63, 94, .1); }
+.bgActionCard h4, .bgStoryCard h4 { margin: 0; font-size: 15px; color: #fff; }
+.bgActionCard p, .bgStoryCard p, .bgWaitCard p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #d5d9e4; }
+.bgStoryCard { border-color: rgba(167, 139, 250, .55); background: linear-gradient(160deg, rgba(88, 28, 135, .28), rgba(18, 20, 32, .92)); }
+.bgStoryCard em { font-style: normal; font-size: 11px; font-weight: 800; color: #c4b5fd; }
+.bgChoices { display: grid; gap: 6px; }
+.bgChoices button { text-align: left; justify-content: flex-start; min-height: 38px; padding: 7px 12px; font-size: 12.5px; border-radius: 8px; }
+.bgChoices button.risk { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .55); color: #fef08a; }
+.bgChoices button.safe { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .48); color: #e0f2fe; }
+.bgActBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.bgActBtns button { flex: 1 1 110px; min-height: 38px; font-size: 13px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #fff; }
+.bgActBtns button.main { background: #f59e0b !important; border-color: #fbbf24 !important; color: #111 !important; font-weight: 800; }
+.bgWaitCard b { font-size: 13.5px; color: #f6d57a; }
+
+.bgEnding { overflow: auto; border-color: rgba(245, 158, 11, .55); background: linear-gradient(160deg, rgba(245, 158, 11, .16), rgba(16, 18, 28, .96)); }
+.bgEnding em { font-style: normal; font-size: 11px; letter-spacing: .16em; color: #fbbf24; font-weight: 800; }
+.bgEnding h3 { margin: 0; font: 900 19px/1.25 var(--serif); color: #fff; }
+.bgEnding p { margin: 0; font-size: 13px; line-height: 1.55; color: #e4e6ee; }
+.bgRankList { display: grid; gap: 5px; margin: 4px 0; }
+.bgRankList li { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); font-size: 12px; }
+.bgRankList li.win { background: rgba(245, 158, 11, .18); border: 1px solid rgba(245, 158, 11, .45); }
+.bgRankList li span { color: #c4c9d6; font-size: 11.5px; }
+
+.bgLog { flex: 1 1 auto; min-height: 60px; overflow: auto; display: grid; align-content: start; gap: 4px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .07); font-size: 11.5px; line-height: 1.4; }
+.bgLog li { display: flex; gap: 6px; color: #cfd3de; }
+.bgLog em { font-style: normal; color: #94a3b8; flex: 0 0 auto; font-weight: 700; }
+
+/* 우측 현황 & 손패 사이드바 */
+.bgSide { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.bgSideHead { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd1de; }
+.bgExitSm { min-height: 28px; padding: 0 10px; font-size: 11.5px; background: rgba(244, 63, 94, .18); border: 1px solid rgba(244, 63, 94, .4); color: #fecdd3; }
+.bgPlayers { display: grid; gap: 6px; }
+.bgPcard { padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); display: grid; gap: 4px; }
+.bgPcard.turn { border-color: #fbbf24; background: rgba(245, 158, 11, .12); }
+.bgPcard.me { box-shadow: inset 3px 0 0 #38bdf8; }
+.bgPtop { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.bgPtop small { margin-left: auto; }
+.bgPstats { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: #cbd1de; font-variant-numeric: tabular-nums; }
+.bgPstats .worth { color: #fde68a; font-weight: 700; }
+.bgPflags { font-size: 11px; color: #93c5fd; }
+
+.bgHand { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.bgHand h4 { margin: 0; font-size: 12.5px; color: #93c5fd; }
+.bgHandEmpty { font-size: 11.5px; color: #8c93a3; line-height: 1.45; }
+.bgHandList { display: grid; gap: 6px; }
+.bgCardBtn { display: grid; gap: 2px; text-align: left; justify-items: start; padding: 8px 10px; min-height: 0; border-radius: 8px; background: rgba(56, 189, 248, .08); border: 1px solid rgba(56, 189, 248, .28); color: #eef2ff; }
+.bgCardBtn.usable:hover { background: rgba(56, 189, 248, .22); border-color: #38bdf8; }
+.bgCardBtn:disabled { opacity: .55; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); color: #a1a7b6; }
+.bgCardBtn b { font-size: 12.5px; }
+.bgCardBtn small { font-size: 11px; font-weight: 500; color: #b9c2d4; line-height: 1.35; }
+.bgCardPick { padding: 8px; border-radius: 8px; background: rgba(245, 158, 11, .14); border: 1px solid #f59e0b; display: grid; gap: 6px; font-size: 12px; }
+.bgExactNums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.bgExactNums button { min-height: 30px; padding: 0; background: #fbbf24; color: #111; border: 0; font-weight: 900; }
+.bgCardPick .cancel { min-height: 28px; font-size: 11.5px; background: rgba(255, 255, 255, .08); color: #ddd; border: 0; }
+
+@media (max-width: 860px) {
+  .bgPlayLayout { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .bgGrid { aspect-ratio: auto; min-height: 460px; }
+  .bgSegRow { grid-template-columns: 1fr; }
+  .bgJobGrid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .bgTile { padding: 6px 1px 2px; }
+  .bgTnm { font-size: 8px; }
+  .bgTok { width: 13px; height: 13px; font-size: 8px; }
+  .bgCenter { padding: 7px 8px; gap: 6px; }
+  .bgChapBadge strong { font-size: 12.5px; }
+}

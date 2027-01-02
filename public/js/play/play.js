@@ -16,8 +16,9 @@ import { createCatchmind } from './catchmind.js';
 import { createPartyGame } from './party_game.js';
 import { createLore } from './lore.js';
 import { createRace } from './race.js';
+import { createBoardGame } from './boardgame.js';
 
-const GAMES = [createRps, createLadder, createOmok, createHide, createRace, createCatchmind, createPartyGame, createHunt, createStamp, createEscape, createLore];
+const GAMES = [createBoardGame, createRps, createLadder, createOmok, createHide, createRace, createCatchmind, createPartyGame, createHunt, createStamp, createEscape, createLore];
 const MOVES = ['wave', 'clap', 'bow', 'cheer', 'dance'], REACH = 6;
 const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const NO = { far: (n) => `${n} 사원이 멀리 있어요. 가까이에서 다시 해 보세요.`, busy: (n) => `${n} 사원은 지금 다른 판을 하고 있어요.`, often: () => '조금 쉬었다가 다시 물어보세요.', no: (n) => `${n} 사원이 다음에 하자고 했어요.`, late: (n) => `${n} 사원이 대답하지 않았어요.` };
@@ -89,7 +90,7 @@ export function createPlay(x) {
     get body() { return race?.body || hide?.body || null; }, get acts() { return race?.acts || hide?.acts || null; }, solids: () => hide?.solids() || [], movers: () => hide?.movers() || [], poke: (x, y) => !!hide?.poke(x, y), tags: (tag) => hide?.tags(tag),
     // 명함에서 바로 묻기
     ask(id, to) { const e = people.get(to); if (!e) return toast('방금 자리를 떠났어요.'); if (dist(e) > REACH) return toast('조금 더 가까이 가야 해요.'); games.flatMap((g) => g.items || []).find((o) => o.id === id)?.run(e); },
-    get open() { return !box.hidden || [...panes.values()].some((p) => p.free); }, menu, toggle, games, c,
+    get open() { return !box.hidden || [...panes.values()].some((p) => p.free) || games.some((g) => g.modalOpen); }, menu, toggle, games, c,
     // 숨바꼭질의 술래라서 CCTV 가 닫혀 있을 시간(초). 술래가 아니면 0
     get seeking() { return games.find((g) => g.seeking)?.seeking || 0; },
     // 가까이에서 춤추거나 손뼉 치는 사원이 있으면 따라 할 수 있다 (공포 모드에서는 생략)

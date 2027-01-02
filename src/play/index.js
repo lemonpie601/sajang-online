@@ -12,8 +12,9 @@ import { Escape } from './escape.js';
 import { Catchmind } from './catchmind.js';
 import { PartyGame } from './party_game.js';
 import { Race } from './race.js';
+import { BoardGame } from './boardgame.js';
 
-const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt, esc: Escape, cm: Catchmind, pg: PartyGame, rc: Race };
+const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt, esc: Escape, cm: Catchmind, pg: PartyGame, rc: Race, bg: BoardGame };
 
 export class Play {
   constructor(office) {
