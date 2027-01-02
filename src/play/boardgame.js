@@ -1,417 +1,992 @@
-// 사옥 대서사시: 황금 사원증 원정대 (28칸 대형 스토리 보드게임 · 1~6인 / 멀티 + 사내 NPC AI 지원)
-// - 3막 스토리 캠페인(출범 → 심야 감사 → 최후의 주주총회) + 18종 분기 스토리 이벤트(선택지 + 주사위 판정)
-// - 14개 사옥 거점(5개 구역 독점 시너지 · 3단계 랜드마크 증축 · 적대적 M&A 인수)
-// - 4종 비대칭 직업 + 10종 전략 카드 + 복지 잭팟 + 5종 멀티 엔딩
-import { clean } from '../text.js';
+// 글룸헤이븐 스타일 육각 타일 던전 크롤러 서버 엔진 (TRPG 협동 전술 보드게임 · 1~4인 / AI 동료 지원)
+// - 동시 카드 2장 선택(이니셔티브) → 상단/하단 행동 자유 조합(또는 기본 공격2/이동2)
+// - 20장 공격 보정 덱 · 4원소 공명(불/얼음/번개/어둠) · 상태이상(기절/독/속박/방패/은신/강화)
+// - 다중 방 문 개방 · 함정 · 보물상자 · 치유 제단 · 5장 연속 캠페인 · 야영지 로드 이벤트 & 장비 상점
+import {
+  CLASSES, ELEMENTS, MONSTERS, ROAD_EVENTS, SCENARIOS, SHOP_ITEMS,
+  bfsNextStep, hexDist, hexKey, hexNeighbors, makeModifierDeck, reachableHexes, shuffle,
+} from './dungeon_data.js';
 
-const MAX_PLAYERS = 6;
-const START_CASH = 1500; // 단위: 만원
-const SALARY_BASE = 300;
-const TURN_MS = 65_000;
+const MAX_PLAYERS = 4;
 const OPEN_MS = 180_000;
-
-const COLORS = ['#f59e0b', '#38bdf8', '#f43f5e', '#34d399', '#a78bfa', '#fb923c'];
-const AI_ROSTER = [
-  { name: '해태', job: 'planner' },
-  { name: '이무기', job: 'security' },
-  { name: '사냥꾼', job: 'special' },
-  { name: '나무꾼', job: 'creative' },
-  { name: '까치', job: 'planner' },
-];
-
-export const JOBS = {
-  planner:  { id: 'planner',  ic: '💼', name: '전략기획가', desc: '거점 인수·증축 비용 20% 할인' },
-  creative: { id: 'creative', ic: '🎨', name: '크리에이티브', desc: '스토리 판정 주사위 +1 · 평판 획득 1.3배' },
-  security: { id: 'security', ic: '🛡️', name: '보안관제팀', desc: '상대 통행료 25% 경감 · 비상 감사 1회 자동 방어' },
-  special:  { id: 'special',  ic: '⚡', name: '특수사업부', desc: '전략 카드 2장 시작 · 2턴마다 무료 카드 1장' },
-};
-
-export const TILES = [
-  { i: 0,  t: 'start',  name: '출근 게이트',   ic: '🚪', desc: '통과 +300만 · 도착 +450만' },
-  { i: 1,  t: 'prop',   name: '사내 편의점',   ic: '🏪', g: '1F', col: '#10b981', price: 140, toll: [40, 110, 240, 420] },
-  { i: 2,  t: 'story',  name: '사옥 사건',     ic: '📖', desc: '분기 스토리 이벤트 발생' },
-  { i: 3,  t: 'prop',   name: '사내 카페',     ic: '☕', g: '1F', col: '#10b981', price: 160, toll: [45, 125, 270, 460] },
-  { i: 4,  t: 'prop',   name: '자료 열람실',   ic: '📚', g: '1F', col: '#10b981', price: 180, toll: [55, 145, 310, 520] },
-  { i: 5,  t: 'card',   name: '비밀 카드',     ic: '🃏', desc: '전략 카드 1장 획득' },
-  { i: 6,  t: 'tax',    name: '사내 복지세',   ic: '💰', amt: 120, desc: '120만원 → 복지 잭팟 적립' },
-  { i: 7,  t: 'jail',   name: '야근 감옥',     ic: '🌙', desc: '구금 시 더블·면제권·150만으로 탈출' },
-  { i: 8,  t: 'prop',   name: '전략기획실',    ic: '📊', g: '2F', col: '#3b82f6', price: 220, toll: [70, 180, 380, 640] },
-  { i: 9,  t: 'story',  name: '사옥 사건',     ic: '📖', desc: '분기 스토리 이벤트 발생' },
-  { i: 10, t: 'prop',   name: '크리에이티브팀', ic: '🎨', g: '2F', col: '#3b82f6', price: 240, toll: [75, 195, 410, 690] },
-  { i: 11, t: 'prop',   name: '대회의실 A',    ic: '🏛️', g: '2F', col: '#3b82f6', price: 260, toll: [85, 215, 450, 750] },
-  { i: 12, t: 'card',   name: '비밀 카드',     ic: '🃏', desc: '전략 카드 1장 획득' },
-  { i: 13, t: 'prop',   name: '옥상 정원',     ic: '🌿', g: 'SP', col: '#a855f7', price: 300, toll: [95, 230, 480, 820], repBonus: 6 },
-  { i: 14, t: 'jackpot', name: '복지 잭팟',    ic: '🎁', desc: '누적된 사내 복지 잭팟 전액 획득!' },
-  { i: 15, t: 'prop',   name: '문서 보관실',   ic: '📁', g: '3F', col: '#e11d48', price: 280, toll: [90, 235, 490, 820] },
-  { i: 16, t: 'story',  name: '사옥 사건',     ic: '📖', desc: '분기 스토리 이벤트 발생' },
-  { i: 17, t: 'prop',   name: '보안 관제실',   ic: '🖥️', g: '3F', col: '#e11d48', price: 300, toll: [100, 255, 530, 880] },
-  { i: 18, t: 'prop',   name: '특수사업부',    ic: '⚡', g: '3F', col: '#e11d48', price: 320, toll: [110, 275, 570, 940] },
-  { i: 19, t: 'card',   name: '비밀 카드',     ic: '🃏', desc: '전략 카드 1장 획득' },
-  { i: 20, t: 'div',    name: '분기 배당',     ic: '📈', desc: '보유 거점당 +85만원 배당!' },
-  { i: 21, t: 'audit',  name: '비상 감사',     ic: '🚨', desc: '즉시 야근 감옥 호출!' },
-  { i: 22, t: 'prop',   name: '임원 라운지',   ic: '🛋️', g: '4F', col: '#f59e0b', price: 360, toll: [130, 320, 660, 1080] },
-  { i: 23, t: 'story',  name: '사옥 사건',     ic: '📖', desc: '분기 스토리 이벤트 발생' },
-  { i: 24, t: 'prop',   name: '비서실',        ic: '🗂️', g: '4F', col: '#f59e0b', price: 390, toll: [145, 350, 720, 1180] },
-  { i: 25, t: 'card',   name: '비밀 카드',     ic: '🃏', desc: '전략 카드 1장 획득' },
-  { i: 26, t: 'prop',   name: '지하 발전실',   ic: '⚙️', g: 'SP', col: '#a855f7', price: 340, toll: [120, 290, 600, 980], repBonus: 5 },
-  { i: 27, t: 'prop',   name: '사장실',        ic: '👑', g: '4F', col: '#f59e0b', price: 450, toll: [175, 420, 860, 1400] },
-];
-
-export const CARDS = {
-  double:   { id: 'double',   ic: '⚡', name: '더블 주사위',   desc: '이번 턴 주사위 2개를 합산해 이동!' },
-  exact:    { id: 'exact',    ic: '🎯', name: '정밀 이동',     desc: '1~6칸 중 원하는 칸수를 정확히 이동!' },
-  shield:   { id: 'shield',   ic: '🛡️', name: '감사 방어권',   desc: '다음 통행료·벌금 1회 완전 면제 (자동 발동)' },
-  maCoupon: { id: 'maCoupon', ic: '💼', name: 'M&A 반값권',   desc: '이번 턴 적대적 인수/거점 인수 50% 할인' },
-  dividend: { id: 'dividend', ic: '📈', name: '사내 주식 급등', desc: '즉시 보유 거점당 +120만 (최소 +180만)' },
-  rumor:    { id: 'rumor',    ic: '🔥', name: '사내 루머',     desc: '선두 경쟁자 평판 -18 · 다음 이동 -2칸' },
-  swap:     { id: 'swap',     ic: '🔄', name: '자리 바꾸기',   desc: '선두 경쟁자와 보드 위치를 즉시 교환!' },
-  bail:     { id: 'bail',     ic: '☕', name: '야근 면제권',   desc: '야근 감옥 즉시 탈출 (또는 비상 감사 방어)' },
-  bonus:    { id: 'bonus',    ic: '🎁', name: '특별 상여금',   desc: '즉시 현금 +240만 · 평판 +12 획득' },
-  shuffle:  { id: 'shuffle',  ic: '🌪️', name: '부서 개편',     desc: '모든 사원을 1~3칸 랜덤 재배치!' },
-};
-const CARD_IDS = Object.keys(CARDS);
-
-const CHAPTERS = [
-  { act: 1, tag: '제1막 · 출범', title: '황금 사원증 원정대', tollMul: 1.0, salary: 300,
-    story: '창립 기념일 아침, 사장이 전 사원에게 선언했다. "정해진 날이 끝나면 가장 높은 기업 가치를 증명한 자에게 차기 본부장 자리와 황금 사원증을 수여한다!"' },
-  { act: 2, tag: '제2막 · 심야 감사', title: '권력 다툼과 비밀 거래', tollMul: 1.25, salary: 340,
-    story: '사옥 전역에 심야 감사 경보가 울렸다! 거점 통행료가 25% 치솟고, 부서 간 적대적 인수(M&A)와 비밀 루머가 본격화된다.' },
-  { act: 3, tag: '제3막 · 주주총회', title: '최후의 본부장 결전', tollMul: 1.5, salary: 400,
-    story: '마감 시계가 울린다! 최종 주주총회를 앞두고 통행료가 1.5배로 폭등하고 복지 잭팟이 두 배로 부풀어 올랐다. 마지막 한 수로 판을 뒤집어라!' },
-];
-
-// 18종 분기 스토리 이벤트 (선택지 + 주사위 판정 + 평판/자산/카드 결과)
-const STORIES = [
-  {
-    id: 's1', tag: '심야 복사실', title: '미결재 투자 기획서',
-    text: '밤 11시 복사실 트레이에 기밀 도장이 찍힌 신규 사업 투자안이 놓여 있다. 결재란은 아직 비어 있다.',
-    choices: [
-      { id: 'a', label: '비밀리에 선행 투자 (주사위 4+ 대박)', kind: 'roll', dc: 4,
-        ok: { cash: 360, rep: 18, msg: '투자 대성공! 차기 에이스로 소문이 퍼졌다 (+360만, 평판 +18).' },
-        fail: { cash: -180, rep: -10, tax: 180, msg: '감사팀에 덜미가 잡혀 과태료를 냈다 (-180만, 평판 -10).' } },
-      { id: 'b', label: '정직하게 원작성자에게 반환', kind: 'safe',
-        ok: { cash: 110, rep: 22, msg: '깊은 신뢰를 얻고 소정의 사례금을 받았다 (+110만, 평판 +22).' } },
-    ],
-  },
-  {
-    id: 's2', tag: '1층 사내 카페', title: '전설의 원두 시음회',
-    text: '사내 카페 바리스타가 임원진 전용 비밀 블렌드를 슬쩍 건네며 품평을 부탁한다.',
-    choices: [
-      { id: 'a', label: '임원진에게 직접 프레젠테이션 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 220, rep: 24, msg: '임원진이 극찬했다! 복지 예산이 배정됐다 (+220만, 평판 +24).' },
-        fail: { cash: -90, rep: -5, msg: '너무 쓰다는 혹평을 듣고 커피값만 냈다 (-90만).' } },
-      { id: 'b', label: '조용히 동료들과 나눠 마시기', kind: 'safe',
-        ok: { rep: 16, card: 1, msg: '사내 인맥이 넓어지며 비밀 정보 카드를 얻었다 (평판 +16, 카드 +1).' } },
-    ],
-  },
-  {
-    id: 's3', tag: '엘리베이터 정전', title: '사장과 단둘이 10분',
-    text: '엘리베이터가 2층과 3층 사이에서 잠시 멈췄다. 옆에 서 있던 사장이 "자네, 요즘 사옥에서 가장 유망한 부서가 어딘가?"라고 묻는다.',
-    choices: [
-      { id: 'a', label: '과감한 사옥 혁신안 직언 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 320, rep: 30, msg: '사장이 크게 웃으며 즉석 특별 포상을 내렸다 (+320만, 평판 +30).' },
-        fail: { cash: -120, rep: -8, msg: '준비 부족을 들켜 잔소리를 들었다 (-120만, 평판 -8).' } },
-      { id: 'b', label: '안전하게 분기 실적 보고', kind: 'safe',
-        ok: { cash: 150, rep: 12, msg: '무난하지만 탄탄한 인상을 남겼다 (+150만, 평판 +12).' } },
-    ],
-  },
-  {
-    id: 's4', tag: '옥상 정원', title: '길고양이 사원증 사건',
-    text: '옥상 정원 벤치 밑에서 누군가 잃어버린 임원용 보안 키와 길고양이를 동시에 발견했다.',
-    choices: [
-      { id: 'a', label: '보안 키를 즉시 비서실에 반납', kind: 'safe',
-        ok: { cash: 180, rep: 18, msg: '비서실에서 감사 인사와 포상금을 건넸다 (+180만, 평판 +18).' } },
-      { id: 'b', label: '고양이에게 츄르 주고 사내 SNS에 올리기 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 140, rep: 34, msg: '사내 SNS 역대 최다 좋아요 달성! (+140만, 평판 +34).' },
-        fail: { cash: -60, rep: 8, msg: '간식값만 나갔지만 사내 호감도는 조금 올랐다 (-60만, 평판 +8).' } },
-    ],
-  },
-  {
-    id: 's5', tag: '3층 문서 보관실', title: '먼지 쌓인 창립 주권',
-    text: '캐비닛 뒤편에서 오래된 사내 스톡옵션 증서를 발견했다. 아직 유효할지도 모른다.',
-    choices: [
-      { id: 'a', label: '법무팀에 권리 행사 청구 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 420, rep: 12, msg: '유효한 창립 스톡옵션이었다! 거액 배당 (+420만, 평판 +12).' },
-        fail: { cash: -140, rep: -6, tax: 140, msg: '만료된 증서라 행정 수수료만 물었다 (-140만).' } },
-      { id: 'b', label: '사옥 박물관 기증', kind: 'safe',
-        ok: { rep: 28, card: 1, msg: '창립 기념 공로상을 받았다! (평판 +28, 전략 카드 +1).' } },
-    ],
-  },
-  {
-    id: 's6', tag: '사내 편의점', title: '한정판 야식 독점 찬스',
-    text: '편의점에 딱 10개 들어온 전설의 야식 도시락을 발견했다. 야근 중인 부서들이 간절히 찾고 있다.',
-    choices: [
-      { id: 'a', label: '전부 사서 부서들에 선물 돌리기 (-120만)', kind: 'safe',
-        ok: { cash: -120, rep: 38, card: 1, msg: '전 부서의 영웅이 되었다! (평판 +38, 전략 카드 +1).' } },
-      { id: 'b', label: '경매로 되팔기 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 260, rep: -8, msg: '짭짤한 차익을 남겼지만 약간의 눈총을 받았다 (+260만, 평판 -8).' },
-        fail: { cash: -100, rep: -15, msg: '불공정 거래로 신고당했다 (-100만, 평판 -15).' } },
-    ],
-  },
-  {
-    id: 's7', tag: '대회의실 A', title: '갑작스러운 해외 바이어 화상회의',
-    text: '담당 팀장이 지각한 사이 해외 바이어가 먼저 접속했다. 누군가 지금 마이크를 잡아야 한다!',
-    choices: [
-      { id: 'a', label: '즉흥 영어 프레젠테이션 돌입 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 380, rep: 26, msg: '계약 성사! 사옥 전체에 이름이 울려 퍼졌다 (+380만, 평판 +26).' },
-        fail: { cash: -150, rep: -12, msg: '버벅대다 계약을 놓쳤다 (-150만, 평판 -12).' } },
-      { id: 'b', label: '재치 있게 10분 아이스브레이킹으로 시간 벌기', kind: 'safe',
-        ok: { cash: 130, rep: 15, msg: '무사히 팀장에게 바통을 넘겼다 (+130만, 평판 +15).' } },
-    ],
-  },
-  {
-    id: 's8', tag: '보안 관제실', title: '수상한 야간 접속 로그',
-    text: '관제실 모니터에 정체불명의 외부 IP가 사옥 서버를 두드리는 경고등이 깜빡인다.',
-    choices: [
-      { id: 'a', label: '직접 역추적 방화벽 가동 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 300, rep: 24, card: 1, msg: '해킹을 완벽히 차단해 보안 포상을 받았다 (+300만, 평판 +24, 카드 +1).' },
-        fail: { cash: -160, rep: -8, tax: 160, msg: '오탐지로 사내 와이파이를 10분 끊어 버렸다 (-160만).' } },
-      { id: 'b', label: '메뉴얼대로 관제팀에 즉시 에스컬레이션', kind: 'safe',
-        ok: { cash: 100, rep: 16, msg: '침착한 대응으로 칭찬을 받았다 (+100만, 평판 +16).' } },
-    ],
-  },
-  {
-    id: 's9', tag: '사내 게시판', title: '익명 제보함의 비밀',
-    text: '누군가 사내 게시판 뒤에 경쟁 부서의 약점이 담긴 메모를 붙여 두었다.',
-    choices: [
-      { id: 'a', label: '비밀 정보 카드로 확보하기', kind: 'safe',
-        ok: { card: 2, rep: -6, msg: '유용한 전략 카드 2장을 손에 넣었다 (카드 +2, 평판 -6).' } },
-      { id: 'b', label: '비방 글은 즉시 떼어내고 공정 경쟁 선언', kind: 'safe',
-        ok: { cash: 120, rep: 26, msg: '깨끗한 사내 문화를 지킨 공로가 인정됐다 (+120만, 평판 +26).' } },
-    ],
-  },
-  {
-    id: 's10', tag: '지하 비상 발전실', title: '전력 피크 절감 프로젝트',
-    text: '사옥 전력 소비가 치솟고 있다. 발전실 제어반을 조정하면 막대한 운영비를 아낄 수 있다.',
-    choices: [
-      { id: 'a', label: '고효율 모드 수동 튜닝 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 280, rep: 18, msg: '전기료 30% 절감 성공! 인센티브 지급 (+280만, 평판 +18).' },
-        fail: { cash: -130, rep: -6, tax: 130, msg: '차단기가 내려가 복구 비용이 청구됐다 (-130만).' } },
-      { id: 'b', label: '안전 점검표만 작성하고 복귀', kind: 'safe',
-        ok: { cash: 110, rep: 10, msg: '성실한 시설 관리 수당을 받았다 (+110만, 평판 +10).' } },
-    ],
-  },
-  {
-    id: 's11', tag: '임원 라운지', title: '비공개 M&A 만찬 초대',
-    text: '임원 라운지에서 열리는 비공개 전략 만찬에 빈 자리가 하나 생겼다.',
-    choices: [
-      { id: 'a', label: '참가비 150만 내고 핵심 인맥 확보', kind: 'safe',
-        ok: { cash: -150, rep: 42, card: 1, msg: '핵심 임원들과 독대했다! (평판 +42, 전략 카드 +1).' } },
-      { id: 'b', label: '초대권을 다른 사원에게 양보하고 정보 듣기', kind: 'safe',
-        ok: { cash: 190, rep: 10, msg: '고마워한 동료가 투자 팁과 사례금을 건넸다 (+190만, 평판 +10).' } },
-    ],
-  },
-  {
-    id: 's12', tag: '사옥 로비', title: '신입사원 멘토링 데이',
-    text: '신입사원들이 길을 잃고 로비에서 두리번거리고 있다.',
-    choices: [
-      { id: 'a', label: '직접 사옥 투어 가이드 자청', kind: 'safe',
-        ok: { cash: 120, rep: 25, msg: '최고의 선배로 뽑혔다! (+120만, 평판 +25).' } },
-      { id: 'b', label: '빠르게 핵심 단축 경로만 알려주고 업무 집중 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 250, rep: 12, msg: '효율의 달인! 밀린 실적까지 완수했다 (+250만, 평판 +12).' },
-        fail: { cash: -70, rep: -4, msg: '서두르다 보고서 오타가 났다 (-70만).' } },
-    ],
-  },
-  {
-    id: 's13', tag: '전략기획실', title: '사내 신사업 아이디어 경연',
-    text: '상금 400만원이 걸린 사내 아이디어 공모전 마감이 10분 남았다!',
-    choices: [
-      { id: 'a', label: '밤샘 기획안으로 대상 도전! (주사위 5+)', kind: 'roll', dc: 5,
-        ok: { cash: 460, rep: 32, msg: '만장일치 대상 수상! 전설이 되었다 (+460만, 평판 +32).' },
-        fail: { cash: -110, rep: 6, msg: '아쉽게 탈락했지만 도전 정신은 인정받았다 (-110만, 평판 +6).' } },
-      { id: 'b', label: '탄탄한 실무 개선안으로 장려상 노리기', kind: 'safe',
-        ok: { cash: 170, rep: 14, msg: '깔끔하게 장려상과 상금을 챙겼다 (+170만, 평판 +14).' } },
-    ],
-  },
-  {
-    id: 's14', tag: '특수사업부', title: '의문의 프로토타입 테스트',
-    text: '특수사업부 책상 위에 반짝이는 신형 사내 웨어러블 시제품이 놓여 있다.',
-    choices: [
-      { id: 'a', label: '직접 착용하고 실전 테스트 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 240, rep: 18, card: 1, msg: '테스트 대성공! 시제품 보너스와 카드 획득 (+240만, 평판 +18, 카드 +1).' },
-        fail: { cash: -120, rep: -6, msg: '과열로 수리비만 물었다 (-120만).' } },
-      { id: 'b', label: '데이터 분석 리포트만 제출', kind: 'safe',
-        ok: { cash: 140, rep: 14, msg: '안정적인 연구 보조금을 받았다 (+140만, 평판 +14).' } },
-    ],
-  },
-  {
-    id: 's15', tag: '자료 열람실', title: '경쟁사 동향 보고서 해독',
-    text: '열람실 서고에서 암호처럼 적힌 시장 분석 자료를 찾아냈다.',
-    choices: [
-      { id: 'a', label: '핵심만 추려 전략 카드로 변환', kind: 'safe',
-        ok: { card: 2, rep: 8, msg: '실전 전략 카드 2장을 확보했다! (카드 +2, 평판 +8).' } },
-      { id: 'b', label: '경영진 브리핑으로 승부 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 340, rep: 22, msg: '정확한 예측으로 거액 성과급을 받았다 (+340만, 평판 +22).' },
-        fail: { cash: -100, rep: -8, msg: '해석이 빗나가 민망해졌다 (-100만, 평판 -8).' } },
-    ],
-  },
-  {
-    id: 's16', tag: '정문 앞 광장', title: '사옥 앞 푸드트럭 축제',
-    text: '점심시간 정문 앞에 인기 푸드트럭이 열렸다. 전 사원이 몰려들고 있다.',
-    choices: [
-      { id: 'a', label: '골든벨 울리기! (-140만 · 평판 대폭발)', kind: 'safe',
-        ok: { cash: -140, rep: 45, msg: '사옥 인기 투표 1위 등극! (현금 -140만, 평판 +45).' } },
-      { id: 'b', label: '쿠폰 이벤트 참여 (주사위 3+)', kind: 'roll', dc: 3,
-        ok: { cash: 220, rep: 14, msg: '1등 상품권에 당첨됐다! (+220만, 평판 +14).' },
-        fail: { cash: 40, rep: 6, msg: '참가상 커피 쿠폰을 받았다 (+40만, 평판 +6).' } },
-    ],
-  },
-  {
-    id: 's17', tag: '비서실', title: '사장님 긴급 일정 조율',
-    text: '사장님의 두 가지 중요 미팅이 겹쳐 비서실이 패닉에 빠졌다.',
-    choices: [
-      { id: 'a', label: '직접 셔틀 동선과 의전을 재설계 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 350, rep: 28, msg: '완벽한 일정 소화! 사장의 신임이 급상승했다 (+350만, 평판 +28).' },
-        fail: { cash: -120, rep: -10, msg: '동선이 꼬여 진땀을 뺐다 (-120만, 평판 -10).' } },
-      { id: 'b', label: '차분히 화상 미팅으로 한 건 전환', kind: 'safe',
-        ok: { cash: 150, rep: 16, msg: '현명한 판단으로 위기를 넘겼다 (+150만, 평판 +16).' } },
-    ],
-  },
-  {
-    id: 's18', tag: '사옥 옥상', title: '황금 사원증의 소문',
-    text: '해 질 녘 옥상에서 베테랑 간부가 다가와 "진짜 승자는 현금만 쥐고 있지 않는다"며 의미심장한 조언을 건넨다.',
-    choices: [
-      { id: 'a', label: '조언을 새겨 듣고 전략 카드 뽑기', kind: 'safe',
-        ok: { card: 1, rep: 22, cash: 90, msg: '새로운 통찰을 얻었다 (+90만, 평판 +22, 전략 카드 +1).' } },
-      { id: 'b', label: '즉시 과감한 베팅으로 기세 몰기 (주사위 4+)', kind: 'roll', dc: 4,
-        ok: { cash: 400, rep: 20, msg: '승부사 기질이 통했다! (+400만, 평판 +20).' },
-        fail: { cash: -180, rep: -6, tax: 180, msg: '과욕이 화를 불렀다 (-180만).' } },
-    ],
-  },
-];
-
-function rand(n) { return (Math.random() * n) | 0; }
-function roll1() { return 1 + rand(6); }
-function drawCardId() { return CARD_IDS[rand(CARD_IDS.length)]; }
+const PLAN_MS = 75_000;
+const TURN_MS = 75_000;
+const CLASS_IDS = Object.keys(CLASSES);
+const AI_NAMES = ['해태', '이무기', '사냥꾼', '나무꾼'];
 
 export class BoardGame {
-  static rates = { bg: [28, 4000] };
+  static rates = { bg: [36, 4000] };
 
   constructor(play) {
     this.o = play.o;
     this.g = null;
   }
 
-  nameOf(id) {
-    const p = this.g?.players.find((x) => x.id === id);
-    if (p) return p.name;
-    return this.o.online.get(id)?.a?.name || this.o.userById?.(id)?.name || '사원';
-  }
-
   clearTimers() {
     if (!this.g) return;
     clearTimeout(this.g.timer);
-    clearTimeout(this.g.aiTimer);
+    clearTimeout(this.g.stepTimer);
     this.g.timer = null;
-    this.g.aiTimer = null;
+    this.g.stepTimer = null;
   }
 
-  chapterOf(g = this.g) {
-    if (!g) return CHAPTERS[0];
-    const r = Math.max(1, g.round);
-    const t1 = Math.max(2, Math.ceil(g.maxRounds / 3));
-    const t2 = Math.max(t1 + 2, Math.ceil((g.maxRounds * 2) / 3));
-    if (r <= t1) return CHAPTERS[0];
-    if (r <= t2) return CHAPTERS[1];
-    return CHAPTERS[2];
+  addLog(t) {
+    if (!this.g) return;
+    this.g.log.push({ r: this.g.round, t });
+    if (this.g.log.length > 40) this.g.log.shift();
   }
 
-  netWorth(p, g = this.g) {
-    let propVal = 0;
-    for (const [ti, o] of Object.entries(g.owners)) {
-      if (o.id === p.id) {
-        const tile = TILES[+ti];
-        propVal += Math.round(tile.price * (1 + o.lv * 0.55));
+  heroCard(h, cid) {
+    return CLASSES[h.cls]?.cards.find((c) => c.id === cid) || null;
+  }
+
+  cellAt(q, r, g = this.g) {
+    return g?.cells.get(hexKey(q, r)) || null;
+  }
+
+  unitAt(q, r, g = this.g) {
+    for (const h of g.heroes) if (!h.exhausted && h.q === q && h.r === r) return { kind: 'hero', u: h };
+    for (const m of g.monsters) if (m.hp > 0 && m.q === q && m.r === r) return { kind: 'mon', u: m };
+    return null;
+  }
+
+  drawMod(deckObj) {
+    if (!deckObj.cards.length) deckObj.cards = makeModifierDeck();
+    const card = deckObj.cards.pop();
+    if (card.reshuffle) deckObj.reshuffle = true;
+    return card;
+  }
+
+  evalAttack(baseVal, modDeck, advantage = false) {
+    const c1 = this.drawMod(modDeck);
+    let pick = c1;
+    if (advantage) {
+      const c2 = this.drawMod(modDeck);
+      const s1 = c1.mul !== undefined ? baseVal * c1.mul : baseVal + c1.v;
+      const s2 = c2.mul !== undefined ? baseVal * c2.mul : baseVal + c2.v;
+      if (s2 > s1) pick = c2;
+    }
+    const raw = pick.mul !== undefined ? Math.round(baseVal * pick.mul) : Math.max(0, baseVal + pick.v);
+    return { raw, mod: pick.t };
+  }
+
+  /* ── 시나리오 초기화 ── */
+  loadScenario(scenIdx) {
+    const g = this.g;
+    const sc = SCENARIOS[Math.max(0, Math.min(SCENARIOS.length - 1, scenIdx))];
+    g.scenIdx = sc.id - 1;
+    g.scenario = sc;
+    g.round = 1;
+    g.openRooms = new Set([0]);
+    g.cells = new Map();
+    for (const c of sc.cells) g.cells.set(hexKey(c.q, c.r), { ...c, opened: false, used: false });
+
+    g.elements = { fire: 0, ice: 0, bolt: 0, dark: 0 }; // 0=없음, 1=약함, 2=강함
+    if (g.campBuffs?.startElems) g.elements = { fire: 2, ice: 2, bolt: 2, dark: 2 };
+
+    g.monsters = [];
+    g.monSeq = 0;
+    g.monMod = { cards: makeModifierDeck(), reshuffle: false };
+    g.storyBanner = sc.intro;
+
+    // 영웅 배치 & 덱 리셋 (캠페인 골드/XP/레벨/장비는 유지!)
+    for (let i = 0; i < g.heroes.length; i++) {
+      const h = g.heroes[i];
+      const cls = CLASSES[h.cls];
+      const lvBonus = Math.floor((h.xp || 0) / 35) * 2;
+      h.level = 1 + Math.floor((h.xp || 0) / 35);
+      h.maxHp = cls.maxHp + lvBonus + (g.campBuffs?.bonusHp || 0);
+      h.hp = h.maxHp;
+      const st = sc.starts[i % sc.starts.length];
+      h.q = st[0];
+      h.r = st[1];
+      h.hand = cls.cards.map((c) => c.id);
+      h.discard = [];
+      h.burned = [];
+      h.picked = null;
+      h.longRest = false;
+      h.exhausted = false;
+      h.shield = g.campBuffs?.startBuff === 'shield' ? 1 : 0;
+      h.invisible = false;
+      h.strengthen = g.campBuffs?.startBuff === 'strengthen';
+      h.poison = false;
+      h.stun = false;
+      h.immobilize = false;
+      h.usedItems = [];
+      h.atkBonus = 0;
+      h.moveBonus = 0;
+      h.mod = { cards: makeModifierDeck(), reshuffle: false };
+    }
+    g.campBuffs = {};
+    this.spawnRoomMonsters(0);
+    this.addLog(`🗺️ ${sc.tag}: [${sc.title}] 시작! — ${sc.goal}`);
+    this.beginPlan(true);
+  }
+
+  spawnRoomMonsters(roomId) {
+    const g = this.g;
+    const scale = 0.72 + g.heroes.length * 0.16; // 1인 0.88x ~ 4인 1.36x 밸런스
+    for (const sp of g.scenario.spawns) {
+      if (sp.room !== roomId) continue;
+      // 1~2인 파티는 일부 일반 잡몹 1마리 완화 (보스는 무조건 등장)
+      const proto = MONSTERS[sp.kind];
+      if (!proto) continue;
+      if (g.heroes.length === 1 && !proto.boss && !sp.elite && g.monsters.length >= 2 && roomId === 0 && sp.kind === 'archer') continue;
+      const maxHp = Math.max(4, Math.round(proto.hp * (sp.elite && !proto.boss ? 1.35 : 1) * scale));
+      g.monsters.push({
+        id: `m${++g.monSeq}`,
+        kind: sp.kind,
+        name: sp.elite && !proto.boss ? `정예 ${proto.name}` : proto.name,
+        ic: proto.ic,
+        boss: !!proto.boss,
+        elite: !!sp.elite,
+        q: sp.q,
+        r: sp.r,
+        hp: maxHp,
+        maxHp,
+        baseShield: proto.shield + (sp.elite && !proto.boss ? 1 : 0),
+        shield: 0,
+        poison: false,
+        stun: false,
+        immobilize: false,
+      });
+    }
+  }
+
+  /* ── 라운드 계획 단계 (동시 2장 선택 + 이니셔티브) ── */
+  beginPlan(isStart = false) {
+    const g = this.g;
+    if (!g) return;
+    this.clearTimers();
+    g.ph = 'plan';
+    g.order = [];
+    g.orderIdx = 0;
+    g.aim = null;
+    g.turnUsed = null;
+    g.monCards = {};
+    g.endsAt = Date.now() + PLAN_MS;
+
+    // 2장 미만이면 자동 짧은 휴식 또는 탈진 판정
+    for (const h of g.heroes) {
+      if (h.exhausted) continue;
+      h.picked = null;
+      h.longRest = false;
+      h.shield = g.round === 1 ? h.shield : 0;
+      h.invisible = false;
+      h.atkBonus = 0;
+      h.moveBonus = 0;
+      if (h.hand.length < 2) {
+        if (h.discard.length >= 2) {
+          this.doRest(h, false);
+        } else {
+          h.exhausted = true;
+          this.addLog(`💀 ${h.name}의 카드가 바닥나 탈진했습니다!`);
+        }
       }
     }
-    return Math.round(p.cash + propVal + Math.max(0, p.rep) * 14);
+
+    if (this.checkDefeat()) return;
+
+    // AI 영웅 자동 2장 선택
+    for (const h of g.heroes) {
+      if (!h.ai || h.exhausted) continue;
+      this.aiPickCards(h);
+    }
+
+    this.broadcast({ ev: isStart ? 'start' : 'plan' }, isStart);
+
+    if (this.allHeroesPlanned()) {
+      this.startRoundTurns();
+      return;
+    }
+
+    g.timer = setTimeout(() => {
+      if (this.g !== g || g.ph !== 'plan') return;
+      for (const h of g.heroes) {
+        if (!h.exhausted && !h.picked && !h.longRest) this.aiPickCards(h);
+      }
+      this.startRoundTurns();
+    }, PLAN_MS);
   }
 
-  ownedCount(pid, g = this.g) {
-    let n = 0;
-    for (const o of Object.values(g.owners)) if (o.id === pid) n++;
-    return n;
+  doRest(h, isLong) {
+    if (h.discard.length < 1) return false;
+    const burnIdx = (Math.random() * h.discard.length) | 0;
+    const burned = h.discard.splice(burnIdx, 1)[0];
+    h.burned.push(burned);
+    h.hand.push(...h.discard);
+    h.discard = [];
+    if (isLong) {
+      h.hp = Math.min(h.maxHp, h.hp + 2);
+      h.poison = false;
+      h.usedItems = [];
+      this.addLog(`🏕️ ${h.name}: 긴 휴식 완료! HP +2, 장비 리셋 (${this.heroCard(h, burned)?.name || ''} 소각).`);
+    } else {
+      this.addLog(`😮‍💨 ${h.name}: 짧은 휴식! 버린 카드 회수 (${this.heroCard(h, burned)?.name || ''} 소각).`);
+    }
+    return true;
   }
 
-  hasMonopoly(pid, group, g = this.g) {
-    if (!group) return false;
-    const same = TILES.filter((t) => t.g === group);
-    return same.length > 0 && same.every((t) => g.owners[t.i]?.id === pid);
+  aiPickCards(h) {
+    if (h.hand.length < 2) {
+      h.longRest = true;
+      return;
+    }
+    const sorted = [...h.hand].sort((a, b) => (this.heroCard(h, a)?.init || 50) - (this.heroCard(h, b)?.init || 50));
+    h.picked = [sorted[0], sorted[1]];
   }
 
-  costOf(p, base, half = false) {
-    let k = p.job === 'planner' ? 0.8 : 1;
-    if (half) k *= 0.5;
-    return Math.max(40, Math.round(base * k));
+  allHeroesPlanned() {
+    return this.g.heroes.every((h) => h.exhausted || h.longRest || (h.picked && h.picked.length === 2));
   }
 
-  tollOf(tile, ownerObj, visitor, g = this.g) {
-    const ch = this.chapterOf(g);
-    let amt = tile.toll[Math.min(3, ownerObj.lv)] || tile.toll[0];
-    if (this.hasMonopoly(ownerObj.id, tile.g, g)) amt = Math.round(amt * 1.65);
-    amt = Math.round(amt * ch.tollMul);
-    if (visitor.job === 'security') amt = Math.round(amt * 0.75);
-    return Math.max(20, amt);
+  /* ── 이니셔티브 정렬 & 라운드 전투 시작 ── */
+  startRoundTurns() {
+    const g = this.g;
+    if (!g) return;
+    this.clearTimers();
+    g.ph = 'turn';
+    g.order = [];
+
+    // 활성 몬스터 종류별 행동 카드 1장씩 공개
+    g.monCards = {};
+    const liveKinds = [...new Set(g.monsters.filter((m) => m.hp > 0).map((m) => m.kind))];
+    for (const kind of liveKinds) {
+      const deck = MONSTERS[kind].deck;
+      const card = deck[(Math.random() * deck.length) | 0];
+      g.monCards[kind] = card;
+      g.order.push({ kind: 'mon', id: kind, name: MONSTERS[kind].name, ic: MONSTERS[kind].ic, init: card.init, label: card.label });
+    }
+
+    for (const h of g.heroes) {
+      if (h.exhausted) continue;
+      const init = h.longRest ? 99 : (this.heroCard(h, h.picked[0])?.init || 50);
+      g.order.push({ kind: 'hero', id: h.id, name: h.name, ic: CLASSES[h.cls].ic, init, longRest: h.longRest });
+    }
+
+    g.order.sort((a, b) => a.init - b.init || (a.kind === 'hero' ? -1 : 1));
+    g.orderIdx = 0;
+    this.beginSlot();
   }
 
-  addLog(text) {
-    if (!this.g) return;
-    this.g.log.push({ r: this.g.round, t: text });
-    if (this.g.log.length > 36) this.g.log.shift();
+  beginSlot() {
+    const g = this.g;
+    if (!g || g.ph !== 'turn') return;
+    this.clearTimers();
+    g.aim = null;
+
+    if (this.checkVictory() || this.checkDefeat()) return;
+
+    while (g.orderIdx < g.order.length) {
+      const slot = g.order[g.orderIdx];
+      if (slot.kind === 'hero') {
+        const h = g.heroes.find((x) => x.id === slot.id);
+        if (!h || h.exhausted) { g.orderIdx++; continue; }
+        if (h.longRest) {
+          this.doRest(h, true);
+          h.longRest = false;
+          g.turnUsed = null;
+          this.broadcast({ ev: 'rest' });
+          g.stepTimer = setTimeout(() => { g.orderIdx++; this.beginSlot(); }, 650);
+          return;
+        }
+        if (h.stun) {
+          h.stun = false;
+          this.addLog(`💫 ${h.name}은(는) 기절 상태로 이번 턴 행동 불가! (카드 버림)`);
+          this.discardPicked(h, []);
+          g.turnUsed = null;
+          this.broadcast({ ev: 'stun' });
+          g.stepTimer = setTimeout(() => { g.orderIdx++; this.beginSlot(); }, 700);
+          return;
+        }
+        g.turnUsed = { topCard: null, botCard: null, burned: [] };
+        g.endsAt = Date.now() + TURN_MS;
+        this.broadcast({ ev: 'turn' });
+        if (h.ai) {
+          g.stepTimer = setTimeout(() => this.runAiHeroTurn(h), 750);
+        } else {
+          g.timer = setTimeout(() => {
+            if (this.g === g && g.ph === 'turn' && g.order[g.orderIdx]?.id === h.id) {
+              this.finishHeroTurn(h);
+            }
+          }, TURN_MS);
+        }
+        return;
+      } else {
+        // 몬스터 종류 차례
+        const live = g.monsters.filter((m) => m.hp > 0 && m.kind === slot.id);
+        if (!live.length) { g.orderIdx++; continue; }
+        this.broadcast({ ev: 'monTurn' });
+        g.stepTimer = setTimeout(() => this.runMonsterKind(slot.id), 680);
+        return;
+      }
+    }
+
+    // 라운드 종료: 원소 감쇠 + 보정 덱 리셔플
+    this.endRound();
   }
 
+  endRound() {
+    const g = this.g;
+    if (!g) return;
+    for (const k of Object.keys(g.elements)) {
+      if (g.elements[k] > 0) g.elements[k] -= 1;
+    }
+    for (const h of g.heroes) {
+      h.strengthen = false;
+      h.immobilize = false;
+      if (h.mod.reshuffle) { h.mod.cards = makeModifierDeck(); h.mod.reshuffle = false; }
+    }
+    if (g.monMod.reshuffle) { g.monMod.cards = makeModifierDeck(); g.monMod.reshuffle = false; }
+    for (const m of g.monsters) { m.shield = 0; m.immobilize = false; }
+    g.round += 1;
+    this.beginPlan(false);
+  }
+
+  /* ── 영웅 이동/공격/유효 헥스 계산 ── */
+  isRevealed(q, r) {
+    const c = this.cellAt(q, r);
+    return !!c && this.g.openRooms.has(c.room);
+  }
+
+  heroValidMoveHexes(h, steps, jump = false) {
+    const g = this.g;
+    if (h.immobilize) return [];
+    const total = Math.max(1, steps + (h.moveBonus || 0));
+    const canPass = (q, r) => {
+      const c = this.cellAt(q, r);
+      if (!c || !g.openRooms.has(c.room)) return false;
+      if (!jump && c.t === 'obs') return false;
+      if (!jump) {
+        const u = this.unitAt(q, r);
+        if (u && u.kind === 'mon') return false;
+      }
+      return true;
+    };
+    const canStop = (q, r) => {
+      const c = this.cellAt(q, r);
+      if (!c || !g.openRooms.has(c.room) || c.t === 'obs') return false;
+      return !this.unitAt(q, r);
+    };
+    return reachableHexes(h.q, h.r, total, canPass, canStop).map(([q, r]) => hexKey(q, r));
+  }
+
+  heroValidAttackHexes(h, range) {
+    const out = [];
+    for (const m of this.g.monsters) {
+      if (m.hp <= 0) continue;
+      if (!this.isRevealed(m.q, m.r)) continue;
+      if (hexDist(h.q, h.r, m.q, m.r) <= (range || 1)) out.push(hexKey(m.q, m.r));
+    }
+    return out;
+  }
+
+  heroValidHealHexes(h, range) {
+    const out = [];
+    for (const ally of this.g.heroes) {
+      if (ally.exhausted) continue;
+      if (hexDist(h.q, h.r, ally.q, ally.r) <= (range || 3)) out.push(hexKey(ally.q, ally.r));
+    }
+    return out;
+  }
+
+  /* ── 영웅 행동 준비 / 실행 ── */
+  prepHeroAction(h, cardId, half, basic = false) {
+    const g = this.g;
+    if (!g.turnUsed) return;
+    if (!h.picked?.includes(cardId)) return;
+    if (half !== 'top' && half !== 'bot') return;
+    if (half === 'top' && g.turnUsed.topCard) return;
+    if (half === 'bot' && g.turnUsed.botCard) return;
+    // 같은 카드의 상단과 하단을 둘 다 쓸 수는 없음 (글룸헤이븐 핵심 규칙!)
+    if (half === 'top' && g.turnUsed.botCard === cardId) return;
+    if (half === 'bot' && g.turnUsed.topCard === cardId) return;
+
+    const card = this.heroCard(h, cardId);
+    if (!card) return;
+    const act = basic
+      ? (half === 'top' ? { type: 'attack', val: 2, range: 1, label: '기본 공격 2' } : { type: 'move', val: 2, label: '기본 이동 2' })
+      : card[half];
+
+    if (act.type === 'self' || act.type === 'buff' || act.type === 'recover' || act.type === 'loot') {
+      this.execInstantAction(h, cardId, half, act, basic);
+      return;
+    }
+
+    let hexes = [];
+    if (act.type === 'move') hexes = this.heroValidMoveHexes(h, act.val, !!act.jump);
+    else if (act.type === 'attack') hexes = this.heroValidAttackHexes(h, act.range || 1);
+    else if (act.type === 'healAlly') hexes = this.heroValidHealHexes(h, act.range || 3);
+
+    if (!hexes.length) {
+      // 대상이 없어도 즉시 완료 처리하거나 알림
+      if (act.type === 'move' && act.shield) {
+        h.shield += act.shield;
+        this.markHalfUsed(h, cardId, half, !basic && act.burn);
+        this.addLog(`🛡️ ${h.name}: 이동 생략, 방패 +${act.shield}.`);
+        this.afterHeroAction(h);
+        return;
+      }
+      this.broadcast({ note: act.type === 'attack' ? '사거리 안에 공격할 적이 없어요!' : '이동할 수 있는 빈 칸이 없어요!' });
+      return;
+    }
+
+    g.aim = {
+      cardId, half, basic, act, hexes,
+      targetsLeft: act.targets || 1,
+      hitIds: [],
+    };
+    this.broadcast({ ev: 'aim' });
+  }
+
+  execInstantAction(h, cardId, half, act, basic) {
+    const g = this.g;
+    if (act.type === 'self') {
+      if (act.shield) h.shield += act.shield;
+      if (act.heal) { h.hp = Math.min(h.maxHp, h.hp + act.heal); h.poison = false; }
+      if (act.invisible) h.invisible = true;
+      if (act.strengthen) h.strengthen = true;
+      this.addLog(`✨ ${h.name}: [${act.label}] 발동!`);
+      if (act.move) {
+        const hexes = this.heroValidMoveHexes(h, act.move, false);
+        if (hexes.length) {
+          g.aim = { cardId, half, basic, act: { ...act, type: 'move', val: act.move }, hexes, targetsLeft: 1, hitIds: [] };
+          this.broadcast({ ev: 'aim' });
+          return;
+        }
+      }
+    } else if (act.type === 'buff') {
+      for (const ally of g.heroes) {
+        if (ally.exhausted) continue;
+        if (act.heal) { ally.hp = Math.min(ally.maxHp, ally.hp + act.heal); ally.poison = false; }
+        if (act.strengthen) ally.strengthen = true;
+      }
+      this.addLog(`✨ ${h.name}: [${act.label}] — 파티 전원 강화!`);
+    } else if (act.type === 'recover') {
+      const recovered = h.burned.length;
+      h.hand.push(...h.burned);
+      h.burned = [];
+      this.addLog(`🔮 ${h.name}: [에테르 회복] 소각 카드 ${recovered}장 모두 손패로 회수!`);
+    } else if (act.type === 'loot') {
+      this.lootNearby(h, act.range || 1);
+      if (act.move) {
+        const hexes = this.heroValidMoveHexes(h, act.move, false);
+        if (hexes.length) {
+          g.aim = { cardId, half, basic, act: { ...act, type: 'move', val: act.move }, hexes, targetsLeft: 1, hitIds: [] };
+          this.broadcast({ ev: 'aim' });
+          return;
+        }
+      }
+    }
+    this.markHalfUsed(h, cardId, half, !basic && !!act.burn);
+    this.afterHeroAction(h);
+  }
+
+  lootNearby(h, range) {
+    let found = 0;
+    for (const c of this.g.cells.values()) {
+      if (c.t === 'chest' && !c.used && this.g.openRooms.has(c.room) && hexDist(h.q, h.r, c.q, c.r) <= range) {
+        c.used = true;
+        const gold = c.gold || 15;
+        h.gold += gold;
+        h.xp += 8;
+        found += gold;
+      }
+    }
+    this.addLog(found ? `🧰 ${h.name}: 주변 보물상자 루팅! +${found}G · +8 XP` : `💰 ${h.name}: 주변을 수색해 +5G 획득.`);
+    if (!found) h.gold += 5;
+  }
+
+  clickHex(h, q, r) {
+    const g = this.g;
+    if (!g.aim) return;
+    const key = hexKey(q, r);
+    if (!g.aim.hexes.includes(key)) return;
+    const { cardId, half, basic, act } = g.aim;
+
+    if (act.type === 'move') {
+      h.q = q;
+      h.r = r;
+      h.moveBonus = 0;
+      if (act.shield) h.shield += act.shield;
+      if (act.heal) { h.hp = Math.min(h.maxHp, h.hp + act.heal); h.poison = false; }
+      this.onHeroStepCell(h, q, r, !!act.jump);
+      this.markHalfUsed(h, cardId, half, !basic && !!act.burn);
+      g.aim = null;
+      this.afterHeroAction(h);
+      return;
+    }
+
+    if (act.type === 'healAlly') {
+      const target = g.heroes.find((x) => !x.exhausted && x.q === q && x.r === r);
+      if (target) {
+        target.hp = Math.min(target.maxHp, target.hp + act.val);
+        target.poison = false;
+        target.stun = false;
+        target.immobilize = false;
+        h.xp += 4;
+        this.addLog(`💚 ${h.name} → ${target.name}: 치유 +${act.val} (HP ${target.hp}/${target.maxHp})`);
+      }
+      this.markHalfUsed(h, cardId, half, !basic && !!act.burn);
+      g.aim = null;
+      this.afterHeroAction(h);
+      return;
+    }
+
+    if (act.type === 'attack') {
+      const primary = g.monsters.find((m) => m.hp > 0 && m.q === q && m.r === r);
+      if (!primary) return;
+
+      // 원소 소비 보너스
+      let extra = h.atkBonus || 0;
+      h.atkBonus = 0;
+      if (act.consume && g.elements[act.consume] > 0) {
+        g.elements[act.consume] = 0;
+        extra += act.bonus || 2;
+        this.addLog(`✨ ${h.name}: ${ELEMENTS[act.consume].ic} 원소 소비! 피해 +${act.bonus || 2}`);
+      }
+
+      // 공격 대상 리스트 (단일 / 인접 AOE / 폭발 AOE)
+      let targets = [primary];
+      if (act.aoe === 'adj') {
+        targets = g.monsters.filter((m) => m.hp > 0 && hexDist(h.q, h.r, m.q, m.r) <= 1);
+      } else if (act.aoe === 'blast') {
+        targets = g.monsters.filter((m) => m.hp > 0 && hexDist(primary.q, primary.r, m.q, m.r) <= 1);
+      }
+
+      for (const m of targets) {
+        let bonus = extra;
+        if (act.flank) {
+          const adjAlly = g.heroes.some((a) => a.id !== h.id && !a.exhausted && hexDist(a.q, a.r, m.q, m.r) === 1);
+          if (adjAlly || g.monsters.filter((x) => x.hp > 0 && x.id !== m.id && hexDist(x.q, x.r, m.q, m.r) === 1).length === 0) {
+            bonus += act.flank;
+          }
+        }
+        if (m.poison) bonus += 1;
+        const { raw, mod } = this.evalAttack(act.val + bonus, h.mod, h.strengthen);
+        const effShield = m.baseShield + m.shield;
+        const dmg = Math.max(0, raw - effShield);
+        m.hp = Math.max(0, m.hp - dmg);
+        if (act.status === 'poison') m.poison = true;
+        if (act.status === 'stun' && (!act.consume || extra > 0)) m.stun = true;
+        if (act.status === 'immobilize') m.immobilize = true;
+
+        // 밀치기 (함정 위로 밀면 함정 피해!)
+        if (act.push && m.hp > 0) {
+          const bestPush = hexNeighbors(m.q, m.r)
+            .filter(([pq, pr]) => {
+              const c = this.cellAt(pq, pr);
+              return c && g.openRooms.has(c.room) && c.t !== 'obs' && !this.unitAt(pq, pr);
+            })
+            .sort((a, b) => hexDist(h.q, h.r, b[0], b[1]) - hexDist(h.q, h.r, a[0], a[1]))[0];
+          if (bestPush && hexDist(h.q, h.r, bestPush[0], bestPush[1]) > hexDist(h.q, h.r, m.q, m.r)) {
+            m.q = bestPush[0]; m.r = bestPush[1];
+            const pc = this.cellAt(m.q, m.r);
+            if (pc?.t === 'trap' && !pc.used) {
+              pc.used = true;
+              m.hp = Math.max(0, m.hp - (pc.dmg || 2));
+              this.addLog(`⚠️ ${m.name}을(를) 함정 위로 밀쳐 추가 피해 ${pc.dmg || 2}!`);
+            }
+          }
+        }
+
+        h.xp += act.burn ? 6 : 3;
+        if (m.hp <= 0) {
+          const proto = MONSTERS[m.kind];
+          h.gold += proto.gold;
+          h.xp += proto.xp;
+          this.addLog(`⚔️ ${h.name} → ${m.name}: [${mod}] ${dmg} 피해 → 💀 처치! (+${proto.gold}G, +${proto.xp}XP)`);
+        } else {
+          this.addLog(`⚔️ ${h.name} → ${m.name}: [${mod}] ${dmg} 피해 (남은 HP ${m.hp}/${m.maxHp})`);
+        }
+      }
+
+      if (act.elem) g.elements[act.elem] = 2;
+
+      g.aim.hitIds.push(primary.id);
+      g.aim.targetsLeft -= 1;
+      if (g.aim.targetsLeft > 0) {
+        const rem = this.heroValidAttackHexes(h, act.range || 1).filter((k) => {
+          const m = g.monsters.find((x) => x.hp > 0 && hexKey(x.q, x.r) === k);
+          return m && !g.aim.hitIds.includes(m.id);
+        });
+        if (rem.length) {
+          g.aim.hexes = rem;
+          this.broadcast({ ev: 'hit' });
+          return;
+        }
+      }
+
+      this.markHalfUsed(h, cardId, half, !basic && !!act.burn);
+      g.aim = null;
+      this.afterHeroAction(h);
+    }
+  }
+
+  onHeroStepCell(h, q, r, jump) {
+    const g = this.g;
+    const c = this.cellAt(q, r);
+    if (!c) return;
+    if (c.t === 'door' && !c.opened) {
+      c.opened = true;
+      g.openRooms.add(c.opens);
+      this.spawnRoomMonsters(c.opens);
+      g.storyBanner = c.story || '🚪 새로운 방이 열렸다!';
+      this.addLog(g.storyBanner);
+      // 새로 등장한 몬스터 종류도 이번 라운드 이니셔티브에 즉시 합류!
+      const newKinds = [...new Set(g.monsters.filter((m) => m.hp > 0 && !g.monCards[m.kind]).map((m) => m.kind))];
+      for (const kind of newKinds) {
+        const deck = MONSTERS[kind].deck;
+        const card = deck[(Math.random() * deck.length) | 0];
+        g.monCards[kind] = card;
+        g.order.push({ kind: 'mon', id: kind, name: MONSTERS[kind].name, ic: MONSTERS[kind].ic, init: card.init, label: card.label });
+      }
+    } else if (c.t === 'trap' && !c.used && !jump) {
+      c.used = true;
+      const dmg = c.dmg || 2;
+      h.hp = Math.max(0, h.hp - dmg);
+      this.addLog(`⚠️ ${h.name}이(가) 함정을 밟아 ${dmg} 피해! (HP ${h.hp}/${h.maxHp})`);
+      if (h.hp <= 0) this.exhaustHero(h);
+    } else if (c.t === 'chest' && !c.used) {
+      c.used = true;
+      const gold = c.gold || 15;
+      h.gold += gold;
+      h.xp += 8;
+      this.addLog(`🧰 ${h.name}: 보물상자 개봉! +${gold}G · +8 XP`);
+    } else if (c.t === 'shrine' && !c.used) {
+      c.used = true;
+      const heal = c.heal || 3;
+      h.hp = Math.min(h.maxHp, h.hp + heal);
+      h.poison = false;
+      this.addLog(`💚 ${h.name}: 치유 제단에서 HP +${heal} 회복!`);
+    }
+  }
+
+  markHalfUsed(h, cardId, half, burn) {
+    const u = this.g.turnUsed;
+    if (half === 'top') u.topCard = cardId;
+    else u.botCard = cardId;
+    if (burn) u.burned.push(cardId);
+  }
+
+  afterHeroAction(h) {
+    if (this.checkVictory() || this.checkDefeat()) return;
+    if (h.exhausted || (this.g.turnUsed.topCard && this.g.turnUsed.botCard)) {
+      this.finishHeroTurn(h);
+    } else {
+      this.broadcast({ ev: 'act' });
+    }
+  }
+
+  discardPicked(h, burnSet) {
+    if (!h.picked) return;
+    for (const cid of h.picked) {
+      const idx = h.hand.indexOf(cid);
+      if (idx >= 0) h.hand.splice(idx, 1);
+      if (burnSet && burnSet.includes(cid)) h.burned.push(cid);
+      else h.discard.push(cid);
+    }
+    h.picked = null;
+  }
+
+  finishHeroTurn(h) {
+    const g = this.g;
+    if (!g || g.ph !== 'turn') return;
+    this.discardPicked(h, g.turnUsed?.burned || []);
+    g.aim = null;
+    g.turnUsed = null;
+    g.orderIdx += 1;
+    this.beginSlot();
+  }
+
+  useShopItem(h, itemId) {
+    const g = this.g;
+    if (!h.items.includes(itemId) || h.usedItems.includes(itemId)) return;
+    h.usedItems.push(itemId);
+    if (itemId === 'boots') { h.moveBonus += 2; this.addLog(`🥾 ${h.name}: [신속의 장화] 이번 이동 +2!`); }
+    else if (itemId === 'potion') { h.hp = Math.min(h.maxHp, h.hp + 4); h.poison = false; this.addLog(`🧪 ${h.name}: [치유 물약] HP +4!`); }
+    else if (itemId === 'sword') { h.atkBonus += 2; this.addLog(`⚔️ ${h.name}: [강철 장검] 이번 공격 +2!`); }
+    else if (itemId === 'shield') { h.shield += 2; this.addLog(`🛡️ ${h.name}: [견고한 방패] 이번 라운드 방패 +2!`); }
+    else if (itemId === 'cloak') { h.invisible = true; this.addLog(`🧥 ${h.name}: [그림자 망토] 은신!`); }
+    else if (itemId === 'ring') { g.elements = { fire: 2, ice: 2, bolt: 2, dark: 2 }; this.addLog(`💍 ${h.name}: [원소의 반지] 4원소 전부 충전!`); }
+    this.broadcast({ ev: 'item' });
+  }
+
+  /* ── AI 영웅 자동 턴 ── */
+  runAiHeroTurn(h) {
+    const g = this.g;
+    if (!g || g.ph !== 'turn' || h.exhausted) return this.finishHeroTurn(h);
+    const [c0, c1] = h.picked || [];
+    if (!c0 || !c1) return this.finishHeroTurn(h);
+
+    const card0 = this.heroCard(h, c0), card1 = this.heroCard(h, c1);
+    const liveMons = g.monsters.filter((m) => m.hp > 0 && this.isRevealed(m.q, m.r));
+    const closedDoors = [...g.cells.values()].filter((c) => c.t === 'door' && !c.opened && g.openRooms.has(c.room));
+
+    // 1) 이동 먼저 (가장 가까운 몬스터 또는 닫힌 문 쪽으로)
+    const moveCardId = card1.bot.type === 'move' ? c1 : c0;
+    const atkCardId = moveCardId === c1 ? c0 : c1;
+    const moveAct = this.heroCard(h, moveCardId).bot;
+    const atkAct = this.heroCard(h, atkCardId).top;
+
+    const goal = liveMons.length
+      ? liveMons.sort((a, b) => hexDist(h.q, h.r, a.q, a.r) - hexDist(h.q, h.r, b.q, b.r))[0]
+      : closedDoors[0];
+
+    if (goal && !h.immobilize) {
+      const wantDist = atkAct.type === 'attack' ? Math.max(1, (atkAct.range || 1) - 1) : 1;
+      if (hexDist(h.q, h.r, goal.q, goal.r) > wantDist) {
+        const steps = moveAct.type === 'move' ? moveAct.val : 2;
+        const [nq, nr] = bfsNextStep(
+          h.q, h.r, goal.q, goal.r, steps,
+          (q, r) => {
+            const c = this.cellAt(q, r);
+            if (!c || !g.openRooms.has(c.room) || c.t === 'obs') return false;
+            const u = this.unitAt(q, r);
+            return !u || u.kind === 'hero';
+          },
+          (q, r) => {
+            const c = this.cellAt(q, r);
+            return !!c && g.openRooms.has(c.room) && c.t !== 'obs' && !this.unitAt(q, r);
+          },
+        );
+        if (nq !== h.q || nr !== h.r) {
+          h.q = nq; h.r = nr;
+          this.onHeroStepCell(h, nq, nr, !!moveAct.jump);
+          this.markHalfUsed(h, moveCardId, 'bot', false);
+        }
+      }
+    }
+
+    if (this.checkVictory() || this.checkDefeat() || h.exhausted) return;
+
+    // 2) 공격 또는 치유 실행
+    if (atkAct.type === 'healAlly') {
+      const hurt = g.heroes.filter((x) => !x.exhausted && x.hp < x.maxHp && hexDist(h.q, h.r, x.q, x.r) <= (atkAct.range || 3))
+        .sort((a, b) => a.hp - b.hp)[0];
+      if (hurt) {
+        hurt.hp = Math.min(hurt.maxHp, hurt.hp + atkAct.val);
+        hurt.poison = false;
+        this.addLog(`💚 ${h.name} → ${hurt.name}: 치유 +${atkAct.val}!`);
+        this.markHalfUsed(h, atkCardId, 'top', !!atkAct.burn);
+      }
+    } else if (atkAct.type === 'attack') {
+      const targets = g.monsters.filter((m) => m.hp > 0 && this.isRevealed(m.q, m.r) && hexDist(h.q, h.r, m.q, m.r) <= (atkAct.range || 1));
+      if (targets.length) {
+        this.prepHeroAction(h, atkCardId, 'top', false);
+        if (g.aim) {
+          this.clickHex(h, targets[0].q, targets[0].r);
+          if (g.aim) this.finishHeroTurn(h);
+          return;
+        }
+      }
+    } else if (atkAct.type === 'self' || atkAct.type === 'buff') {
+      this.execInstantAction(h, atkCardId, 'top', atkAct, false);
+      return;
+    }
+
+    this.finishHeroTurn(h);
+  }
+
+  /* ── 몬스터 AI 턴 ── */
+  runMonsterKind(kind) {
+    const g = this.g;
+    if (!g || g.ph !== 'turn') return;
+    const card = g.monCards[kind];
+    const proto = MONSTERS[kind];
+    const list = g.monsters.filter((m) => m.hp > 0 && m.kind === kind);
+
+    for (const m of list) {
+      if (m.stun) {
+        m.stun = false;
+        this.addLog(`💫 ${m.name}은(는) 기절해 행동하지 못했다!`);
+        continue;
+      }
+      if (card.shield) m.shield += card.shield;
+      if (card.heal) {
+        m.hp = Math.min(m.maxHp, m.hp + card.heal);
+        this.addLog(`💚 ${m.name}: 자가 치유 +${card.heal} (HP ${m.hp}/${m.maxHp})`);
+      }
+      if (card.elem) g.elements[card.elem] = 2;
+
+      // 보스 소환
+      if (card.summon && g.monsters.filter((x) => x.hp > 0).length < 7) {
+        const spot = hexNeighbors(m.q, m.r).find(([sq, sr]) => {
+          const c = this.cellAt(sq, sr);
+          return c && g.openRooms.has(c.room) && c.t !== 'obs' && !this.unitAt(sq, sr);
+        });
+        if (spot) {
+          const spProto = MONSTERS[card.summon];
+          g.monsters.push({
+            id: `m${++g.monSeq}`, kind: card.summon, name: spProto.name, ic: spProto.ic,
+            q: spot[0], r: spot[1], hp: spProto.hp, maxHp: spProto.hp,
+            baseShield: spProto.shield, shield: 0, poison: false, stun: false, immobilize: false,
+          });
+          this.addLog(`${m.ic} ${m.name}: [${spProto.name}]을(를) 소환했다!!`);
+        }
+      }
+
+      // 가장 가까운 비은신 영웅 탐색
+      const targets = g.heroes.filter((h) => !h.exhausted && !h.invisible);
+      if (!targets.length) continue;
+      targets.sort((a, b) => hexDist(m.q, m.r, a.q, a.r) - hexDist(m.q, m.r, b.q, b.r));
+      const foe = targets[0];
+      const rng = card.range || proto.range || 1;
+
+      // 이동 (사거리 밖이면 접근)
+      if (card.move > 0 && !m.immobilize && hexDist(m.q, m.r, foe.q, foe.r) > rng) {
+        const [nq, nr] = bfsNextStep(
+          m.q, m.r, foe.q, foe.r, card.move,
+          (q, r) => {
+            const c = this.cellAt(q, r);
+            if (!c || !g.openRooms.has(c.room) || c.t === 'obs' || (c.t === 'trap' && !c.used)) return false;
+            const u = this.unitAt(q, r);
+            return !u || u.kind === 'mon';
+          },
+          (q, r) => {
+            const c = this.cellAt(q, r);
+            return !!c && g.openRooms.has(c.room) && c.t !== 'obs' && !this.unitAt(q, r);
+          },
+        );
+        m.q = nq; m.r = nr;
+      }
+
+      // 공격
+      if (card.atk > 0 && hexDist(m.q, m.r, foe.q, foe.r) <= rng) {
+        const base = card.atk + (foe.poison ? 1 : 0);
+        const { raw, mod } = this.evalAttack(base, g.monMod, false);
+        const dmg = Math.max(0, raw - foe.shield);
+        foe.hp = Math.max(0, foe.hp - dmg);
+        if (card.status === 'poison') foe.poison = true;
+        if (card.status === 'immobilize') foe.immobilize = true;
+        this.addLog(`${m.ic} ${m.name} → ${foe.name}: [${mod}] ${dmg} 피해 (HP ${foe.hp}/${foe.maxHp})`);
+        if (foe.hp <= 0) this.exhaustHero(foe);
+      }
+    }
+
+    if (this.checkDefeat()) return;
+    this.broadcast({ ev: 'monAct' });
+    g.stepTimer = setTimeout(() => { g.orderIdx += 1; this.beginSlot(); }, 520);
+  }
+
+  exhaustHero(h) {
+    h.exhausted = true;
+    h.hp = 0;
+    this.addLog(`💀 ${h.name}이(가) 쓰러져 전투 불능이 되었다!`);
+  }
+
+  checkVictory() {
+    const g = this.g;
+    if (!g || (g.ph !== 'turn' && g.ph !== 'plan')) return false;
+    const sc = g.scenario;
+    let won = false;
+    if (sc.goalKind === 'boss') {
+      const bossSpawned = g.monsters.some((m) => m.boss);
+      won = bossSpawned && g.monsters.every((m) => !m.boss || m.hp <= 0);
+    } else {
+      const allRooms = new Set(sc.spawns.map((s) => s.room));
+      const allOpen = [...allRooms].every((r) => g.openRooms.has(r));
+      won = allOpen && g.monsters.every((m) => m.hp <= 0);
+    }
+    if (!won) return false;
+
+    this.clearTimers();
+    for (const h of g.heroes) {
+      h.gold += sc.rewardGold;
+      h.xp += sc.rewardXp;
+      h.level = 1 + Math.floor(h.xp / 35);
+    }
+    this.addLog(`🏆 ${sc.tag} 클리어!! 전원 +${sc.rewardGold}G · +${sc.rewardXp}XP!`);
+
+    if (g.scenIdx >= SCENARIOS.length - 1) {
+      g.ph = 'end';
+      g.win = true;
+      g.storyBanner = sc.outro;
+      g.endsAt = Date.now() + 30_000;
+      this.broadcast({ ev: 'end', note: '👑 전 5장 캠페인 완결!! 망각의 군주를 물리쳤습니다!' }, true);
+      return true;
+    }
+
+    // 야영지 + 로드 스토리 이벤트 + 상점 단계
+    g.ph = 'camp';
+    g.storyBanner = sc.outro;
+    const evPool = ROAD_EVENTS.filter((e) => !g.usedRoad.has(e.id));
+    const rev = (evPool.length ? evPool : ROAD_EVENTS)[(Math.random() * (evPool.length || ROAD_EVENTS.length)) | 0];
+    g.usedRoad.add(rev.id);
+    g.roadEvent = { ...rev, resolved: null };
+    this.broadcast({ ev: 'camp', note: `🎉 ${sc.tag} 클리어! 야영지에서 정비하고 다음 장으로 출정하세요.` }, true);
+    return true;
+  }
+
+  checkDefeat() {
+    const g = this.g;
+    if (!g || (g.ph !== 'turn' && g.ph !== 'plan')) return false;
+    if (g.heroes.some((h) => !h.exhausted)) return false;
+    this.clearTimers();
+    g.ph = 'end';
+    g.win = false;
+    g.storyBanner = '모든 원정대원이 탈진해 던전에서 후퇴했다… 야영지에서 재정비해 다시 도전할 수 있다.';
+    this.addLog('💀 파티 전원 탈진! 시나리오 실패.');
+    this.broadcast({ ev: 'end', note: '파티가 전원 탈진했습니다. 다시 도전해 보세요!' }, true);
+    return true;
+  }
+
+  /* ── 스냅샷 & 통신 ── */
   snap(forId) {
     const g = this.g;
     if (!g) return { ph: 'idle' };
-    const mine = !!forId && g.players.some((p) => p.id === forId && !p.ai);
-    const cur = g.players[g.turn] || null;
-    const ch = this.chapterOf(g);
-    const ranks = [...g.players]
-      .map((p) => ({ id: p.id, worth: this.netWorth(p, g) }))
-      .sort((a, b) => b.worth - a.worth);
+    const mine = !!forId && g.heroes.some((h) => h.id === forId && !h.ai);
+    const curSlot = g.ph === 'turn' ? (g.order[g.orderIdx] || null) : null;
+
+    const visibleCells = [];
+    if (g.cells) {
+      for (const c of g.cells.values()) {
+        if (g.openRooms.has(c.room)) visibleCells.push(c);
+      }
+    }
 
     return {
       ph: g.ph,
       host: g.host,
       mine,
+      win: g.win,
+      scenIdx: g.scenIdx,
+      scenario: g.scenario ? { id: g.scenario.id, tag: g.scenario.tag, title: g.scenario.title, goal: g.scenario.goal } : null,
+      scenarios: SCENARIOS.map((s) => ({ id: s.id, tag: s.tag, title: s.title })),
       round: g.round,
-      maxRounds: g.maxRounds,
-      chapter: ch,
-      jackpot: g.jackpot,
-      turnId: cur?.id || '',
-      turnName: cur?.name || '',
-      turnStep: g.step, // 'roll' | 'action' | 'story' | 'done'
-      lastDice: g.lastDice,
-      owners: g.owners,
-      pending: g.pending, // { kind: 'buy'|'upgrade'|'ma'|'story'|'jail', ... }
+      storyBanner: g.storyBanner || '',
+      elements: g.elements || { fire: 0, ice: 0, bolt: 0, dark: 0 },
+      cells: visibleCells,
+      monsters: (g.monsters || []).filter((m) => m.hp > 0 && g.openRooms?.has(this.cellAt(m.q, m.r, g)?.room)),
+      order: g.order || [],
+      orderIdx: g.orderIdx || 0,
+      curSlot,
+      aim: curSlot?.kind === 'hero' && curSlot.id === forId ? g.aim : null,
+      turnUsed: curSlot?.kind === 'hero' && curSlot.id === forId ? g.turnUsed : null,
+      roadEvent: g.ph === 'camp' ? g.roadEvent : null,
+      shop: SHOP_ITEMS,
+      classes: CLASSES,
       endsAt: g.endsAt || 0,
-      log: g.log.slice(-14),
-      ending: g.ph === 'end' ? g.ending : null,
-      tiles: g.ph !== 'idle' ? TILES : undefined,
-      jobs: JOBS,
-      cardsMeta: CARDS,
-      players: g.players.map((p) => {
-        const isMe = p.id === forId;
-        const rk = ranks.findIndex((x) => x.id === p.id) + 1;
+      log: (g.log || []).slice(-16),
+      heroes: g.heroes.map((h) => {
+        const isMe = h.id === forId;
+        const cls = CLASSES[h.cls];
         return {
-          id: p.id,
-          name: p.name,
-          ai: !!p.ai,
-          color: p.color,
-          job: p.job,
-          pos: p.pos,
-          cash: p.cash,
-          rep: p.rep,
-          worth: this.netWorth(p, g),
-          rank: rk,
-          jail: p.jail,
-          shield: p.shield,
-          maHalf: p.maHalf,
-          doubleNext: p.doubleNext,
-          slowNext: p.slowNext,
-          props: this.ownedCount(p.id, g),
-          cardCount: p.cards.length,
-          cards: isMe ? p.cards : undefined,
+          id: h.id, name: h.name, ai: !!h.ai, cls: h.cls, color: cls.color, ic: cls.ic,
+          q: h.q, r: h.r, hp: h.hp, maxHp: h.maxHp, level: h.level || 1,
+          gold: h.gold, xp: h.xp, exhausted: !!h.exhausted,
+          shield: h.shield, invisible: h.invisible, strengthen: h.strengthen,
+          poison: h.poison, stun: h.stun, immobilize: h.immobilize,
+          items: h.items, usedItems: h.usedItems || [],
+          planned: !!(h.longRest || (h.picked && h.picked.length === 2)),
+          handCount: h.hand?.length || 0,
+          discardCount: h.discard?.length || 0,
+          burnedCount: h.burned?.length || 0,
+          hand: isMe ? h.hand : undefined,
+          discard: isMe ? h.discard : undefined,
+          burned: isMe ? h.burned : undefined,
+          picked: isMe || g.ph === 'turn' ? h.picked : undefined,
+          longRest: h.longRest,
         };
       }),
     };
@@ -420,38 +995,41 @@ export class BoardGame {
   broadcast(extra = {}, toAllOffice = false) {
     const g = this.g;
     for (const [id, peer] of this.o.online) {
-      if (!toAllOffice && (!g || !g.players.some((p) => p.id === id))) continue;
+      if (!toAllOffice && (!g || !g.heroes.some((h) => h.id === id))) continue;
       this.o.send(peer.ws, { t: 'bg', ...this.snap(id), ...extra });
     }
   }
 
-  state(ws, a) {
-    return this.snap(a.id);
-  }
+  state(ws, a) { return this.snap(a.id); }
 
   left(a) {
     const g = this.g;
     if (!g) return;
-    const idx = g.players.findIndex((p) => p.id === a.id);
+    const idx = g.heroes.findIndex((h) => h.id === a.id);
     if (idx < 0) return;
     if (g.ph === 'open') {
-      g.players.splice(idx, 1);
-      const humans = g.players.filter((p) => !p.ai);
+      g.heroes.splice(idx, 1);
+      const humans = g.heroes.filter((h) => !h.ai);
       if (!humans.length) return this.endAll();
       if (g.host === a.id) g.host = humans[0].id;
-      this.broadcast({ ev: 'left', by: a.name }, true);
+      this.broadcast({ ev: 'left' }, true);
       return;
     }
-    // 진행 중 퇴장 시 AI가 이어서 플레이 (다른 참가자 게임이 끊기지 않도록!)
-    const p = g.players[idx];
-    p.ai = true;
-    p.name = `${p.name}(AI)`;
-    this.addLog(`${p.name} 사원이 자리를 비워 AI 대리 진행으로 전환됐어요.`);
-    const humans = g.players.filter((x) => !x.ai);
+    const h = g.heroes[idx];
+    h.ai = true;
+    h.name = `${h.name}(AI)`;
+    const humans = g.heroes.filter((x) => !x.ai);
     if (!humans.length) return this.endAll();
     if (g.host === a.id) g.host = humans[0].id;
+    this.addLog(`${h.name} 원정대원이 자리를 비워 AI 대리 진행으로 전환됐어요.`);
+    if (g.ph === 'plan' && !h.picked && !h.longRest) {
+      this.aiPickCards(h);
+      if (this.allHeroesPlanned()) return this.startRoundTurns();
+    }
     this.broadcast({ ev: 'aiTakeover' });
-    if (g.players[g.turn]?.id === p.id) this.scheduleAi();
+    if (g.ph === 'turn' && g.order[g.orderIdx]?.id === h.id) {
+      g.stepTimer = setTimeout(() => this.runAiHeroTurn(h), 700);
+    }
   }
 
   endAll(note = '') {
@@ -463,615 +1041,60 @@ export class BoardGame {
     }
   }
 
-  startGame() {
-    const g = this.g;
-    if (!g || g.players.length < 2) return;
-    this.clearTimers();
-    g.ph = 'play';
-    g.round = 1;
-    g.turn = 0;
-    g.step = 'roll';
-    g.jackpot = 250;
-    g.owners = {};
-    g.pending = null;
-    g.lastDice = null;
-    g.usedStories = new Set();
-    g.log = [];
-    g.lastChapter = 1;
-
-    for (let i = 0; i < g.players.length; i++) {
-      const p = g.players[i];
-      p.pos = 0;
-      p.cash = START_CASH;
-      p.rep = 20;
-      p.jail = 0;
-      p.shield = 0;
-      p.auditSafe = p.job === 'security' ? 1 : 0;
-      p.maHalf = false;
-      p.doubleNext = false;
-      p.slowNext = false;
-      p.turnsTaken = 0;
-      p.color = COLORS[i % COLORS.length];
-      p.cards = p.job === 'special' ? [drawCardId(), drawCardId()] : [drawCardId()];
-    }
-
-    const ch = this.chapterOf(g);
-    this.addLog(`📖 ${ch.tag} — ${ch.title} 시작! (${g.players.length}명 · ${g.maxRounds}라운드)`);
-    this.beginTurn(true);
-  }
-
-  beginTurn(isStart = false) {
-    const g = this.g;
-    if (!g || g.ph !== 'play') return;
-    this.clearTimers();
-    const p = g.players[g.turn];
-    p.turnsTaken = (p.turnsTaken || 0) + 1;
-    p.maHalf = false;
-    g.pending = null;
-    g.step = 'roll';
-    g.endsAt = Date.now() + TURN_MS;
-
-    // 옥상 정원 / 지하 발전실 보유 패시브 평판
-    for (const [ti, o] of Object.entries(g.owners)) {
-      if (o.id === p.id && TILES[+ti].repBonus) p.rep += TILES[+ti].repBonus;
-    }
-    // 특수사업부: 매 2턴마다 무료 카드 1장
-    if (p.job === 'special' && p.turnsTaken > 1 && p.turnsTaken % 2 === 1 && p.cards.length < 5) {
-      const cid = drawCardId();
-      p.cards.push(cid);
-      this.addLog(`⚡ ${p.name} 특수사업부 보너스: [${CARDS[cid].name}] 획득!`);
-    }
-
-    if (p.jail > 0) {
-      g.pending = { kind: 'jail', turns: p.jail, hasBail: p.cards.includes('bail') };
-    }
-
-    this.broadcast({ ev: isStart ? 'start' : 'turn', note: isStart ? '황금 사원증 원정대가 출범했습니다!' : '' }, isStart);
-
-    if (p.ai) {
-      this.scheduleAi();
-    } else {
-      g.timer = setTimeout(() => {
-        if (this.g === g && g.ph === 'play' && g.players[g.turn]?.id === p.id) {
-          this.autoResolveTurn();
-        }
-      }, TURN_MS);
-    }
-  }
-
-  scheduleAi() {
-    const g = this.g;
-    if (!g || g.ph !== 'play') return;
-    clearTimeout(g.aiTimer);
-    g.aiTimer = setTimeout(() => {
-      if (this.g !== g || g.ph !== 'play') return;
-      const p = g.players[g.turn];
-      if (!p?.ai) return;
-      this.runAiStep(p);
-    }, 950);
-  }
-
-  runAiStep(p) {
-    const g = this.g;
-    if (!g) return;
-    if (g.step === 'roll') {
-      if (p.jail > 0) {
-        if (p.cards.includes('bail')) return this.useCard(p, 'bail');
-        if (p.cash >= 400) return this.payBail(p);
-        return this.rollDice(p);
-      }
-      // AI 가끔 유리한 카드 사용
-      if (p.cards.length && Math.random() < 0.45) {
-        const good = p.cards.find((c) => ['bonus', 'dividend', 'double', 'shield', 'rumor'].includes(c));
-        if (good) {
-          this.useCard(p, good);
-          if (this.g !== g || g.ph !== 'play') return;
-        }
-      }
-      this.rollDice(p);
-      return;
-    }
-    if (g.step === 'story' && g.pending?.kind === 'story') {
-      const ch = g.pending.story.choices;
-      const pick = p.job === 'creative' || Math.random() < 0.55 ? ch[0] : ch[ch.length - 1];
-      this.resolveStoryChoice(p, pick.id);
-      return;
-    }
-    if (g.step === 'action' && g.pending) {
-      const pd = g.pending;
-      if (pd.kind === 'buy' && p.cash >= pd.cost + 180) return this.actBuy(p, true);
-      if (pd.kind === 'upgrade' && p.cash >= pd.cost + 240) return this.actUpgrade(p, true);
-      if (pd.kind === 'ma' && p.cash >= pd.cost + 320 && Math.random() < 0.65) return this.actTakeover(p, true);
-      return this.nextTurn();
-    }
-    this.nextTurn();
-  }
-
-  autoResolveTurn() {
-    const g = this.g;
-    if (!g || g.ph !== 'play') return;
-    const p = g.players[g.turn];
-    if (g.step === 'roll') {
-      this.rollDice(p);
-      if (g.step !== 'roll') {
-        setTimeout(() => { if (this.g === g && g.players[g.turn]?.id === p.id) this.autoResolveTurn(); }, 900);
-      }
-    } else if (g.step === 'story' && g.pending?.story) {
-      this.resolveStoryChoice(p, g.pending.story.choices[g.pending.story.choices.length - 1].id);
-    } else {
-      this.nextTurn();
-    }
-  }
-
-  payBail(p) {
-    const g = this.g;
-    if (!g || p.jail <= 0 || p.cash < 150) return;
-    p.cash -= 150;
-    g.jackpot += 150;
-    p.jail = 0;
-    g.pending = null;
-    this.addLog(`💸 ${p.name} 사원이 야근 대휴비 150만원을 내고 즉시 복귀!`);
-    this.broadcast({ ev: 'bail' });
-    if (p.ai) this.scheduleAi();
-  }
-
-  useCard(p, cardId, param = 0) {
-    const g = this.g;
-    if (!g || g.step !== 'roll') return;
-    const idx = p.cards.indexOf(cardId);
-    if (idx < 0) return;
-    const meta = CARDS[cardId];
-    if (!meta) return;
-
-    if (cardId === 'bail') {
-      if (p.jail <= 0) return;
-      p.cards.splice(idx, 1);
-      p.jail = 0;
-      g.pending = null;
-      this.addLog(`☕ ${p.name}: [야근 면제권] 사용! 즉시 야근 감옥 탈출!`);
-      this.broadcast({ ev: 'card' });
-      if (p.ai) this.scheduleAi();
-      return;
-    }
-
-    if (p.jail > 0) return;
-    p.cards.splice(idx, 1);
-
-    if (cardId === 'double') {
-      p.doubleNext = true;
-      this.addLog(`⚡ ${p.name}: [더블 주사위] 장전!`);
-    } else if (cardId === 'exact') {
-      const steps = Math.max(1, Math.min(6, (+param | 0) || 3));
-      this.addLog(`🎯 ${p.name}: [정밀 이동]으로 정확히 ${steps}칸 전진!`);
-      this.movePlayer(p, steps, [steps]);
-      return;
-    } else if (cardId === 'shield') {
-      p.shield += 1;
-      this.addLog(`🛡️ ${p.name}: [감사 방어권] 활성화 (다음 통행료·벌금 면제).`);
-    } else if (cardId === 'maCoupon') {
-      p.maHalf = true;
-      this.addLog(`💼 ${p.name}: [M&A 반값권] 활성화!`);
-    } else if (cardId === 'dividend') {
-      const gain = Math.max(180, this.ownedCount(p.id) * 120);
-      p.cash += gain;
-      this.addLog(`📈 ${p.name}: [사내 주식 급등]으로 +${gain}만원 배당!`);
-    } else if (cardId === 'bonus') {
-      const repAdd = p.job === 'creative' ? 16 : 12;
-      p.cash += 240;
-      p.rep += repAdd;
-      this.addLog(`🎁 ${p.name}: [특별 상여금] +240만원 · 평판 +${repAdd}!`);
-    } else if (cardId === 'rumor') {
-      const target = [...g.players].filter((x) => x.id !== p.id).sort((a, b) => this.netWorth(b) - this.netWorth(a))[0];
-      if (target) {
-        target.rep = Math.max(0, target.rep - 18);
-        target.slowNext = true;
-        this.addLog(`🔥 ${p.name}: ${target.name}에게 [사내 루머] 투척! (평판 -18, 다음 이동 -2칸)`);
-      }
-    } else if (cardId === 'swap') {
-      const target = [...g.players].filter((x) => x.id !== p.id).sort((a, b) => this.netWorth(b) - this.netWorth(a))[0];
-      if (target) {
-        const tmp = p.pos;
-        p.pos = target.pos;
-        target.pos = tmp;
-        this.addLog(`🔄 ${p.name}: 선두 ${target.name} 사원과 사옥 위치를 맞바꿨다!`);
-      }
-    } else if (cardId === 'shuffle') {
-      for (const q of g.players) {
-        if (q.jail > 0) continue;
-        q.pos = (q.pos + 1 + rand(3)) % TILES.length;
-      }
-      this.addLog(`🌪️ ${p.name}: [부서 개편] 발동! 모든 사원이 재배치됐다!`);
-    }
-
-    this.broadcast({ ev: 'card' });
-  }
-
-  rollDice(p) {
-    const g = this.g;
-    if (!g || g.step !== 'roll') return;
-    const ch = this.chapterOf(g);
-
-    if (p.jail > 0) {
-      const d1 = roll1(), d2 = roll1();
-      g.lastDice = { by: p.id, vals: [d1, d2], sum: d1 + d2 };
-      if (d1 === d2) {
-        p.jail = 0;
-        g.pending = null;
-        this.addLog(`🎲 ${p.name}: 더블(${d1}+${d2})! 야근 감옥 탈출!`);
-        this.movePlayer(p, d1 + d2, [d1, d2]);
-      } else {
-        p.jail -= 1;
-        this.addLog(`🌙 ${p.name}: 야근 탈출 실패 (${d1}, ${d2}) — 남은 야근 ${p.jail}턴.`);
-        this.nextTurn();
-      }
-      return;
-    }
-
-    const vals = p.doubleNext ? [roll1(), roll1()] : [roll1()];
-    p.doubleNext = false;
-    let steps = vals.reduce((a, b) => a + b, 0);
-    if (p.slowNext) {
-      steps = Math.max(1, steps - 2);
-      p.slowNext = false;
-      this.addLog(`🔥 ${p.name} 루머 여파로 이동 -2칸!`);
-    }
-    this.movePlayer(p, steps, vals);
-  }
-
-  movePlayer(p, steps, vals) {
-    const g = this.g;
-    const ch = this.chapterOf(g);
-    const prev = p.pos;
-    const next = (prev + steps) % TILES.length;
-    const passedStart = prev + steps >= TILES.length;
-    p.pos = next;
-    g.lastDice = { by: p.id, vals, sum: steps };
-
-    if (passedStart) {
-      const bonus = next === 0 ? Math.round(ch.salary * 1.5) : ch.salary;
-      p.cash += bonus;
-      this.addLog(`🚪 ${p.name}: 출근 게이트 ${next === 0 ? '정확히 도착' : '통과'}! 월급 +${bonus}만원.`);
-    }
-
-    const tile = TILES[next];
-    this.landOn(p, tile);
-  }
-
-  landOn(p, tile) {
-    const g = this.g;
-    const ch = this.chapterOf(g);
-
-    if (tile.t === 'start' || tile.t === 'jail') {
-      if (tile.t === 'jail') this.addLog(`🌙 ${p.name}: 야근 감옥 면회 방문 (무사 통과).`);
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'tax') {
-      if (p.shield > 0) {
-        p.shield -= 1;
-        this.addLog(`🛡️ ${p.name}: [감사 방어권]으로 복지세 ${tile.amt}만원 면제!`);
-      } else {
-        const pay = Math.min(p.cash, tile.amt);
-        p.cash -= pay;
-        g.jackpot += pay;
-        this.addLog(`💰 ${p.name}: 사내 복지세 -${pay}만원 납부 (잭팟 ${g.jackpot}만원).`);
-      }
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'jackpot') {
-      const mul = ch.act === 3 ? 2 : 1;
-      const win = g.jackpot * mul;
-      p.cash += win;
-      g.jackpot = 200;
-      this.addLog(`🎁 ${p.name}: 사옥 복지 잭팟 대당첨!! +${win}만원 독식!`);
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'div') {
-      const cnt = this.ownedCount(p.id);
-      const gain = Math.max(120, cnt * 85 + Math.round(p.rep * 2));
-      p.cash += gain;
-      this.addLog(`📈 ${p.name}: 분기 배당 수령 +${gain}만원 (거점 ${cnt}곳).`);
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'audit') {
-      if (p.auditSafe > 0) {
-        p.auditSafe -= 1;
-        this.addLog(`🛡️ ${p.name}: 보안관제팀 패시브로 비상 감사 호출을 무효화했다!`);
-        return this.nextTurn();
-      }
-      if (p.cards.includes('bail')) {
-        p.cards.splice(p.cards.indexOf('bail'), 1);
-        this.addLog(`☕ ${p.name}: [야근 면제권] 자동 발동으로 비상 감사를 빠져나왔다!`);
-        return this.nextTurn();
-      }
-      p.pos = 7;
-      p.jail = 2;
-      this.addLog(`🚨 ${p.name}: 비상 감사 호출! 야근 감옥(2턴)으로 이동!`);
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'card') {
-      if (p.cards.length >= 5) {
-        p.cash += 120;
-        this.addLog(`🃏 ${p.name}: 카드가 가득 차 현금 보너스 +120만원 수령.`);
-      } else {
-        const cid = drawCardId();
-        p.cards.push(cid);
-        this.addLog(`🃏 ${p.name}: 비밀 전략 카드 [${CARDS[cid].name}] 획득!`);
-      }
-      return this.nextTurn();
-    }
-
-    if (tile.t === 'story') {
-      const pool = STORIES.filter((s) => !g.usedStories.has(s.id));
-      const list = pool.length ? pool : STORIES;
-      const story = list[rand(list.length)];
-      g.usedStories.add(story.id);
-      g.step = 'story';
-      g.pending = { kind: 'story', tile: tile.i, story };
-      this.addLog(`📖 ${p.name}: [${story.title}] 스토리 사건 발생!`);
-      this.broadcast({ ev: 'story' });
-      if (p.ai) this.scheduleAi();
-      return;
-    }
-
-    if (tile.t === 'prop') {
-      const o = g.owners[tile.i];
-      if (!o) {
-        const cost = this.costOf(p, tile.price, p.maHalf);
-        if (p.cash >= cost) {
-          g.step = 'action';
-          g.pending = { kind: 'buy', tile: tile.i, name: tile.name, cost };
-          this.broadcast({ ev: 'land' });
-          if (p.ai) this.scheduleAi();
-          return;
-        }
-        this.addLog(`${p.name}: [${tile.name}] 도착 (인수 자금 부족).`);
-        return this.nextTurn();
-      }
-
-      if (o.id === p.id) {
-        if (o.lv < 3) {
-          const upCost = this.costOf(p, Math.round(tile.price * (0.65 + o.lv * 0.25)), p.maHalf);
-          if (p.cash >= upCost) {
-            g.step = 'action';
-            g.pending = { kind: 'upgrade', tile: tile.i, name: tile.name, lv: o.lv, nextLv: o.lv + 1, cost: upCost };
-            this.broadcast({ ev: 'land' });
-            if (p.ai) this.scheduleAi();
-            return;
-          }
-        }
-        this.addLog(`${p.name}: 본인 거점 [${tile.name} Lv.${o.lv}] 시찰.`);
-        return this.nextTurn();
-      }
-
-      // 남의 거점: 통행료 납부 + Lv.3 미만이면 적대적 인수(M&A) 선택 가능!
-      const ownerPlayer = g.players.find((x) => x.id === o.id);
-      const toll = this.tollOf(tile, o, p, g);
-      if (p.shield > 0) {
-        p.shield -= 1;
-        this.addLog(`🛡️ ${p.name}: [감사 방어권]으로 ${ownerPlayer?.name || '상대'}의 [${tile.name}] 통행료 ${toll}만 면제!`);
-      } else {
-        const paid = Math.min(p.cash, toll);
-        p.cash -= paid;
-        if (ownerPlayer) ownerPlayer.cash += paid;
-        this.addLog(`💸 ${p.name} → ${ownerPlayer?.name || '상대'}: [${tile.name}] 이용료 ${paid}만원 지급.`);
-      }
-
-      if (o.lv < 3) {
-        const maCost = this.costOf(p, Math.round(tile.price * (1.35 + o.lv * 0.45)), p.maHalf);
-        if (p.cash >= maCost) {
-          g.step = 'action';
-          g.pending = { kind: 'ma', tile: tile.i, name: tile.name, ownerName: ownerPlayer?.name || '상대', lv: o.lv, cost: maCost };
-          this.broadcast({ ev: 'land' });
-          if (p.ai) this.scheduleAi();
-          return;
-        }
-      }
-      return this.nextTurn();
-    }
-
-    this.nextTurn();
-  }
-
-  resolveStoryChoice(p, choiceId) {
-    const g = this.g;
-    if (!g || g.step !== 'story' || g.pending?.kind !== 'story') return;
-    const story = g.pending.story;
-    const ch = story.choices.find((x) => x.id === choiceId) || story.choices[0];
-    let res = ch.ok;
-    let rollInfo = '';
-    if (ch.kind === 'roll') {
-      const r = roll1();
-      const bonus = p.job === 'creative' ? 1 : 0;
-      const tot = r + bonus;
-      const ok = tot >= ch.dc;
-      res = ok ? ch.ok : ch.fail;
-      rollInfo = ` (판정 🎲${r}${bonus ? '+1' : ''}/${ch.dc} → ${ok ? '성공' : '실패'})`;
-    }
-
-    if (res.cash) {
-      if (res.cash < 0 && p.shield > 0) {
-        p.shield -= 1;
-        this.addLog(`🛡️ ${p.name}: [감사 방어권]으로 손실 방어!`);
-      } else {
-        const delta = res.cash < 0 ? -Math.min(p.cash, -res.cash) : res.cash;
-        p.cash += delta;
-        if (res.tax && delta < 0) g.jackpot += -delta;
-      }
-    }
-    if (res.rep) {
-      const mul = res.rep > 0 && p.job === 'creative' ? 1.3 : 1;
-      p.rep = Math.max(0, Math.round(p.rep + res.rep * mul));
-    }
-    if (res.card) {
-      for (let i = 0; i < res.card && p.cards.length < 5; i++) p.cards.push(drawCardId());
-    }
-
-    this.addLog(`📖 ${p.name} [${story.title}]${rollInfo}: ${res.msg}`);
-    this.nextTurn();
-  }
-
-  actBuy(p, yes) {
-    const g = this.g;
-    if (!g || g.step !== 'action' || g.pending?.kind !== 'buy') return;
-    const { tile: ti, name, cost } = g.pending;
-    if (yes && p.cash >= cost && !g.owners[ti]) {
-      p.cash -= cost;
-      p.rep += 8;
-      g.owners[ti] = { id: p.id, lv: 1, color: p.color };
-      const mono = this.hasMonopoly(p.id, TILES[ti].g, g);
-      this.addLog(`🏢 ${p.name}: [${name}] 인수 완료! (-${cost}만${mono ? ' · 🌟 구역 독점 달성!' : ''})`);
-    } else {
-      this.addLog(`${p.name}: [${name}] 인수를 보류했다.`);
-    }
-    this.nextTurn();
-  }
-
-  actUpgrade(p, yes) {
-    const g = this.g;
-    if (!g || g.step !== 'action' || g.pending?.kind !== 'upgrade') return;
-    const { tile: ti, name, nextLv, cost } = g.pending;
-    const o = g.owners[ti];
-    if (yes && o && o.id === p.id && p.cash >= cost && o.lv < 3) {
-      p.cash -= cost;
-      o.lv = nextLv;
-      p.rep += nextLv === 3 ? 20 : 10;
-      this.addLog(`⭐ ${p.name}: [${name}] Lv.${nextLv}${nextLv === 3 ? ' 랜드마크 완공!' : ' 증축!'} (-${cost}만)`);
-    }
-    this.nextTurn();
-  }
-
-  actTakeover(p, yes) {
-    const g = this.g;
-    if (!g || g.step !== 'action' || g.pending?.kind !== 'ma') return;
-    const { tile: ti, name, cost } = g.pending;
-    const o = g.owners[ti];
-    if (yes && o && o.id !== p.id && o.lv < 3 && p.cash >= cost) {
-      const prevOwner = g.players.find((x) => x.id === o.id);
-      p.cash -= cost;
-      if (prevOwner) prevOwner.cash += Math.round(cost * 0.65);
-      o.id = p.id;
-      o.color = p.color;
-      p.rep += 12;
-      this.addLog(`🔥 ${p.name}: [${name}] 적대적 인수(M&A) 성공!! (-${cost}만)`);
-    }
-    this.nextTurn();
-  }
-
-  nextTurn() {
-    const g = this.g;
-    if (!g || g.ph !== 'play') return;
-    g.pending = null;
-    g.turn = (g.turn + 1) % g.players.length;
-    if (g.turn === 0) {
-      g.round += 1;
-      if (g.round > g.maxRounds) {
-        this.finishGame();
-        return;
-      }
-      const ch = this.chapterOf(g);
-      if (ch.act !== g.lastChapter) {
-        g.lastChapter = ch.act;
-        this.addLog(`📣 ${ch.tag} — ${ch.title}! ${ch.story}`);
-      }
-    }
-    this.beginTurn(false);
-  }
-
-  finishGame() {
-    const g = this.g;
-    if (!g) return;
-    this.clearTimers();
-    g.ph = 'end';
-    g.step = 'done';
-    g.pending = null;
-    g.endsAt = Date.now() + 25_000;
-
-    const ranked = [...g.players]
-      .map((p) => ({
-        id: p.id, name: p.name, job: p.job, cash: p.cash, rep: p.rep,
-        props: this.ownedCount(p.id, g), worth: this.netWorth(p, g),
-      }))
-      .sort((a, b) => b.worth - a.worth);
-
-    const w = ranked[0];
-    let title = '👑 황금 사원증의 주인 · 차기 본부장';
-    let epilogue = `${w.name} 사원이 총 기업 가치 ${w.worth.toLocaleString()}만원으로 최후의 주주총회를 제패했다! 사장은 직접 황금 사원증을 목에 걸어 주며 사옥의 미래를 맡겼다.`;
-    if (w.rep >= 150) {
-      title = '🌟 사옥의 전설 · 만장일치 영웅 본부장';
-      epilogue = `돈보다 신뢰를 택한 ${w.name} 사원(평판 ${w.rep})! 전 부서 사원들의 기립 박수 속에 사옥 역사상 최고의 지도자로 추대되었다.`;
-    } else if (w.props >= 5) {
-      title = '🏢 사옥의 부동산 제왕 · 거점 지배자';
-      epilogue = `사옥 핵심 거점 ${w.props}곳을 장악한 ${w.name} 사원! 이제 사옥 어디를 걸어도 그의 부서 깃발이 휘날린다.`;
-    } else if (w.cash >= 2600) {
-      title = '💎 은둔의 현금 거물 · 전략 투자가';
-      epilogue = `막대한 현금 유동성(${w.cash.toLocaleString()}만원)으로 주주총회를 뒤흔든 ${w.name} 사원! 사옥의 새로운 실세로 등극했다.`;
-    }
-
-    g.ending = { title, epilogue, winner: w, ranked };
-    this.addLog(`🏆 게임 종료! 우승: ${w.name} (${w.worth.toLocaleString()}만원) — ${title}`);
-    this.broadcast({ ev: 'end', note: `🏆 우승: ${w.name} 사원! (${title})` }, true);
-
-    g.timer = setTimeout(() => {
-      if (this.g === g) this.endAll();
-    }, 25_000);
-  }
-
   bg(ws, a, msg) {
     const k = typeof msg?.k === 'string' ? msg.k : '';
 
     if (k === 'open') {
       if (this.g && this.g.ph !== 'end') {
-        if (this.g.ph === 'open' && !this.g.players.some((p) => p.id === a.id) && this.g.players.length < MAX_PLAYERS) {
-          this.g.players.push({ id: a.id, name: a.name, ai: false, job: 'planner', color: COLORS[this.g.players.length % COLORS.length], pos: 0, cash: START_CASH, rep: 20, jail: 0, shield: 0, cards: [] });
+        if (this.g.ph === 'open' && !this.g.heroes.some((h) => h.id === a.id) && this.g.heroes.length < MAX_PLAYERS) {
+          const usedCls = new Set(this.g.heroes.map((h) => h.cls));
+          const cls = CLASS_IDS.find((c) => !usedCls.has(c)) || 'rogue';
+          this.g.heroes.push({ id: a.id, name: a.name, ai: false, cls, gold: 20, xp: 0, items: [] });
           this.broadcast({ ev: 'join', by: a.name }, true);
         } else {
           this.o.send(ws, { t: 'bg', ...this.snap(a.id) });
         }
         return;
       }
-      const maxRounds = [6, 10, 16].includes(+msg.rounds) ? +msg.rounds : 10;
       this.g = {
         ph: 'open',
         host: a.id,
-        maxRounds,
+        scenIdx: Math.max(0, Math.min(SCENARIOS.length - 1, (+msg.scen || 1) - 1)),
+        scenario: null,
         round: 0,
-        turn: 0,
-        step: 'roll',
-        jackpot: 250,
-        owners: {},
-        pending: null,
-        lastDice: null,
-        usedStories: new Set(),
-        ending: null,
+        heroes: [{ id: a.id, name: a.name, ai: false, cls: 'guardian', gold: 20, xp: 0, items: [] }],
+        monsters: [],
+        cells: new Map(),
+        openRooms: new Set([0]),
+        order: [],
+        orderIdx: 0,
+        monCards: {},
+        aim: null,
+        turnUsed: null,
+        elements: { fire: 0, ice: 0, bolt: 0, dark: 0 },
+        usedRoad: new Set(),
+        roadEvent: null,
+        campBuffs: {},
         log: [],
+        win: false,
         endsAt: Date.now() + OPEN_MS,
         timer: null,
-        aiTimer: null,
-        players: [{ id: a.id, name: a.name, ai: false, job: 'planner', color: COLORS[0], pos: 0, cash: START_CASH, rep: 20, jail: 0, shield: 0, cards: [] }],
+        stepTimer: null,
       };
-      this.g.timer = setTimeout(() => {
-        if (this.g?.ph === 'open') this.endAll('보드게임 대기 시간이 만료됐어요.');
-      }, OPEN_MS);
+      this.g.timer = setTimeout(() => { if (this.g?.ph === 'open') this.endAll('원정대 모집 시간이 만료됐어요.'); }, OPEN_MS);
       this.broadcast({ ev: 'open', by: a.name }, true);
       return;
     }
 
     const g = this.g;
-    if (!g) {
-      this.o.send(ws, { t: 'bg', ph: 'idle' });
-      return;
-    }
+    if (!g) return this.o.send(ws, { t: 'bg', ph: 'idle' });
 
     if (k === 'join') {
-      if (g.ph !== 'open') return this.o.send(ws, { t: 'bg', ...this.snap(a.id), note: '이미 보드게임이 진행 중이에요.' });
-      if (!g.players.some((p) => p.id === a.id)) {
-        if (g.players.length >= MAX_PLAYERS) return this.o.send(ws, { t: 'bg', ...this.snap(a.id), note: '최대 6명까지 참가할 수 있어요.' });
-        g.players.push({ id: a.id, name: a.name, ai: false, job: 'planner', color: COLORS[g.players.length % COLORS.length], pos: 0, cash: START_CASH, rep: 20, jail: 0, shield: 0, cards: [] });
+      if (g.ph !== 'open') return this.o.send(ws, { t: 'bg', ...this.snap(a.id), note: '이미 던전 원정이 진행 중이에요.' });
+      if (!g.heroes.some((h) => h.id === a.id) && g.heroes.length < MAX_PLAYERS) {
+        const usedCls = new Set(g.heroes.map((h) => h.cls));
+        const cls = CLASS_IDS.find((c) => !usedCls.has(c)) || 'rogue';
+        g.heroes.push({ id: a.id, name: a.name, ai: false, cls, gold: 20, xp: 0, items: [] });
         this.broadcast({ ev: 'join', by: a.name }, true);
       } else {
         this.o.send(ws, { t: 'bg', ...this.snap(a.id) });
@@ -1079,73 +1102,109 @@ export class BoardGame {
       return;
     }
 
-    if (k === 'job') {
-      if (g.ph !== 'open' || !JOBS[msg.job]) return;
-      const p = g.players.find((x) => x.id === a.id);
-      if (!p) return;
-      p.job = msg.job;
-      this.broadcast({ ev: 'cfg' }, true);
+    if (k === 'cls') {
+      if (g.ph !== 'open' || !CLASSES[msg.cls]) return;
+      const h = g.heroes.find((x) => x.id === a.id);
+      if (h) { h.cls = msg.cls; this.broadcast({ ev: 'cfg' }, true); }
       return;
     }
 
-    if (k === 'rounds') {
+    if (k === 'scen') {
       if (g.ph !== 'open' || g.host !== a.id) return;
-      if ([6, 10, 16].includes(+msg.rounds)) g.maxRounds = +msg.rounds;
+      g.scenIdx = Math.max(0, Math.min(SCENARIOS.length - 1, (+msg.scen || 1) - 1));
       this.broadcast({ ev: 'cfg' }, true);
       return;
     }
 
     if (k === 'addAi') {
-      if (g.ph !== 'open' || g.host !== a.id || g.players.length >= MAX_PLAYERS) return;
-      const used = new Set(g.players.map((x) => x.name));
-      const pick = AI_ROSTER.find((x) => !used.has(`${x.name}(AI)`)) || { name: `인턴${g.players.length}`, job: 'creative' };
-      g.players.push({
-        id: `ai_${Date.now()}_${g.players.length}`,
-        name: `${pick.name}(AI)`,
-        ai: true,
-        job: pick.job,
-        color: COLORS[g.players.length % COLORS.length],
-        pos: 0, cash: START_CASH, rep: 20, jail: 0, shield: 0, cards: [],
-      });
+      if (g.ph !== 'open' || g.host !== a.id || g.heroes.length >= MAX_PLAYERS) return;
+      const usedCls = new Set(g.heroes.map((h) => h.cls));
+      const cls = CLASS_IDS.find((c) => !usedCls.has(c)) || CLASS_IDS[g.heroes.length % CLASS_IDS.length];
+      const nm = AI_NAMES.find((n) => !g.heroes.some((h) => h.name === `${n}(AI)`)) || `용병${g.heroes.length}`;
+      g.heroes.push({ id: `ai_${Date.now()}_${g.heroes.length}`, name: `${nm}(AI)`, ai: true, cls, gold: 20, xp: 0, items: [] });
       this.broadcast({ ev: 'cfg' }, true);
       return;
     }
 
     if (k === 'remAi') {
       if (g.ph !== 'open' || g.host !== a.id) return;
-      const idx = [...g.players].reverse().findIndex((x) => x.ai);
-      if (idx < 0) return;
-      g.players.splice(g.players.length - 1 - idx, 1);
-      this.broadcast({ ev: 'cfg' }, true);
+      const idx = [...g.heroes].reverse().findIndex((h) => h.ai);
+      if (idx >= 0) { g.heroes.splice(g.heroes.length - 1 - idx, 1); this.broadcast({ ev: 'cfg' }, true); }
       return;
     }
 
     if (k === 'start') {
-      if (g.ph !== 'open' || g.host !== a.id) return;
-      if (g.players.length < 2) {
-        return this.o.send(ws, { t: 'bg', ...this.snap(a.id), note: '최소 2명이 필요해요! 혼자라면 [+ AI 사원 추가]를 눌러 바로 시작해 보세요.' });
+      if (g.ph !== 'open' || g.host !== a.id || g.heroes.length < 1) return;
+      this.loadScenario(g.scenIdx);
+      return;
+    }
+
+    if (k === 'retry') {
+      if (g.ph !== 'end' || g.host !== a.id) return;
+      this.loadScenario(g.scenIdx);
+      return;
+    }
+
+    if (k === 'leave') return this.left(a);
+
+    const meHero = g.heroes.find((h) => h.id === a.id && !h.ai);
+    if (!meHero) return;
+
+    // 계획 단계: 카드 2장 선택 또는 긴 휴식
+    if (g.ph === 'plan' && !meHero.exhausted) {
+      if (k === 'pick' && Array.isArray(msg.cards) && msg.cards.length === 2) {
+        const [c0, c1] = msg.cards;
+        if (c0 !== c1 && meHero.hand.includes(c0) && meHero.hand.includes(c1)) {
+          meHero.picked = [c0, c1];
+          meHero.longRest = false;
+          if (this.allHeroesPlanned()) this.startRoundTurns();
+          else this.broadcast({ ev: 'picked' });
+        }
+      } else if (k === 'longRest' && meHero.discard.length >= 2) {
+        meHero.picked = null;
+        meHero.longRest = true;
+        if (this.allHeroesPlanned()) this.startRoundTurns();
+        else this.broadcast({ ev: 'picked' });
       }
-      this.startGame();
       return;
     }
 
-    if (k === 'leave') {
-      this.left(a);
+    // 내 턴 행동
+    if (g.ph === 'turn' && g.turnUsed && g.order[g.orderIdx]?.kind === 'hero' && g.order[g.orderIdx].id === meHero.id) {
+      if (k === 'prep') return this.prepHeroAction(meHero, msg.cardId, msg.half, !!msg.basic);
+      if (k === 'cancelAim') { g.aim = null; return this.broadcast({ ev: 'aim' }); }
+      if (k === 'hex') return this.clickHex(meHero, +msg.q, +msg.r);
+      if (k === 'item') return this.useShopItem(meHero, msg.id);
+      if (k === 'endTurn') return this.finishHeroTurn(meHero);
       return;
     }
 
-    // 아래는 진행 중 내 턴 전용 액션
-    if (g.ph !== 'play') return;
-    const cur = g.players[g.turn];
-    if (!cur || cur.id !== a.id || cur.ai) return;
-
-    if (k === 'roll') return this.rollDice(cur);
-    if (k === 'bail') return this.payBail(cur);
-    if (k === 'card') return this.useCard(cur, msg.id, msg.param);
-    if (k === 'story') return this.resolveStoryChoice(cur, msg.choice);
-    if (k === 'buy') return this.actBuy(cur, !!msg.yes);
-    if (k === 'upgrade') return this.actUpgrade(cur, !!msg.yes);
-    if (k === 'ma') return this.actTakeover(cur, !!msg.yes);
-    if (k === 'skip') return this.nextTurn();
+    // 야영지: 로드 이벤트 선택 / 상점 장비 구매 / 다음 시나리오 출정
+    if (g.ph === 'camp') {
+      if (k === 'road' && g.roadEvent && !g.roadEvent.resolved && g.host === a.id) {
+        const ch = g.roadEvent.choices.find((x) => x.id === msg.choice) || g.roadEvent.choices[0];
+        const fx = ch.fx;
+        for (const h of g.heroes) {
+          if (fx.gold) h.gold = Math.max(0, h.gold + fx.gold);
+          if (fx.xp) { h.xp += fx.xp; h.level = 1 + Math.floor(h.xp / 35); }
+        }
+        if (fx.startBuff) g.campBuffs.startBuff = fx.startBuff;
+        if (fx.bonusHp) g.campBuffs.bonusHp = (g.campBuffs.bonusHp || 0) + fx.bonusHp;
+        if (fx.startElems) g.campBuffs.startElems = true;
+        g.roadEvent.resolved = fx.msg;
+        this.addLog(`🏕️ 로드 이벤트 [${g.roadEvent.title}]: ${fx.msg}`);
+        this.broadcast({ ev: 'road' });
+      } else if (k === 'shop') {
+        const item = SHOP_ITEMS.find((x) => x.id === msg.id);
+        if (item && !meHero.items.includes(item.id) && meHero.gold >= item.cost) {
+          meHero.gold -= item.cost;
+          meHero.items.push(item.id);
+          this.addLog(`🛒 ${meHero.name}: [${item.name}] 구매! (-${item.cost}G)`);
+          this.broadcast({ ev: 'shop' });
+        }
+      } else if (k === 'nextScen' && g.host === a.id) {
+        this.loadScenario(g.scenIdx + 1);
+      }
+    }
   }
 }

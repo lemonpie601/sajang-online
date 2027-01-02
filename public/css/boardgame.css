@@ -1,151 +1,592 @@
-/* 사옥 대서사시: 황금 사원증 원정대 (28칸 8x8 대형 스토리 보드게임 UI) */
-#bgOverlay { position: fixed; inset: 0; z-index: 42; background: rgba(6, 7, 11, .84); display: grid; place-items: center; padding: max(10px, var(--st, 0px)) max(10px, var(--sr, 0px)) max(10px, var(--sb, 0px)) max(10px, var(--sl, 0px)); color: #f4f4f6; }
-#bgOverlay[hidden] { display: none; }
-.bgModal { width: min(1160px, 100%); height: min(820px, 100%); display: flex; flex-direction: column; border-radius: 14px; background: #101218; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 24px 64px rgba(0, 0, 0, .75); overflow: hidden; }
-.bgHeader { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; background: #090b0f; border-bottom: 1px solid rgba(255, 255, 255, .12); }
-.bgHeader b { font: 800 15px/1.2 var(--serif); letter-spacing: .02em; color: #f6d57a; }
-.bgHeadBtns button { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #eceef2; }
-.bgHeadBtns button:hover { background: rgba(255, 255, 255, .16); }
-.bgBody { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px; }
+/* ══ 글룸헤이븐: 망각의 지하성 — 육각 타일 TRPG 전술 보드게임 스타일 ══ */
 
-/* 대기실 */
-.bgLobby, .bgEmpty { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; padding: 10px 4px; }
-.bgEmpty { text-align: center; justify-items: center; padding: 48px 16px; }
-.bgLobbyHead { display: grid; gap: 6px; padding: 16px 18px; border-radius: 12px; background: linear-gradient(135deg, rgba(245, 158, 11, .16), rgba(30, 35, 52, .85)); border: 1px solid rgba(245, 158, 11, .38); }
-.bgLobbyHead em { font-style: normal; font: 700 11px/1 var(--sans); letter-spacing: .16em; color: #fbbf24; }
-.bgLobbyHead h2 { font: 900 22px/1.25 var(--serif); margin: 0; color: #fff; }
-.bgLobbyHead p { margin: 0; font-size: 13.5px; line-height: 1.55; color: #d5d7df; }
-.bgLobbySec { display: grid; gap: 8px; }
-.bgLobbySec h3 { font-size: 13.5px; color: #b7bcc8; margin: 0; }
-.bgSub { font-size: 13px; color: #c7ccd8; }
-.bgSegRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.bgSegRow button { min-height: 40px; font-size: 12.5px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14); color: #cfd3de; }
-.bgSegRow button.on { background: rgba(245, 158, 11, .22); border-color: #f59e0b; color: #fff; }
-.bgJobGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.bgJobCard { display: grid; gap: 3px; text-align: left; justify-items: start; padding: 10px 12px; min-height: 58px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .12); color: #eceef4; }
-.bgJobCard.on { background: rgba(56, 189, 248, .16); border-color: #38bdf8; }
-.bgJobCard b { font-size: 14px; }
-.bgJobCard small { font-size: 12px; font-weight: 500; color: #b6bcc8; }
-.bgRosterHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.bgAiBtns { display: flex; gap: 6px; }
-.bgAiBtns button { min-height: 32px; padding: 0 10px; font-size: 12px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #f4f4f6; }
-.bgRoster { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 7px; }
-.bgRosterItem { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); font-size: 13px; }
-.bgRosterItem.me { border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .1); }
-.bgRosterItem span { margin-left: auto; font-size: 11.5px; color: #aeb4c2; }
-.bgDot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
-.bgLobbyFoot { display: flex; gap: 10px; flex-wrap: wrap; }
-.bgStartBtn { flex: 1 1 220px; min-height: 46px; font-size: 15px; background: linear-gradient(135deg, #f59e0b, #d97706) !important; color: #111 !important; border-color: #fbbf24 !important; font-weight: 800; }
-.bgLeaveBtn { min-height: 46px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .16); color: #d6dae4; }
-
-/* 메인 보드 플레이 레이아웃 */
-.bgPlayLayout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 12px; height: 100%; min-height: 540px; }
-.bgGrid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 4px; aspect-ratio: 1 / 1; max-height: 100%; width: 100%; margin: 0 auto; }
-
-/* 28칸 타일 */
-.bgTile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 8px 2px 3px; min-height: 0; border-radius: 7px; background: #181b24; border: 1.5px solid var(--own, rgba(255, 255, 255, .12)); color: #eef0f5; overflow: hidden; text-align: center; }
-.bgTile:hover { border-color: #fff; background: #222634; }
-.bgTile.cur { box-shadow: 0 0 0 2px #fde047, inset 0 0 12px rgba(253, 224, 71, .2); }
-.bgTile.corner { background: #1f2330; border-color: rgba(245, 158, 11, .45); }
-.bgTile.t-story { background: #20192b; border-color: rgba(167, 139, 250, .4); }
-.bgTile.t-card { background: #15222c; border-color: rgba(56, 189, 248, .38); }
-.bgTile.t-audit { background: #2a1419; border-color: rgba(244, 63, 94, .48); }
-.bgBar { position: absolute; left: 0; right: 0; top: 0; height: 5px; }
-.bgTic { font-size: clamp(13px, 1.8vw, 18px); line-height: 1; }
-.bgTnm { font-size: clamp(8.5px, .95vw, 10.5px); font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96%; }
-.bgTpr { font-size: 9px; color: #f6d57a; font-weight: 700; line-height: 1; }
-.bgTokens { position: absolute; left: 2px; right: 2px; bottom: 2px; display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; pointer-events: none; }
-.bgTok { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 900; color: #0c0c0f; border: 1.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .65); }
-.bgTok.turn { transform: scale(1.18); box-shadow: 0 0 0 2px #fde047, 0 2px 8px rgba(0, 0, 0, .8); }
-
-/* 보드 중앙 6x6 스테이지 */
-.bgCenter { grid-row: 2 / 8; grid-column: 2 / 8; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: radial-gradient(circle at 50% 0%, #1c2030, #11131b 75%); border: 1px solid rgba(255, 255, 255, .1); overflow: hidden; min-height: 0; }
-.bgStageTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.bgChapBadge { display: flex; align-items: baseline; gap: 7px; }
-.bgChapBadge em { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 99px; background: rgba(245, 158, 11, .2); color: #fbbf24; }
-.bgChapBadge strong { font: 800 14.5px/1.2 var(--serif); color: #fff; }
-.bgMetaPills { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
-.bgMetaPills span { padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, .07); color: #e2e6f0; font-variant-numeric: tabular-nums; }
-.bgMetaPills .jp { background: rgba(245, 158, 11, .16); color: #fde68a; }
-.bgMetaPills .bgTimer { background: rgba(244, 63, 94, .2); color: #fda4af; }
-
-.bgInspect { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .35); font-size: 12px; }
-.bgInspect small { color: #cbe6f8; flex: 1; }
-.bgInspect button { min-height: 24px; padding: 0 7px; background: none; border: 0; color: #fff; }
-
-.bgDiceStrip { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: #c7ccd8; }
-.bgDie { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: #111; display: grid; place-items: center; font-size: 15px; font-weight: 900; box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
-.bgDiceStrip em { font-style: normal; font-weight: 800; color: #fbbf24; }
-
-.bgRollBox, .bgActionCard, .bgStoryCard, .bgWaitCard, .bgEnding { padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .12); display: grid; gap: 8px; }
-.bgRollBox { text-align: center; justify-items: center; padding: 16px 14px; border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .08); }
-.bgTurnMsg { font-size: 13px; color: #fde68a; font-weight: 600; }
-.bgRollBtn { min-height: 46px; padding: 0 26px; font-size: 16px; font-weight: 900; border-radius: 10px; background: linear-gradient(135deg, #fbbf24, #d97706) !important; color: #111 !important; border-color: #fde68a !important; }
-.bgActionCard.hot { border-color: rgba(244, 63, 94, .55); background: rgba(244, 63, 94, .1); }
-.bgActionCard h4, .bgStoryCard h4 { margin: 0; font-size: 15px; color: #fff; }
-.bgActionCard p, .bgStoryCard p, .bgWaitCard p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #d5d9e4; }
-.bgStoryCard { border-color: rgba(167, 139, 250, .55); background: linear-gradient(160deg, rgba(88, 28, 135, .28), rgba(18, 20, 32, .92)); }
-.bgStoryCard em { font-style: normal; font-size: 11px; font-weight: 800; color: #c4b5fd; }
-.bgChoices { display: grid; gap: 6px; }
-.bgChoices button { text-align: left; justify-content: flex-start; min-height: 38px; padding: 7px 12px; font-size: 12.5px; border-radius: 8px; }
-.bgChoices button.risk { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .55); color: #fef08a; }
-.bgChoices button.safe { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .48); color: #e0f2fe; }
-.bgActBtns { display: flex; gap: 8px; flex-wrap: wrap; }
-.bgActBtns button { flex: 1 1 110px; min-height: 38px; font-size: 13px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #fff; }
-.bgActBtns button.main { background: #f59e0b !important; border-color: #fbbf24 !important; color: #111 !important; font-weight: 800; }
-.bgWaitCard b { font-size: 13.5px; color: #f6d57a; }
-
-.bgEnding { overflow: auto; border-color: rgba(245, 158, 11, .55); background: linear-gradient(160deg, rgba(245, 158, 11, .16), rgba(16, 18, 28, .96)); }
-.bgEnding em { font-style: normal; font-size: 11px; letter-spacing: .16em; color: #fbbf24; font-weight: 800; }
-.bgEnding h3 { margin: 0; font: 900 19px/1.25 var(--serif); color: #fff; }
-.bgEnding p { margin: 0; font-size: 13px; line-height: 1.55; color: #e4e6ee; }
-.bgRankList { display: grid; gap: 5px; margin: 4px 0; }
-.bgRankList li { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); font-size: 12px; }
-.bgRankList li.win { background: rgba(245, 158, 11, .18); border: 1px solid rgba(245, 158, 11, .45); }
-.bgRankList li span { color: #c4c9d6; font-size: 11.5px; }
-
-.bgLog { flex: 1 1 auto; min-height: 60px; overflow: auto; display: grid; align-content: start; gap: 4px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .07); font-size: 11.5px; line-height: 1.4; }
-.bgLog li { display: flex; gap: 6px; color: #cfd3de; }
-.bgLog em { font-style: normal; color: #94a3b8; flex: 0 0 auto; font-weight: 700; }
-
-/* 우측 현황 & 손패 사이드바 */
-.bgSide { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
-.bgSideHead { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #cbd1de; }
-.bgExitSm { min-height: 28px; padding: 0 10px; font-size: 11.5px; background: rgba(244, 63, 94, .18); border: 1px solid rgba(244, 63, 94, .4); color: #fecdd3; }
-.bgPlayers { display: grid; gap: 6px; }
-.bgPcard { padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); display: grid; gap: 4px; }
-.bgPcard.turn { border-color: #fbbf24; background: rgba(245, 158, 11, .12); }
-.bgPcard.me { box-shadow: inset 3px 0 0 #38bdf8; }
-.bgPtop { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.bgPtop small { margin-left: auto; }
-.bgPstats { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: #cbd1de; font-variant-numeric: tabular-nums; }
-.bgPstats .worth { color: #fde68a; font-weight: 700; }
-.bgPflags { font-size: 11px; color: #93c5fd; }
-
-.bgHand { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .1); }
-.bgHand h4 { margin: 0; font-size: 12.5px; color: #93c5fd; }
-.bgHandEmpty { font-size: 11.5px; color: #8c93a3; line-height: 1.45; }
-.bgHandList { display: grid; gap: 6px; }
-.bgCardBtn { display: grid; gap: 2px; text-align: left; justify-items: start; padding: 8px 10px; min-height: 0; border-radius: 8px; background: rgba(56, 189, 248, .08); border: 1px solid rgba(56, 189, 248, .28); color: #eef2ff; }
-.bgCardBtn.usable:hover { background: rgba(56, 189, 248, .22); border-color: #38bdf8; }
-.bgCardBtn:disabled { opacity: .55; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); color: #a1a7b6; }
-.bgCardBtn b { font-size: 12.5px; }
-.bgCardBtn small { font-size: 11px; font-weight: 500; color: #b9c2d4; line-height: 1.35; }
-.bgCardPick { padding: 8px; border-radius: 8px; background: rgba(245, 158, 11, .14); border: 1px solid #f59e0b; display: grid; gap: 6px; font-size: 12px; }
-.bgExactNums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.bgExactNums button { min-height: 30px; padding: 0; background: #fbbf24; color: #111; border: 0; font-weight: 900; }
-.bgCardPick .cancel { min-height: 28px; font-size: 11.5px; background: rgba(255, 255, 255, .08); color: #ddd; border: 0; }
-
-@media (max-width: 860px) {
-  .bgPlayLayout { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .bgGrid { aspect-ratio: auto; min-height: 460px; }
-  .bgSegRow { grid-template-columns: 1fr; }
-  .bgJobGrid { grid-template-columns: 1fr; }
+#bgOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(5, 7, 13, 0.88);
+  backdrop-filter: blur(8px);
 }
-@media (max-width: 560px) {
-  .bgTile { padding: 6px 1px 2px; }
-  .bgTnm { font-size: 8px; }
-  .bgTok { width: 13px; height: 13px; font-size: 8px; }
-  .bgCenter { padding: 7px 8px; gap: 6px; }
-  .bgChapBadge strong { font-size: 12.5px; }
+#bgOverlay[hidden] { display: none; }
+
+.ghModal {
+  width: min(1280px, 100%);
+  height: min(92vh, 880px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(160deg, #101420 0%, #0a0d16 100%);
+  border: 1px solid rgba(212, 175, 95, 0.28);
+  border-radius: 16px;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 232, 175, 0.12);
+  color: #eef2fb;
+  overflow: hidden;
+}
+
+.ghHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: linear-gradient(90deg, rgba(212, 175, 95, 0.14), rgba(15, 23, 42, 0.8));
+  border-bottom: 1px solid rgba(212, 175, 95, 0.2);
+  flex-shrink: 0;
+}
+.ghHeader b { font-size: 15px; letter-spacing: -0.01em; color: #f6dc9b; }
+.ghHeadBtns { display: flex; gap: 6px; }
+.ghHeadBtns button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ghHeadBtns button:hover { background: rgba(255, 255, 255, 0.14); }
+
+.ghBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+/* 공통 버튼 */
+.ghBtn {
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f1f5f9;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s, border-color 0.15s;
+}
+.ghBtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); border-color: rgba(246, 220, 155, 0.45); }
+.ghBtn:active:not(:disabled) { transform: scale(0.98); }
+.ghBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ghBtn.pri {
+  background: linear-gradient(135deg, #d4a644, #a97822);
+  border-color: #f6dc9b;
+  color: #140f05;
+}
+.ghBtn.pri:hover:not(:disabled) { filter: brightness(1.08); }
+.ghBtn.warn {
+  background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+  border-color: #f87171;
+  color: #fff;
+}
+.ghBtn.sm { padding: 5px 10px; font-size: 11.5px; }
+.ghBtn.item { border-color: rgba(96, 165, 250, 0.45); background: rgba(30, 58, 138, 0.35); }
+.ghBtn.item.spent { text-decoration: line-through; opacity: 0.35; }
+.ghWait { font-size: 12.5px; color: #94a3b8; }
+
+/* 로비 / 유휴 */
+.ghIdle {
+  max-width: 460px;
+  margin: 70px auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+}
+.ghIdle h2 { margin: 0; color: #f6dc9b; }
+.ghIdle p { margin: 0; color: #94a3b8; font-size: 13.5px; line-height: 1.5; }
+
+.ghLobby { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ghLobbyHero {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: radial-gradient(circle at top right, rgba(212, 166, 68, 0.2), rgba(17, 24, 39, 0.9) 65%);
+  border: 1px solid rgba(212, 175, 95, 0.3);
+}
+.ghLobbyHero em { font-style: normal; font-size: 10.5px; letter-spacing: 0.12em; color: #d4a644; font-weight: 700; }
+.ghLobbyHero h2 { margin: 4px 0 6px; font-size: 22px; color: #fef3c7; }
+.ghLobbyHero p { margin: 0 0 12px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+.ghRulePills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ghRulePills span {
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(212, 175, 95, 0.26);
+  color: #e2e8f0;
+}
+
+.ghLobbySec { display: flex; flex-direction: column; gap: 8px; }
+.ghLobbySec h3 { margin: 0; font-size: 13.5px; color: #f6dc9b; }
+.ghSecHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ghAiBtns { display: flex; gap: 6px; }
+.ghAiBtns button {
+  padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.06); color: #e2e8f0; font-size: 12px; cursor: pointer;
+}
+.ghAiBtns button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.ghScenGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ghScenBtn {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(17, 24, 39, 0.72);
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ghScenBtn em { font-style: normal; font-size: 10.5px; color: #d4a644; font-weight: 700; }
+.ghScenBtn b { font-size: 12.5px; }
+.ghScenBtn.on { border-color: #f6dc9b; background: rgba(212, 166, 68, 0.2); }
+
+.ghClassGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ghClassCard {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.74);
+  color: #f1f5f9;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ghClassCard.on {
+  border-color: var(--cls-c, #f6dc9b);
+  box-shadow: 0 0 0 1px var(--cls-c, #f6dc9b), inset 0 0 28px rgba(212, 166, 68, 0.14);
+}
+.ghClassTop { display: flex; align-items: center; gap: 10px; }
+.ghClassIc {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  background: rgba(255,255,255,0.08); font-size: 19px; flex-shrink: 0;
+}
+.ghClassTop b { display: block; font-size: 14px; }
+.ghClassTop small { font-size: 11.5px; color: #94a3b8; }
+.ghClassDesc { margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.4; }
+.ghClassSig { font-size: 11px; color: #d4a644; }
+
+.ghRoster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ghRosterItem {
+  padding: 9px 11px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex; align-items: center; gap: 7px; font-size: 12px;
+}
+.ghRosterItem.me { border-color: rgba(246, 220, 155, 0.45); background: rgba(212, 166, 68, 0.1); }
+.ghDot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.ghRosterItem span { margin-left: auto; font-size: 11px; color: #94a3b8; }
+.ghLobbyFoot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 6px; }
+
+/* ══ 전투 아레나 레이아웃 ══ */
+.ghArena {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ghTopHud {
+  background: rgba(15, 20, 34, 0.92);
+  border: 1px solid rgba(212, 175, 95, 0.22);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.ghHudRow1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ghScenMeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ghRoundTag {
+  padding: 2px 8px; border-radius: 6px;
+  background: rgba(212, 166, 68, 0.24); border: 1px solid rgba(246, 220, 155, 0.5);
+  color: #fef3c7; font-size: 12px; font-weight: 800;
+}
+.ghScenMeta b { font-size: 13.5px; color: #f8fafc; }
+.ghScenMeta small { font-size: 11.5px; color: #94a3b8; }
+
+.ghHudRight { display: flex; align-items: center; gap: 10px; }
+.ghElems { display: flex; gap: 5px; }
+.ghElem {
+  font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04);
+  opacity: 0.38; transition: 0.2s;
+}
+.ghElem.lv1 { opacity: 0.82; border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.16); }
+.ghElem.lv2 { opacity: 1; border-color: #fde047; background: rgba(250, 204, 21, 0.28); box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); color: #fef9c3; }
+.ghTimer {
+  min-width: 38px; text-align: center; padding: 3px 8px; border-radius: 7px;
+  background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 12px; font-weight: 800; color: #f6dc9b;
+}
+
+.ghOrderStrip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.ghOrderChip {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 8px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(17, 24, 39, 0.72);
+  font-size: 11.5px;
+}
+.ghOrderChip.mon { border-color: rgba(239, 68, 68, 0.35); background: rgba(69, 10, 10, 0.45); }
+.ghOrderChip.now { border-color: #fbbf24; box-shadow: 0 0 12px rgba(251, 191, 36, 0.35); background: rgba(212, 166, 68, 0.22); }
+.ghOrderChip.done { opacity: 0.42; }
+.ghInitNum {
+  padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.45);
+  color: #fde68a; font-size: 11px;
+}
+.ghOrderChip small { font-size: 10.5px; color: #fca5a5; }
+.ghOrderHint { font-size: 11.5px; color: #cbd5e1; }
+
+/* 메인 2열 그리드 (좌: 헥스보드+카드트레이 / 우: 사이드바) */
+.ghMainGrid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 295px;
+  gap: 10px;
+}
+.ghBoardCol {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* SVG 헥스 맵 */
+.ghMapWrap {
+  position: relative;
+  flex: 1;
+  min-height: 270px;
+  border-radius: 14px;
+  background: radial-gradient(circle at center, #141a29 0%, #090c14 100%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ghHexSvg { width: 100%; height: 100%; display: block; user-select: none; }
+.ghHex { cursor: pointer; }
+.ghHex:hover polygon { filter: brightness(1.18); }
+.ghHex.aim { cursor: crosshair; }
+.ghAimRing { animation: ghPulse 1.15s ease-in-out infinite; }
+.ghUnit { cursor: pointer; }
+.ghUnit.targetable { cursor: crosshair; }
+@keyframes ghPulse {
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.4; }
+}
+
+.ghAimBanner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid #60a5fa;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ghAimBanner.type-attack { border-color: #f87171; color: #fecaca; }
+.ghAimBanner.type-healAlly { border-color: #4ade80; color: #bbf7d0; }
+.ghAimBanner button {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.1); color: #fff; font-size: 11px; cursor: pointer;
+}
+
+.ghInspectBar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  max-width: calc(100% - 20px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.9);
+  border: 1px solid rgba(212, 175, 95, 0.35);
+  font-size: 11.5px;
+  color: #f1f5f9;
+}
+.ghInspectBar button { border: 0; background: none; color: #94a3b8; cursor: pointer; font-size: 12px; }
+
+.ghMapLegend {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  display: flex;
+  gap: 9px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(9, 12, 20, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 10.5px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+/* ══ 하단 카드 트레이 ══ */
+.ghTray, .ghTrayWait, .ghTrayEmpty {
+  background: rgba(15, 20, 34, 0.94);
+  border: 1px solid rgba(212, 175, 95, 0.24);
+  border-radius: 12px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+.ghTray.myTurn { border-color: #fbbf24; box-shadow: 0 0 22px rgba(251, 191, 36, 0.16); }
+.ghTrayWait, .ghTrayEmpty {
+  display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center;
+  min-height: 74px; text-align: center; font-size: 13px; color: #e2e8f0;
+}
+.ghTrayWait small { font-size: 11.5px; color: #94a3b8; }
+
+.ghTrayBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ghTrayInfo b { display: block; font-size: 13px; color: #fef3c7; }
+.ghTrayInfo small { font-size: 11.5px; color: #94a3b8; }
+.ghTrayBtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.ghDiscardBar {
+  margin-bottom: 7px; padding: 5px 9px; border-radius: 7px;
+  background: rgba(0, 0, 0, 0.35); font-size: 11.5px; color: #cbd5e1;
+}
+
+/* 계획 단계 손패 카드 그리드 */
+.ghHandGrid {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.ghSplitCard {
+  flex: 0 0 185px;
+  padding: 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #1a2134 0%, #111625 100%);
+  color: #f1f5f9;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.12s, border-color 0.15s;
+}
+.ghSplitCard:hover { transform: translateY(-2px); border-color: rgba(246, 220, 155, 0.55); }
+.ghSplitCard.picked { border-color: #60a5fa; background: linear-gradient(180deg, #1e2d4c 0%, #131c31 100%); }
+.ghSplitCard.lead { border-color: #fbbf24; box-shadow: 0 0 14px rgba(251, 191, 36, 0.25); }
+
+.ghCardHead { display: flex; align-items: center; gap: 6px; }
+.ghCardInit {
+  padding: 2px 6px; border-radius: 6px;
+  background: rgba(212, 166, 68, 0.25); border: 1px solid rgba(246, 220, 155, 0.45);
+  color: #fef3c7; font-size: 11.5px; font-weight: 800;
+}
+.ghCardHead b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ghPickOrder {
+  margin-left: auto; font-style: normal; font-size: 10px; font-weight: 800;
+  padding: 2px 5px; border-radius: 5px; background: #fbbf24; color: #171104;
+}
+
+.ghCardHalf {
+  padding: 6px 7px; border-radius: 7px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ghCardHalf.top { border-left: 2px solid #f87171; }
+.ghCardHalf.bot { border-left: 2px solid #60a5fa; }
+.ghHalfLbl { display: block; font-size: 9.5px; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-bottom: 2px; }
+.ghCardHalf p { margin: 0; font-size: 11.5px; line-height: 1.35; color: #e2e8f0; }
+.ghHalfTags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ghHalfTags span {
+  font-size: 9.5px; padding: 1px 5px; border-radius: 4px;
+  background: rgba(239, 68, 68, 0.22); color: #fecaca; font-weight: 700;
+}
+
+/* 턴 단계 2카드 상/하단 실행 UI */
+.ghPlayPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ghPlayCard {
+  padding: 9px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #1b2338 0%, #121727 100%);
+  border: 1px solid rgba(246, 220, 155, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ghPlayHalf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+  align-items: stretch;
+}
+.ghPlayHalf.used { opacity: 0.42; }
+.ghPlayHalf.aiming .ghHalfMain { border-color: #fbbf24; box-shadow: 0 0 12px rgba(251, 191, 36, 0.35); }
+.ghHalfMain {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+}
+.ghPlayHalf.top .ghHalfMain { border-left: 3px solid #ef4444; }
+.ghPlayHalf.bot .ghHalfMain { border-left: 3px solid #3b82f6; }
+.ghHalfMain:hover:not(:disabled) { background: rgba(51, 65, 85, 0.72); border-color: #f6dc9b; }
+.ghHalfMain:disabled { opacity: 0.35; cursor: not-allowed; }
+.ghHalfMain strong { display: block; font-size: 12px; font-weight: 700; line-height: 1.35; }
+.ghBasicBtn {
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ghBasicBtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.ghBasicBtn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* ══ 우측 사이드바 ══ */
+.ghSide {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ghStoryBox, .ghPartyBox, .ghLogBox {
+  background: rgba(15, 20, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 12px;
+  padding: 10px 11px;
+}
+.ghStoryBox { border-color: rgba(212, 175, 95, 0.3); background: linear-gradient(180deg, rgba(45, 34, 15, 0.5), rgba(15, 20, 34, 0.92)); }
+.ghStoryBox em { font-style: normal; font-size: 10.5px; color: #f6dc9b; font-weight: 800; }
+.ghStoryBox p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: #e2e8f0; }
+
+.ghPartyBox h4, .ghLogBox h4 { margin: 0 0 7px; font-size: 12px; color: #f6dc9b; }
+.ghHeroRow {
+  padding: 6px 8px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 5px;
+}
+.ghHeroRow.active { border-color: #fbbf24; background: rgba(212, 166, 68, 0.14); }
+.ghHeroRow.dead { opacity: 0.45; }
+.ghHeroHead { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+.ghHeroHead em { font-style: normal; font-size: 11px; color: #fbbf24; }
+.ghHpBar {
+  position: relative; height: 14px; border-radius: 999px;
+  background: #0b0f19; overflow: hidden; margin-bottom: 4px;
+}
+.ghHpFill { height: 100%; opacity: 0.85; transition: width 0.2s; }
+.ghHpBar span {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 10px; font-weight: 800; text-shadow: 0 1px 2px #000;
+}
+.ghHeroMeta { display: flex; justify-content: space-between; font-size: 10.5px; color: #94a3b8; }
+.ghHeroMeta b.ok { color: #4ade80; }
+.ghHeroMeta b.wait { color: #fbbf24; }
+
+.ghLogBox { flex: 1; min-height: 110px; display: flex; flex-direction: column; overflow: hidden; }
+.ghLogList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.ghLogItem { display: flex; gap: 6px; font-size: 11.5px; line-height: 1.38; color: #cbd5e1; }
+.ghLogItem em { font-style: normal; color: #d4a644; font-weight: 700; flex-shrink: 0; }
+
+/* ══ 야영지 (Camp) ══ */
+.ghCamp { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ghCampHead {
+  padding: 16px 20px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(30, 58, 42, 0.55), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+.ghCampHead em { font-style: normal; font-size: 11px; color: #4ade80; font-weight: 800; }
+.ghCampHead h2 { margin: 4px 0 6px; color: #f0fdf4; font-size: 20px; }
+.ghCampHead p { margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+
+.ghRoadCard {
+  padding: 16px 18px; border-radius: 14px;
+  background: rgba(30, 24, 15, 0.65);
+  border: 1px solid rgba(246, 220, 155, 0.35);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.ghRoadCard em { font-style: normal; font-size: 11px; color: #fbbf24; font-weight: 800; }
+.ghRoadCard h3 { margin: 0; font-size: 16px; color: #fef3c7; }
+.ghRoadCard p { margin: 0; font-size: 13px; color: #e2e8f0; line-height: 1.5; }
+.ghRoadChoices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ghRoadDone { padding: 9px 12px; border-radius: 9px; background: rgba(74, 222, 128, 0.14); border: 1px solid rgba(74, 222, 128, 0.35); color: #bbf7d0; font-size: 13px; font-weight: 700; }
+
+.ghShopSec { display: flex; flex-direction: column; gap: 10px; }
+.ghShopSec h3 { margin: 0; font-size: 14px; color: #f6dc9b; }
+.ghGoldPill { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: rgba(212, 166, 68, 0.2); border: 1px solid rgba(246, 220, 155, 0.45); color: #fef3c7; }
+.ghShopGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ghShopItem {
+  padding: 12px; border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.ghShopItem.owned { border-color: rgba(74, 222, 128, 0.45); background: rgba(20, 45, 32, 0.4); }
+.ghShopTop { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.ghShopTop span { font-weight: 800; color: #fbbf24; font-size: 12px; }
+.ghShopItem p { margin: 0; font-size: 11.5px; color: #94a3b8; flex: 1; }
+.ghCampFoot { display: flex; justify-content: flex-end; }
+
+/* ══ 엔딩 ══ */
+.ghEnd { height: 100%; display: grid; place-items: center; }
+.ghEndCard {
+  max-width: 560px; width: 100%; padding: 24px; border-radius: 16px;
+  background: rgba(15, 20, 34, 0.96);
+  border: 1px solid rgba(246, 220, 155, 0.4);
+  text-align: center;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.ghEndCard.lose { border-color: rgba(248, 113, 113, 0.45); }
+.ghEndCard em { font-style: normal; font-size: 11px; letter-spacing: 0.14em; color: #f6dc9b; font-weight: 800; }
+.ghEndCard h2 { margin: 0; font-size: 22px; }
+.ghEndCard p { margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+.ghEndStats { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.ghEndHero {
+  display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05); font-size: 12.5px;
+}
+.ghEndBtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+
+/* 반응형 (모바일/태블릿) */
+@media (max-width: 920px) {
+  .ghModal { height: 96vh; border-radius: 12px; }
+  .ghScenGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ghClassGrid, .ghRoster, .ghShopGrid, .ghPlayPair { grid-template-columns: 1fr; }
+  .ghMainGrid { grid-template-columns: 1fr; }
+  .ghMapWrap { min-height: 290px; }
+  .ghSide { max-height: 240px; }
 }
