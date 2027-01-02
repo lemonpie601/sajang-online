@@ -221,11 +221,16 @@ const clearAt = (x, z) => { const q = { x, y: 0, z }; space.push(q, R); return M
 // 고른 의자에 누가 있으면 조용히 바로 옆 빈 의자에 앉는다. 누구의 자리도 아니다
 function sit(s) {
   if (me.seat) return; if (IA.taken(s.n)) { let best = null, bd = 3.2; fl.seats.forEach((q, n) => { const d = Math.hypot(q.x - s.x, q.z - s.z); if (n !== s.n && d < bd && Math.abs(q.y - s.y) < 0.4 && !IA.taken(n) && space.ray(me.pos.x, 1.2, me.pos.z, q.x, 1.2, q.z, 0, 1.6) >= 0.99) { bd = d; best = { ...q, n }; } }); if (!best) return; s = best; }
-  me.vel.set(0, 0, 0); me.seat = { ...s, back: [me.pos.x, me.pos.z] }; seatAt(me.pos, s); me.heading = s.h; yaw = wrap(s.h + Math.PI + (view === 3 ? 0.6 : 0)); if (view === 2) roomyYaw(); setPose('sit', true); audio.play(s.y > 0.455 ? 'chair' : 'sofa', { x: s.x, z: s.z }); fired('sit');
+  me.vel.set(0, 0, 0); me.seat = { ...s, back: [me.pos.x, me.pos.z] }; seatAt(me.pos, s, me.disguise ? 1 : (me.actor?.morphScale ?? 1)); me.heading = s.h; yaw = wrap(s.h + Math.PI + (view === 3 ? 0.6 : 0)); if (view === 2) roomyYaw(); setPose('sit', true); audio.play(s.y > 0.455 ? 'chair' : 'sofa', { x: s.x, z: s.z }); fired('sit');
 }
 // 얼굴을 마주 보는 카메라(고를 수는 없다): 얼굴 앞이 막혀 있으면 덜 막힌 옆쪽으로 카메라를 돌린다
 function roomyYaw() { let best = 0, bd = -1; for (const o of [0, 0.5, -0.5, 0.9, -0.9, 1.3, -1.3]) { const a = me.heading + Math.PI + o, t = space.ray(me.pos.x, me.pos.y + 1.2, me.pos.z, me.pos.x - Math.sin(a) * 2.6, me.pos.y + 1.45, me.pos.z - Math.cos(a) * 2.6, 0.14); if (t > bd + 0.12) { bd = t; best = o; } if (t > 0.92) break; } yaw = wrap(me.heading + Math.PI + best); }
-const seatAt = (p, s) => p.set(s.x + Math.sin(s.h) * 0.14, s.y - SEAT_DROP, s.z + Math.cos(s.h) * 0.14);
+const seatAt = (p, s, sc = 1) => {
+  const onTop = sc <= 0.65;
+  const drop = onTop ? 0 : Math.min(s.y, SEAT_DROP * Math.min(1.15, sc));
+  const fwd = onTop ? 0.02 : 0.14;
+  p.set(s.x + Math.sin(s.h) * fwd, s.y - drop, s.z + Math.cos(s.h) * fwd);
+};
 
 /* ---------- 할 일 ---------- */
 // 화이트보드: 판 앞으로 다가서고(stepUp), 그만두면 카메라를 돌려준다(away)
@@ -359,7 +364,7 @@ G.leave = () => { audio.play('badge_ok'); showCard(me.prof, `${daily.today().out
 
 function updateMe(dt) {
   let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + stick.x, iy = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + stick.y; if (view === 2) ix = -ix; /* 카메라가 마주 보므로 화면의 오른쪽은 캐릭터의 왼쪽이다 */ if (busy() || fading) ix = iy = 0; const len = Math.hypot(ix, iy); if (len > 1) { ix /= len; iy /= len; }
-  if (me.seat) { if (len > 0.3) stand(); else { me.move = 0; return; } } const B = G.play.body; if (B?.held) { me.vel.set(0, 0, 0); me.move = 0; return; }
+  if (me.seat) { if (len > 0.3) stand(); else { seatAt(me.pos, me.seat, me.disguise ? 1 : (me.actor?.morphScale ?? 1)); me.move = 0; return; } } const B = G.play.body; if (B?.held) { me.vel.set(0, 0, 0); me.move = 0; return; }
   if (boards.on && len > 0.3) boards.stop(); // 걸으면 그리기를 그만둔다
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run, sp = (run ? 4.7 : 2.35) * (B?.k || 1) * Math.min(1, len || 0), fx = -Math.sin(yaw), fz = -Math.cos(yaw), tx = (fx * iy - fz * ix) * sp, tz = (fz * iy + fx * ix) * sp, k = me.air ? 3 : 14; me.vel.x = damp(me.vel.x, tx, k, dt); me.vel.z = damp(me.vel.z, tz, k, dt);
   if (len > 0.05 && me.pose) setPose(null);
@@ -387,9 +392,10 @@ function lightAt(x, z) {
 /* ---------- 카메라 ---------- */
 const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3, sway = 0, camScale = 1; const snapCam = () => { camSnap = true; };
 function updateCam(dt) {
-  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0;
+  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp;
   const wantScale = me.disguise ? 1 : (me.actor?.morphScale ?? 1);
   camScale = camSnap ? wantScale : damp(camScale, wantScale, 10, dt);
+  const sitY = me.seat ? (camScale <= 0.65 ? 0 : -0.12) : 0;
   const bob = settings.shake ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) * Math.min(1.2, camScale) * (sway = damp(sway, me.move && me.move < 3 ? 1 : 0, 9, dt)) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
   const car = view === 3 ? inCab() : null, fov = baseFov() + (car ? 11 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = camSnap ? fov : Math.abs(camera.fov - fov) < 0.4 ? fov : damp(camera.fov, fov, 7, dt); camera.updateProjectionMatrix(); }
   // 엘리베이터 안은 좁아서, 보는 쪽 반대편 천장 구석에서 다 같이 내려다본다
@@ -432,10 +438,10 @@ function updatePeople(dt, cam) {
   for (const e of people.values()) if (e.actor && (e.f !== me.f || hidden.has(e.id))) { e.actor.dispose(); e.actor = null; IA.leave(e); e.avatar = null; }
   for (let i = 0; i < near.length; i++) {
     const e = near[i], age = (now - e.at) / 1000, moving = (e.move === 1 || e.move === 2) && age < 2.4; if (moving && age < 1.3) { const v = SPEED[e.move] * dt, x = e.to.x + Math.sin(e.hTo) * v, z = e.to.z + Math.cos(e.hTo) * v; if ((e.go += v) < 6 && space.ray(e.to.x, 0.9, e.to.z, x + Math.sin(e.hTo) * 0.2, 0.9, z + Math.cos(e.hTo) * 0.2, 0, 0.5) >= 1) { e.to.x = x; e.to.z = z; const b = space.base(x, z); if (b) e.to.y = b; } }
-    if (e.s != null && fl.seats[e.s]) { const s = fl.seats[e.s]; seatAt(e.to, s); e.hTo = s.h; }
+    if (e.s != null && fl.seats[e.s]) { const s = fl.seats[e.s]; seatAt(e.to, s, e.disguise ? 1 : (e.actor?.morphScale ?? 1)); e.hTo = s.h; }
     if (e.snap || e.pos.distanceTo(e.to) > 4) { e.pos.copy(e.to); e.snap = false; } const k = 1 - Math.exp(-(e.move === 2 ? 10 : 8) * dt); e.pos.x += (e.to.x - e.pos.x) * k; e.pos.z += (e.to.z - e.pos.z) * k; e.pos.y += (e.to.y - e.pos.y) * (1 - Math.exp(-14 * dt)); e.heading = wrap(e.heading + wrap(e.hTo - e.heading) * (1 - Math.exp(-10 * dt)));
     if (i >= max + (e.actor?.root.visible ? 3 : 0)) { e.actor?.show(false); continue; } if (!e.actor) { if (made >= 3) continue; made++; e.actor = new Actor(scene, e.prof, { k: near.length > 30 ? 0.34 : 0.5, lazy: true }); e.avatar = e.actor.avatar; e.actor.setPose(e.pose); IA.setHand(e, e.i, e.u); if (e.mf) G.custom?.syncRemote?.(e); }
-    const a = e.actor; a.show(!e.disguise); a.pos.copy(e.pos); a.heading = e.heading; a.move = e.move && age > 2.4 ? 0 : e.move; a.setPose(e.gest?.k || e.pose); const lodN = coarse ? 10 : 24; if (i > lodN && (tick + i) % 2) { a.pos.copy(e.pos); a.place(e.pos.x, e.pos.y, e.pos.z, cam.x, cam.z, e.pos.y); continue; } a.update(i > lodN ? dt * 2 : dt, cam, e.s != null ? e.pos.y + SEAT_DROP - 0.43 : Math.min(e.pos.y, space.ground(e.pos.x, e.pos.z, e.pos.y + 0.1)), lightAt(e.pos.x, e.pos.z)); if (moving && i < 6) { e.st = (e.st || 0) + dt * (a.move === 2 ? 4.2 : 3); if (e.st > 1) { e.st = 0; audio.play('step_carpet', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } }
+    const a = e.actor; a.show(!e.disguise); a.pos.copy(e.pos); a.heading = e.heading; a.move = e.move && age > 2.4 ? 0 : e.move; a.setPose(e.gest?.k || e.pose); const lodN = coarse ? 10 : 24; if (i > lodN && (tick + i) % 2) { a.pos.copy(e.pos); a.place(e.pos.x, e.pos.y, e.pos.z, cam.x, cam.z, e.pos.y); continue; } const eSc = e.disguise ? 1 : (a.morphScale ?? 1); a.update(i > lodN ? dt * 2 : dt, cam, e.s != null ? (eSc <= 0.65 && fl.seats[e.s] ? fl.seats[e.s].y : e.pos.y + SEAT_DROP - 0.43) : Math.min(e.pos.y, space.ground(e.pos.x, e.pos.z, e.pos.y + 0.1)), lightAt(e.pos.x, e.pos.z)); if (moving && i < 6) { e.st = (e.st || 0) + dt * (a.move === 2 ? 4.2 : 3); if (e.st > 1) { e.st = 0; audio.play('step_carpet', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } }
   }
 }
 let crowd = 0, made = 0;
@@ -459,7 +465,7 @@ let sub = false; function step(dt) {
     updateMe(dt); lifts.update(dt, me.pos); updateDoors(dt); const r = fl.roomAt(me.pos.x, me.pos.z) , q = inCab(); if (r !== room) { room = r; const nm = r ? r.name : '정문 앞'; hud.setFloor(me.f, fl.F.title, nm); if (r && !r.stair && !/hall|roof/.test(r.id)) daily.addTo('rooms', `${me.f} ${nm}`); if (r) fired('room:' + r.id); if (r?.stair) prewarmNext(); } const amb = q ? 'cabin' : room ? (room.stair ? 'hall' : room.amb) : 'outdoor'; if (amb !== audio.amb) { audio.amb = amb; audio.setRoom(amb, { night, horror: !!horror?.active }); music(); }
     if (tick % (coarse ? 9 : 6) === 0) { choices = busy() || chat || boards.on || G.lens ? [] : findActs(); hud.setActions(choices.map(({ id, label }) => ({ id, label }))); if (chat && Math.hypot(chat.n.x - me.pos.x, chat.n.z - me.pos.z) > 3.6) endChat(); const w = lifts.called; if (w && w.f === me.f && !w.told && performance.now() - w.at > 15_000) { w.told = true; if (lifts.coming() && !q) hud.toast('엘리베이터가 붐벼요. 바로 옆 계단이 더 빠를 수 있어요.', 4500); } } send(now);
   }
-  if (me.actor) { LF.uNear.value.w = 0; boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); if (!boards.on && !G.lens) horror?.applyCamera(camera); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? 0 : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis && !me.disguise); } else orbit(dt);
+  if (me.actor) { LF.uNear.value.w = 0; boards.on ? boards.cam(dt) : G.lens ? G.lens.cam(dt) : updateCam(dt); if (!boards.on && !G.lens) horror?.applyCamera(camera); const a = me.actor; a.pos.copy(me.pos); a.heading = me.heading; a.move = me.move; a.vy = me.vy; a.setPose(me.gest?.k || me.pose); const vis = a.root.visible; const meSc = me.disguise ? 1 : (a.morphScale ?? 1); a.update(dt, camera.position, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? (meSc <= 0.65 ? me.seat.y : 0) : me.pos.y, lightAt(me.pos.x, me.pos.z)); a.show(vis && !me.disguise); } else orbit(dt);
   for (const e of people.values()) if (e.lc != null) e.f = lifts.floorOf(e); updatePeople(dt, camera.position); npcs.update(dt, now, camera.position, lightAt, !!horror?.active); IA.update(dt, G.lens ? 2 : view); moving.update(dt); boards.update(dt); G.play.update(dt); G.read.update(dt, G.lens ? 2 : view); G.phProp.update(dt, G.lens ? 2 : view); G.music.update(dt); G.look.update(dt); if (!sub) { G.tv.update(); updateTags(dt); if (!paused) placeChoices(); } dimmer(dt); horror?.update(dt); moodMarks(dt); marks.update(dt, camera); party.update(dt, now, !!me.prof && !paused); audio.setListener(camera.position.x, camera.position.z, yaw + (view === 2 ? Math.PI : 0)); if (tick % 600 === 0) sweepTextures(); if (!sub && !(tick % 60 && behind())) { gfx.before(dt); draw(); }
 }
 // 책이나 서랍을 들여다보는 동안 뒤의 3D 는 멈춘 그림으로 둔다. 그래야 책장이 부드럽게 넘어간다
