@@ -97,6 +97,10 @@
 .pgPlayer em { font-style: normal; font-size: 10.5px; color: #ff8080; }
 .pgPlayer em.vt { color: #f6c959; font-weight: 700; }
 .pgPlayer small { font-size: 10.5px; color: var(--dim); }
+.pgFieldBar { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 9px; background: rgba(56,189,248,.09); border: 1px solid rgba(56,189,248,.28); }
+.pgFieldHint { font-size: 11.5px; line-height: 1.45; color: #d8ecf8; }
+.pgMoveBtn { min-height: 34px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); color: #f4f4f6; cursor: pointer; }
+.pgMoveBtn:hover { background: rgba(255,255,255,.16); }
 
 /* 마피아 밤 페이즈 3D 소등 연출 */
 body.pgNight::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(circle at 50% 45%, rgba(8,12,24,.36), rgba(3,5,12,.82)); transition: opacity .6s ease; }
