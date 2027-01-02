@@ -186,6 +186,11 @@ export function createRace(c) {
   let driftDir = 0; // -1 | 0 | 1
   let driftCharge = 0; // 0..1
   let driftHeld = false;
+  let gasHeld = false;
+  let brakeHeld = false;
+  let wheelSteer = 0; // 터치/마우스 핸들 조작값 (-1..+1)
+  let wheelVisAngle = 0; // 화면에 보이는 핸들 회전 각도 (deg)
+  let wheelPtr = null; // { id, sx, cx, cy }
   let boostT = 0;
   let padCd = 0;
   let sparkT = 0;
@@ -220,19 +225,78 @@ export function createRace(c) {
   const hudSpd = h('b', { className: 'rcSpd', textContent: '0 km/h' });
   const hudGaugeFill = h('i');
   const hudGauge = h('div', { className: 'rcGauge' }, hudGaugeFill);
+
+  // 인터랙티브 레이싱 핸들 SVG (모바일 직접 터치 조향 + PC 키 입력 연동 실시간 회전)
+  const wheelSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  wheelSvg.setAttribute('viewBox', '0 0 120 120');
+  wheelSvg.setAttribute('class', 'rcWheelSvg');
+  wheelSvg.innerHTML = [
+    '<circle cx="60" cy="60" r="49" fill="none" stroke="#181b22" stroke-width="15"/>',
+    '<circle cx="60" cy="60" r="49" fill="none" stroke="#303644" stroke-width="11"/>',
+    '<path class="rcWheelGrip" d="M46 12.8 A49 49 0 0 1 74 12.8" fill="none" stroke="#38bdf8" stroke-width="11.5" stroke-linecap="round"/>',
+    '<path d="M18 58 L44 58 M76 58 L102 58 M60 76 L60 104" stroke="#64748b" stroke-width="9" stroke-linecap="round"/>',
+    '<path d="M18 58 L44 58 M76 58 L102 58 M60 76 L60 104" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round"/>',
+    '<circle cx="60" cy="60" r="18" fill="#14171f" stroke="#475569" stroke-width="3"/>',
+    '<text x="60" y="64" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="900" font-family="ui-monospace,monospace">SC</text>',
+  ].join('');
+  const wheelGripEl = wheelSvg.querySelector('.rcWheelGrip');
+  const wheelBox = h('div', { className: 'rcWheel', role: 'slider', 'aria-label': '레이싱 핸들', 'aria-valuemin': '-100', 'aria-valuemax': '100', 'aria-valuenow': '0' }, wheelSvg);
+
+  const gasBtn = h('button', { type: 'button', className: 'rcBtn pedal gas' }, '▲ 가속');
+  const brakeBtn = h('button', { type: 'button', className: 'rcBtn pedal brake' }, '▼ 후진');
   const driftBtn = h('button', { type: 'button', className: 'rcBtn drift' }, '🔥 드리프트', h('kbd', { textContent: 'Shift' }));
   const quitBtn = h('button', { type: 'button', className: 'rcBtn quit', onclick: () => { click(); quitRace(); } }, '종료');
   const hudBot = h('div', { id: 'rcBot', hidden: true },
+    wheelBox,
     h('div', { className: 'rcMeter' }, hudSpd, hudGauge),
-    driftBtn,
-    quitBtn,
+    h('div', { className: 'rcPedals' },
+      driftBtn,
+      brakeBtn,
+      gasBtn,
+      quitBtn,
+    ),
   );
 
-  driftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); driftHeld = true; driftBtn.classList.add('on'); });
-  const endDriftBtn = () => { driftHeld = false; driftBtn.classList.remove('on'); };
-  driftBtn.addEventListener('pointerup', endDriftBtn);
-  driftBtn.addEventListener('pointercancel', endDriftBtn);
-  driftBtn.addEventListener('pointerleave', endDriftBtn);
+  // 핸들 터치/드래그 조향 (좌우 드래그 + 원형 회전 모두 자연스럽게 반응)
+  wheelBox.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = wheelBox.getBoundingClientRect();
+    wheelPtr = { id: e.pointerId, sx: e.clientX, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+    wheelBox.classList.add('grab');
+    try { wheelBox.setPointerCapture(e.pointerId); } catch {}
+    const dx = e.clientX - wheelPtr.cx;
+    if (Math.abs(dx) > 10) wheelSteer = Math.max(-1, Math.min(1, dx / (r.width * 0.45)));
+  });
+  wheelBox.addEventListener('pointermove', (e) => {
+    if (!wheelPtr || e.pointerId !== wheelPtr.id) return;
+    e.preventDefault();
+    const r = wheelBox.getBoundingClientRect();
+    const dxCenter = e.clientX - wheelPtr.cx;
+    const dxDrag = e.clientX - wheelPtr.sx;
+    // 중심 기준 위치와 드래그 이동량을 자연스럽게 혼합해 한 손가락으로도 정밀 조향
+    const raw = (dxDrag * 0.65 + dxCenter * 0.35) / Math.max(36, r.width * 0.42);
+    wheelSteer = Math.max(-1, Math.min(1, raw));
+  });
+  const endWheel = (e) => {
+    if (!wheelPtr || (e && e.pointerId !== wheelPtr.id)) return;
+    wheelPtr = null;
+    wheelSteer = 0;
+    wheelBox.classList.remove('grab');
+  };
+  wheelBox.addEventListener('pointerup', endWheel);
+  wheelBox.addEventListener('pointercancel', endWheel);
+
+  const bindHold = (el, set) => {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); set(true); el.classList.add('on'); });
+    const off = () => { set(false); el.classList.remove('on'); };
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  };
+  bindHold(driftBtn, (v) => { driftHeld = v; });
+  bindHold(gasBtn, (v) => { gasHeld = v; });
+  bindHold(brakeBtn, (v) => { brakeHeld = v; });
 
   function mountHud() {
     const root = document.getElementById('hud') || document.body;
@@ -243,7 +307,19 @@ export function createRace(c) {
     mountHud();
     hudTop.hidden = !on;
     hudBot.hidden = !on;
-    if (!on) hudCount.hidden = true;
+    document.body.classList.toggle('racing', !!on);
+    if (on && wheelGripEl) wheelGripEl.setAttribute('stroke', myColor);
+    if (!on) {
+      hudCount.hidden = true;
+      wheelPtr = null;
+      wheelSteer = 0;
+      wheelVisAngle = 0;
+      driftHeld = gasHeld = brakeHeld = false;
+      wheelBox.classList.remove('grab');
+      driftBtn.classList.remove('on');
+      gasBtn.classList.remove('on');
+      brakeBtn.classList.remove('on');
+    }
   }
 
   /* ── 1F 서킷 3D 게이트 & 부스터 패드 배치 ── */
@@ -428,13 +504,27 @@ export function createRace(c) {
 
   /* ── 핵심 의자 카트 아케이드 물리 (game.js updateMe 훅) ── */
   function drive(dt, ix, iy, keys, stick, space) {
+    const pedalThrottle = (gasHeld ? 1 : 0) - (brakeHeld ? 1 : 0);
+    const rawThrottle = pedalThrottle !== 0 ? pedalThrottle : iy;
+    const rawSteer = wheelPtr ? wheelSteer : ix;
+
+    // 핸들 시각 회전 (PC 키 입력·모바일 터치 핸들 모두 실시간 연동 + 부스터 미세 진동)
+    const targetDeg = Math.max(-1, Math.min(1, rawSteer)) * 96 + (driftDir ? driftDir * 14 : 0);
+    wheelVisAngle += (targetDeg - wheelVisAngle) * (1 - Math.exp(-16 * dt));
+    const vib = boostT > 0 ? Math.sin(performance.now() * 0.065) * 3.2 : 0;
+    wheelSvg.style.transform = `rotate(${(wheelVisAngle + vib).toFixed(1)}deg)`;
+    if (wheelGripEl) {
+      const col = boostT > 0 ? '#ff5722' : driftCharge >= 0.88 ? '#facc15' : driftDir ? '#38e8ff' : myColor;
+      if (wheelGripEl.dataset.c !== col) { wheelGripEl.dataset.c = col; wheelGripEl.setAttribute('stroke', col); }
+    }
+
     if (phase === 'count') {
       me.vel.set(0, 0, 0);
       me.move = 0;
       me.actor?.setPose('sit');
       // 카운트다운 중 가속 누르면 의자 떨림 연출!
       if (myRig) {
-        const rev = iy > 0.2 ? Math.sin(performance.now() * 0.05) * 0.03 : 0;
+        const rev = rawThrottle > 0.2 ? Math.sin(performance.now() * 0.05) * 0.03 : 0;
         myRig.root.position.set(me.pos.x, me.pos.y, me.pos.z);
         myRig.root.rotation.y = heading;
         myRig.body.rotation.z = rev;
@@ -445,8 +535,8 @@ export function createRace(c) {
     if (phase !== 'go') return;
 
     const wantDrift = driftHeld || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space') || stick.run;
-    const throttle = Math.abs(iy) > 0.05 ? iy : 0;
-    const steer = Math.abs(ix) > 0.05 ? ix : 0;
+    const throttle = Math.abs(rawThrottle) > 0.05 ? rawThrottle : 0;
+    const steer = Math.abs(rawSteer) > 0.05 ? rawSteer : 0;
 
     if (boostT > 0) boostT = Math.max(0, boostT - dt);
     if (padCd > 0) padCd = Math.max(0, padCd - dt);

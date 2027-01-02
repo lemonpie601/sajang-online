@@ -103,20 +103,41 @@
 #rcCount[hidden]{display:none}
 @keyframes rcPop{from{transform:scale(1.55);opacity:0}to{transform:scale(1);opacity:1}}
 
-#rcBot{position:fixed;left:50%;bottom:calc(68px + var(--sb,0px));transform:translateX(-50%);z-index:19;display:flex;align-items:center;gap:8px;pointer-events:none}
+#rcBot{position:fixed;left:50%;bottom:calc(68px + var(--sb,0px));transform:translateX(-50%);z-index:19;display:flex;align-items:center;gap:10px;pointer-events:none}
 #rcBot[hidden]{display:none}
+#rcBot .rcWheel{pointer-events:auto;width:82px;height:82px;border-radius:50%;background:radial-gradient(circle,rgba(15,23,42,.82) 52%,rgba(15,23,42,.38) 100%);border:1.5px solid rgba(255,255,255,.22);box-shadow:0 8px 24px rgba(0,0,0,.58);display:grid;place-items:center;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;flex:0 0 auto;transition:border-color .15s,box-shadow .15s}
+#rcBot .rcWheel.grab{cursor:grabbing;border-color:#38e8ff;box-shadow:0 0 22px rgba(56,232,255,.55)}
+#rcBot .rcWheelSvg{width:92%;height:92%;display:block;will-change:transform}
 #rcBot .rcMeter{display:grid;gap:4px;padding:7px 12px;border-radius:12px;background:rgba(12,14,22,.88);border:1px solid rgba(255,255,255,.18);min-width:118px;backdrop-filter:blur(8px)}
 #rcBot .rcSpd{font:900 15px/1 ui-monospace,monospace;color:#f8fafc;text-align:center;font-variant-numeric:tabular-nums}
 #rcBot .rcGauge{height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
 #rcBot .rcGauge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#22d3ee);transition:width .06s linear}
 #rcBot .rcGauge.super i{background:linear-gradient(90deg,#f59e0b,#facc15)}
 #rcBot .rcGauge.boost i{background:linear-gradient(90deg,#ef4444,#facc15)}
+#rcBot .rcPedals{display:flex;align-items:center;gap:8px;pointer-events:none}
 #rcBot .rcBtn{pointer-events:auto;height:42px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(14,16,24,.9);color:#f8fafc;font:800 13px/1 var(--sans);display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5);user-select:none;touch-action:none}
 #rcBot .rcBtn kbd{font:700 11px/1 ui-monospace,monospace;padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.14)}
 .touch #rcBot .rcBtn kbd{display:none}
+#rcBot .rcBtn.pedal{display:none}
 #rcBot .rcBtn.drift{border-color:rgba(250,204,21,.65);color:#fde047}
 #rcBot .rcBtn.drift.on{background:rgba(234,179,8,.34);border-color:#facc15;color:#fff;box-shadow:0 0 18px rgba(250,204,21,.55)}
+#rcBot .rcBtn.gas{border-color:rgba(56,232,255,.72);background:linear-gradient(135deg,rgba(2,132,199,.88),rgba(14,116,144,.92));color:#fff}
+#rcBot .rcBtn.gas.on{filter:brightness(1.22);box-shadow:0 0 20px rgba(56,232,255,.65)}
+#rcBot .rcBtn.brake{border-color:rgba(248,113,113,.6);color:#fecaca}
+#rcBot .rcBtn.brake.on{background:rgba(220,38,38,.42);color:#fff}
 #rcBot .rcBtn.quit{border-color:rgba(248,113,113,.5);color:#fca5a5}
+
+/* 모바일(터치) 레이싱 전용 콕핏: 기존 이동 조이스틱 숨기고 왼쪽 대형 핸들 + 오른쪽 가속/후진/드리프트 페달 */
+body.racing #hud.touch :is(#hMove,#hStick,.hThumbs,#hActs){display:none!important}
+body.racing #hud.touch #rcBot{left:14px;right:14px;bottom:calc(16px + var(--sb,0px));transform:none;justify-content:space-between;align-items:flex-end}
+body.racing #hud.touch #rcBot .rcWheel{width:132px;height:132px;border-width:2px}
+body.racing #hud.touch #rcBot .rcMeter{position:fixed;left:50%;bottom:calc(18px + var(--sb,0px));transform:translateX(-50%);min-width:104px;padding:6px 10px}
+body.racing #hud.touch #rcBot .rcPedals{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:154px}
+body.racing #hud.touch #rcBot .rcBtn.pedal{display:inline-flex;justify-content:center}
+body.racing #hud.touch #rcBot .rcBtn.gas{grid-column:2;grid-row:1 / span 2;height:100%;min-height:92px;border-radius:18px;font-size:15px}
+body.racing #hud.touch #rcBot .rcBtn.drift{grid-column:1;grid-row:1;justify-content:center;height:44px;border-radius:14px;padding:0 8px;font-size:12px}
+body.racing #hud.touch #rcBot .rcBtn.brake{grid-column:1;grid-row:2;justify-content:center;height:44px;border-radius:14px;padding:0 8px;font-size:12px}
+body.racing #hud.touch #rcBot .rcBtn.quit{position:fixed;top:calc(104px + var(--st,0px));right:12px;height:34px;padding:0 12px;font-size:12px}
 
 .rcPane .rcLead{margin:0;font-size:13px;line-height:1.5;color:var(--soft)}
 .rcPane .rcPickRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:var(--r);background:rgba(255,255,255,.04);border:1px solid var(--rim)}
