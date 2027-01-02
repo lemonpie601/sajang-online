@@ -1531,6 +1531,7 @@ export function createEscape(c) {
 
   net.on('esc', handleServer);
 
+  let lastStunSec = -1, lastBreathPct = -1, lastBreathTired = false, lastBreathOn = false;
   return {
     items: [{
       id: 'escape',
@@ -1588,10 +1589,14 @@ export function createEscape(c) {
       if (!active || !me.prof || !c.fl()) return;
       if (floor !== me.f) { stand(); updateStatus(); }
 
-      // 섬광 쿨타임 & 숨참기 게이지 갱신
+      // 섬광 쿨타임 & 숨참기 게이지 갱신 (변경 시에만 DOM 갱신)
       if (stunCd > 0) stunCd = Math.max(0, stunCd - dt);
-      stunBtn.classList.toggle('cd', stunCd > 0);
-      stunLbl.textContent = stunCd > 0 ? `⚡ ${Math.ceil(stunCd)}s` : '⚡ 섬광';
+      const stunSec = stunCd > 0 ? Math.ceil(stunCd) : 0;
+      if (stunSec !== lastStunSec) {
+        lastStunSec = stunSec;
+        stunBtn.classList.toggle('cd', stunSec > 0);
+        stunLbl.textContent = stunSec > 0 ? `⚡ ${stunSec}s` : '⚡ 섬광';
+      }
 
       if (holdingBreath && !breathExhausted) {
         breath = Math.max(0, breath - dt * 15); // ~6.6초 유지
@@ -1605,9 +1610,10 @@ export function createEscape(c) {
         breath = Math.min(100, breath + dt * 20);
         if (breathExhausted && breath >= 35) breathExhausted = false;
       }
-      breathFill.style.width = `${breath.toFixed(0)}%`;
-      breathBtn.classList.toggle('tired', breathExhausted);
-      document.documentElement.classList.toggle('hrBreath', holdingBreath);
+      const bPct = Math.round(breath);
+      if (bPct !== lastBreathPct) { lastBreathPct = bPct; breathFill.style.width = `${bPct}%`; }
+      if (breathExhausted !== lastBreathTired) { lastBreathTired = breathExhausted; breathBtn.classList.toggle('tired', breathExhausted); }
+      if (holdingBreath !== lastBreathOn) { lastBreathOn = holdingBreath; document.documentElement.classList.toggle('hrBreath', holdingBreath); }
 
       // ACT 4 사이렌 카운트다운 & 주기 알람
       if (act === 4 && escapeEndsAt > 0) {

@@ -8,6 +8,7 @@ import { MODE, allMaterials } from './world/materials.js';
 import { face as boardFace } from './boardcore.js';
 
 const hash2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+const isMobile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /* ── 1. 실사 에셋 지연 로드 & 캐시 (공포 모드 켜질 때만 로드) ── */
 const loader = new THREE.TextureLoader();
@@ -35,7 +36,7 @@ function getDecalTex(key) {
   if (decalTexCache.has(key)) return decalTexCache.get(key);
   const t = loader.load(DECAL_FILES[key]);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = MODE.lite ? 2 : 6;
+  t.anisotropy = MODE.lite || isMobile ? 1 : 2;
   decalTexCache.set(key, t);
   return t;
 }
@@ -47,13 +48,17 @@ function getSurfaceTex(key) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = MODE.lite ? 2 : 6;
+  t.anisotropy = MODE.lite || isMobile ? 1 : 2;
   surfaceTexCache.set(key, t);
   return t;
 }
 
 export function preloadDecayAssets() {
-  for (const k of Object.keys(DECAL_FILES)) getDecalTex(k);
+  const skipHeavy = MODE.lite || isMobile;
+  for (const k of Object.keys(DECAL_FILES)) {
+    if (skipHeavy && (k === 'wallDecay' || k === 'floorGrime')) continue;
+    getDecalTex(k);
+  }
   for (const k of Object.keys(SURFACE_SPECS)) getSurfaceTex(k);
 }
 
@@ -73,22 +78,27 @@ class QuadBatch {
       this.U.push(u, v);
     }
   }
-  build(tex, { doubleSide = true, opacity = 1, roughness = 0.94, alphaTest = 0.02 } = {}) {
+  build(tex, { doubleSide = true, opacity = 1, alphaTest = 0.02, cutout = false } = {}) {
     if (!this.P.length) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2));
+    geo.computeBoundingSphere();
     const opt = {
-      map: tex, transparent: true, opacity, alphaTest, depthWrite: false,
+      map: tex,
+      transparent: !cutout,
+      opacity: cutout ? 1 : opacity,
+      alphaTest: cutout ? Math.max(0.35, alphaTest) : alphaTest,
+      depthWrite: cutout,
       side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     };
-    // 투명 대형 데칼은 Lambert로 렌더해 공포 모드 GPU 필레이트 부하를 65% 이상 절감
+    // Lambert 재질 + 프러스텀 컬링 활성화로 공포 모드 GPU 필레이트 부하 절감
     const mat = new THREE.MeshLambertMaterial(opt);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.renderOrder = 1;
-    mesh.frustumCulled = false;
+    mesh.renderOrder = cutout ? 0 : 1;
+    mesh.frustumCulled = true;
     return mesh;
   }
 }
@@ -104,6 +114,8 @@ export function buildFloorDecay(group, curFl, S) {
   const papers = new QuadBatch();
   const seedBase = F.title ? F.title.charCodeAt(0) : 1;
 
+  const skipHeavy = MODE.lite || isMobile;
+  const webSkip = skipHeavy ? 0.56 : 0.34;
   // A) 모든 실내 방의 천장 구석에 실사 3D 거미줄 배치 (양쪽 벽면과 천장에 밀착)
   for (let ri = 0; ri < F.rooms.length; ri++) {
     const r = F.rooms[ri];
@@ -117,7 +129,7 @@ export function buildFloorDecay(group, curFl, S) {
       [x0, z1, 1, -1, Math.PI * 0.75],
     ];
     for (let ci = 0; ci < corners.length; ci++) {
-      if (hash2(ri * 7 + ci, seedBase) < 0.2) continue;
+      if (hash2(ri * 7 + ci, seedBase) < webSkip) continue;
       const [bx, bz, sx, szDir, ry] = corners[ci];
       const sz = 1.08 + hash2(ci, ri + 11) * 0.56;
       const inset = 0.1 + sz * 0.355;
@@ -128,8 +140,10 @@ export function buildFloorDecay(group, curFl, S) {
   }
 
   // B) 모든 문틀 상단 & 엘리베이터 입구 위 실사 거미줄 커튼 배치
-  for (const d of curFl.doors || []) {
+  for (let di = 0; di < (curFl.doors || []).length; di++) {
+    const d = curFl.doors[di];
     if (d.kind === 'stall' || d.kind === 'gate') continue;
+    if (skipHeavy && (di & 1)) continue;
     const ry = d.ax === 'x' ? 0 : Math.PI / 2;
     const span = Math.max(0.98, Math.min(2.4, (d.w || 1.0) + 0.16));
     drapeWebs.add(d.x, 1.96, d.z, span, 0.64, 0, ry, 0);
@@ -138,8 +152,8 @@ export function buildFloorDecay(group, curFl, S) {
     drapeWebs.add(c.x, 2.1, c.front, 1.48, 0.62, 0, 0, 0);
   }
 
-  // C) 실제 벽면을 따라 실사 균열·박리·곰팡이 패치 부착
-  if (!F.roof) {
+  // C) 실제 벽면을 따라 실사 균열·박리·곰팡이 패치 부착 (모바일/저사양은 이미 교체된 노후 벽 텍스처로 대체해 대형 투명 오버드로 제거)
+  if (!F.roof && !skipHeavy) {
     for (let wi = 0; wi < F.walls.length; wi++) {
       const [x0, y0, x1, y1, o = {}] = F.walls[wi];
       if (o.hall) continue;
@@ -151,50 +165,50 @@ export function buildFloorDecay(group, curFl, S) {
       const ops = (o.ops || []).map((q) => [T(q[1]), T(q[2])]).sort((p, q) => p[0] - q[0]);
       let cur = A;
       const spans = [];
-      for (const [oa, oe] of ops) { if (oa - cur > 1.7) spans.push([cur, oa]); cur = Math.max(cur, oe); }
-      if (E - cur > 1.7) spans.push([cur, E]);
+      for (const [oa, oe] of ops) { if (oa - cur > 2.2) spans.push([cur, oa]); cur = Math.max(cur, oe); }
+      if (E - cur > 2.2) spans.push([cur, E]);
 
       for (let si = 0; si < spans.length; si++) {
         const [sa, se] = spans[si];
         const segLen = se - sa;
-        const n = Math.min(3, Math.floor(segLen / 2.8) + (hash2(wi, si) > 0.35 ? 1 : 0));
+        const n = Math.min(2, Math.floor(segLen / 4.6) + (hash2(wi, si) > 0.58 ? 1 : 0));
         for (let k = 0; k < n; k++) {
           const u = sa + ((k + 0.5) / n) * segLen + (hash2(wi + k, si + 3) - 0.5) * 0.4;
-          const pw = Math.min(segLen - 0.35, 1.65 + hash2(k, wi) * 0.95);
+          const pw = Math.min(segLen - 0.35, 1.5 + hash2(k, wi) * 0.8);
           if (pw < 1.1) continue;
-          const sides = o.ext ? [-1, 1] : (hash2(wi, k + 9) > 0.45 ? [-1, 1] : [hash2(k, wi + 2) > 0.5 ? 1 : -1]);
-          for (const sd of sides) {
-            const wx = ax === 'x' ? u : c + sd * (t * 0.5 + 0.014);
-            const wz = ax === 'x' ? c + sd * (t * 0.5 + 0.014) : u;
-            const probeX = ax === 'x' ? u : c + sd * (t * 0.5 + 0.35);
-            const probeZ = ax === 'x' ? c + sd * (t * 0.5 + 0.35) : u;
-            const rm = curFl.roomAt(probeX, probeZ);
-            if (!rm || rm.open || rm.stair) continue;
-            const wallH = Math.min(curFl.high(probeX, probeZ), 3.25);
-            const ry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
-            const flipU = hash2(wi + sd, k) > 0.5;
-            wallDecay.add(wx, wallH * 0.48, wz, pw, wallH - 0.14, 0, ry, 0, flipU ? 1 : 0, 0, flipU ? 0 : 1, 1);
-          }
+          const sd = hash2(k, wi + 2) > 0.5 ? 1 : -1;
+          const wx = ax === 'x' ? u : c + sd * (t * 0.5 + 0.014);
+          const wz = ax === 'x' ? c + sd * (t * 0.5 + 0.014) : u;
+          const probeX = ax === 'x' ? u : c + sd * (t * 0.5 + 0.35);
+          const probeZ = ax === 'x' ? c + sd * (t * 0.5 + 0.35) : u;
+          const rm = curFl.roomAt(probeX, probeZ);
+          if (!rm || rm.open || rm.stair) continue;
+          const wallH = Math.min(curFl.high(probeX, probeZ), 3.25);
+          const ry = ax === 'x' ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
+          const flipU = hash2(wi + sd, k) > 0.5;
+          wallDecay.add(wx, wallH * 0.48, wz, pw, wallH - 0.14, 0, ry, 0, flipU ? 1 : 0, 0, flipU ? 0 : 1, 1);
         }
       }
     }
   }
 
-  // D) 실사 바닥 오염/균열 패치 + 흩어진 낡은 사내 서류
+  // D) 실사 바닥 오염/균열 패치 + 흩어진 낡은 사내 서류 (서류는 불투명 컷아웃으로 Early-Z 활용)
   const [bx0, by0, bx1, by1] = F.b;
   const maxY = F.hall ? F.hall.south - 40 : by1 - 20;
-  for (let i = 0; i < 36; i++) {
-    const px = bx0 + 30 + hash2(i, seedBase + 21) * (bx1 - bx0 - 60);
-    const py = by0 + 30 + hash2(seedBase + 31, i) * (maxY - by0 - 60);
-    const [sx, sz] = S.snap(X(px), Z(py));
-    const rm = curFl.roomAt(sx, sz);
-    if (!rm || rm.stair) continue;
-    const baseY = Math.max(0, S.base(sx, sz));
-    const szm = 1.25 + hash2(i, 41) * 1.45;
-    floorGrime.add(sx, baseY + 0.013, sz, szm, szm, -Math.PI / 2, 0, hash2(i, 43) * Math.PI * 2);
+  if (!skipHeavy) {
+    for (let i = 0; i < 16; i++) {
+      const px = bx0 + 30 + hash2(i, seedBase + 21) * (bx1 - bx0 - 60);
+      const py = by0 + 30 + hash2(seedBase + 31, i) * (maxY - by0 - 60);
+      const [sx, sz] = S.snap(X(px), Z(py));
+      const rm = curFl.roomAt(sx, sz);
+      if (!rm || rm.stair) continue;
+      const baseY = Math.max(0, S.base(sx, sz));
+      const szm = 1.2 + hash2(i, 41) * 1.2;
+      floorGrime.add(sx, baseY + 0.013, sz, szm, szm, -Math.PI / 2, 0, hash2(i, 43) * Math.PI * 2);
+    }
   }
 
-  const paperCount = F.roof ? 18 : 68;
+  const paperCount = F.roof ? 12 : skipHeavy ? 24 : 44;
   for (let i = 0; i < paperCount; i++) {
     const px = bx0 + 25 + hash2(i * 3, seedBase + 53) * (bx1 - bx0 - 50);
     const py = by0 + 25 + hash2(seedBase + 67, i * 3) * (maxY - by0 - 50);
@@ -209,11 +223,11 @@ export function buildFloorDecay(group, curFl, S) {
   }
 
   for (const m of [
-    cornerWebs.build(getDecalTex('cornerWeb'), { opacity: 0.94, roughness: 0.9 }),
-    drapeWebs.build(getDecalTex('drapeWeb'), { opacity: 0.92, roughness: 0.9 }),
-    wallDecay.build(getDecalTex('wallDecay'), { doubleSide: false, opacity: 0.92, roughness: 0.96 }),
-    floorGrime.build(getDecalTex('floorGrime'), { doubleSide: false, opacity: 0.86, roughness: 0.95 }),
-    papers.build(getDecalTex('papers'), { doubleSide: false, opacity: 0.98, roughness: 0.92, alphaTest: 0.08 }),
+    cornerWebs.build(getDecalTex('cornerWeb'), { opacity: 0.94 }),
+    drapeWebs.build(getDecalTex('drapeWeb'), { opacity: 0.92 }),
+    !skipHeavy ? wallDecay.build(getDecalTex('wallDecay'), { doubleSide: false, opacity: 0.92 }) : null,
+    !skipHeavy ? floorGrime.build(getDecalTex('floorGrime'), { doubleSide: false, opacity: 0.86 }) : null,
+    papers.build(getDecalTex('papers'), { doubleSide: false, cutout: true, alphaTest: 0.36 }),
   ]) {
     if (m) group.add(m);
   }
@@ -225,7 +239,7 @@ export function buildFloorDecay(group, curFl, S) {
     const tex = getHorrorBoardTex((bi + seedBase) % 3);
     const geo = new THREE.PlaneGeometry(bw, bh);
     const opt = { map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
-    const mat = MODE.lite ? new THREE.MeshLambertMaterial(opt) : new THREE.MeshStandardMaterial({ ...opt, roughness: 0.52, metalness: 0.04 });
+    const mat = new THREE.MeshLambertMaterial(opt);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.applyMatrix4(bd.m);
     mesh.translateZ(0.006);
@@ -350,7 +364,7 @@ function getHorrorBoardTex(variant) {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = MODE.lite ? 2 : 6;
+  tex.anisotropy = MODE.lite || isMobile ? 1 : 2;
   horrorBoardCache.set(variant, tex);
   return tex;
 }

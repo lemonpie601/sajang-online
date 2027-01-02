@@ -67,21 +67,23 @@ void main() {
     c.b = texture2D(uT, clamp(vUv - dir, 0., 1.)).b;
   }
   // 1) Ambient Occlusion (SSAO: 구석·틈새 잔음영)
-  if (uK.x > .001) {
+  if (uK.x > .001 && uHor.x < .5) {
     float o = mix(1., texture2D(uAo, vUv).r, uK.x * t.a);
     c *= mix(vec3(.18, .20, .26), vec3(1.), o);
   }
   // 2) Screen-Space GI (눈부심 없는 은은한 간접광 색번짐)
-  if (uVol.z > .001) {
+  if (uVol.z > .001 && uHor.x < .5) {
     vec3 gi = texture2D(uGi, vUv).rgb;
     gi = gi / (1. + gi * 1.4);
     float lum0 = dot(c, vec3(.299, .587, .114));
-    c += gi * (1. - clamp(lum0, 0., 1.) * .78) * uVol.z * (1. - uHor.x * .85);
+    c += gi * (1. - clamp(lum0, 0., 1.) * .78) * uVol.z;
   }
   // 3) Bloom (눈 편한 소프트 롤오프 빛 번짐)
-  vec3 b = max(texture2D(uBl, vUv).rgb, vec3(0.)) * uK.y;
-  vec3 bloom = b / (1. + b * 1.15);
-  c = 1. - (1. - c) * (1. - clamp(bloom, 0., .55));
+  if (uK.y > .001 && uHor.x < .5) {
+    vec3 b = max(texture2D(uBl, vUv).rgb, vec3(0.)) * uK.y;
+    vec3 bloom = b / (1. + b * 1.15);
+    c = 1. - (1. - c) * (1. - clamp(bloom, 0., .55));
+  }
   // 4) Volumetric Lighting (부드러운 빛줄기 God Rays) + 대기 산란(Atmospheric Depth Scattering)
   if ((uVol.x > .001 || uVol.y > .001) && uHor.x < .5) {
     vec2 sunUv = clamp(uSunPos.xy, vec2(-.35), vec2(1.35));
@@ -209,12 +211,28 @@ export class Fx {
   // scene 을 cam 으로 그려 화면에 옮긴다
   render(scene, cam) {
     const r = this.r, s = r.getDrawingBufferSize(this.sz ||= new THREE.Vector2()); if (s.x !== this.w || s.y !== this.h) this.make(s.x, s.y); const { m, main } = this, w = this.w, h = this.h, ac = r.shadowMap.autoUpdate;
-    GLOW.value = 1; r.setRenderTarget(main); r.render(scene, cam); GLOW.value = 0; r.shadowMap.autoUpdate = false; const t0 = r.autoClear; r.autoClear = false;
+    const hor = m.last.uniforms.uHor.value.x > 0.5;
+    GLOW.value = hor ? 0 : 1; r.setRenderTarget(main); r.render(scene, cam); GLOW.value = 0; r.shadowMap.autoUpdate = false; const t0 = r.autoClear; r.autoClear = false;
+    const ul = m.last.uniforms;
+    if (hor) {
+      // 공포 모드에서는 어둠 속 SSAO·블룸 피라미드 6~8개 렌더 패스를 전면 생략해 GPU 부하를 대폭 절감
+      ul.uT.value = main.texture;
+      ul.uAo.value = this.white;
+      ul.uBl.value = this.black;
+      ul.uGi.value = this.black;
+      ul.uD.value = this.white;
+      ul.uNF.value.set(cam.near || 0.1, 0);
+      ul.uPx.value.set(1 / w, 1 / h);
+      ul.uAsp.value = w / h;
+      this.run(m.last, null);
+      r.autoClear = t0; r.shadowMap.autoUpdate = ac;
+      return;
+    }
     if (this.ao && main.depthTexture) {
       const ua = m.ao.uniforms; ua.uD.value = main.depthTexture; ua.uPi.value = cam.projectionMatrixInverse; ua.uP.value = cam.projectionMatrix; ua.uPx.value.set(1 / w, 1 / h); this.run(m.ao, this.a);
       const ub = m.blur.uniforms; ub.uPx.value.set(2 / w, 2 / h); ub.uT.value = this.a.texture; ub.uDir.value.set(1, 0); this.run(m.blur, this.b); ub.uT.value = this.b.texture; ub.uDir.value.set(0, 1); this.run(m.blur, this.a);
     }
-    const { d, t } = this, upk = m.pick.uniforms, ud = m.down.uniforms, uu = m.up.uniforms, ul = m.last.uniforms;
+    const { d, t } = this, upk = m.pick.uniforms, ud = m.down.uniforms, uu = m.up.uniforms;
     upk.uT.value = main.texture; upk.uPx.value.set(1 / w, 1 / h); this.run(m.pick, d[0]);
     for (let i = 1; i < d.length; i++) { ud.uT.value = d[i - 1].texture; ud.uPx.value.set(1 / d[i - 1].width, 1 / d[i - 1].height); this.run(m.down, d[i]); }
     let up = d[d.length - 1]; for (let i = t.length - 1; i >= 0; i--) { uu.uT.value = up.texture; uu.uB.value = d[i].texture; uu.uPx.value.set(1 / up.width, 1 / up.height); this.run(m.up, t[i]); up = t[i]; }

@@ -112,18 +112,19 @@ function getTorchCookie() {
 /* ── 실사 3D 데칼: 사진 기반 부츠 핏자국, 벽면 손자국, 긁힌 낙서 ── */
 const texLoader = new THREE.TextureLoader();
 let printTex = null, handTex = null, dustTex = null, phantomArt = null;
+const isMobileDev = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 function getPrintTex() {
   if (printTex) return printTex;
   printTex = texLoader.load('assets/horror/blood_prints.png');
   printTex.colorSpace = THREE.SRGBColorSpace;
-  printTex.anisotropy = MODE.lite ? 2 : 6;
+  printTex.anisotropy = MODE.lite || isMobileDev ? 1 : 2;
   return printTex;
 }
 function getHandTex() {
   if (handTex) return handTex;
   handTex = texLoader.load('assets/horror/blood_hand.png');
   handTex.colorSpace = THREE.SRGBColorSpace;
-  handTex.anisotropy = MODE.lite ? 2 : 6;
+  handTex.anisotropy = MODE.lite || isMobileDev ? 1 : 2;
   return handTex;
 }
 
@@ -176,7 +177,7 @@ function getGraffitiTex(text) {
   if (graffitiTexCache.has(text)) return graffitiTexCache.get(text);
   const t = new THREE.CanvasTexture(makeGraffiti(text));
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = MODE.lite ? 2 : 6;
+  t.anisotropy = MODE.lite || isMobileDev ? 1 : 2;
   graffitiTexCache.set(text, t);
   return t;
 }
@@ -365,27 +366,18 @@ function renderJumpscare(cv, type, u, now) {
   }
 }
 
-export function createHorror({ scene, camera, light, audio, me, fl, space, fx, net, people, hidden, view, onChange, onExit, onBright }) {
-  // 단일 광학 렌즈 쿠키 손전등 + 근거리 바운스 (이중 SpotLight·적색 PointLight 제거로 공포 모드 GPU 셰이더 부하 대폭 절감)
-  const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.54, 0.72, 1.25);
-  if (!MODE.lite) spot.map = getTorchCookie();
+export function createHorror({ scene, camera, light, renderer, audio, me, fl, space, fx, net, people, hidden, view, onChange, onExit, onBright }) {
+  // 단일 소프트 손전등 + 근거리 바운스 (프로젝션 쿠키 텍스처 및 동료 동적 SpotLight 제거로 픽셀당 셰이더 비용·재컴파일 렉 대폭 절감)
+  const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.52, 0.78, 1.32);
   const target = new THREE.Object3D();
   spot.target = target;
   const glow = new THREE.PointLight('#ffe4c2', 0, 5.2, 1.65);
   spot.visible = glow.visible = false;
   scene.add(spot, target, glow);
 
-  // 멀티플레이 공포 손전등: 다른 사원들의 3D 손전등 + 볼류메트릭 빛 원뿔 + 근거리 실시간 조명 풀
-  const isMobile = matchMedia('(pointer: coarse)').matches;
-  const PEER_SPOT_N = MODE.lite || isMobile ? 0 : 1;
-  const peerSpots = Array.from({ length: PEER_SPOT_N }, () => {
-    const sp = new THREE.SpotLight('#fff0d6', 0, 18, 0.5, 0.72, 1.4);
-    const tg = new THREE.Object3D();
-    sp.target = tg;
-    sp.visible = false;
-    scene.add(sp, tg);
-    return { sp, tg };
-  });
+  // 멀티플레이 공포 손전등: 다른 사원들의 3D 손전등 + 볼류메트릭 빛 원뿔 (추가 동적 SpotLight 없이 가볍게 렌더)
+  const isMobile = isMobileDev;
+  const peerSpots = [];
   let beamTex = null, lensTex = null, torchRes = null;
   function getTorchRes() {
     if (torchRes) return torchRes;
@@ -485,8 +477,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     }));
   }
 
-  // 어둠 속 부유 먼지 입자 (단일 draw call, 모바일 32 / PC 56)
-  const MOTE_N = MODE.lite || isMobile ? 32 : 56;
+  // 어둠 속 부유 먼지 입자 (단일 draw call, 모바일 16 / PC 36, 3프레임마다 갱신)
+  const MOTE_N = MODE.lite || isMobile ? 16 : 36;
   let moteTick = 0;
   const motePos = new Float32Array(MOTE_N * 3);
   const moteSeed = new Float32Array(MOTE_N);
@@ -670,11 +662,19 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     if (!silent) onBright?.(next);
   }
 
+  let lastHorFx = null, lastHorStress = null, lastLowSan = false, lastPulse = -1;
   function syncShader(stress = 0) {
     const post = fx?.();
     const hasWebGlFx = !!(active && post?.on);
-    document.documentElement.classList.toggle('horror-fx', hasWebGlFx);
-    document.documentElement.classList.toggle('horror-stress', active && stress > 0.35);
+    const stressOn = active && stress > 0.35;
+    if (lastHorFx !== hasWebGlFx) {
+      lastHorFx = hasWebGlFx;
+      document.documentElement.classList.toggle('horror-fx', hasWebGlFx);
+    }
+    if (lastHorStress !== stressOn) {
+      lastHorStress = stressOn;
+      document.documentElement.classList.toggle('horror-stress', stressOn);
+    }
     if (post?.m?.last?.uniforms?.uHor) {
       post.m.last.uniforms.uHor.value.set(active ? 1 : 0, active ? stress : 0, phaseT);
     }
@@ -856,7 +856,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
       for (const id of seqTimers) clearTimeout(id); seqTimers.length = 0;
       glitch.classList.remove('on', 'red');
       fxEl.classList.remove('lowSan');
-      pulse.style.setProperty('--p', '0');
+      lastLowSan = false;
+      lastPulse = 0;
+      pulse.style.opacity = '0';
       if (scene.fog) { scene.fog.color.set('#ffffff'); scene.fog.near = 400; scene.fog.far = 900; }
     }
     syncBrightCss();
@@ -1024,8 +1026,15 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
       scene.fog.near = (roof ? 3.8 : 1.15) * (0.85 + 0.15 * b + extra * 0.45);
       scene.fog.far = (roof ? 30 : 13.2) * (0.78 + 0.22 * b + extra * 0.58);
     }
-    scene.background = TMP_COL.clone();
+    if (scene.background?.isColor) scene.background.copy(TMP_COL);
+    else scene.background = TMP_COL.clone();
     scene.environmentIntensity = MODE.lite ? 0 : 0.055 * (0.25 + 0.75 * b + extra * 1.45);
+    // WebGL 후처리가 꺼진 모바일/저사양에서는 느린 CSS filter 대신 exposure로 부드럽게 밝기 연동
+    const post = fx?.();
+    if (renderer && !post?.on) {
+      const dark = Math.max(0, 1 - b) * 2;
+      renderer.toneMappingExposure = 0.92 + extra * 0.56 - dark * 0.16;
+    }
     light.sun.intensity = (roof ? 0.25 : 0.055) * (0.55 + 0.45 * b + extra * 0.85);
     light.sun.color.set(alertLv > 0.3 ? '#802424' : '#3d4c6b');
     TMP_COL.copy(COLD_HEMI).lerp(RED_HEMI, alertLv * 0.72);
@@ -1034,6 +1043,10 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     light.hemi.intensity = (MODE.lite ? 0.29 : 0.115) * (0.55 + 0.45 * b + extra * 1.65) + alertLv * 0.07;
     syncBrightCss();
     if (decorFloor !== fl()?.f) buildDecor();
+    if (camera) {
+      const wantFar = roof ? 58 : Math.round(Math.max(20, (scene.fog?.far || 14) * 1.45));
+      if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
+    }
     syncShader(Math.max(tension, alertLv * 0.4));
   }
 
@@ -1097,10 +1110,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
         : !torch ? -(hardcore ? 2.4 : 1.2)
         : 2.2;
       sanity = Math.max(5, Math.min(100, sanity + sanRate * dt));
-      fxEl.classList.toggle('lowSan', sanity < 45);
+      const low = sanity < 45;
+      if (low !== lastLowSan) { lastLowSan = low; fxEl.classList.toggle('lowSan', low); }
     } else {
       battery = 100; sanity = 100;
-      fxEl.classList.remove('lowSan');
+      if (lastLowSan) { lastLowSan = false; fxEl.classList.remove('lowSan'); }
     }
 
     // ── 1) 정적(Dead Silence) 주기: BGM이 서서히 꺼지며 숨 막히는 무음 + 가느다란 이명 ──
@@ -1295,8 +1309,8 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
       }
     }
 
-    if ((++moteTick & 1) === 0) {
-      const mdt = dt * 2;
+    if ((++moteTick % 3) === 0) {
+      const mdt = dt * 3;
       const pa = moteGeo.attributes.position.array;
       for (let i = 0; i < MOTE_N; i++) {
         const ix = i * 3;
@@ -1380,23 +1394,28 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     const sanStress = storyOn ? Math.max(0, (50 - sanity) / 50) * 0.45 : 0;
     const pulseLv = Math.max(tension, redPulse * 0.45, sanStress);
     const bpm = Math.round(68 + tension * 102 + alertLv * 18 + sanStress * 24 + trauma * 30 + Math.sin(phaseT * 2.1) * 3);
-    if ((ecgTick += dt) >= 0.05) {
+    if ((ecgTick += dt) >= 0.1) {
       const edt = ecgTick; ecgTick = 0;
-      if (ecgCv.offsetParent !== null) drawEcg(edt, bpm);
+      if (innerWidth > 559) drawEcg(edt, bpm);
     }
     syncShader(Math.min(1, Math.max(tension, sanStress, trauma * 0.85)));
 
     if (pulseLv > 0.08) {
       const beatWave = 0.5 + 0.5 * Math.sin(phaseT * (4.2 + tension * 6.8));
-      pulse.style.setProperty('--p', (pulseLv * (0.35 + 0.65 * beatWave)).toFixed(3));
+      const nextP = pulseLv * (0.35 + 0.65 * beatWave);
+      if (Math.abs(nextP - lastPulse) > 0.03) {
+        lastPulse = nextP;
+        pulse.style.opacity = nextP.toFixed(2);
+      }
       if (tension > 0.18 || sanStress > 0.25) {
         if ((beatT -= dt) <= 0) {
           beatT = Math.max(0.36, 1.18 - Math.max(tension, sanStress) * 0.8);
           audio.play('horror_heartbeat', { gain: 0.35 + Math.max(tension, sanStress) * 0.65 });
         }
       }
-    } else {
-      pulse.style.setProperty('--p', '0');
+    } else if (lastPulse !== 0) {
+      lastPulse = 0;
+      pulse.style.opacity = '0';
     }
 
     if ((camTick += dt) >= 0.25) {
@@ -1455,17 +1474,23 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     const dz = z - camera.position.z;
     const dist = Math.hypot(dx, dz);
     const S = space?.();
-    const clear = dist < 1.3 || !S || S.ray(camera.position.x, Math.max(0.8, camera.position.y), camera.position.z, x, 1.1, z, 0, 1.65) > 0.94;
-    if (clear && dist < 2.5) boost += (1 - dist / 2.5) * (torch ? 0.068 : 0.012);
-    if (clear && torch && blackoutT <= 0 && dist < 17) {
+    // 시야 원뿔·근접광 밖의 대상은 비싼 S.ray 벽면 레이캐스트를 전면 생략
+    let inCone = false, coneDot = 0;
+    if (torch && blackoutT <= 0 && dist < 17) {
       const len = Math.max(0.01, dist);
-      TO_PT.set(dx / len, 0, dz / len);
-      const dot = TO_PT.x * AIM_DIR.x + TO_PT.z * AIM_DIR.z;
-      if (dot > 0.72) {
-        const cone = Math.pow(Math.min(1, (dot - 0.72) / 0.22), 1.65);
-        const fall = Math.pow(Math.max(0, 1 - dist / 17), 1.5);
-        const batK = storyOn && battery < 22 ? 0.45 + 0.55 * (battery / 22) : 1;
-        boost += cone * fall * 1.12 * batK;
+      coneDot = (dx / len) * AIM_DIR.x + (dz / len) * AIM_DIR.z;
+      inCone = coneDot > 0.72;
+    }
+    if (inCone || dist < 2.5) {
+      const clear = dist < 1.3 || !S || S.ray(camera.position.x, Math.max(0.8, camera.position.y), camera.position.z, x, 1.1, z, 0, 1.65) > 0.94;
+      if (clear) {
+        if (dist < 2.5) boost += (1 - dist / 2.5) * (torch ? 0.068 : 0.012);
+        if (inCone) {
+          const cone = Math.pow(Math.min(1, (coneDot - 0.72) / 0.22), 1.65);
+          const fall = Math.pow(Math.max(0, 1 - dist / 17), 1.5);
+          const batK = storyOn && battery < 22 ? 0.45 + 0.55 * (battery / 22) : 1;
+          boost += cone * fall * 1.12 * batK;
+        }
       }
     }
     // 다른 사원이 비추는 손전등도 캐릭터와 이름표를 실제로 밝힌다
