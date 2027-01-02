@@ -73,7 +73,7 @@ export function buildHorrorProp(kind, seed = 1) {
     leds.push({ m: ledMat, base: 1.2, pulse: 0.9 });
     g.rotation.y = rotY;
   } else if (kind === 'secret') {
-    // 제0기 가죽 양장 비밀 일기장 (피 얼룩 + 붉은 가름끈 + 금장 잠금쇠)
+    // 봉인된 가죽 양장 비밀 일기장 (피 얼룩 + 붉은 가름끈 + 금장 잠금쇠)
     const cover = mat('#351115', { rough: 0.82 });
     const pages = mat('#cbbca0', { rough: 0.95 });
     const clasp = mat('#c8a24a', { rough: 0.35, metal: 0.85, emissive: '#8f5d12', ei: 0.55 });

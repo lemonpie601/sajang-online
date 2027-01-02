@@ -32,16 +32,16 @@ export const LORE_LIST = [
   {
     id: 'l_meetb_chair', floor: '2F', x: 1120, z: 315, loc: '2F 회의실 B', nightOnly: false,
     title: '늘 빠진 의자',
-    text: '매일 정리해도 끝자리 의자 하나가 빠져 있다. 탁자 밑 볼펜 자국 — "안건: 제0기 폐기."',
+    text: '매일 정리해도 끝자리 의자 하나가 빠져 있다. 탁자 밑 볼펜 자국 — "안건: B2 영구 폐쇄."',
   },
   {
     id: 'l_strat_memo', floor: '2F', x: 530, z: 315, loc: '2F 전략기획실', nightOnly: false,
     title: '검게 칠한 조직도',
-    text: '1기 위에 검은 마커로 지워진 한 줄. "제0기 시범 운영팀 — 전원 보류."',
+    text: '조직도 맨 아래 검은 마커로 지워진 한 줄. "심야 전산 이관반 — 전원 보류."',
   },
   {
     id: 'l_archive_00', floor: '3F', x: 1085, z: 694, loc: '3F 문서 보관실', nightOnly: false,
-    title: 'SC-00-0404 빈 파일',
+    title: 'ERR-0404 빈 파일',
     text: '증명사진 자리에 흑백 실루엣만 남았다. 결재란엔 날짜 대신 "04:04" 도장만 찍혀 있다.',
   },
   {
@@ -62,7 +62,7 @@ export const LORE_LIST = [
   {
     id: 'l_b2_server', floor: 'B2', x: 935, z: 235, loc: 'B2 침수 서버실', nightOnly: false,
     title: '꺼지지 않는 디스크',
-    text: '전원이 끊긴 서버 맨 아래 칸에서 홀로 돌아가는 디스크. "한 명이라도 기억하면 제0기는 사라지지 않는다."',
+    text: '전원이 끊긴 서버 맨 아래 칸에서 홀로 돌아가는 디스크. "한 명이라도 기억하면 이 기록은 사라지지 않는다."',
   },
 ];
 

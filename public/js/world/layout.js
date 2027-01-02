@@ -261,9 +261,9 @@ inlay: [['marbleDark', [510, 728, 1222, 734], [510, 866, 1222, 872], [510, 734, 
     acts: [{ x: 905, y: 240, label: '물품 꺼내기', type: 'items', items: ['box', 'umbrella', 'pen', 'water'], sfx: 'plastic_rustle', r: 1.4 }, { x: 1230, y: 360, label: '기록물 상자 들기', type: 'items', items: ['box', 'doc', 'book'], sfx: 'paper', r: 1.4 }, { x: 1230, y: 706, label: '비품 꺼내기', type: 'items', items: ['pen', 'box', 'umbrella'], sfx: 'plastic_rustle', r: 1.1 }],
   },
   B2: {
-    title: '제0기 폐쇄 지하동', en: 'SEALED ARCHIVE B2', b: [327, 168, 1501, 945], h: 2.85, basement: 1, horrorOnly: 1, start: [788, 600],
+    title: '폐쇄 지하 기록동', en: 'SEALED ARCHIVE B2', b: [327, 168, 1501, 945], h: 2.85, basement: 1, horrorOnly: 1, start: [788, 600],
     rooms: [
-      { id: 'archive', name: '제0기 격리 서고', en: 'SEALED ARCHIVE', r: [327, 168, 740, 540], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'small', lamp: 'dim' },
+      { id: 'archive', name: '폐쇄 격리 서고', en: 'SEALED ARCHIVE', r: [327, 168, 740, 540], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'small', lamp: 'dim' },
       { id: 'server', name: '침수 서버실', en: 'FLOODED SERVER', r: [740, 168, 1130, 540], f: 'raised', w: 'service', c: 'raw', amb: 'small', lamp: 'cool' },
       { id: 'control', name: '04:04 관제실', en: 'CONTROL 04:04', r: [1130, 168, 1501, 540], f: 'concreteFloor', w: 'service', c: 'dark', amb: 'small', lamp: 'dim' },
       { id: 'hall', name: '폐쇄 지하 통로', en: 'LOCKDOWN CORRIDOR', r: [327, 540, 1501, 660], f: 'concreteFloor', w: 'service', c: 'raw', amb: 'hall', lamp: 'dim' },
@@ -285,7 +285,7 @@ inlay: [['marbleDark', [510, 728, 1222, 734], [510, 866, 1222, 872], [510, 734, 
     ],
     shaft: { r: [650, 765, 924, 945], cabs: [724, 850], door: 'N', at: 765 },
     props: [
-      // 제0기 격리 서고 (미로형 철제 서가와 캐비닛)
+      // 폐쇄 격리 서고 (미로형 철제 서가와 캐비닛)
       ['metalShelf', 360, 290, 90, { w: 3.4, seed: 41, load: 'archive', top: false }], ['metalShelf', 360, 430, 90, { w: 3.2, seed: 42, load: 'archive', top: false }],
       ['metalShelf', 475, 250, 0, { w: 3.0, seed: 43, load: 'archive', top: false }], ['metalShelf', 475, 375, 0, { w: 3.0, seed: 44, load: 'box', top: false }],
       ['fileCabinet', 615, 250, 180, { n: 8 }], ['fileCabinet', 615, 385, 0, { n: 8 }],

@@ -1,14 +1,14 @@
-// 공포 스토리 + 멀티 협동 방탈출 8챕터 장편: 《제0기: 04:04의 사원들》
+// 공포 스토리 + 멀티 협동 방탈출 8챕터 장편: 《04:04 — 말소된 야근자》
 // - 바닥/책상 밀착 실물 3D 소품(일기장·카세트 녹음기·고압 퓨즈·배터리팩·보안 단말기)
 // - 중앙 고정 시네마틱 대사 시퀀스 & 챕터 타이틀 카드
-// - 공포 전용 3D 맵 B2(제0기 폐쇄 지하 기록동) 연계 & 4종 멀티 엔딩
+// - 공포 전용 3D 맵 B2(폐쇄 지하 기록동) 연계 & 4종 멀티 엔딩
 import * as THREE from 'three';
 import { Billboard } from '../actor.js';
 import { canEnter } from '../shared.js';
 import { getStalkerImage } from '../horror.js';
 import { buildHorrorProp, disposeHorrorProp } from './escape_props.js';
 
-const FLOOR_NAME = { '1F': '1층 로비·시설', '2F': '2층 일반업무', '3F': '3층 기록관리', RF: '옥상층', B2: 'B2 제0기 폐쇄 지하동' };
+const FLOOR_NAME = { '1F': '1층 로비·시설', '2F': '2층 일반업무', '3F': '3층 기록관리', RF: '옥상층', B2: 'B2 폐쇄 지하 기록동' };
 const FUSE_NAME = { r: '적색(R)', b: '청색(B)', y: '황색(Y)' };
 const VOLTS = [
   { target: 404, vals: [180, 124, 100, 76], hint: '비상 중계기 정격 전압은 사건 시각과 동일한 404V.' },
@@ -111,9 +111,9 @@ function buildScenario(full, seed) {
     bat4: ['1F', 560, 700, '1F 서쪽 계단 앞'],
   };
 
-  // 후반 6~8챕터는 정식/예비사원 모두 공포 전용 맵 B2(제0기 폐쇄 지하 기록동)에서 진행!
+  // 후반 6~8챕터는 정식/예비사원 모두 공포 전용 맵 B2(폐쇄 지하 기록동)에서 진행!
   const b2 = {
-    c10: ['B2', 495, 315, 'B2 제0기 격리 서고'],
+    c10: ['B2', 495, 315, 'B2 폐쇄 격리 서고'],
     c11: ['B2', 1125, 835, 'B2 지하 격리 숙직실'],
     p6:  ['B2', 715, 595, 'B2 서고 구역 봉쇄 단말기'],
     c12: ['B2', 935, 235, 'B2 침수 서버실 안쪽'],
@@ -199,7 +199,7 @@ function buildScenario(full, seed) {
       id: 'c2', ch: 1, kind: 'tape', pos: p.c2, label: '카세트 녹음기 #1 재생', title: '카세트 #1 · 2019.04.04',
       text: `지지직거리는 테이프 속에서 숨 가쁜 여성의 목소리가 들린다. "…전기가 끊겼어요… 봉쇄 코드 뒷 두 자리는 [${n2}]… 제발 누가 와주세요…"`,
       script: [
-        ['이서연 (녹음)', '"치직— 여기는 제0기 신입사원 이서연입니다. 야근 중에 전원이 나갔어요."'],
+        ['이서연 (녹음)', '"치직— 야근 전산팀 이서연입니다. 심야 작업 중에 전원이 나갔어요."'],
         ['이서연 (녹음)', '"1층 봉쇄 해제 뒷번호는 [' + n2 + ']번이에요… 그런데 아무도 대답을 안 해요…"'],
       ],
       say: ['이서연 (녹음)', `…봉쇄 코드 뒷자리는 [${n2}]… 합치면 [${code1}]이야. 로비 단말기로 가자.`],
@@ -214,9 +214,9 @@ function buildScenario(full, seed) {
     // CH.2
     {
       id: 'c3', ch: 2, kind: 'note', pos: p.c3, label: '찢긴 2019년 야근 대장 조사', title: '2019.04.04 야근 승인서',
-      text: `붉은 펜으로 난도질된 결재 서류. "제0기 전산 이관 작업: 이서연(SC-00-0404)". 하단 여백에 급히 적힌 숫자: [첫 번째: ${d1}] [두 번째: ${d2}].`,
+      text: `붉은 펜으로 난도질된 결재 서류. "심야 전산 이관 작업: 이서연(ERR-0404)". 하단 여백에 급히 적힌 숫자: [첫 번째: ${d1}] [두 번째: ${d2}].`,
       script: [
-        ['야근 승인서', '2019년 4월 4일 심야 서버 이관 작업 — 단독 투입: 제0기 이서연.'],
+        ['야근 승인서', '2019년 4월 4일 심야 서버 이관 작업 — 단독 투입: 이서연.'],
         ['붉은 메모', '상부 지시: 본 문서 및 관련 출입 기록 전량 파기. 금고 앞번호 [' + d1 + '], [' + d2 + '].'],
       ],
       say: ['내면', `금고 앞 두 자리는 [${d1}], [${d2}]… 회사가 일부러 기록을 파기하려 했던 거야.`],
@@ -226,7 +226,7 @@ function buildScenario(full, seed) {
       text: `테이프에서 날카로운 긁힘 소리가 난다. "…부서장님? 문 밖에 계시죠…? 왜 안 열어주세요…? 보안 금고 마지막 숫자는 [${d3}]…"`,
       script: [
         ['이서연 (녹음)', '"…밖에 누구 계시죠? 발소리 들렸어요! 여기 아직 사람 있어요!"'],
-        ['미상의 목소리', '"…서버실 화재 번지기 전에 격벽 닫아. 0기 명단은 오늘부로 없는 걸로 한다."'],
+        ['미상의 목소리', '"…서버실 화재 번지기 전에 격벽 닫아. 오늘 야근 명단은 없는 걸로 한다."'],
         ['이서연 (녹음)', '"안 돼요! 금고 마지막 번호는 [' + d3 + ']… 누가 이 테이프를 들으면…"'],
       ],
       say: ['내면', `금고 마지막 숫자는 [${d3}]. 세 자리 [${code2}]로 보안 금고를 열 수 있어…!`],
@@ -241,10 +241,10 @@ function buildScenario(full, seed) {
 
     // CH.3
     {
-      id: 'c5', ch: 3, kind: 'note', pos: p.c5, label: '거울 앞 깨진 사원증 조사', title: '깨진 제0기 사원증 케이스',
-      text: `거울 아래 떨어져 있던 사원증. 사진 부분이 손톱으로 깊게 긁혀 있고 뒷면에 쓰여 있다. "거울은 진짜 모습을 기억한다. 회사는 나를 0기로 지웠지만."`,
+      id: 'c5', ch: 3, kind: 'note', pos: p.c5, label: '거울 앞 깨진 사원증 조사', title: '깨진 말소 사원증 케이스',
+      text: `거울 아래 떨어져 있던 사원증. 사진 부분이 손톱으로 깊게 긁혀 있고 뒷면에 쓰여 있다. "거울은 진짜 모습을 기억한다. 회사는 내 기록을 지웠지만."`,
       script: [
-        ['사원증 뒷면', '소속: 제0기 기록전산팀 · 사번: SC-00-0404 · 성명: 이서연.'],
+        ['사원증 뒷면', '소속: 심야 기록전산팀 · 식별코드: ERR-0404 · 성명: 이서연.'],
         ['손톱 자국', '입사일 2019.01.02 / 퇴사일 — 기록 없음.'],
       ],
       say: ['이서연', '…내 얼굴이 어떻게 생겼었는지… 이젠 나도 기억이 안 나…'],
@@ -263,16 +263,16 @@ function buildScenario(full, seed) {
       id: 'p3', ch: 3, kind: 'panel', pos: p.p3, puzzle: 'fuses1', seq: fuses, need: ['c5', 'c6'],
       label: '서고 릴레이 단말기 조작', title: '3색 서고 릴레이 회로',
       hint: '보안실 배선표에 적힌 순서대로 3색 릴레이를 정확히 투입하세요.',
-      reward: '제0기 서고 마스터키',
+      reward: '봉쇄 서고 마스터키',
     },
 
     // CH.4
     {
-      id: 'c7', ch: 4, kind: 'note', pos: p.c7, label: '봉인된 0기 인사파일 조사', title: '봉인 문서 · 제0기 폐기 보고',
+      id: 'c7', ch: 4, kind: 'note', pos: p.c7, label: '봉인된 기밀 인사파일 조사', title: '봉인 문서 · B2 폐쇄 보고',
       text: `검은 먹으로 절반이 지워진 기밀 보고서. "2019.04.04 지하 2층(B2) 격리 폐쇄. 복호화 앞번호 [${code4.slice(0, 2)}], 사건 분(分) [04]."`,
       script: [
         ['기밀 보고서', '사건번호 2019-0404: 지하 2층 전산실 봉쇄 결정 및 건축 도면 영구 삭제.'],
-        ['기밀 보고서', '잔류 인원 SC-00-0404 처리: "전산상 미입사 처리". 복호화 키 [' + code4 + '].'],
+        ['기밀 보고서', '잔류 인원 ERR-0404 처리: "전산상 기록 말소". 복호화 키 [' + code4 + '].'],
       ],
       say: ['내면', `지하 2층 자체를 도면에서 없애 버렸어… 복호화 코드는 [${code4}]다.`],
     },
@@ -288,8 +288,8 @@ function buildScenario(full, seed) {
     },
     {
       id: 'p4', ch: 4, kind: 'lock', pos: p.p4, puzzle: 'keypad4', code: code4, need: ['c7', 'c8'],
-      label: '인사기록 복호화 단말기 조작', title: '0기 인사기록 복호화 단말기',
-      hint: '봉인된 0기 인사파일에 기록된 4자리 복호화 코드를 입력하세요.',
+      label: '인사기록 복호화 단말기 조작', title: '말소 기록 복호화 단말기',
+      hint: '봉인된 기밀 파일에 기록된 4자리 복호화 코드를 입력하세요.',
       reward: 'B2 봉쇄 해제 좌표',
     },
 
@@ -299,7 +299,7 @@ function buildScenario(full, seed) {
       text: `젖은 점검표에 굵게 밑줄이 쳐져 있다. "${v.hint} 4개 차단기 조합으로 정확히 ${v.target}V를 맞출 것."`,
       script: [
         ['시설 점검표', v.hint],
-        ['시설 점검표', '송신 성공 시 1층 비상계단 하부 B2(제0기 폐쇄 지하동) 전자 빗장이 해제된다.'],
+        ['시설 점검표', '송신 성공 시 1층 비상계단 하부 B2(폐쇄 지하 기록동) 전자 빗장이 해제된다.'],
       ],
       say: ['내면', `목표 전압은 정확히 ${v.target}V! 비상 중계기 차단기를 맞추면 B2 문이 열린다.`],
     },
@@ -310,7 +310,7 @@ function buildScenario(full, seed) {
       reward: 'B2 지하 봉쇄 해제 권한',
     },
 
-    // CH.6 — 공포 전용 맵 B2(제0기 폐쇄 지하 기록동)
+    // CH.6 — 공포 전용 맵 B2(폐쇄 지하 기록동)
     {
       id: 'c10', ch: 6, kind: 'note', pos: b2.c10, label: '격리 서고의 출근부 조사', title: 'B2 마지막 출근부',
       text: `곰팡이가 핀 2019년 출근부. 같은 날짜가 수십 장에 걸쳐 반복해서 적혀 있다. "2019.04.04 — 출근. 퇴근란 비어 있음. 서고 철문 코드 앞자리 [04], 뒷자리 [${code6.slice(2)}]."`,
@@ -367,28 +367,28 @@ function buildScenario(full, seed) {
     // CH.8 — 최종 결말 (B2 04:04 관제실)
     {
       id: 'p8', ch: 8, kind: 'gate', pos: b2.p8, puzzle: 'ending', need: [],
-      label: '04:04 관제실 최종 봉인 콘솔 조작', title: 'SC-00-0404 최종 봉인 콘솔',
-      hint: '제0기 사원 이서연의 기록과 봉쇄의 운명을 결정하세요.',
+      label: '04:04 관제실 최종 봉인 콘솔 조작', title: 'ERR-0404 최종 봉인 콘솔',
+      hint: '말소된 사원 이서연의 기록과 봉쇄의 운명을 결정하세요.',
     },
 
-    // 숨겨진 제0기 비밀 일기 4장 (4장 모두 모으면 TRUE ENDING 해금!)
+    // 숨겨진 봉인 비밀 일기 4장 (4장 모두 모으면 TRUE ENDING 해금!)
     {
-      id: 'sec1', ch: 0, secret: true, kind: 'secret', pos: p.sec1, label: '제0기 비밀 일기 #1 읽기', title: '비밀 일기 #1 · 첫 출근의 기억',
-      text: `"2019년 1월 2일. 드디어 사장컴퍼니에 입사했다. 0기라는 이름이 조금 낯설었지만, 밤늦게까지 일해도 보람찼다. 언젠가 내 이름도 정식 사원 명부에 오르겠지."`,
-      say: ['비밀 일기 #1', '…이서연도 우리와 똑같이 설레는 마음으로 첫 출근을 했던 사원이었어.'],
+      id: 'sec1', ch: 0, secret: true, kind: 'secret', pos: p.sec1, label: '봉인된 비밀 일기 #1 읽기', title: '비밀 일기 #1 · 첫 출근의 기억',
+      text: `"2019년 1월 2일. 드디어 사장컴퍼니에 출근했다. 지하 전산실이 조금 낯설었지만 밤늦게까지 일해도 보람찼다. 언젠가 내 이름도 정식 명부에 오르겠지."`,
+      say: ['비밀 일기 #1', '…이서연도 우리와 똑같이 설레는 마음으로 출근했던 사원이었어.'],
     },
     {
-      id: 'sec2', ch: 0, secret: true, kind: 'secret', pos: p.sec2, label: '제0기 비밀 일기 #2 읽기', title: '비밀 일기 #2 · 사라진 층',
+      id: 'sec2', ch: 0, secret: true, kind: 'secret', pos: p.sec2, label: '봉인된 비밀 일기 #2 읽기', title: '비밀 일기 #2 · 사라진 층',
       text: `"2019년 3월 29일. 이상하다. 오늘 새 사옥 안내도에서 우리가 일하는 지하 2층이 통째로 빠져 있었다. 물어보니 '임시 공간이라 그렇다'고만 했다."`,
       say: ['비밀 일기 #2', '…회사는 처음부터 지하 2층의 존재를 숨기고 있었던 건가.'],
     },
     {
-      id: 'sec3', ch: 0, secret: true, kind: 'secret', pos: p.sec3, label: '제0기 비밀 일기 #3 읽기', title: '비밀 일기 #3 · 4월 4일 새벽',
+      id: 'sec3', ch: 0, secret: true, kind: 'secret', pos: p.sec3, label: '봉인된 비밀 일기 #3 읽기', title: '비밀 일기 #3 · 4월 4일 새벽',
       text: `"2019년 4월 4일 04:02. 서버실에서 연기가 난다. 대피하려는데 비상계단 철문이 밖에서 잠겼다. 인터폰 너머로 '외부에 알려지면 안 된다'는 목소리가 들렸다."`,
       say: ['비밀 일기 #3', '…사고가 아니었어. 은폐를 위해 문을 잠가 버린 거야…!'],
     },
     {
-      id: 'sec4', ch: 0, secret: true, kind: 'secret', pos: b2.sec4, label: '제0기 비밀 일기 #4 읽기', title: '비밀 일기 #4 · 마지막 소원',
+      id: 'sec4', ch: 0, secret: true, kind: 'secret', pos: b2.sec4, label: '봉인된 비밀 일기 #4 읽기', title: '비밀 일기 #4 · 마지막 소원',
       text: `"04:04. 난 누군가를 해치고 싶지 않아. 그저 내 사원증에 '퇴근' 도장 하나만 찍어 줘. 그리고 세상에 내 이름, 이서연이 여기 있었다고 전해 줘."`,
       say: ['이서연', '…그것만 기억해 준다면… 이제 나도 편히 퇴근할 수 있을 것 같아…'],
     },
@@ -546,14 +546,14 @@ export function createEscape(c) {
       if (sub) sub.textContent = '전 구역 정전. 엘리베이터 정지. 모든 부서장이 사라졌다.';
     }, 1150));
 
-    // Scene 2: 지워진 제0기 사원증
+    // Scene 2: 말소된 야근 사원증
     timers.push(setTimeout(() => {
       c.audio.play('horror_static', { gain: 0.55 });
       show([
         h('div', { className: 'hrInCard' },
           h('em', { textContent: 'DELETED RECORD · 2019.04.04' }),
-          h('strong', { textContent: 'SC-00-0404 · 이서연' }),
-          h('span', { textContent: '소속: 제0기 기록전산팀 · 상태: [퇴근 기록 없음]' }),
+          h('strong', { textContent: 'ERR-0404 · 이서연' }),
+          h('span', { textContent: '소속: 심야 전산팀 · 상태: [퇴근 기록 없음]' }),
         ),
         h('p', { className: 'hrInQuote', textContent: '"…나를 여기 가둔 채 퇴근해 버렸어…"' }),
       ]);
@@ -563,7 +563,7 @@ export function createEscape(c) {
     timers.push(setTimeout(() => {
       show([
         h('em', { className: 'hrInEyebrow', textContent: 'STORY OBJECTIVE' }),
-        h('h2', { className: 'hrInTitle', textContent: '제0기: 04:04의 사원들' }),
+        h('h2', { className: 'hrInTitle', textContent: '04:04 — 말소된 야근자' }),
         h('div', { className: 'hrInFlow' },
           h('span', {}, h('b', { textContent: '1. 추적' }), h('small', { textContent: '1F~RF의 단서 확보' })),
           h('i', { textContent: '→' }),
@@ -785,7 +785,7 @@ export function createEscape(c) {
     if (ending === 'bad') {
       horror()?.jumpscare('face', { force: true, dur: 0.78 });
       horror()?.dialogue([
-        ['???', '강제로 문을 열었지만… 거울에 비친 내 사원증 번호가 SC-00-0404로 바뀌어 있다.', 5000],
+        ['???', '강제로 문을 열었지만… 거울에 비친 내 사원증 번호가 ERR-0404로 바뀌어 있다.', 5000],
         ['이서연', '…고마워. 이제 네가 여기 남아 주는 거구나…', 5200],
       ]);
       setTimeout(() => openEnding(), 1100);
@@ -793,8 +793,8 @@ export function createEscape(c) {
       c.audio.play('horror_unlock', { gain: 1 });
       horror()?.setStory(false);
       horror()?.dialogue([
-        ['이서연 (SC-00-0404)', '…내 이름과 기록을 전부 되찾아 줬구나. 8년 만의 첫 퇴근이야.', 4800],
-        ['비상 방송', 'SC-00-0404 이서연 사원 — 정상 퇴근 처리 완료. 전 층 봉쇄가 해제됩니다.', 5200],
+        ['이서연 (ERR-0404)', '…내 이름과 기록을 전부 되찾아 줬구나. 8년 만의 첫 퇴근이야.', 4800],
+        ['비상 방송', 'ERR-0404 이서연 사원 — 정상 퇴근 처리 완료. 전 층 봉쇄가 해제됩니다.', 5200],
       ]);
       openEnding();
     } else if (ending === 'sac') {
@@ -809,7 +809,7 @@ export function createEscape(c) {
       c.audio.play('horror_unlock', { gain: 0.9 });
       horror()?.setStory(false);
       horror()?.dialogue([
-        ['비상 방송', 'SC-00-0404 퇴근 기록 승인. 사옥 주전원이 복구되었습니다.', 5000],
+        ['비상 방송', 'ERR-0404 퇴근 기록 승인. 사옥 주전원이 복구되었습니다.', 5000],
       ]);
       openEnding();
     }
@@ -856,7 +856,7 @@ export function createEscape(c) {
           stand();
         } else if (m.ev === 'secret' && m.by && m.by !== me.prof?.name) {
           c.audio.play('horror_bell', { gain: 0.6 });
-          horror()?.subtitle('협동 무전', `${m.by} 사원이 [제0기 비밀 일기]를 발견했습니다! (${secrets.size}/4)`, 4200);
+          horror()?.subtitle('협동 무전', `${m.by} 사원이 [봉인된 비밀 일기]를 발견했습니다! (${secrets.size}/4)`, 4200);
           stand();
         } else if (m.ev === 'solve' && m.ch > ch) {
           const alert = m.ch >= 7 ? 0.8 : m.ch >= 5 ? 0.48 : m.ch >= 3 ? 0.2 : 0;
@@ -1104,7 +1104,7 @@ export function createEscape(c) {
     };
     pane = c.pane({
       key: 'escape',
-      title: 'FINAL · SC-00-0404 최종 콘솔',
+      title: 'FINAL · ERR-0404 최종 콘솔',
       cls: 'plHorror',
       body: [
         h('span', { className: 'hrBadge', textContent: 'CHAPTER 08 · 마지막 선택' }),
@@ -1115,13 +1115,13 @@ export function createEscape(c) {
         h('div', { className: 'hrChoice' },
           canTrue ? h('button', { type: 'button', className: 'true', onclick: () => pick('true') },
             h('b', { textContent: '★ [TRUE] 이서연의 기록·비밀 일기 4장 전면 복원 & 공표' }),
-            h('small', { textContent: '지워진 제0기 사원의 이름을 되찾아 주고 사옥의 저주를 완전히 끝낸다.' }),
+            h('small', { textContent: '지워진 야근자의 이름을 되찾아 주고 사옥의 저주를 완전히 끝낸다.' }),
           ) : h('button', { type: 'button', disabled: true },
-            h('b', { textContent: `🔒 [TRUE 잠김] 제0기 비밀 일기 ${secrets.size}/4장 수집 필요` }),
-            h('small', { textContent: '1F·2F·RF·B2에 숨겨진 0기 비밀 일기 4장을 모두 찾으면 진엔딩이 열립니다.' }),
+            h('b', { textContent: `🔒 [TRUE 잠김] 봉인된 비밀 일기 ${secrets.size}/4장 수집 필요` }),
+            h('small', { textContent: '1F·2F·RF·B2에 숨겨진 비밀 일기 4장을 모두 찾으면 진엔딩이 열립니다.' }),
           ),
           h('button', { type: 'button', onclick: () => pick('normal') },
-            h('b', { textContent: '[NORMAL] SC-00-0404 정상 퇴근 승인 후 지상 복귀' }),
+            h('b', { textContent: '[NORMAL] ERR-0404 정상 퇴근 승인 후 지상 복귀' }),
             h('small', { textContent: '이서연의 마지막 퇴근 도장을 찍고 봉쇄를 해제해 지상으로 올라간다.' }),
           ),
           h('button', { type: 'button', onclick: () => pick('sac') },
@@ -1158,7 +1158,7 @@ export function createEscape(c) {
       const themeOn = !!H?.themeOn;
       pane = c.pane({
         key: 'escape',
-        title: '제0기: 04:04의 사원들',
+        title: '04:04 — 말소된 야근자',
         cls: 'plHorror',
         body: [
           h('span', { className: 'hrBadge', textContent: '8-CHAPTER K-HORROR + DEDICATED B2 MAP' }),
@@ -1168,8 +1168,8 @@ export function createEscape(c) {
             h('div', { className: 'plBtns' }, h('button', { type: 'button', className: 'main', onclick: joinCoop }, '협동 파티 합류')),
           ) : '',
           h('div', { className: 'hrCard goal' },
-            h('b', { textContent: '《제0기: 04:04의 사원들》' }),
-            h('p', { textContent: '정전된 사옥에서 붉은 불빛과 소리를 따라 제0기의 흔적을 추적하고, 봉쇄된 지하 2층(B2)에서 탈출하세요.' }),
+            h('b', { textContent: '《04:04 — 말소된 야근자》' }),
+            h('p', { textContent: '정전된 사옥에서 붉은 불빛과 소리를 따라 말소된 야근자의 흔적을 추적하고, 봉쇄된 지하 2층(B2)에서 탈출하세요.' }),
             h('div', { className: 'hrMode' },
               h('button', { type: 'button', className: !wantHard ? 'on' : '', onclick: () => { wantHard = false; openDossier(); } }, '보통'),
               h('button', { type: 'button', className: wantHard ? 'on' : '', onclick: () => { wantHard = true; openDossier(); } }, '하드코어'),
@@ -1252,15 +1252,15 @@ export function createEscape(c) {
   function openEnding() {
     if (!cleared) return;
     const META = {
-      true: ['true', 'TRUE ENDING · 지워진 이름의 복원', '비밀 일기 4장과 0기 인사 기록이 모두 복원되며 제0기 사원 이서연(SC-00-0404)이 8년 만에 안식을 찾았습니다. 특별 칭호 [진실의 기록자]를 획득했습니다!'],
+      true: ['true', 'TRUE ENDING · 지워진 이름의 복원', '비밀 일기 4장과 말소된 인사 기록이 모두 복원되며 이서연(ERR-0404)이 8년 만에 안식을 찾았습니다. 특별 칭호 [진실의 기록자]를 획득했습니다!'],
       sac: ['true', 'SACRIFICE ENDING · 봉쇄의 계승자', '지하 2층에 남아 수동 레버를 붙든 덕분에 동료들은 모두 무사히 사옥을 빠져나갔습니다. 어둠 속에서 이서연의 미소가 희미하게 번진다.'],
-      normal: ['normal', 'NORMAL ENDING · 04:04 퇴근 완료', 'SC-00-0404의 퇴근 도장이 찍히며 사옥 봉쇄가 풀렸습니다. (비밀 일기 4장을 모두 모으면 진엔딩이 열립니다)'],
-      bad: ['bad', 'DARK ENDING · 남겨진 자의 자리', '진실을 외면한 채 빠져나왔지만, 손에 들린 내 사원증 번호가 어느새 SC-00-0404로 덮어쓰여 있었다…'],
+      normal: ['normal', 'NORMAL ENDING · 04:04 퇴근 완료', 'ERR-0404의 퇴근 도장이 찍히며 사옥 봉쇄가 풀렸습니다. (비밀 일기 4장을 모두 모으면 진엔딩이 열립니다)'],
+      bad: ['bad', 'DARK ENDING · 남겨진 자의 자리', '진실을 외면한 채 빠져나왔지만, 손에 들린 내 사원증 번호가 어느새 ERR-0404로 덮어쓰여 있었다…'],
     };
     const [cls, title, desc] = META[cleared.ending] || META.normal;
     pane = c.pane({
       key: 'escape',
-      title: '사건 보고서 · SC-00-0404',
+      title: '사건 보고서 · ERR-0404',
       cls: 'plHorror',
       body: [
         h('div', { className: `hrRank ${cls}` },
@@ -1356,7 +1356,7 @@ export function createEscape(c) {
       } else {
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-        H?.scare('…찾았다. 이제 나랑 같이 남는 거야…', { speaker: '이서연 (SC-00-0404)', blackout: 1.0, red: true, ms: 5000, jump: 'face' });
+        H?.scare('…찾았다. 이제 나랑 같이 남는 거야…', { speaker: '이서연 (ERR-0404)', blackout: 1.0, red: true, ms: 5000, jump: 'face' });
         H?.hallucinate('뒤돌아보지 마');
         clearStalker();
       }
@@ -1369,7 +1369,7 @@ export function createEscape(c) {
     items: [{
       id: 'escape',
       icon: 'horror',
-      n: '제0기: 04:04의 사원들',
+      n: '04:04 — 말소된 야근자',
       d: () => {
         if (active) return `진행 중 · CH.${ch}/8${coop ? ` (협동 ${members.length}명)` : ''}`;
         if (!net.solo && coopLive?.live) return `🟢 협동 진행 중 (${coopLive.n}명 · CH.${coopLive.ch}/8)`;

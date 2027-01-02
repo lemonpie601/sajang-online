@@ -280,7 +280,7 @@ function getHorrorBoardTex(variant) {
     scribble('04:04 야근 잔류 현황', 44, 68, 34, 'rgba(26,24,22,0.82)', -0.015, 900);
     g.strokeStyle = 'rgba(30,28,26,0.55)'; g.lineWidth = 2.4;
     g.beginPath(); g.moveTo(38, 84); g.lineTo(430, 80); g.stroke();
-    const names = ['사장 — 부재', '해태 — 연락 두절', '사냥꾼 — 응답 없음', '이무기 — 기록 말소', '나무꾼 — 사라짐', 'SC-00-0404 — 아직 여기'];
+    const names = ['사장 — 부재', '해태 — 연락 두절', '사냥꾼 — 응답 없음', '이무기 — 기록 말소', '나무꾼 — 사라짐', 'ERR-0404 — 아직 여기'];
     names.forEach((nm, i) => {
       const y = 132 + i * 44;
       const last = i === names.length - 1;

@@ -163,7 +163,7 @@ function enterHorrorMap() {
     changeFloor('B2');
     const [sx, sz] = space.snap(...fl.start);
     me.pos.set(sx, 0, sz); me.vel.set(0, 0, 0); yaw = Math.PI; me.heading = 0; snapCam();
-    horror?.chapterTitle('SEALED FLOOR // B2', '제0기 폐쇄 지하 기록동', '사옥 도면에서 지워진 지하 2층. 비상계단으로 1층 복귀 가능.');
+    horror?.chapterTitle('SEALED FLOOR // B2', '폐쇄 지하 기록동', '사옥 도면에서 지워진 지하 2층. 비상계단으로 1층 복귀 가능.');
   }, 'B2');
 }
 function takeStairs(s) {
@@ -179,7 +179,7 @@ function takeStairs(s) {
     fade(() => {
       changeFloor('B2', null, s);
       fired('stairs');
-      horror?.chapterTitle('SEALED FLOOR // B2', '제0기 폐쇄 지하 기록동', '녹슨 철문 너머 차가운 지하 습기가 밀려온다…');
+      horror?.chapterTitle('SEALED FLOOR // B2', '폐쇄 지하 기록동', '녹슨 철문 너머 차가운 지하 습기가 밀려온다…');
     }, 'B2');
     transit = 1.5;
     return;
@@ -295,7 +295,7 @@ function doing(a) {
 const panel = (c) => { if (horror?.active) return hud.toast('정전으로 엘리베이터가 작동하지 않아요.', 2600); release(); ui.elevator(G, { floors: [...ORDER].reverse().map((f) => ({ f, name: TITLES[f][0], rooms: TITLES[f][1], locked: canEnter(me.prof.rank, f) ? null : OPEN_FLOORS.includes(f) ? '예비사원은 1층까지 이용할 수 있습니다.' : LOCKED[f], here: f === me.f && lifts.here(c), lit: !!c.lit?.includes(f) })), onPick: (f) => { ui.close(); lifts.pick(c, f); } }); };
 // 엘리베이터가 나를 두고 갈 때: 문 앞에 세운다. 누구도 칸이 없는 자리에 남지 않는다
 let putOut = 0; function eject(c, why) { const q = fl.cabs[c.i]; me.pos.set(q.x + Math.max(-0.4, Math.min(0.4, me.pos.x - q.x)), 0, q.front + q.side * 0.75); me.vel.set(0, 0, 0); me.air = false; snapCam(); if (putOut > time) return; putOut = time + 3; audio.play('elevator_denied', { gain: 0.6 }); hud.toast({ full: '만원이에요. 다음 엘리베이터를 타거나 계단으로 가세요.', rank: '예비사원은 1층까지라서 문이 닫히기 전에 내렸어요.', horror: '정전으로 엘리베이터 운행이 중단됐어요. 비상계단을 이용하세요.' }[why] || '엘리베이터가 막 떠났어요.', 4000); }
-const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'], B2: ['제0기 폐쇄 지하동', '공포 전용 봉쇄 구역'] };
+const TITLES = { RF: ['옥상층', '옥상정원, 휴게 벤치'], '4F': ['경영진 구역', '권한자 전용'], '3F': ['특수사업부, 기록관리실', '문서 보관실, 자료 열람실'], '2F': ['일반업무 구역', '전략기획실, 크리에이티브팀'], '1F': ['공용시설', '로비, 카페, 편의점, 휴게실'], B1: ['지하 시설', '관계자 외 출입 제한'], B2: ['폐쇄 지하 기록동', '공포 전용 봉쇄 구역'] };
 // 간부(NPC)와 이야기하기. 대답을 고르면 다음 말이 달라진다
 let chat = null; const visits = new Map();
 function talkTo(n) {

@@ -41,7 +41,7 @@ export const ACHIEVEMENTS = [
   { id: 'a_errand5', name: '프로 심부름꾼', desc: '사내 심부름 5건 완료', pts: 150, title: '만능 해결사', step: s('errand:done', '심부름 완료', 5) },
   { id: 'a_cm_win', name: '피카소의 후예', desc: '릴레이 캐치마인드에서 정답 맞히기 또는 출제 성공', pts: 120, title: '사옥 화백', step: s('play:cm_ok', '캐치마인드 성공', 1) },
   { id: 'a_liar_win', name: '진실의 눈', desc: '사옥 라이어 게임 또는 마피아에서 승리', pts: 150, title: '사옥 명탐정', step: s('play:party_win', '추리 게임 승리', 1) },
-  { id: 'a_horror', name: '04:04의 목격자', desc: '공포 방탈출 챕터를 1개 이상 돌파하거나 동료 구조', pts: 180, title: '제0기의 목격자', step: s('horror:step', '공포 돌파/구조', 1) },
+  { id: 'a_horror', name: '04:04의 목격자', desc: '공포 방탈출 챕터를 1개 이상 돌파하거나 동료 구조', pts: 180, title: '04:04의 목격자', step: s('horror:step', '공포 돌파/구조', 1) },
   { id: 'a_lore6', name: '도시전설 추적자', desc: '사옥 도시전설 도감 6종 수집', pts: 160, title: '괴담 추적자', step: s('lore:found', '도시전설 발견', 6) },
   { id: 'a_lore12', name: '사옥의 비밀을 아는 자', desc: '사옥 도시전설 도감 12종 모두 수집', pts: 350, title: '괴담 수집가', step: s('lore:found', '도시전설 발견', 12) },
   { id: 'a_social', name: '사옥 마당발', desc: '다른 사원과 명함·건배·하이파이브 3회', pts: 110, title: '사옥 사교왕', step: s('social:*', '사교 활동', 3) },

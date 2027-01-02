@@ -28,7 +28,7 @@ const HALLUCINATIONS = [
   '아직 퇴근 시간이 아니야',
   '거울 속 그림자가 늦게 움직였다',
   '누군가 등 뒤에 서 있다',
-  'SC-00-0404',
+  'ERR-0404',
   '엘리베이터를 타지 마',
   '네 이름을 불러도 대답하지 마',
   '나를 두고 가지 마',
@@ -44,7 +44,7 @@ const FLOOR_DECALS = {
   '2F': [
     [890, 730, 'prints', 90], [680, 730, 'prints', 90], [560, 520, 'prints', 0],
     [730, 560, 'wall', '거울이 늦게 따라온다'], [470, 740, 'wall', '손전등을 꺼라'],
-    [1020, 740, 'wall', 'SC-00-0404'], [835, 505, 'hand', 0],
+    [1020, 740, 'wall', 'ERR-0404'], [835, 505, 'hand', 0],
   ],
   '3F': [
     [860, 725, 'prints', 90], [680, 510, 'prints', 0], [1040, 520, 'prints', 0],
@@ -60,7 +60,7 @@ const FLOOR_DECALS = {
     [560, 360, 'prints', 0], [920, 350, 'prints', 0], [1280, 360, 'prints', 180],
     [1140, 780, 'prints', 90], [560, 760, 'prints', 0],
     [600, 545, 'wall', '여긴 지워진 층이다'], [960, 545, 'wall', '04:04 이서연'],
-    [1290, 545, 'wall', '문을 닫지 마'], [1240, 230, 'wall', 'SC-00-0404'],
+    [1290, 545, 'wall', '문을 닫지 마'], [1240, 230, 'wall', 'ERR-0404'],
     [560, 240, 'wall', '우리를 잊었어'], [1040, 880, 'wall', '나가지 못해'],
     [760, 545, 'hand', 0], [1145, 390, 'hand', 0], [565, 710, 'hand', 0],
   ],
@@ -344,7 +344,7 @@ function renderJumpscare(cv, type, u, now) {
       g.fillText('CH-04  CORRIDOR  IR-NIGHT', 26, 42);
       g.fillText('2027-01-01  04:04:04', 26, H - 28);
       g.fillStyle = 'rgba(240,56,64,0.92)'; g.font = '900 26px monospace';
-      g.fillText('SIGNAL HIJACK // SC-00-0404', 26, H - 62);
+      g.fillText('SIGNAL HIJACK // ERR-0404', 26, H - 62);
     }
   }
 
@@ -1409,7 +1409,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
         camZone.textContent = `AXON-${fl()?.f || '1F'}`;
       } else if (hudAnomalyT > 0 && hudAnomalyKind === 1) {
         camTime.textContent = '04:04:04';
-        camZone.textContent = silenceT > 0 ? 'BEHIND-YOU' : 'SC-00-0404';
+        camZone.textContent = silenceT > 0 ? 'BEHIND-YOU' : 'ERR-0404';
       } else {
         camTime.textContent = `04:04:${String(sec).padStart(2, '0')}`;
         camZone.textContent = `AXON-${fl()?.f || '1F'}`;
