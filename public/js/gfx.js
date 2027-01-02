@@ -13,9 +13,9 @@ const MIRROR = { lite: { max: 224, k: 0.35, gap: 140, ms: 0, far: 14 }, low: { m
 const ORDER = ['off', 'low', 'mid', 'high'];
 const FILTERS = {
   off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.86, fallsMul: 0.45, exposure: 0.96, fog: 0 },
-  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.46, vig: 0.52, vol: false, volTaps: 0,  rays: 0,    scatter: 0.14, giScreen: 0.08, giWorld: 0.24, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.02, fallsMul: 0.85, exposure: 0.98, fog: 0 },
-  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.68, vig: 0.82, vol: true,  volTaps: 8,  rays: 0.36, scatter: 0.26, giScreen: 0.18, giWorld: 0.46, reflect: true,  reflWide: 320, reflGap: 64, shade: true,  shadowSize: 1024, pbrEnv: 1.18, fallsMul: 1.0,  exposure: 1.00, fog: 0.35 },
-  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.06, bloom: 0.90, vig: 1.00, vol: true,  volTaps: 14, rays: 0.56, scatter: 0.42, giScreen: 0.30, giWorld: 0.72, reflect: true,  reflWide: 600, reflGap: 22, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 1.02, fog: 0.60 },
+  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.10, giScreen: 0.04, giWorld: 0.22, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.02, fallsMul: 0.85, exposure: 0.96, fog: 0 },
+  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.20, giScreen: 0.08, giWorld: 0.42, reflect: true,  reflWide: 320, reflGap: 64, shade: true,  shadowSize: 1024, pbrEnv: 1.16, fallsMul: 1.0,  exposure: 0.97, fog: 0.30 },
+  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.32, giScreen: 0.13, giWorld: 0.64, reflect: true,  reflWide: 600, reflGap: 22, shade: true,  shadowSize: 2048, pbrEnv: 1.32, fallsMul: 1.4,  exposure: 0.98, fog: 0.50 },
 };
 const GRADES = {
   off:  [0, 0, 0],

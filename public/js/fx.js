@@ -19,10 +19,29 @@ vec4 at(int i) { return texelFetch(uT, clamp(ivec2(gl_FragCoord.xy) + ivec2(uDir
 void main() { vec4 c = at(0); float s = c.r, w = 1., z = dist(c), a = dist(at(1)) - z, b = z - dist(at(-1)), k = abs(a) < abs(b) ? a : b; // k: 비스듬한 벽도 한 면으로 보고 섞는다
   for (int i = -3; i < 4; i++) { if (i == 0) continue; vec4 q = at(i); float v = exp(-abs(dist(q) - z - k * float(i)) * 90. / (z * 1.4 + .02)) * (1. - abs(float(i)) * .17); s += q.r * v; w += v; } gl_FragColor = vec4(s / w, c.gb, 1.); }`;
 const PICK = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx;
-vec3 g(vec2 u) { vec4 c = texture2D(uT, u); vec3 l = pow(c.rgb, vec3(2.2)); return l * clamp(1. - c.a, 0., 1.); }
-void main() { gl_FragColor = vec4((g(vUv + uPx * vec2(-1., -1.)) + g(vUv + uPx * vec2(1., -1.)) + g(vUv + uPx * vec2(-1., 1.)) + g(vUv + uPx)) * .25, 1.); }`;
-const DOWN = 'varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = texture2D(uT, vUv).rgb * .5; for (int i = 0; i < 4; i++) c += texture2D(uT, vUv + uPx * vec2(i < 2 ? -1. : 1., i % 2 == 0 ? -1. : 1.)).rgb * .125; gl_FragColor = vec4(c, 1.); }';
-const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, vUv + uPx * vec2(float(x), float(y))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
+vec3 g(vec2 u) { vec4 c = texture2D(uT, clamp(u, vec2(.001), vec2(.999))); vec3 l = pow(max(c.rgb, vec3(1e-5)), vec3(2.2)); vec3 v = l * clamp(1. - c.a, 0., 1.); return min(v, vec3(1.35)); }
+float kw(vec3 c) { return 1. / (1. + dot(c, vec3(.299, .587, .114))); }
+void main() {
+  // 9-tap Karis 가중 다운샘플: 얇은 천장 등/창틀의 서브픽셀 깜빡임(firefly shimmer) 완전 억제
+  vec3 acc = vec3(0.); float wSum = 0.;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+    vec3 s = g(vUv + uPx * vec2(float(x), float(y)) * 1.35);
+    float k = (x == 0 && y == 0 ? 4. : (x == 0 || y == 0 ? 2. : 1.)) * kw(s);
+    acc += s * k; wSum += k;
+  }
+  gl_FragColor = vec4(acc / max(wSum, .001), 1.);
+}`;
+const DOWN = `varying vec2 vUv; uniform sampler2D uT; uniform vec2 uPx;
+float kw(vec3 c) { return 1. / (1. + dot(c, vec3(.299, .587, .114)) * .5); }
+void main() {
+  vec3 c0 = texture2D(uT, vUv).rgb; float w0 = 4. * kw(c0); vec3 acc = c0 * w0; float wSum = w0;
+  for (int i = 0; i < 4; i++) {
+    vec3 s = texture2D(uT, clamp(vUv + uPx * vec2(i < 2 ? -1.2 : 1.2, i % 2 == 0 ? -1.2 : 1.2), vec2(.001), vec2(.999))).rgb;
+    float w = kw(s); acc += s * w; wSum += w;
+  }
+  gl_FragColor = vec4(acc / max(wSum, .001), 1.);
+}`;
+const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, clamp(vUv + uPx * vec2(float(x), float(y)), vec2(.001), vec2(.999))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
 const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl, uD, uGi; uniform vec2 uPx, uNF; uniform vec3 uK, uHor, uVol, uSunPos, uVolCol, uFogCol, uGrade; uniform float uAsp, uHbr;
 void main() {
   vec2 dv = vUv - .5;
@@ -37,37 +56,38 @@ void main() {
   }
   // 1) Ambient Occlusion (SSAO: 구석·틈새 잔음영)
   float o = texture2D(uAo, vUv).r; o = mix(1., o, uK.x * t.a); c *= mix(vec3(.18, .20, .26), vec3(1.), o);
-  // 2) Screen-Space GI (간접광 색번짐 반사)
+  // 2) Screen-Space GI (눈부심 없는 은은한 간접광 색번짐)
   if (uVol.z > .001) {
     vec3 gi = texture2D(uGi, vUv).rgb;
+    gi = gi / (1. + gi * 1.4);
     float lum0 = dot(c, vec3(.299, .587, .114));
-    c += gi * (1. - clamp(lum0, 0., 1.) * .72) * uVol.z * (1. - uHor.x * .85);
+    c += gi * (1. - clamp(lum0, 0., 1.) * .78) * uVol.z * (1. - uHor.x * .85);
   }
-  // 3) Bloom (빛 번짐)
-  vec3 b = texture2D(uBl, vUv).rgb * uK.y;
-  c = 1. - (1. - c) * (1. - clamp(pow(max(b, vec3(1e-6)), vec3(.4545)) - .0019, 0., 1.));
-  // 4) Volumetric Lighting (빛줄기 God Rays) + 대기 산란(Atmospheric Depth Scattering)
+  // 3) Bloom (눈 편한 소프트 롤오프 빛 번짐)
+  vec3 b = max(texture2D(uBl, vUv).rgb, vec3(0.)) * uK.y;
+  vec3 bloom = b / (1. + b * 1.15);
+  c = 1. - (1. - c) * (1. - clamp(bloom, 0., .55));
+  // 4) Volumetric Lighting (부드러운 빛줄기 God Rays) + 대기 산란(Atmospheric Depth Scattering)
   if ((uVol.x > .001 || uVol.y > .001) && uHor.x < .5) {
     vec2 sunUv = clamp(uSunPos.xy, vec2(-.35), vec2(1.35));
-    float dither = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+    float dither = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837)))) * .5;
     #if VOLTAPS > 0
     if (uVol.x > .001) {
-      vec2 stepUv = (sunUv - vUv) * (.82 / float(VOLTAPS));
+      vec2 stepUv = (sunUv - vUv) * (.72 / float(VOLTAPS));
       vec2 pUv = vUv + stepUv * dither;
       vec3 rays = vec3(0.);
       float decay = 1.;
       for (int i = 0; i < VOLTAPS; i++) {
         pUv += stepUv;
-        vec2 cUv = clamp(pUv, vec2(0.002), vec2(0.998));
-        vec3 s = texture2D(uBl, cUv).rgb;
-        float skyM = uNF.y > 0. ? smoothstep(.965, .999, texture2D(uD, cUv).r) * .28 : 0.;
-        rays += (s + vec3(skyM)) * decay;
-        decay *= .88;
+        vec2 cUv = clamp(pUv, vec2(0.004), vec2(0.996));
+        vec3 s = mix(texture2D(uBl, cUv).rgb, texture2D(uGi, cUv).rgb, .45);
+        rays += (s / (1. + s * 1.3)) * decay;
+        decay *= .86;
       }
       rays /= float(VOLTAPS);
       float sunDist = length((vUv - sunUv) * vec2(min(uAsp, 1.6) / 1.6, 1.));
-      float cone = mix(.48, 1.25, smoothstep(1.35, 0., sunDist)) * (.32 + .68 * uSunPos.z);
-      c += rays * uVolCol * uVol.x * cone * 1.35;
+      float cone = mix(.35, 1.0, smoothstep(1.25, 0., sunDist)) * (.28 + .72 * uSunPos.z);
+      c += rays * uVolCol * uVol.x * cone;
     }
     #endif
     if (uVol.y > .001 && uNF.y > 0.) {
@@ -120,7 +140,7 @@ export class Fx {
       blur: mk(BLUR, { uT: null, uDir: new THREE.Vector2() }),
       pick: mk(PICK, { uT: null }),
       down: mk(DOWN, { uT: null }),
-      up: mk(UP, { uT: null, uB: null, uK: 0.85 }),
+      up: mk(UP, { uT: null, uB: null, uK: 0.6 }),
       last: mk(LAST, {
         uT: null, uAo: null, uBl: null, uD: null, uGi: null,
         uNF: new THREE.Vector2(0.1, 0),
