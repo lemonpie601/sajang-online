@@ -567,11 +567,13 @@ export function createEscape(c) {
 
   function startCoop() {
     if (!me.prof || net.solo) return startSolo();
+    if (!net.live) return c.toast('서버와 연결 중이에요. 잠시 후 다시 눌러 주세요.', 2800);
     net.send({ t: 'esc', k: 'start', hard: wantHard, full: canEnter(me.prof.rank, '2F') });
   }
 
   function joinCoop() {
     if (!me.prof || net.solo) return;
+    if (!net.live) return c.toast('서버와 연결 중이에요. 잠시 후 다시 눌러 주세요.', 2800);
     net.send({ t: 'esc', k: 'join' });
   }
 
@@ -1280,10 +1282,12 @@ export function createEscape(c) {
     }
   }
 
+  net.on('esc', handleServer);
+
   return {
     items: [{
       id: 'escape',
-      icon: 'skull',
+      icon: 'horror',
       n: '제0기: 04:04의 사원들',
       d: () => {
         if (active) return `진행 중 · CH.${ch}/8${coop ? ` (협동 ${members.length}명)` : ''}`;
