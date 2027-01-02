@@ -72,7 +72,7 @@ export function createRead(c) {
   function update(dt, view) {
     for (const e of [me, ...people.values()]) {
       const a = e.actor; if (!e.rd || !a) { if (books.has(e)) dropBook(e); continue; } const q = bookOf(e), b = q.b, show = a.root.visible && !(e === me && view === 1) && !(e.f && e.f !== me.f); b.show(show); if (!show) continue; b.shadow.visible = false; b.t += dt; q.t = Math.max(0, q.t - dt * 2.4);
-      const dx = camera.position.x - e.pos.x, dz = camera.position.z - e.pos.z, l = Math.hypot(dx, dz) || 1, z = a.isBack ? -0.12 : 0.15, y = e.pos.y + (e.pose === 'sit' ? 0.56 : 0.5) + a.u.uHop.value + Math.sin(b.t * 1.7) * 0.006; b.flip = 1 - 0.1 * Math.sin(Math.PI * q.t); b.u.tint.value.setRGB(...lightAt(e.pos.x, e.pos.z)); b.u.uFade.value = a.u.uFade.value; b.place(e.pos.x + dx / l * z, y, e.pos.z + dz / l * z, camera.position.x, camera.position.z); b.shadow.visible = false;
+      const sc = e.disguise ? 1 : (a.morphScale ?? 1), sit = e.pose === 'sit' || e.s != null; b.scale = Math.max(0.45, Math.min(1.4, 0.25 + 0.75 * sc)); const dx = camera.position.x - e.pos.x, dz = camera.position.z - e.pos.z, l = Math.hypot(dx, dz) || 1, z = (a.isBack ? -0.12 : 0.15) * Math.max(0.6, sc), baseY = sit ? (sc <= 0.65 ? 0.22 * sc : 0.56 * sc) : 0.5 * sc, y = e.pos.y + baseY + a.u.uHop.value * sc + Math.sin(b.t * 1.7) * 0.006; b.flip = 1 - 0.1 * Math.sin(Math.PI * q.t); b.u.tint.value.setRGB(...lightAt(e.pos.x, e.pos.z)); b.u.uFade.value = a.u.uFade.value; b.place(e.pos.x + dx / l * z, y, e.pos.z + dz / l * z, camera.position.x, camera.position.z); b.shadow.visible = false;
     }
     for (const e of books.keys()) if (e !== me && people.get(e.id) !== e) dropBook(e);
   }

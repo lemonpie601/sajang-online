@@ -140,20 +140,23 @@ export function createPhoneProp(c) {
     }
 
     const h = e.heading ?? Math.PI;
+    const sc = e.disguise ? 1 : (a.morphScale ?? 1);
+    const propSc = Math.max(0.5, Math.min(1.4, 0.3 + 0.7 * sc));
     const fx = Math.sin(h), fz = Math.cos(h);
     const rx = -fz, rz = fx; // 캐릭터의 오른손 방향
     const sit = e.pose === 'sit' || e.s != null;
-    const hop = a.u?.uHop?.value || 0;
+    const hop = (a.u?.uHop?.value || 0) * sc;
     const moveAmt = e.move ? (e.move === 2 ? 1.35 : 1) : 0;
-    const bob = moveAmt ? Math.sin(q.t * 7.5) * 0.024 * moveAmt : Math.sin(q.t * 2.1) * 0.006;
-    const baseY = e.pos.y + (sit ? 0.68 : 0.90) + hop;
+    const bob = (moveAmt ? Math.sin(q.t * 7.5) * 0.024 * moveAmt : Math.sin(q.t * 2.1) * 0.006) * sc;
+    const baseY = e.pos.y + (sit ? (sc <= 0.65 ? 0.36 * sc : 0.68 * sc) : 0.90 * sc) + hop;
+    q.phone.scale.setScalar(propSc);
 
     if (isSelfie) {
       q.stick.visible = true;
-      const swayX = moveAmt ? Math.cos(q.t * 3.75) * 0.025 * moveAmt : Math.sin(q.t * 1.4) * 0.008;
-      const handY = e.pos.y + (sit ? 0.62 : 0.54) + hop;
-      hand.set(e.pos.x + rx * 0.21 + fx * 0.08, handY + bob * 0.25, e.pos.z + rz * 0.21 + fz * 0.08);
-      tip.set(e.pos.x + fx * 1.15 + rx * (0.20 + swayX), baseY + 0.44 + bob, e.pos.z + fz * 1.15 + rz * (0.20 + swayX));
+      const swayX = (moveAmt ? Math.cos(q.t * 3.75) * 0.025 * moveAmt : Math.sin(q.t * 1.4) * 0.008) * sc;
+      const handY = e.pos.y + (sit ? (sc <= 0.65 ? 0.24 * sc : 0.62 * sc) : 0.54 * sc) + hop;
+      hand.set(e.pos.x + rx * 0.21 * sc + fx * 0.08 * sc, handY + bob * 0.25, e.pos.z + rz * 0.21 * sc + fz * 0.08 * sc);
+      tip.set(e.pos.x + fx * (0.35 + 0.8 * sc) + rx * (0.20 * sc + swayX), baseY + 0.44 * sc + bob, e.pos.z + fz * (0.35 + 0.8 * sc) + rz * (0.20 * sc + swayX));
       const d = hand.distanceTo(tip);
       q.stick.position.copy(hand);
       q.stick.lookAt(tip);
@@ -164,17 +167,17 @@ export function createPhoneProp(c) {
       q.clamp.position.z = end;
 
       q.phone.position.copy(tip);
-      q.phone.lookAt(e.pos.x, baseY + 0.22, e.pos.z);
+      q.phone.lookAt(e.pos.x, baseY + 0.22 * sc, e.pos.z);
     } else {
       q.stick.visible = false;
       if (isCam) {
         // 뒷카메라 촬영: 눈높이 앞으로 들어 올려 뒷면 렌즈가 정면을 향한다
-        q.phone.position.set(e.pos.x + fx * 0.36 + rx * 0.04, baseY + 0.18 + bob * 0.5, e.pos.z + fz * 0.36 + rz * 0.04);
-        q.phone.lookAt(e.pos.x, baseY + 0.18, e.pos.z);
+        q.phone.position.set(e.pos.x + fx * 0.36 * sc + rx * 0.04 * sc, baseY + 0.18 * sc + bob * 0.5, e.pos.z + fz * 0.36 * sc + rz * 0.04 * sc);
+        q.phone.lookAt(e.pos.x, baseY + 0.18 * sc, e.pos.z);
       } else {
         // 사내폰 보기: 가슴 앞에서 화면이 얼굴 쪽을 향하게 살짝 눕혀 든다
-        q.phone.position.set(e.pos.x + fx * 0.27 + rx * 0.05, baseY - 0.02 + bob * 0.5, e.pos.z + fz * 0.27 + rz * 0.05);
-        q.phone.lookAt(e.pos.x, baseY + 0.42, e.pos.z);
+        q.phone.position.set(e.pos.x + fx * 0.27 * sc + rx * 0.05 * sc, baseY - 0.02 * sc + bob * 0.5, e.pos.z + fz * 0.27 * sc + rz * 0.05 * sc);
+        q.phone.lookAt(e.pos.x, baseY + 0.42 * sc, e.pos.z);
       }
     }
   }
