@@ -285,3 +285,37 @@ html.hrBreath #horrorFx .hVig{box-shadow:inset 0 0 155px rgba(4,12,24,.94)}
   #hrActionBar{bottom:calc(112px + var(--sb,0px))}
   #hrActionBar .hrActBtn{height:44px;padding:0 13px;font-size:12.5px}
 }
+
+/* 공포 전용 대기실 UI & 3-2-1 정전 카운트다운 */
+.hrRoster{padding:10px 11px;border-radius:var(--r);background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.11);display:grid;gap:8px}
+.hrRosterHead{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#cfc9c4;font-weight:700}
+.hrRosterHead em{font-style:normal;color:#6ee7b7;font:700 12px/1 var(--h-mono)}
+.hrRosterList{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:132px;overflow-y:auto}
+.hrRosterList li{display:flex;align-items:center;justify-content:space-between;padding:6px 9px;border-radius:7px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);font-size:13px;color:#ece7e2}
+.hrRosterList li.me{border-color:rgba(226,80,88,.45);background:rgba(160,24,34,.14)}
+.hrRosterList li.ok .tag{background:rgba(52,211,153,.18);border-color:rgba(52,211,153,.48);color:#6ee7b7}
+.hrRosterList .tag{padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#9ca3af}
+.hrSyncDiff{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-radius:var(--r);background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1);font-size:13px;color:#c9c5c4}
+.hrSyncDiff b{color:#f4ece8}
+.hrSyncDiff b.hard{color:#ff6b72}
+.hrLobbyChat{display:grid;gap:6px;padding:9px 10px;border-radius:var(--r);background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.1)}
+.hrQuickRow{display:flex;flex-wrap:wrap;gap:5px}
+#hud .hrQuickRow button{min-height:26px;height:26px;padding:0 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#e4dfd9}
+#hud .hrQuickRow button:hover{background:rgba(202,38,48,.28);border-color:#de4e58;color:#fff}
+.hrLobbyLog{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:92px;overflow-y:auto;font-size:12px;line-height:1.45}
+.hrLobbyLog li{display:flex;gap:6px;color:#dfd9d4}
+.hrLobbyLog li b{color:#f4a2a6;flex:0 0 auto}
+.hrLobbyLog li.sys{color:#9ca3af;font-style:italic}
+.hrLobbyForm{display:flex;gap:6px}
+.hrLobbyForm input{flex:1;min-width:0;height:34px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:12.5px}
+#hud .hrLobbyForm button{min-height:34px;height:34px;padding:0 12px;border-radius:7px;background:rgba(202,38,48,.32);border:1px solid rgba(226,72,80,.55);color:#fff;font-size:12px;font-weight:700}
+#hud .hrReadyBtn.on{background:rgba(34,197,94,.22);border-color:#4ade80;color:#bbf7d0}
+#hud .hrGoBtn{background:linear-gradient(135deg,#c81e2b,#8a121c)!important;border-color:#ff545e!important;color:#fff!important}
+
+#hrLobbyCount{position:fixed;inset:0;z-index:9997;background:radial-gradient(ellipse at center,rgba(24,4,8,.88),rgba(4,4,6,.96));display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;pointer-events:none}
+#hrLobbyCount em{font-style:normal;font:700 13px/1 var(--h-mono);letter-spacing:.28em;color:#e0444d}
+#hrLobbyCount strong{font:700 clamp(72px,18vw,136px)/1 var(--h-mono);color:#f5ece8;text-shadow:0 0 36px rgba(225,28,40,.8)}
+#hrLobbyCount strong.pop{animation:hrCntPop .45s ease-out}
+#hrLobbyCount strong.red{color:#ff3a44;text-shadow:0 0 46px rgba(255,40,50,.95)}
+#hrLobbyCount p{margin:0;font:400 15px/1.5 var(--h-story);color:#c8c0bc}
+@keyframes hrCntPop{from{transform:scale(1.45);opacity:0}to{transform:scale(1);opacity:1}}

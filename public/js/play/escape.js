@@ -107,6 +107,15 @@ export function createEscape(c) {
   let rescues = 0;
   let members = [];
   let coopLive = { live: false };
+  let lobbyMode = null; // null | 'solo' | 'coop'
+  let lobbyHost = '';
+  let lobbyChat = [];
+  let lobbyDraft = '';
+  let countAt = 0;
+  let countEl = null;
+  let countRaf = 0;
+  let lastCountTick = 4;
+  const QUICK_SIGNALS = ['준비됐어요!', '잠시만요!', '하드코어 ㄱㄱ', '손전등 ON'];
 
   const done = new Set();
   const batsUsed = new Set();
@@ -358,7 +367,28 @@ export function createEscape(c) {
   }
 
   function updateStatus() {
-    if (!active || !world) { c.status('escape', null); return; }
+    if (!active || !world) {
+      if (lobbyMode === 'coop' || (!net.solo && coopLive?.live && coopLive.ph === 'lobby')) {
+        const n = lobbyMode === 'coop' ? members.length : (coopLive.n || 1);
+        c.status('escape', `🔴 공포 탈출 대기실 (${n}명)`, {
+          sub: lobbyMode === 'coop' ? '출발 대기 중 · 장비 점검' : '동료들이 대기실에서 기다려요',
+          hot: true,
+          go: lobbyMode === 'coop'
+            ? { text: '대기실', run: openDossier }
+            : { text: '입장', run: () => { joinCoop(); } },
+        });
+        return;
+      }
+      if (lobbyMode === 'solo') {
+        c.status('escape', '🔴 공포 탈출 대기실 (혼자)', {
+          sub: '밝기·깜놀 강도 확인 후 작전 개시',
+          go: { text: '대기실', run: openDossier },
+        });
+        return;
+      }
+      c.status('escape', null);
+      return;
+    }
     const a = world.acts[act];
     b2Btn.hidden = !(act >= 3 && me.f !== 'B2');
     c.status('escape', `${a.tag} · ${a.title}${coop ? ` (${members.length}인)` : ''}`, {
@@ -1009,20 +1039,104 @@ export function createEscape(c) {
     }
   }
 
+  function clearCountdown() {
+    cancelAnimationFrame(countRaf);
+    countRaf = 0;
+    countAt = 0;
+    lastCountTick = 4;
+    countEl?.remove();
+    countEl = null;
+  }
+
+  function runCountdown(targetMs, onZero = null) {
+    clearCountdown();
+    pane?.close(true);
+    pane = null;
+    countAt = targetMs;
+    lastCountTick = 4;
+    const numEl = h('strong', { textContent: '3' });
+    const subEl = h('p', { textContent: '전 구역 전원이 곧 차단됩니다…' });
+    countEl = h('div', { id: 'hrLobbyCount', role: 'status' },
+      h('em', { textContent: '04:04 BLACKOUT IN' }),
+      numEl,
+      subEl,
+    );
+    document.body.append(countEl);
+    c.audio.play('horror_bell', { gain: 0.78 });
+
+    const step = () => {
+      if (!countEl) return;
+      const rem = Math.ceil((countAt - Date.now()) / 1000);
+      if (rem > 0) {
+        if (rem !== lastCountTick) {
+          lastCountTick = rem;
+          numEl.textContent = String(rem);
+          numEl.classList.remove('pop');
+          void numEl.offsetWidth;
+          numEl.classList.add('pop');
+          c.audio.play('horror_bell', { gain: 0.65 });
+        }
+        countRaf = requestAnimationFrame(step);
+      } else {
+        numEl.textContent = '04:04';
+        numEl.classList.add('red');
+        subEl.textContent = '정전. 작전을 시작합니다.';
+        c.audio.play('horror_flicker', { gain: 0.9 });
+        const el = countEl;
+        countEl = null;
+        countRaf = 0;
+        setTimeout(() => el?.remove(), 420);
+        onZero?.();
+      }
+    };
+    countRaf = requestAnimationFrame(step);
+  }
+
+  function enterSoloLobby() {
+    if (!me.prof) return;
+    lobbyMode = 'solo';
+    lobbyHost = me.id;
+    members = [{ id: me.id, name: me.prof.name, host: true, ready: true }];
+    lobbyChat = [];
+    updateStatus();
+    openDossier();
+  }
+
+  function openCoopLobby() {
+    if (!me.prof || net.solo) return enterSoloLobby();
+    if (!net.live) return c.toast('서버와 연결 중이에요. 잠시 후 다시 눌러 주세요.', 2800);
+    net.send({ t: 'esc', k: 'open', hard: wantHard, full: canEnter(me.prof.rank, '2F') });
+  }
+
+  function leaveLobby() {
+    const wasCoop = lobbyMode === 'coop';
+    clearCountdown();
+    lobbyMode = null;
+    lobbyChat = [];
+    lobbyDraft = '';
+    if (wasCoop && !net.solo) net.send({ t: 'esc', k: 'leave' });
+    pane?.close(true);
+    pane = null;
+    updateStatus();
+  }
+
   function startSolo() {
     if (!me.prof) return;
-    applyRun({
-      full: canEnter(me.prof.rank, '2F'),
-      isCoop: false,
-      isHard: wantHard,
-      initMembers: [{ id: me.id, name: me.prof.name }],
+    lobbyMode = null;
+    runCountdown(Date.now() + 3100, () => {
+      applyRun({
+        full: canEnter(me.prof.rank, '2F'),
+        isCoop: false,
+        isHard: wantHard,
+        initMembers: [{ id: me.id, name: me.prof.name }],
+      });
     });
   }
 
-  function startCoop() {
+  function startCoopGo() {
     if (!me.prof || net.solo) return startSolo();
-    if (!net.live) return c.toast('서버와 연결 중이에요. 잠시 후 다시 눌러 주세요.', 2800);
-    net.send({ t: 'esc', k: 'start', hard: wantHard, full: canEnter(me.prof.rank, '2F') });
+    if (!net.live) return c.toast('서버와 연결 중이에요.', 2400);
+    net.send({ t: 'esc', k: 'go' });
   }
 
   function joinCoop() {
@@ -1032,10 +1146,12 @@ export function createEscape(c) {
   }
 
   function stopRun(keepTheme = false) {
-    if (coop && !net.solo) net.send({ t: 'esc', k: 'leave' });
+    if ((coop || lobbyMode === 'coop') && !net.solo) net.send({ t: 'esc', k: 'leave' });
+    clearCountdown();
     timingCleanup?.();
     active = false;
     coop = false;
+    lobbyMode = null;
     world = null;
     gaze = null;
     escapeEndsAt = 0;
@@ -1050,84 +1166,120 @@ export function createEscape(c) {
     else if (c.G.settings?.theme === 'horror' || horror()?.themeOn) c.G.setSetting('theme', 'auto');
     pane?.close(true);
     pane = null;
+    updateStatus();
   }
 
-  /* ── 협동 서버 동기화 ── */
+  /* ── 협동 서버 동기화 (전용 대기실 + 카운트다운 + 4막 진행) ── */
   function handleServer(m) {
     if (!m) return;
     if (m.err) c.toast(m.err, 3200);
-    coopLive = m.live ? { live: true, n: m.n, act: m.act, hard: m.hard, members: m.members || [] } : { live: false };
+    coopLive = m.live ? { live: true, ph: m.ph || 'play', host: m.host, n: m.n, act: m.act, hard: m.hard, members: m.members || [] } : { live: false };
 
     if (!m.live) {
       trappedMap.clear();
       trappedUntil = 0;
+      clearCountdown();
+      if (lobbyMode === 'coop') {
+        lobbyMode = null;
+        if (pane) openDossier();
+      }
       if (coop && active) {
         if (m.ev === 'finish') finishRun(m.win !== false, m);
         else { stopRun(false); c.toast('협동 공포 탈출이 종료됐어요.', 2600); }
+      } else {
+        updateStatus();
       }
       return;
     }
 
-    if (m.mine) {
-      members = m.members || [];
-      trappedMap.clear();
-      for (const tr of m.trapped || []) trappedMap.set(tr.id, tr);
+    if (!m.mine) {
+      if (m.ev === 'open') c.toast(`🔴 ${m.by} 사원이 공포 탈출 대기실을 열었어요! (B → 놀거리)`, 4200);
+      if (pane && !active && !lobbyMode) openDossier();
+      updateStatus();
+      return;
+    }
 
-      if (!active || !coop) {
-        applyRun({
-          full: m.full,
-          isCoop: true,
-          isHard: !!m.hard,
-          initAct: m.act || 1,
-          initDone: m.done || [],
-          initEnc: m.enc || 0,
-          initStuns: m.stuns || 0,
-          initRescues: m.rescues || 0,
-          initStart: m.startAt || Date.now(),
-          initEscapeEnds: m.escapeEndsAt || 0,
-          initMembers: members,
-        });
-        return;
-      }
+    members = m.members || [];
+    lobbyHost = m.host || '';
+    if (Array.isArray(m.chat)) lobbyChat = m.chat;
 
-      if (Array.isArray(m.done)) {
-        for (const id of m.done) done.add(id);
-      }
-      if (m.escapeEndsAt) escapeEndsAt = m.escapeEndsAt;
-      if (typeof m.enc === 'number') encounters = m.enc;
-      if (typeof m.stuns === 'number') stuns = m.stuns;
-      if (typeof m.rescues === 'number') rescues = m.rescues;
+    // 1) 전용 대기실 단계
+    if (m.ph === 'lobby') {
+      lobbyMode = 'coop';
+      wantHard = !!m.hard;
+      updateStatus();
+      if (m.ev === 'open' || m.ev === 'join' || pane) openDossier();
+      return;
+    }
 
-      if (m.ev === 'act' && m.act > act) {
-        advanceAct(m.act, m.by);
-      } else if (m.ev === 'node') {
-        stand();
-        updateStatus();
-        if (m.by && m.by !== me.prof?.name) c.toast(`🤝 ${m.by} 님이 목표를 완료했어요! (${actProgressText()})`, 2600);
-      } else if (m.ev === 'stun') {
-        banishT = Math.max(banishT, 6);
-        clearStalker();
-        if (m.by !== me.prof?.name) c.toast(`⚡ ${m.by} 님이 섬광으로 귀신을 기절시켰어요!`, 2600);
-      } else if (m.ev === 'trap') {
-        if (m.victim !== me.id) {
-          c.audio.play('horror_alarm', { gain: 0.72 });
-          c.toast(`🆘 ${m.by} 님이 ${FLOOR_NAME[m.floor] || m.floor}에서 잡혔어요! 손전등으로 구출하세요!`, 5000);
-        }
-      } else if (m.ev === 'rescue') {
-        if (m.victim === me.id) {
-          trappedUntil = 0;
-          horror()?.calm(26);
-          horror()?.subtitle('구출 성공!', `${m.by} 사원의 손전등 빛이 어둠을 찢고 당신을 구해 냈다!`, 3600);
-        } else {
-          c.toast(`🔦 ${m.by} 님이 ${m.victimName || '동료'} 님을 구출했어요!`, 3200);
-        }
-      } else if (m.ev === 'join' || m.ev === 'left') {
-        updateStatus();
+    // 2) 3-2-1 정전 카운트다운 단계
+    if (m.ph === 'count') {
+      lobbyMode = 'coop';
+      wantHard = !!m.hard;
+      if (m.ev === 'count' || !countEl) runCountdown(m.countAt || Date.now() + 3100);
+      return;
+    }
+
+    // 3) 본 게임 진행 단계 ('play')
+    clearCountdown();
+    lobbyMode = null;
+    trappedMap.clear();
+    for (const tr of m.trapped || []) trappedMap.set(tr.id, tr);
+
+    if (!active || !coop) {
+      applyRun({
+        full: m.full,
+        isCoop: true,
+        isHard: !!m.hard,
+        initAct: m.act || 1,
+        initDone: m.done || [],
+        initEnc: m.enc || 0,
+        initStuns: m.stuns || 0,
+        initRescues: m.rescues || 0,
+        initStart: m.startAt || Date.now(),
+        initEscapeEnds: m.escapeEndsAt || 0,
+        initMembers: members,
+      });
+      return;
+    }
+
+    if (Array.isArray(m.done)) {
+      for (const id of m.done) done.add(id);
+    }
+    if (m.escapeEndsAt) escapeEndsAt = m.escapeEndsAt;
+    if (typeof m.enc === 'number') encounters = m.enc;
+    if (typeof m.stuns === 'number') stuns = m.stuns;
+    if (typeof m.rescues === 'number') rescues = m.rescues;
+
+    if (m.ev === 'act' && m.act > act) {
+      advanceAct(m.act, m.by);
+    } else if (m.ev === 'node') {
+      stand();
+      updateStatus();
+      if (m.by && m.by !== me.prof?.name) c.toast(`🤝 ${m.by} 님이 목표를 완료했어요! (${actProgressText()})`, 2600);
+    } else if (m.ev === 'stun') {
+      banishT = Math.max(banishT, 6);
+      clearStalker();
+      if (m.by !== me.prof?.name) c.toast(`⚡ ${m.by} 님이 섬광으로 귀신을 기절시켰어요!`, 2600);
+    } else if (m.ev === 'trap') {
+      if (m.victim !== me.id) {
+        c.audio.play('horror_alarm', { gain: 0.72 });
+        c.toast(`🆘 ${m.by} 님이 ${FLOOR_NAME[m.floor] || m.floor}에서 잡혔어요! 손전등으로 구출하세요!`, 5000);
       }
+    } else if (m.ev === 'rescue') {
+      if (m.victim === me.id) {
+        trappedUntil = 0;
+        horror()?.calm(26);
+        horror()?.subtitle('구출 성공!', `${m.by} 사원의 손전등 빛이 어둠을 찢고 당신을 구해 냈다!`, 3600);
+      } else {
+        c.toast(`🔦 ${m.by} 님이 ${m.victimName || '동료'} 님을 구출했어요!`, 3200);
+      }
+    } else if (m.ev === 'join' || m.ev === 'left') {
+      updateStatus();
     }
   }
 
-  /* ── 시작 메뉴 / 상황판 / 결과 창 (짧고 직관적!) ── */
+  /* ── 시작 메뉴 / 전용 공포 대기실 / 상황판 / 결과 창 ── */
   function brightControl() {
     const H = horror();
     const cur = H?.brightness ?? 1;
@@ -1139,13 +1291,137 @@ export function createEscape(c) {
     return h('label', { className: 'hrBright' }, h('span', { textContent: '☀ 화면 밝기' }), inp, out);
   }
 
+  function renderWaitingRoom() {
+    const H = horror();
+    const isCoopLobby = lobbyMode === 'coop';
+    const isHost = !isCoopLobby || lobbyHost === me.id;
+    const sm = H?.scareMode || 'full';
+    const myMem = members.find((x) => x.id === me.id);
+    const myReady = !!myMem?.ready;
+    const readyCount = members.filter((x) => x.ready).length;
+
+    const rosterEl = h('div', { className: 'hrRoster' },
+      h('div', { className: 'hrRosterHead' },
+        h('span', { textContent: isCoopLobby ? `참가 대원 (${members.length}/16명)` : '개인 작전 준비' }),
+        h('em', { textContent: isCoopLobby ? `준비 완료 ${readyCount}/${members.length}` : '✓ 장비 점검 완료' }),
+      ),
+      h('ul', { className: 'hrRosterList' }, ...members.map((m) =>
+        h('li', { className: `${m.ready ? 'ok' : ''}${m.id === me.id ? ' me' : ''}` },
+          h('b', { textContent: `${m.host ? '👑 ' : ''}${m.name}` }),
+          h('span', { className: m.ready ? 'tag ok' : 'tag', textContent: m.host ? '방장' : m.ready ? '✓ 준비' : '대기 중' }),
+        ),
+      )),
+    );
+
+    const diffRow = isHost
+      ? h('div', { className: 'hrMode' },
+          h('button', {
+            type: 'button', className: !wantHard ? 'on' : '',
+            onclick: () => {
+              wantHard = false;
+              if (isCoopLobby && !net.solo) net.send({ t: 'esc', k: 'cfg', hard: false });
+              else openDossier();
+            },
+          }, '표준 모드'),
+          h('button', {
+            type: 'button', className: wantHard ? 'on' : '',
+            onclick: () => {
+              wantHard = true;
+              if (isCoopLobby && !net.solo) net.send({ t: 'esc', k: 'cfg', hard: true });
+              else openDossier();
+            },
+          }, '하드코어'),
+        )
+      : h('div', { className: 'hrSyncDiff' },
+          h('span', { textContent: '방 난이도' }),
+          h('b', { className: wantHard ? 'hard' : '', textContent: wantHard ? '🔥 하드코어' : '표준 모드' }),
+        );
+
+    let chatBox = null;
+    if (isCoopLobby) {
+      const logUl = h('ul', { className: 'hrLobbyLog' }, ...lobbyChat.slice(-8).map((c0) =>
+        h('li', { className: c0.sys ? 'sys' : '' },
+          !c0.sys && h('b', { textContent: c0.by }),
+          h('span', { textContent: c0.m }),
+        ),
+      ));
+      const inp = h('input', {
+        type: 'text', maxLength: 55, value: lobbyDraft, placeholder: '대기실 한마디…', autocomplete: 'off',
+        oninput: () => { lobbyDraft = inp.value; },
+      });
+      const form = h('form', {
+        className: 'hrLobbyForm',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const v = inp.value.trim();
+          if (!v) return;
+          lobbyDraft = '';
+          inp.value = '';
+          net.send({ t: 'esc', k: 'say', m: v });
+        },
+      }, inp, h('button', { type: 'submit', textContent: '전송' }));
+
+      chatBox = h('div', { className: 'hrLobbyChat' },
+        h('div', { className: 'hrQuickRow' }, ...QUICK_SIGNALS.map((sig) =>
+          h('button', { type: 'button', textContent: sig, onclick: () => net.send({ t: 'esc', k: 'say', m: sig }) }),
+        )),
+        logUl,
+        form,
+      );
+      queueMicrotask(() => { logUl.scrollTop = logUl.scrollHeight; });
+    }
+
+    const startLabel = isCoopLobby
+      ? (readyCount === members.length ? `🔦 전원 투입 · 작전 개시 (${members.length}명)` : `🔦 작전 개시 (준비 ${readyCount}/${members.length})`)
+      : '🔦 전원 차단 · 작전 개시';
+
+    pane = c.pane({
+      key: 'escape',
+      title: isCoopLobby ? '04:04 공포 협동 대기실' : '04:04 공포 작전 대기실',
+      cls: 'plHorror hrLobbyPane',
+      body: [
+        h('div', { className: 'hrCard goal' },
+          h('b', { textContent: '작전 브리핑 · 4막 심야 대탈출' }),
+          h('p', { textContent: '① 1F 차단기 3개 → ② 마스터키 & 숨참기(Z) → ③ B2 퓨즈 & 섬광(X) → ④ 45초 대탈출' }),
+          h('small', { textContent: '출발 전 화면 밝기와 깜놀 강도를 미리 맞춰 두세요.' }),
+        ),
+        rosterEl,
+        diffRow,
+        h('div', { className: 'hrMode three' },
+          h('button', { type: 'button', className: sm === 'full' ? 'on' : '', onclick: () => { H?.setScareMode('full'); openDossier(); } }, '깜놀 최대'),
+          h('button', { type: 'button', className: sm === 'mild' ? 'on' : '', onclick: () => { H?.setScareMode('mild'); openDossier(); } }, '약하게'),
+          h('button', { type: 'button', className: sm === 'off' ? 'on' : '', onclick: () => { H?.setScareMode('off'); openDossier(); } }, '깜놀 끄기'),
+        ),
+        brightControl(),
+        chatBox,
+        h('div', { className: 'plBtns' },
+          isHost
+            ? h('button', { type: 'button', className: 'main hrGoBtn', onclick: () => (isCoopLobby ? startCoopGo() : startSolo()) }, startLabel)
+            : h('button', {
+                type: 'button',
+                className: myReady ? 'hrReadyBtn on' : 'main hrReadyBtn',
+                onclick: () => net.send({ t: 'esc', k: 'ready' }),
+              }, myReady ? '✓ 준비 완료 (취소)' : '✓ 준비 완료'),
+          h('button', { type: 'button', className: 'stop', onclick: leaveLobby }, '나가기'),
+        ),
+      ].filter(Boolean),
+      onClose: () => { pane = null; },
+    });
+  }
+
   function openDossier() {
     pane?.close(true);
     const H = horror();
 
+    if (!active && lobbyMode) {
+      renderWaitingRoom();
+      return;
+    }
+
     if (!active) {
       const themeOn = !!H?.themeOn;
-      const sm = H?.scareMode || 'full';
+      const hasLobby = !net.solo && coopLive?.live && coopLive.ph === 'lobby';
+      const hasLive = !net.solo && coopLive?.live && coopLive.ph !== 'lobby';
       pane = c.pane({
         key: 'escape',
         title: '04:04 심야 탈출',
@@ -1153,28 +1429,24 @@ export function createEscape(c) {
         body: [
           h('div', { className: 'hrCard goal' },
             h('b', { textContent: '4막 액션·생존 공포 탈출' }),
-            h('p', { textContent: '① 1F 차단기 타이밍 복구 → ② 붉은 시선 숨참기 & 열쇠 → ③ B2 퓨즈 & 섬광 반격 → ④ 45초 사이렌 탈출!' }),
+            h('p', { textContent: '전용 대기실에서 장비·밝기·동료 준비를 마친 뒤 동시에 정전 작전에 투입됩니다.' }),
             h('small', { textContent: '🧭 상단 나침반 자동 안내 · ⚡ [X] 섬광 기절 · 🫁 [Z] 숨참기' }),
           ),
-          !net.solo && coopLive?.live ? h('div', { className: 'hrCard coop' },
-            h('span', { className: 'hrBadge coop', textContent: `🟢 협동 진행 중 · ${coopLive.n}명 · ACT ${coopLive.act}/4` }),
+          hasLobby ? h('div', { className: 'hrCard coop' },
+            h('span', { className: 'hrBadge coop', textContent: `🔴 공포 대기실 열림 · ${coopLive.n}명 대기 중 (${coopLive.hard ? '하드코어' : '표준'})` }),
             h('div', { className: 'plBtns' },
-              h('button', { type: 'button', className: 'main', onclick: joinCoop }, '협동 합류하기'),
+              h('button', { type: 'button', className: 'main', onclick: joinCoop }, '🚪 협동 대기실 입장하기'),
             ),
           ) : '',
-          h('div', { className: 'hrMode' },
-            h('button', { type: 'button', className: !wantHard ? 'on' : '', onclick: () => { wantHard = false; openDossier(); } }, '표준 모드'),
-            h('button', { type: 'button', className: wantHard ? 'on' : '', onclick: () => { wantHard = true; openDossier(); } }, '하드코어'),
-          ),
-          h('div', { className: 'hrMode three' },
-            h('button', { type: 'button', className: sm === 'full' ? 'on' : '', onclick: () => { H?.setScareMode('full'); openDossier(); } }, '깜놀 최대'),
-            h('button', { type: 'button', className: sm === 'mild' ? 'on' : '', onclick: () => { H?.setScareMode('mild'); openDossier(); } }, '약하게'),
-            h('button', { type: 'button', className: sm === 'off' ? 'on' : '', onclick: () => { H?.setScareMode('off'); openDossier(); } }, '깜놀 끄기'),
-          ),
-          brightControl(),
+          hasLive ? h('div', { className: 'hrCard coop' },
+            h('span', { className: 'hrBadge coop', textContent: `🟢 협동 진행 중 · ${coopLive.n}명 · ACT ${coopLive.act}/4` }),
+            h('div', { className: 'plBtns' },
+              h('button', { type: 'button', className: 'main', onclick: joinCoop }, '중도 합류하기'),
+            ),
+          ) : '',
           h('div', { className: 'plBtns' },
-            h('button', { type: 'button', className: 'main', onclick: startSolo }, '혼자 시작'),
-            !net.solo ? h('button', { type: 'button', onclick: startCoop }, '동료와 협동 시작') : '',
+            !net.solo && !hasLobby && !hasLive ? h('button', { type: 'button', className: 'main', onclick: openCoopLobby }, '🚪 협동 대기실 열기') : '',
+            h('button', { type: 'button', className: (net.solo || hasLobby || hasLive) ? '' : '', onclick: enterSoloLobby }, '🔦 혼자 대기실 들어가기'),
           ),
           h('div', { className: 'hrMiniBtns' },
             h('button', { type: 'button', onclick: () => { pane?.close(); c.G.enterHorrorMap?.(); } }, '🚪 B2 맵 구경'),
@@ -1266,8 +1538,10 @@ export function createEscape(c) {
       n: '04:04 심야 탈출',
       d: () => {
         if (active) return `진행 중 · ACT ${act}/4 (${actProgressText()})${coop ? ` · ${members.length}인` : ''}`;
+        if (lobbyMode) return `🔴 공포 대기실 참여 중 (${members.length}명)`;
+        if (!net.solo && coopLive?.live && coopLive.ph === 'lobby') return `🔴 공포 대기실 모집 중 (${coopLive.n}명)`;
         if (!net.solo && coopLive?.live) return `🟢 협동 진행 중 (${coopLive.n}명 · ACT ${coopLive.act}/4)`;
-        return '4막 액션 공포 탈출 · 나침반·타이밍·숨참기·섬광';
+        return '전용 대기실 · 4막 액션 공포 탈출';
       },
       solo: true,
       alone: true,
@@ -1405,11 +1679,15 @@ export function createEscape(c) {
       else horror()?.setStory(false);
     },
     reset() {
+      clearCountdown();
       timingCleanup?.();
       introEl?.remove();
       introEl = null;
       active = false;
       coop = false;
+      lobbyMode = null;
+      lobbyChat = [];
+      lobbyDraft = '';
       world = null;
       gaze = null;
       escapeEndsAt = 0;
