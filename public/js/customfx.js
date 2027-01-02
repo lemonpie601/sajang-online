@@ -2,7 +2,7 @@
 import { LIMITS, MORPHS, STICKERS, stickerUrl } from './shared.js';
 import { h, open, toast } from './ui.js';
 import { icon } from './icons.js';
-import * as store from './store.js';
+import { store } from './net.js';
 
 const MAX_BYTES = LIMITS.spriteBytes || 300 * 1024;
 const MF_RE = /^(morph[1-4])\/(\d{1,6})\/(\d{1,6})$/;
