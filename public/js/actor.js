@@ -29,8 +29,8 @@ void main() {
   float br = sin(uT * 2.1) * .5 + .5; p.y *= 1. + .012 * br * (1. - uWalk) + uSquash; p.x *= 1. - .008 * br * (1. - uWalk) - uSquash * .6;
   float up = y * y; p.x += up * (uSway + sin(uT * 1.3) * .006) + y * uLean;
   p.y -= uDroop * up * .06; p.x += uDroop * sin(uT * 1.1) * .012 * up;
-  float s = sign(p.x + .0001), low = smoothstep(.34, .02, y); p.y += low * uLeg * max(0., sin(uPh + (s > 0. ? 3.1416 : 0.))) * .075; p.x += low * uLeg * sin(uPh) * s * .05;
-  p.x += sin(uT * 46.) * uShake * .012; p.y += uHop; p.z += uSit * smoothstep(.37, .19, y) * .4;
+  float s = sign(p.x + .0001), low = 1. - smoothstep(.02, .34, y); p.y += low * uLeg * max(0., sin(uPh + (s > 0. ? 3.1416 : 0.))) * .075; p.x += low * uLeg * sin(uPh) * s * .05;
+  p.x += sin(uT * 46.) * uShake * .012; p.y += uHop; p.z += uSit * (1. - smoothstep(.19, .37, y)) * .4;
   vW = (modelMatrix * vec4(p, 1.)).xyz; vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
