@@ -8,7 +8,7 @@ import { ARENAS, FORMS } from './forms.js';
 import { groundOf } from './ground.js';
 
 const TAUNT = ['chat_pop', 'emote_joy', 'jump', 'pa_chime'], LIVES = 5, REACH = 2.3, VEIL = 'HIDE', FREE = 30, QUICK = 1.12, TAU = Math.PI * 2;
-const RULES = ['숨는 사원은 물건 네 가지 중에 골라 변해요. 40초 안에 자리를 잡고 고정하세요.', '술래는 숨는 동안 물건 자리를 외워요. 그다음 3분 동안 수상한 물건을 찔러요.', '진짜 물건을 찌르면 술래의 목숨이 하나 줄어요. 마지막 30초에는 줄지 않아요.', '잡히면 숨은 쪽에서 구경해요. 45초마다 숨은 물건이 부스럭거리고, 도발을 누르면 술래를 놀리는 소리가 나요.'];
+const RULES = ['숨는 사원은 물건 네 가지 중에 골라 변해요. 40초 안에 자리를 잡고 고정하세요.', '술래는 숨는 동안 물건 자리를 외워요. 그다음 3분 동안 수상한 물건을 찔러요.', '술래는 목숨 제한 없이 수상한 물건을 무한으로 찔러볼 수 있어요.', '잡히면 숨은 쪽에서 구경해요. 45초마다 숨은 물건이 부스럭거리고, 도발을 누르면 술래를 놀리는 소리가 나요.'];
 const NO = { often: '숨바꼭질은 2분에 한 번 부를 수 있어요.', late: '지금은 낄 수 없어요. 다음 판에 낄 수 있어요.', full: '자리가 다 찼어요. 다음 판에 낄 수 있어요.', few: '두 명부터 시작할 수 있어요.', far: '조금 더 가까이 가야 해요.', floor: '예비사원은 1층에서 하는 판에만 낄 수 있어요.', door: '문이나 엘리베이터 앞에는 설 수 없어요.', wall: '여기에는 숨을 수 없어요.', away: '다른 층으로 가서 숨바꼭질에서 빠졌어요.' };
 const tail = (w) => { const k = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return { eun: w + (k > 0 ? '은' : '는'), ro: w + (k > 0 && k !== 8 ? '으로' : '로') }; }; // 은/는, 으로/로
 const floorName = (f) => ({ RF: '옥상', B1: '지하 1층' }[f] || f.replace('F', '층')), clock = (s) => (s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}`), wrap = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
@@ -37,7 +37,7 @@ export function createHide(c) {
     const see = { text: '보기', run: show }, r = role(), hid = g.ph === 'open' ? 0 : hiding().length;
     if (g.ph === 'open') line(`${at} 숨바꼭질 모집 ${n}명, ${s}초`, { go: g.host === me.id && n > 1 ? { text: '바로 시작', run: () => say('go') } : see });
     else if (g.ph === 'hide') line(r === 'it' ? `술래예요, ${s}초` : `숨으세요, ${s}초`, { sub: r === 'it' ? '물건 자리를 외워 두세요. 숨는 사원은 안 보여요.' : `술래: ${nms([...g.it.keys()])}`, go: see, hot: true });
-    else line(`${{ it: '찾으세요', hid: '들키지 마세요', out: '구경하는 중' }[r]}, ${clock(s)}`, { sub: `숨은 사원 ${hid}명, 술래 ${g.it.size}명${s <= FREE ? '. 이제 목숨이 줄지 않아요' : ''}`, go: see, hot: r !== 'out' });
+    else line(`${{ it: '찾으세요', hid: '들키지 마세요', out: '구경하는 중' }[r]}, ${clock(s)}`, { sub: `숨은 사원 ${hid}명, 술래 ${g.it.size}명`, go: see, hot: r !== 'out' });
     if (card?.live) { card.say.textContent = g.ph === 'open' ? `${n}명 모였어요. ${s}초 뒤에 ${at}에서 시작해요.` : g.ph === 'hide' ? `${s}초 뒤에 찾기 시작해요.` : `${clock(s)} 남았어요.`; card.who.textContent = g.ph === 'open' ? nms(g.who) : `술래: ${nms([...g.it.keys()])}`; if (card.go) card.go.hidden = g.ph !== 'open' || g.host !== me.id || n < 2; }
     if (g.ph === 'hide' && s <= 5 && s !== last) c.snd('ui_click'); last = s; pad();
   }
@@ -76,8 +76,7 @@ export function createHide(c) {
   const label = (b, text, k) => { if (b.dataset.t !== text) { b.dataset.t = text; b.replaceChildren(text, kbd(k)); } };
   function pad() {
     const r = role(); bar.hidden = !r || r === 'out'; root.classList.toggle('hiding', r === 'hid'); root.classList.toggle('seeking', r === 'it' && g.ph === 'seek'); if (bar.hidden) { pick.hidden = true; return; }
-    const hid = r === 'hid'; bLock.hidden = bTurn.hidden = !hid; if (hid) { label(bLock, my?.lock ? '고정 풀기' : '자리 고정', 'E'); bTurn.hidden = !!my?.lock; } bTaunt.hidden = !hid || g.ph !== 'seek'; bTaunt.disabled = Date.now() < taunted; bTwin.hidden = !hid || twin < 0 || !my || my.lock || (g.ph === 'seek' && !(my.swap > 0 || my.deal.length)); if (!bTwin.hidden && bTwin.dataset.t !== String(twin)) { bTwin.dataset.t = twin; bTwin.setAttribute('aria-label', `옆의 ${formOf(g.f, twin)} 따라 하기`); bTwin.replaceChildren(h('b', { textContent: `옆의 ${formOf(g.f, twin)}` }), ' 따라 하기', kbd('G')); } bSwap.hidden = !(hid && g.ph === 'seek' && my?.swap > 0 && !my.deal.length); bPoke.hidden = hid || g.ph !== 'seek'; bPoke.classList.toggle('on', !!aimAt); hearts.hidden = hid;
-    if (!hid) { const hp = g.it.get(me.id), k = `${hp}${left() <= FREE && g.ph === 'seek'}`; if (hearts.dataset.k !== k) { hearts.dataset.k = k; hearts.setAttribute('aria-label', `목숨 ${hp}개`); hearts.replaceChildren(...Array.from({ length: LIVES }, (_, i) => h('i', { className: i < hp ? 'on' : '' }))); hearts.classList.toggle('free', k.endsWith('true')); } }
+    const hid = r === 'hid'; bLock.hidden = bTurn.hidden = !hid; if (hid) { label(bLock, my?.lock ? '고정 풀기' : '자리 고정', 'E'); bTurn.hidden = !!my?.lock; } bTaunt.hidden = !hid || g.ph !== 'seek'; bTaunt.disabled = Date.now() < taunted; bTwin.hidden = !hid || twin < 0 || !my || my.lock || (g.ph === 'seek' && !(my.swap > 0 || my.deal.length)); if (!bTwin.hidden && bTwin.dataset.t !== String(twin)) { bTwin.dataset.t = twin; bTwin.setAttribute('aria-label', `옆의 ${formOf(g.f, twin)} 따라 하기`); bTwin.replaceChildren(h('b', { textContent: `옆의 ${formOf(g.f, twin)}` }), ' 따라 하기', kbd('G')); } bSwap.hidden = !(hid && g.ph === 'seek' && my?.swap > 0 && !my.deal.length); bPoke.hidden = hid || g.ph !== 'seek'; bPoke.classList.toggle('on', !!aimAt); hearts.hidden = true;
   }
   function cards() {
     const l = my?.deal || [], key = `${g?.f}|${l}|${my?.o}`; pick.hidden = !l.length; if (pick.dataset.k === key) return; pick.dataset.k = key;
@@ -110,13 +109,12 @@ export function createHide(c) {
   function other(m) { if (g?.in) clear(true); g = { id: m.g, ph: m.ph, f: m.f, until: Date.now() + m.ms, n: m.n, then: m.then || 0 }; paint(); }
   function got(m) {
     if (!g?.in) return; g.out.add(m.id); if (g.it.has(m.by)) g.it.set(m.by, m.hp); g.until = Date.now() + m.ms; const a = c.nameOf(m.by), b = c.nameOf(m.id), o = formOf(g.f, m.o); c.hud.log('숨바꼭질', `${a} 사원이 ${eul(o)} 찔러 ${b} 사원을 찾았어요.`, true);
-    if (m.id === me.id) { const p = me.pos; drop(); cards(); c.marks.burst(p.x, p.y + 1, p.z, '★', 10); c.snd('emote_surprise'); c.toast(`${a} 사원에게 들켰어요! 이제 구경하세요. 술래에게는 안 보여요.`, 5000); } else if (m.by === me.id) { c.snd('success'); c.toast(`${tail(o).eun} ${b} 사원이었어요! 목숨도 하나 돌아왔어요.`); } else c.snd('chat_pop');
+    if (m.id === me.id) { const p = me.pos; drop(); cards(); c.marks.burst(p.x, p.y + 1, p.z, '★', 10); c.snd('emote_surprise'); c.toast(`${a} 사원에게 들켰어요! 이제 구경하세요. 술래에게는 안 보여요.`, 5000); } else if (m.by === me.id) { c.snd('success'); c.toast(`${tail(o).eun} ${b} 사원이었어요!`); } else c.snd('chat_pop');
     sum();
   }
   function miss(m) {
-    if (!g?.in) return; const mineToo = m.id === me.id; if (m.hp > 0) g.it.set(m.id, m.hp); else { g.it.delete(m.id); g.out.add(m.id); }
-    if (mineToo) { c.snd('elevator_denied', { gain: 0.5 }); bar.classList.remove('hurt'); void bar.offsetWidth; bar.classList.add('hurt'); if (m.hp > 0) c.toast(m.free ? '진짜 물건이었어요.' : `진짜 물건이었어요. 목숨이 ${m.hp}개 남았어요.`, 2200); else { c.toast('목숨을 다 썼어요. 이제 숨은 쪽에서 구경하세요.', 5000); G.setView(3); } } else if (m.hp <= 0) c.hud.log('숨바꼭질', `${c.nameOf(m.id)} 술래가 목숨을 다 썼어요.`, true); else if (role() !== 'it') c.snd('ui_click', { gain: 0.5 });
-    sum();
+    if (!g?.in) return; const mineToo = m.id === me.id;
+    if (mineToo) { c.snd('ui_click', { gain: 0.55 }); c.toast('진짜 물건이었어요.', 1600); } else if (role() !== 'it') c.snd('ui_click', { gain: 0.45 });
   }
   function end(m) {
     const old = g; g = null; clear(); line(null); if (!old?.in || !m.why) return; if (m.ph === 'open') { c.snd('ui_close'); return c.toast('같이 할 사원이 없어서 접었어요.'); }
@@ -137,7 +135,7 @@ export function createHide(c) {
     if (!best || best.wall) return null; const p = { x: o.x + d.x * bt, y: o.y + d.y * bt, z: o.z + d.z * bt }; return Math.hypot(p.x - eye.x, p.z - eye.z) > REACH ? null : { ...p, n: best.q.fake || 0 };
   }
   function poke(sx, sy) {
-    if (role() !== 'it' || g.ph !== 'seek') return false; const now = performance.now(); if (now - poked < 560) return true; poked = now; const to = look(sx, sy); pen.classList.remove('go'); void pen.offsetWidth; pen.classList.add('go'); c.gest(me, 'five', 0.35); c.snd('card_swish', { gain: 0.5 }); if (!to) { c.snd('ui_click', { gain: 0.4 }); return true; }
+    if (role() !== 'it' || g.ph !== 'seek') return false; const now = performance.now(); if (now - poked < 380) return true; poked = now; const to = look(sx, sy); pen.classList.remove('go'); void pen.offsetWidth; pen.classList.add('go'); c.gest(me, 'five', 0.35); c.snd('card_swish', { gain: 0.5 }); if (!to) { c.snd('ui_click', { gain: 0.4 }); return true; }
     c.marks.burst(to.x, to.y, to.z, '★', 3); c.sendNow(); c.send({ t: 'hidec', ...(to.n ? { n: to.n } : { o: 1 }) }); return true;
   }
 

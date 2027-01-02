@@ -30,11 +30,11 @@ const LIVES = 5;
 const DEAL = 4; // 한 번에 고를 수 있는 물건 수
 const SWAPS = 1; // 찾는 동안 다른 물건으로 바꿀 수 있는 횟수
 const REACH = 230; // 물건 겉면까지 찌를 수 있는 거리(cm)
-const POKE_MS = 500;
+const POKE_MS = 350;
 const HIGH = 260;
 
 export class Hide {
-  static rates = { hide: [12, 5000], hidec: [9, 4000], hidef: [8, 5000], hidel: [8, 4000] };
+  static rates = { hide: [12, 5000], hidec: [14, 4000], hidef: [8, 5000], hidel: [8, 4000] };
 
   constructor(play) {
     this.o = play.o;
@@ -145,8 +145,7 @@ export class Hide {
 
   catch(a, t) {
     const { g } = this;
-    const hp = Math.min(LIVES, g.it.get(a.id) + 1);
-    g.it.set(a.id, hp);
+    const hp = g.it.get(a.id) || LIVES;
     g.got.set(a.id, (g.got.get(a.id) || 0) + 1);
     g.hid.delete(t.id);
     g.out.add(t.id);
@@ -159,16 +158,8 @@ export class Hide {
 
   miss(ws, a) {
     const { g } = this;
-    const free = this.ms() <= this.T.free;
-    const hp = g.it.get(a.id) - (free ? 0 : 1);
-    g.it.set(a.id, hp);
-    this.tell({ k: 'miss', id: a.id, hp, ...(free ? { free: 1 } : {}) });
-    if (hp > 0) return;
-    g.it.delete(a.id);
-    g.out.add(a.id);
-    this.veil(a.id);
-    this.names();
-    if (!g.it.size) this.end('dead');
+    const hp = g.it.get(a.id) || LIVES;
+    this.tell({ k: 'miss', id: a.id, hp, free: 1 });
   }
 
   // ---------- 모으기 ----------
