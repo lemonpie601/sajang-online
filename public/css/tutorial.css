@@ -1,0 +1,60 @@
+/* 처음 방문 시 인터랙티브 튜토리얼 + 모바일 가로 모드 회전 스프라이트 배지 */
+#tutOverlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:calc(14px + var(--st,0px)) calc(14px + var(--sr,0px)) calc(14px + var(--sb,0px)) calc(14px + var(--sl,0px));background:rgba(5,6,10,.76);backdrop-filter:blur(7px);animation:tutIn .22s ease-out}
+@keyframes tutIn{from{opacity:0}to{opacity:1}}
+.tutCard{width:min(430px,100%);max-height:100%;overflow:auto;display:grid;gap:11px;padding:18px 20px 18px;border-radius:16px;background:linear-gradient(180deg,#13151d,#0c0d12);border:1px solid rgba(226,230,242,.22);box-shadow:0 24px 64px rgba(0,0,0,.72);color:#eef0f5}
+.tutHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tutTag{padding:4px 10px;border-radius:999px;background:rgba(243,213,155,.14);border:1px solid rgba(243,213,155,.35);color:#f3d59b;font-size:11.5px;font-weight:800;letter-spacing:.03em}
+.tutSkip{background:none;border:0;color:#9da3b2;font-size:12.5px;font-weight:600;padding:4px 8px;border-radius:8px;cursor:pointer}
+.tutSkip:hover{color:#fff;background:rgba(255,255,255,.08)}
+.tutArt{display:grid;place-items:center;padding:6px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
+.tutArt svg{width:100%;max-width:260px;height:auto;display:block}
+.tutCard h2{margin:2px 0 0;font-size:19px;line-height:1.3;font-weight:800;color:#fff;letter-spacing:-.02em}
+.tutDesc{margin:0;font-size:13.5px;line-height:1.6;color:#cfd4df}
+.tutTips{margin:0;padding:10px 12px 10px 26px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);display:grid;gap:5px;font-size:12.5px;line-height:1.5;color:#bfc6d4}
+.tutFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1)}
+.tutDots{display:flex;align-items:center;gap:6px}
+.tutDots button{width:8px;height:8px;padding:0;border-radius:999px;border:0;background:rgba(255,255,255,.22);cursor:pointer;transition:width .18s ease,background .18s ease}
+.tutDots button.on{width:22px;background:#f3d59b}
+.tutBtns{display:flex;align-items:center;gap:8px}
+.tutBtns button{min-height:38px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:750;cursor:pointer;border:1px solid rgba(255,255,255,.18)}
+.tutBtns button.sub{background:rgba(255,255,255,.06);color:#d7dce6}
+.tutBtns button.sub:hover{background:rgba(255,255,255,.12)}
+.tutBtns button.main{background:#f3d59b;border-color:#f3d59b;color:#111216}
+.tutBtns button.main:hover{background:#fae2b3}
+
+/* 튜토리얼 SVG 스프라이트 애니메이션 */
+.tutArt .taNub{animation:taNub 2.4s ease-in-out infinite;transform-origin:62px 64px}
+@keyframes taNub{0%,100%{transform:translate(0,0)}25%{transform:translate(10px,-7px)}55%{transform:translate(-8px,-9px)}80%{transform:translate(6px,8px)}}
+.tutArt .taDot{animation:taDot 2.4s ease-in-out infinite}
+@keyframes taDot{0%,100%{transform:translateX(-14px)}50%{transform:translateX(14px)}}
+.tutArt .taPhone{transform-box:fill-box;transform-origin:center;animation:taRot 2.8s ease-in-out infinite}
+@keyframes taRot{0%,22%{transform:rotate(0deg)}48%,78%{transform:rotate(-90deg)}100%{transform:rotate(0deg)}}
+.tutArt .taFloat{animation:taBob 2.6s ease-in-out infinite}
+.tutArt .taFloat2{animation:taBob 2.6s .5s ease-in-out infinite}
+@keyframes taBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.tutArt .taBeam{animation:taBeam 3s ease-in-out infinite}
+@keyframes taBeam{0%,100%{opacity:.85}50%{opacity:.45}}
+
+/* 모바일 세로 화면 "가로 모드도 가능해요!" 회전 폰 스프라이트 배지 */
+#rotHint{position:fixed;left:50%;top:calc(68px + var(--st,0px));transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 10px 8px 12px;border-radius:14px;background:rgba(13,15,22,.9);border:1px solid rgba(243,213,155,.42);box-shadow:0 12px 30px rgba(0,0,0,.55);color:#f3f5fa;backdrop-filter:blur(10px);cursor:pointer;animation:rotPop .28s cubic-bezier(.2,.8,.2,1);transition:opacity .2s ease,transform .2s ease}
+#rotHint.out{opacity:0;transform:translate(-50%,-8px)}
+@keyframes rotPop{from{opacity:0;transform:translate(-50%,-10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+#rotHint .rotSprite{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(243,213,155,.1);border:1px solid rgba(243,213,155,.24)}
+#rotHint .rotSprite svg{width:34px;height:34px;display:block}
+#rotHint .rsPhone{transform-box:fill-box;transform-origin:center;animation:taRot 2.6s ease-in-out infinite}
+#rotHint .rotTxt{display:grid;gap:1px;min-width:0}
+#rotHint .rotTxt b{font-size:13px;font-weight:800;color:#f6dca3;white-space:nowrap}
+#rotHint .rotTxt span{font-size:11.5px;color:#cfd5e2;line-height:1.3}
+#rotHint .rotClose{flex:none;width:28px;height:28px;border-radius:8px;border:0;background:rgba(255,255,255,.07);color:#bfc5d2;font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center}
+#rotHint .rotClose:hover{background:rgba(255,255,255,.15);color:#fff}
+
+@media (max-height:520px){
+  .tutCard{padding:12px 15px;gap:8px}
+  .tutArt svg{max-width:200px}
+  .tutCard h2{font-size:16.5px}
+  .tutDesc{font-size:12.5px}
+  .tutTips{font-size:11.5px;padding:7px 10px 7px 22px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tutArt .taNub,.tutArt .taDot,.tutArt .taPhone,.tutArt .taFloat,.tutArt .taFloat2,.tutArt .taBeam,#rotHint .rsPhone{animation:none}
+}

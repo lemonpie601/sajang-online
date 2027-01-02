@@ -8,7 +8,7 @@ import { Avatar } from './avatar.js';
 import { createRange, rangeTag } from './range.js';
 const $ = (s) => document.querySelector(s);
 const VIEWS = { 1: ['1인칭', 'view1', '3인칭'], 2: ['마주 보기', 'view2', '1인칭'], 3: ['3인칭', 'view3', '1인칭'] }; // 2는 고를 수 없고, 얼굴을 마주 보는 카메라가 필요할 때만 쓴다
-const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
+const MENU = [['pass', '내 출입증', 'pass'], ['cards', '명함첩', 'cards'], ['things', '내 물건', 'bag'], ['log', '근무일지', 'book'], ['edit', '캐릭터와 사원증', 'edit'], ['settings', '설정', 'gear'], ['tutorial', '튜토리얼 보기', 'star'], ['keys', '조작법', 'keys'], ['swap', '다른 사원으로 출근', 'person']];
 // 할 일의 이름을 보고 아이콘을 고른다. 위에서부터 먼저 맞는 것. 없으면 아이콘 없이 쓴다
 const ACT_ICONS = [[/말 걸기$/, 'talk'], [/건네기$/, 'give'], [/명함첩/, 'cards'], [/명함 보기$/, 'card'], [/출입증|사원증 태그/, 'pass'], [/조사하기|쪽지 읽기|회의록 읽기|기록 읽기|매뉴얼 읽기|점검표 읽기/, 'memo'], [/배전반|금고|서류 가방/, 'lock'], [/발전기/, 'power'], [/^앉기$/, 'sit'], [/^일어나기$/, 'person'], [/층 버튼|엘리베이터/, 'lift'], [/^문 /, 'door'], [/버리기$/, 'trash'], [/퇴근/, 'exit'], [/불 켜고/, 'bulb'], [/TV|영상 같이/, 'tv'], [/화이트보드|게시판/, 'board'], [/컴퓨터|노트북/, 'pc'], [/CCTV/, 'cctv'], [/화분|꽃/, 'leaf'], [/출력|인쇄/, 'print'], [/커피|물 따르기|음료/, 'cup'], [/간식|다과|컵라면|아이스크림/, 'eat'], [/기록 읽고|책|잡지|서류철/, 'book'], [/집기$|꺼내기$|고르기$|들기$|뽑기$|챙기기$|열기$|가기$|줍기$/, 'take'], [/^더 보기$/, 'more'], [/^처음으로$/, 'undo']];
 const USE_ICONS = { drink: 'cup', food: 'eat' };
