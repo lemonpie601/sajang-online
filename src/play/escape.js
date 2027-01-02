@@ -65,6 +65,8 @@ export class Escape {
         inv: r.inv,
         enc: r.enc,
         startAt: r.startAt,
+        trapped: [...r.trapped.entries()].map(([id, v]) => ({ id, name: this.nameOf(id), floor: v.floor, until: v.until })),
+        lever: r.lever && r.lever.until > Date.now() ? r.lever : null,
       } : {}),
     };
   }
@@ -131,6 +133,8 @@ export class Escape {
         enc: 0,
         startAt: Date.now(),
         members: new Set([a.id]),
+        trapped: new Map(),
+        lever: null,
         timer: null,
       };
       this.touch();
@@ -156,6 +160,7 @@ export class Escape {
     if (k === 'leave') {
       if (!this.run || !this.run.members.has(a.id)) return;
       this.run.members.delete(a.id);
+      this.run.trapped.delete(a.id);
       if (!this.run.members.size) this.endRun();
       else this.broadcast({ ev: 'left', by: this.nameOf(a.id) }, true);
       return;
@@ -185,6 +190,24 @@ export class Escape {
       const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
       const room = typeof msg.room === 'string' ? msg.room.slice(0, 24) : '';
       this.broadcast({ ev: 'ping', by, floor, room });
+    } else if (k === 'trap') {
+      const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
+      const until = Date.now() + 14_000;
+      this.run.trapped.set(a.id, { floor, until });
+      this.broadcast({ ev: 'trap', victim: a.id, by, floor, until });
+    } else if (k === 'untrap') {
+      if (this.run.trapped.delete(a.id)) {
+        this.run.enc++;
+        this.broadcast({ ev: 'enc', by, floor: a.f });
+      }
+    } else if (k === 'rescue' && typeof msg.to === 'string') {
+      if (!this.run.trapped.has(msg.to)) return;
+      this.run.trapped.delete(msg.to);
+      this.broadcast({ ev: 'rescue', victim: msg.to, victimName: this.nameOf(msg.to), by });
+    } else if (k === 'lever') {
+      const floor = typeof msg.floor === 'string' ? msg.floor.slice(0, 4) : a.f;
+      this.run.lever = { byId: a.id, by, floor, until: Date.now() + 12_000 };
+      this.broadcast({ ev: 'lever', by, floor });
     } else if (k === 'finish' && this.run.ch === MAX_CH) {
       const ending = ENDINGS.has(msg.ending) ? msg.ending : 'normal';
       const elapsed = Date.now() - this.run.startAt;

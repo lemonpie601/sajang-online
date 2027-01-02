@@ -432,6 +432,9 @@ export function createEscape(c) {
   let encounters = 0;
   let members = [];
   let coopLive = { live: false };
+  const trappedMap = new Map(); // id -> { id, name, floor, until }
+  let trappedUntil = 0;
+  let leverCd = 0;
   const found = new Set();
   const secrets = new Set();
   const batsUsed = new Set();
@@ -594,6 +597,7 @@ export function createEscape(c) {
     horror()?.setAlert(alert);
     horror()?.calm(22);
     horror()?.charge(20);
+    c.G.fired?.('horror:step');
     c.audio.play('horror_unlock', { gain: 0.9 });
     if (pane && !pane.el.querySelector('.hrRank')) { pane.close(true); pane = null; }
     stand();
@@ -700,6 +704,9 @@ export function createEscape(c) {
         if (m.secrets) for (const x of m.secrets) secrets.add(x);
         if (m.inv) { inv.length = 0; for (const x of m.inv) inv.push(x); }
         if (typeof m.enc === 'number') encounters = m.enc;
+        trappedMap.clear();
+        if (Array.isArray(m.trapped)) for (const t of m.trapped) trappedMap.set(t.id, t);
+        if (!trappedMap.has(me.id)) trappedUntil = 0;
         if (m.ev === 'clue' && m.by && m.by !== me.prof?.name) {
           c.audio.play('paper', { gain: 0.65 });
           horror()?.subtitle('협동 무전', `${m.by} 사원이 단서를 확보했습니다. 사건 수첩에 기록됨.`, 3600);
@@ -711,6 +718,30 @@ export function createEscape(c) {
         } else if (m.ev === 'solve' && m.ch > ch) {
           const alert = m.ch >= 7 ? 0.8 : m.ch >= 5 ? 0.48 : m.ch >= 3 ? 0.2 : 0;
           onChapterUp(m.ch, null, `CH.${m.ch} 단계가 열렸습니다!`, alert, m.by);
+        } else if (m.ev === 'trap') {
+          if (m.victim === me.id) {
+            trappedUntil = m.until || (Date.now() + 14_000);
+          } else {
+            c.audio.play('horror_alarm', { gain: 0.65 });
+            horror()?.subtitle('🚨 긴급 구조 요청', `${m.by} 사원이 ${FLOOR_NAME[m.floor] || m.floor}에서 어둠에 붙잡혔습니다! 다가가 손전등으로 비춰 구하세요!`, 5500);
+          }
+        } else if (m.ev === 'rescue') {
+          if (m.victim === me.id) {
+            trappedUntil = 0;
+            horror()?.calm(40);
+            horror()?.charge(30);
+            c.audio.play('horror_unlock', { gain: 0.9 });
+            horror()?.subtitle('🔦 구조됨!', `${m.by} 사원의 손전등 불빛이 어둠을 흩어 구출해 주었습니다!`, 4600);
+          } else {
+            c.audio.play('horror_unlock', { gain: 0.7 });
+            horror()?.subtitle('🔦 협동 구조 성공', `${m.by} 사원이 ${m.victimName} 사원을 구출했습니다!`, 4200);
+          }
+          if (m.by === me.prof?.name) c.G.fired?.('horror:step');
+        } else if (m.ev === 'lever') {
+          horror()?.charge(25);
+          horror()?.calm(20);
+          c.audio.play('switch', { gain: 0.75 });
+          horror()?.subtitle('⚡ 협동 비상 전력', `${m.by} 사원이 비상 레버를 당겨 팀 전원 손전등 배터리를 +25% 충전했습니다!`, 4200);
         } else if (m.ev === 'enc' && m.by !== me.prof?.name) {
           horror()?.subtitle('협동 경보', `${m.by} 사원이 ${FLOOR_NAME[m.floor] || m.floor}에서 잔류자와 조우했습니다!`, 4200);
           c.audio.play('horror_stinger', { gain: 0.55 });
@@ -1117,6 +1148,16 @@ export function createEscape(c) {
               c.toast('같은 층 사원들에게 같이 하자고 알렸어요.', 2800);
             },
           }, '동료 부르기') : null),
+          coop && !net.solo ? h('button', {
+            type: 'button',
+            disabled: leverCd > 0,
+            onclick: () => {
+              if (leverCd > 0) return;
+              leverCd = 30;
+              net.send({ t: 'esc', k: 'lever', floor: me.f });
+              openDossier();
+            },
+          }, leverCd > 0 ? `⚡ 전력 지원 (${Math.ceil(leverCd)}초)` : '⚡ 팀 전력 지원 (+25%)') : null,
           h('button', { type: 'button', onclick: () => { H?.toggleTorch(); openDossier(); } }, H?.torch ? '손전등 끄기' : '손전등 켜기'),
           h('button', { type: 'button', onclick: () => stopRun(false) }, '중단'),
         ].filter(Boolean)),
@@ -1224,11 +1265,18 @@ export function createEscape(c) {
 
     if (dist < 1.35 && stalker.hitCd <= 0) {
       stalker.hitCd = 6;
-      encounters++;
-      if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-      H?.scare('…찾았다. 이제 나랑 같이 남는 거야…', { speaker: '이서연 (SC-00-0404)', blackout: 1.0, red: true, ms: 5000, jump: 'face' });
-      H?.hallucinate('뒤돌아보지 마');
-      clearStalker();
+      if (coop && !net.solo && members.length >= 2) {
+        trappedUntil = Date.now() + 14_000;
+        net.send({ t: 'esc', k: 'trap', floor: me.f });
+        H?.scare('…붙잡았다… 동료가 빛을 비춰 주지 않으면 영원히 여기 남는 거야…', { speaker: '이서연 (어둠 속박 · 14초)', blackout: 0.85, red: true, ms: 5500, jump: 'hands' });
+        clearStalker();
+      } else {
+        encounters++;
+        if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
+        H?.scare('…찾았다. 이제 나랑 같이 남는 거야…', { speaker: '이서연 (SC-00-0404)', blackout: 1.0, red: true, ms: 5000, jump: 'face' });
+        H?.hallucinate('뒤돌아보지 마');
+        clearStalker();
+      }
     }
   }
 
@@ -1247,13 +1295,30 @@ export function createEscape(c) {
       run: openDossier,
     }],
     state(s) {
-      if (s?.escape) handleServer(s.escape);
+      if (s?.esc || s?.escape) handleServer(s.esc || s.escape);
     },
     on: {
       esc(m) { handleServer(m); },
     },
     find(put) {
       if (!active) return;
+      if (coop && trappedMap.size) {
+        for (const [vid, info] of trappedMap) {
+          if (vid === me.id || info.floor !== me.f) continue;
+          const ally = c.people.get(vid);
+          if (!ally || ally.f !== me.f) continue;
+          put(ally.pos.x, ally.pos.z, 4.5, {
+            id: `esc_rescue_${vid}`,
+            y: ally.pos.y + 1.15,
+            label: horror()?.torch ? `🔦 ${info.name} 사원 손전등으로 구출하기` : `🔦 손전등 켜고 ${info.name} 사원 구출하기`,
+            run: () => {
+              if (!horror()?.torch) horror()?.toggleTorch?.();
+              net.send({ t: 'esc', k: 'rescue', to: vid });
+            },
+            w: -1.2,
+          });
+        }
+      }
       for (const e of props.values()) {
         if (Math.abs(e.y - me.pos.y) < 2.2) {
           put(e.x, e.z, 2.0, {
@@ -1282,6 +1347,13 @@ export function createEscape(c) {
         if (e.node.secret && d < secNear) secNear = d;
       }
       horror()?.setEmf(secNear < 4.5 ? 4 : secNear < 9 ? 3 : 1);
+      if (trappedUntil > 0 && Date.now() >= trappedUntil) {
+        trappedUntil = 0;
+        encounters++;
+        if (coop && !net.solo) net.send({ t: 'esc', k: 'untrap' });
+        horror()?.scare('…시간이 다 됐다. 어둠이 네 발목을 할퀴고 지나갔다…', { speaker: '이서연', blackout: 0.7, red: true, ms: 3800, jump: 'face' });
+      }
+      if (leverCd > 0) leverCd = Math.max(0, leverCd - dt);
       checkMirror();
       updateStalker(dt);
     },

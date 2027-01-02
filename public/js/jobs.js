@@ -35,8 +35,9 @@ export const JOBS = {
   all: [
     ['간부에게 얼굴도장', s('npc', '간부에게 말 걸기', 2)], ['충분한 휴식', s('sit', '아무 의자에나 앉기'), s('drink', '앉거나 서서 한 모금 마시기')], ['간식 시간', s('food', '사내에서 간식 먹기')],
     ['층간 운동', s('stairs', '계단으로 층 옮기기', 2)], ['간부 커피', s('item:latte', '카페라테 받기'), s('npc:*:latte', '간부에게 건네기')], ['옥상 바람 쐬기', s('room:roof', '옥상에 올라가기'), s('sit', '벤치에 앉기')],
+    ['사옥피드 인증', s('feed', '사옥피드에 글이나 사진 올리기')], ['동료 응원하기', s('feed:like', '사옥피드 하트 2번 누르기', 2)], ['사내 심부름 해결', s('errand:done', '퀘스트 앱에서 심부름 1건 완료하기')],
   ],
-  team: [['인사 나누기', s('card', '다른 사원에게 명함 건네기')], ['수고했어요', s('give', '다른 사원에게 물건 건네기')], ['건배', s('toast', '다른 사원과 건배하기')], ['하이파이브', s('five', '다른 사원과 하이파이브하기')]],
+  team: [['인사 나누기', s('card', '다른 사원에게 명함 건네기')], ['수고했어요', s('give', '다른 사원에게 물건 건네기')], ['건배', s('toast', '다른 사원과 건배하기')], ['하이파이브', s('five', '다른 사원과 하이파이브하기')], ['함께 미니게임', s('play:*', '놀거리에서 미니게임 1판 참여하기')]],
 };
 export function daysJobs(p, solo, now = Date.now()) {
   const n = Math.floor((now + 9 * 3600e3) / 864e5), dept = p.rank === 'trainee' ? 'trainee' : JOBS[p.dept] ? p.dept : 'creative', out = [], pick = (g, c, salt) => { const l = JOBS[g]; for (let i = 0, got = 0; got < c && i < 60; i++) { const j = hash(n * 31 + salt + i * 7) % l.length, id = `${g}${j}`; if (!out.some((o) => o.id === id)) { out.push({ id, name: l[j][0], steps: l[j].slice(1), team: g === 'team' }); got++; } } };

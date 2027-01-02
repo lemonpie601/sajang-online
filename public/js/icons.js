@@ -34,6 +34,11 @@ const P = {
   unfull: '<path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/>',
   horror: '<path d="M12 3a7 7 0 00-7 7v8.5l2.3-1.8L9.6 19 12 17.2 14.4 19l2.3-2.3L19 18.5V10a7 7 0 00-7-7z"/><circle cx="9.5" cy="10.2" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.2" r="1.2" fill="currentColor" stroke="none"/>',
   torch: '<path d="M7 4h10l-2 5v11H9V9L7 4zM9 9h6M12 13v2"/>',
+  feed: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="12" cy="12" r="3.8"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"/>',
+  quest: '<path d="M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.4 6.7 19.1l1-5.8-4.2-4.1 5.9-.9z"/>',
+  liar: '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h2.5M13 10h2.5M8.5 15.5c1.5-1.4 5.5-1.4 7 0"/>',
+  sketch: '<path d="M4 20l2-6L16.5 3.5a2.1 2.1 0 013 3L9 17l-5 3zM14 6l4 4"/>',
+  lore: '<path d="M5 3.5h11a3 3 0 013 3V20H8a3 3 0 00-3 3V3.5z"/><path d="M8 8h7M8 12h5"/>',
 };
 const NS = 'http://www.w3.org/2000/svg';
 export function icon(name) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', `ic ic-${name}`); s.setAttribute('aria-hidden', 'true'); s.innerHTML = P[name] || P.star; return s; }

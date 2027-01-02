@@ -9,8 +9,10 @@ import { Omok } from './omok.js';
 import { Rps } from './rps.js';
 import { Stamp } from './stamp.js';
 import { Escape } from './escape.js';
+import { Catchmind } from './catchmind.js';
+import { PartyGame } from './party_game.js';
 
-const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt, esc: Escape };
+const PARTS = { rps: Rps, lad: Ladder, hide: Hide, omok: Omok, stamp: Stamp, hunt: Hunt, esc: Escape, cm: Catchmind, pg: PartyGame };
 
 export class Play {
   constructor(office) {

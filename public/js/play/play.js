@@ -12,8 +12,11 @@ import { createOmok } from './omok.js';
 import { createStamp } from './stamp.js';
 import { createHunt } from './hunt.js';
 import { createEscape } from './escape.js';
+import { createCatchmind } from './catchmind.js';
+import { createPartyGame } from './party_game.js';
+import { createLore } from './lore.js';
 
-const GAMES = [createRps, createLadder, createOmok, createHide, createHunt, createStamp, createEscape];
+const GAMES = [createRps, createLadder, createOmok, createHide, createCatchmind, createPartyGame, createHunt, createStamp, createEscape, createLore];
 const MOVES = ['wave', 'clap', 'bow', 'cheer', 'dance'], REACH = 6;
 const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 const NO = { far: (n) => `${n} 사원이 멀리 있어요. 가까이에서 다시 해 보세요.`, busy: (n) => `${n} 사원은 지금 다른 판을 하고 있어요.`, often: () => '조금 쉬었다가 다시 물어보세요.', no: (n) => `${n} 사원이 다음에 하자고 했어요.`, late: (n) => `${n} 사원이 대답하지 않았어요.` };

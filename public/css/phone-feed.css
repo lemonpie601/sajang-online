@@ -1,0 +1,68 @@
+/* 사내 SNS '사옥피드' */
+.fdRoot, .fdCompose { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 18px; }
+.fdSolo { margin: 0; font-size: 11px; color: var(--dim); background: rgba(255,255,255,.05); padding: 6px 10px; border-radius: 8px; }
+.fdTabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: rgba(255,255,255,.05); padding: 4px; border-radius: 10px; }
+.fdTabs button { border: 0; background: transparent; color: var(--dim); font: 600 12px/1 var(--sans); padding: 7px 6px; border-radius: 7px; cursor: pointer; }
+.fdTabs button.on { background: var(--ink); color: var(--paper); }
+.fdFilterBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 9px; background: rgba(114, 168, 255, .14); font-size: 12px; color: var(--ink); }
+.fdFilterBar button { border: 0; background: rgba(255,255,255,.14); color: inherit; border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+.fdList { display: flex; flex-direction: column; gap: 12px; }
+.fdCard { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; overflow: hidden; }
+.fdCardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; }
+.fdAuthor { display: flex; flex-direction: column; min-width: 0; }
+.fdAuthor b { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fdAuthor small { font-size: 11px; color: var(--dim); }
+.fdMeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.fdMeta time { font-size: 11px; color: var(--dim); }
+.fdLoc { font-size: 10.5px; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--ink); }
+.fdDel { border: 0; background: transparent; color: var(--dim); padding: 3px; cursor: pointer; display: inline-flex; }
+.fdDel:hover { color: #ff6b6b; }
+.fdDel .ic { width: 14px; height: 14px; }
+.fdMedia { position: relative; background: #0c0d10; display: flex; align-items: center; justify-content: center; max-height: 360px; overflow: hidden; }
+.fdMedia img { width: 100%; max-height: 360px; object-fit: cover; display: block; cursor: zoom-in; }
+.fdPicWait { padding: 44px 12px; font-size: 12px; color: var(--dim); }
+.fdFltTag { position: absolute; right: 8px; bottom: 8px; font-style: normal; font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 99px; background: rgba(12,13,16,.72); color: #f1f3f5; backdrop-filter: blur(4px); }
+.fdCaption { margin: 0; padding: 10px 12px 6px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: var(--ink); }
+.fdTag { border: 0; background: transparent; padding: 0; margin: 0 1px; color: #7bb4ff; font: inherit; font-weight: 600; cursor: pointer; }
+.fdTag:hover { text-decoration: underline; }
+.fdActs { display: flex; align-items: center; gap: 6px; padding: 6px 10px 9px; border-top: 1px solid rgba(255,255,255,.06); }
+.fdAct { border: 0; background: rgba(255,255,255,.05); color: var(--dim); border-radius: 99px; padding: 5px 11px; display: inline-flex; align-items: center; gap: 5px; font: 600 12px/1 var(--sans); cursor: pointer; }
+.fdAct .ic { width: 15px; height: 15px; }
+.fdAct.on { background: rgba(255,95,126,.18); color: #ff6b8a; }
+.fdAct.open { background: rgba(255,255,255,.14); color: var(--ink); }
+.fdCmts { border-top: 1px solid rgba(255,255,255,.06); padding: 8px 12px 10px; background: rgba(0,0,0,.16); display: flex; flex-direction: column; gap: 8px; }
+.fdCmts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fdCmts li { display: flex; align-items: baseline; gap: 6px; font-size: 12px; line-height: 1.4; }
+.fdCmts li b { color: var(--ink); flex: none; }
+.fdCmts li span { color: var(--dim); word-break: break-word; flex: 1; }
+.fdCmtDel { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px; }
+.fdCmtForm { display: flex; gap: 6px; }
+.fdCmtForm input { flex: 1; min-width: 0; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06); color: var(--ink); border-radius: 99px; padding: 6px 12px; font-size: 12px; }
+.fdCmtForm button { border: 0; background: var(--ink); color: var(--paper); border-radius: 99px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.fdCmtForm button .ic { width: 14px; height: 14px; }
+.fdMore { border: 1px solid rgba(255,255,255,.12); background: transparent; color: var(--ink); border-radius: 10px; padding: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fdZoom { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.86); display: flex; align-items: center; justify-content: center; padding: 18px; cursor: zoom-out; }
+.fdZoom[hidden] { display: none; }
+.fdZoom img { max-width: 100%; max-height: 92vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+
+/* 작성 화면 */
+.fdPrev { position: relative; border-radius: 12px; overflow: hidden; background: #0e1013; max-height: 240px; display: flex; align-items: center; justify-content: center; }
+.fdPrev img { width: 100%; max-height: 240px; object-fit: cover; display: block; }
+.fdPrevDel { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.72); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.fdFlts { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.fdFlts button { flex: none; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: var(--dim); border-radius: 99px; padding: 5px 11px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.fdFlts button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.fdPickBar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fdPickBar button { border: 1px dashed rgba(255,255,255,.2); background: rgba(255,255,255,.04); color: var(--ink); border-radius: 10px; padding: 9px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.fdPickBar .ic { width: 15px; height: 15px; }
+.fdLabel { margin: 2px 0 -4px; font-size: 11px; font-weight: 600; color: var(--dim); }
+.fdAlbum { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
+.fdThumb { flex: none; width: 64px; height: 64px; padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; overflow: hidden; background: #141518; cursor: pointer; }
+.fdThumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fdNote { margin: 0; font-size: 11.5px; color: var(--dim); }
+.fdLocRow { display: flex; align-items: center; gap: 6px; }
+.fdLocPin { font-size: 14px; }
+.fdLocRow input, .fdCompose textarea { width: 100%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: var(--ink); border-radius: 10px; padding: 8px 10px; font: 400 13px/1.45 var(--sans); }
+.fdQuickTags { display: flex; flex-wrap: wrap; gap: 5px; }
+.fdQuickTags button { border: 0; background: rgba(123,180,255,.14); color: #8fc0ff; border-radius: 99px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.fdSubmit { width: 100%; padding: 11px; border-radius: 11px; font-size: 13.5px; font-weight: 700; cursor: pointer; }

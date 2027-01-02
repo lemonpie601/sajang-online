@@ -27,6 +27,8 @@ export const APPS = {
   radar: { name: '레이더', icon: 'radar', load: () => import('./radar.js') },
   radio: { name: '라디오', icon: 'radio', load: () => import('./radio.js') },
   music: { name: '음악', icon: 'music', load: () => import('./music.js') },
+  feed: { name: '사옥피드', icon: 'feed', load: () => import('./feed.js') },
+  quest: { name: '퀘스트', icon: 'quest', load: () => import('./quest.js') },
 };
 // 폰의 첫 화면에 놓이는 차례
-export const PHONE = ['texts', 'camera', 'album', 'music', 'board', 'mail', 'cctv', 'fortune', 'arcade', 'radar', 'radio'];
+export const PHONE = ['texts', 'feed', 'quest', 'camera', 'album', 'music', 'board', 'mail', 'cctv', 'fortune', 'arcade', 'radar', 'radio'];

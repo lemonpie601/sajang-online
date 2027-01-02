@@ -11,6 +11,7 @@ import { LIFT_HANDLERS, LIFT_RATES, Lifts } from './lifts.js';
 import { Logins, loginKey } from './login.js';
 import { MAIL_HANDLERS, MAIL_RATES, Mails } from './mails.js';
 import { POST_HANDLERS, POST_RATES, Posts } from './posts.js';
+import { FEED_HANDLERS, FEED_RATES, Feed, FEED_PIC_BYTES } from './feed.js';
 import { clean } from './text.js';
 import { TEXT_HANDLERS, TEXT_RATES, Texts } from './texts.js';
 import { PLAY_HANDLERS, PLAY_RATES, Play } from './play/index.js';
@@ -91,6 +92,7 @@ const RATES = {
   ...BOARD_RATES,
   ...LIFT_RATES,
   ...POST_RATES,
+  ...FEED_RATES,
   ...TEXT_RATES,
   ...MAIL_RATES,
   ...PLAY_RATES,
@@ -460,6 +462,7 @@ export class Office extends DurableObject {
     this.visits = null;
     this.boards = new Boards(this);
     this.posts = new Posts(this);
+    this.feed = new Feed(this);
     this.texts = new Texts(this, clean);
     this.mails = new Mails(this);
     this.pics = new Pics(this);
@@ -587,6 +590,7 @@ export class Office extends DurableObject {
     }
     this.boards.migrate();
     this.posts.migrate();
+    this.feed.migrate();
     this.texts.migrate();
     this.mails.migrate();
     this.pics.migrate();
@@ -798,6 +802,13 @@ export class Office extends DurableObject {
       return imageResponse(s.img, s.mime, 'public, max-age=3600');
     }
     if (path === '/api/pic' && method === 'POST') return this.sendPic(request, await this.auth(request));
+    if (path === '/api/feed/pic' && method === 'POST') return this.uploadFeedPic(request, await this.auth(request));
+    if ((m = path.match(/^\/api\/feed\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
+      await this.auth(request);
+      const media = this.feed.getPic(m[1]);
+      if (!media) throw new Fail('not_found');
+      return imageResponse(media.buf, media.mime, 'private, max-age=1800');
+    }
     if ((m = path.match(/^\/api\/pic\/([a-z0-9]{16})$/)) && method === 'GET') {
       const media = this.pics.get(m[1], (await this.auth(request)).id);
       if (typeof media === 'string') throw new Fail(media);
@@ -1608,12 +1619,14 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       if (user.handle_key) this.rows('DELETE FROM bans WHERE handle_key = ?', user.handle_key);
       this.rows('UPDATE users SET hidden = 0, banned = 0 WHERE id = ?', id);
       this.posts.hide(id, false);
+      this.feed.hide(id, false);
       this.tvs.hide(id, false);
     } else if (action === 'hide') {
       this.rows('UPDATE users SET hidden = 1 WHERE id = ?', id);
       this.purgeThings(id);
       this.boards.purge(id);
       this.posts.hide(id);
+      this.feed.hide(id);
       this.tvs.hide(id);
     } else if (action === 'ban') {
       if (user.handle_key) this.rows('INSERT OR IGNORE INTO bans (handle_key, at) VALUES (?, ?)', user.handle_key, Date.now());
@@ -1622,6 +1635,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       this.purgeThings(id);
       this.boards.purge(id);
       this.posts.hide(id);
+      this.feed.hide(id);
       this.tvs.hide(id);
     } else {
       throw new Fail('bad_request');
@@ -1636,6 +1650,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     this.purgeThings(id);
     this.boards.purge(id);
     this.posts.purgeUser(id);
+    this.feed.purgeUser(id);
     this.tvs.purge(id);
     this.texts.purge(id);
     this.mails.purge(id);
@@ -2331,6 +2346,7 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
       + `,"off":${JSON.stringify(offObj)}`
       + (a.g ? `,"bag":${JSON.stringify(bagOf(a))}` : '')
       + `,"post":${this.posts.newest()}`
+      + `,"feed":${this.feed.newest()}`
       + `,"lifts":${JSON.stringify(this.lifts.state())}`
       + `,"tv":${tvJson}`
       + `,"spks":${this.speakers.listJson()}`
@@ -2384,12 +2400,27 @@ ${s ? '' : '<p>이 그림은 이제 볼 수 없어요.</p>\n'}<p>${desc}</p>
     );
     return this.visits;
   }
+
+  async uploadFeedPic(request, user) {
+    if (user.hidden) throw new Fail('banned');
+    this.checkStorage();
+    if (this.spent.w >= WRITES_FUN) throw new Fail('budget');
+    if (this.tooMany(`fpic:${user.id}`, 20, MINUTE)) throw new Fail('rate');
+    const len = Number(request.headers.get('content-length') || 0);
+    if (len > FEED_PIC_BYTES) throw new Fail('too_large');
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength) throw new Fail('bad_request');
+    const saved = this.feed.savePic(user.id, buf);
+    if (saved.err) throw new Fail(saved.err);
+    return json({ id: saved.id });
+  }
 }
 
 const HANDLERS = {
   ...BOARD_HANDLERS,
   ...LIFT_HANDLERS,
   ...POST_HANDLERS,
+  ...FEED_HANDLERS,
   ...TEXT_HANDLERS,
   ...MAIL_HANDLERS,
   ...PLAY_HANDLERS,
@@ -2521,6 +2552,8 @@ const HANDLERS = {
   chat(ws, a, msg) {
     const m = clean(msg.m, LIMITS.chat);
     if (!m) return;
+    // 릴레이 캐치마인드 참가 중 일반 채팅으로 정답을 외치면 즉시 정답 처리 (스포일러 방지)
+    if (this.play?.cm?.tryGuess(a, m)) return;
     let r = isKey(RANGES, msg.r) ? msg.r : 'floor'; // 범위를 모르는 예전 화면은 같은 층
     if (a.f === VEIL && r === 'all') r = 'floor'; // 숨바꼭질에서 숨거나 구경하는 사원의 말은 그쪽끼리만 들린다
     const out = { t: 'chat', id: a.id, m, r };

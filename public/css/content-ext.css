@@ -1,0 +1,121 @@
+/* 퀘스트 확장 · 릴레이 캐치마인드 · 라이어/마피아 · 사옥 도시전설 도감 */
+
+/* ── 사옥 퀘스트 앱 ── */
+.qsRoot { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 18px; }
+.qsHead { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qsWallet, .qsTitleBox { background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.qsBadge, .qsTitleBox span { font-size: 11px; color: var(--dim); font-weight: 600; }
+.qsWallet b { font-size: 18px; color: #f6c959; letter-spacing: -.01em; }
+.qsTitleBox small { font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qsTabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; background: rgba(255,255,255,.05); padding: 4px; border-radius: 10px; }
+.qsTabs button { border: 0; background: transparent; color: var(--dim); font: 600 11.5px/1 var(--sans); padding: 7px 4px; border-radius: 7px; cursor: pointer; }
+.qsTabs button.on { background: var(--ink); color: var(--paper); }
+.qsBody { display: flex; flex-direction: column; gap: 8px; }
+.qsSec { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: var(--dim); }
+.qsSub { margin: 0; font-size: 11.5px; color: var(--dim); }
+.qsCard { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); }
+.qsCard.done { border-color: rgba(114, 210, 148, .35); background: rgba(114, 210, 148, .08); }
+.qsCard.active { border-color: rgba(114, 168, 255, .45); background: rgba(114, 168, 255, .1); }
+.qsCard.bonus { border-color: rgba(246, 201, 89, .35); }
+.qsInfo { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.qsInfo b { font-size: 13px; color: var(--ink); }
+.qsInfo small { font-size: 11.5px; color: var(--dim); line-height: 1.35; }
+.qsChip { font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.12); color: var(--ink); }
+.qsBar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 3px; }
+.qsBar i { display: block; height: 100%; background: linear-gradient(90deg, #68a4ff, #6fe09c); border-radius: 99px; }
+.qsTag { font-size: 11.5px; font-weight: 700; color: #f6c959; flex: none; }
+.qsBtn { flex: none; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: var(--ink); border-radius: 9px; padding: 6px 10px; font: 700 11.5px/1 var(--sans); cursor: pointer; }
+.qsBtn.claim { background: #f6c959; color: #16171a; border-color: transparent; }
+.qsBtn.off { opacity: .5; cursor: default; }
+.qsTitles { display: flex; flex-wrap: wrap; gap: 6px; }
+.qsTitles button { border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: var(--ink); border-radius: 99px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.qsTitles button.on { background: #f6c959; color: #16171a; border-color: transparent; }
+
+/* ── 릴레이 캐치마인드 ── */
+.cmPane { width: min(560px, calc(100vw - 24px)) !important; max-width: 96vw; }
+.cmTop, .pgTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.cmRnd { font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 99px; background: rgba(255,255,255,.1); }
+.cmPrompt { flex: 1; text-align: center; padding: 5px 10px; border-radius: 10px; background: rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 2px; }
+.cmPrompt.mine { background: rgba(246, 201, 89, .18); border: 1px solid rgba(246, 201, 89, .4); }
+.cmPrompt small { font-size: 10.5px; color: var(--dim); }
+.cmPrompt strong { font-size: 15px; letter-spacing: .04em; color: var(--ink); }
+.cmTimer, .pgTimer { font-size: 13px; font-weight: 800; padding: 5px 9px; border-radius: 99px; background: rgba(255,107,107,.2); color: #ff8b8b; min-width: 44px; text-align: center; }
+.cmScores { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.cmChip { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: rgba(255,255,255,.07); display: inline-flex; gap: 5px; align-items: center; }
+.cmChip.draw { background: rgba(114, 168, 255, .24); border: 1px solid rgba(114, 168, 255, .5); }
+.cmChip.me { font-weight: 700; }
+.cmChip em { font-style: normal; color: #f6c959; }
+.cmCanvas { width: 100%; aspect-ratio: 5 / 3; border-radius: 10px; background: #faf9f5; border: 2px solid rgba(255,255,255,.16); display: block; touch-action: none; }
+.cmCanvas.canDraw { cursor: crosshair; border-color: #f6c959; }
+.cmTools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.cmCols { display: flex; gap: 5px; }
+.cmCol { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; }
+.cmCol.on { transform: scale(1.18); border-color: #f6c959; box-shadow: 0 0 0 2px rgba(246,201,89,.4); }
+.cmSizes { display: flex; gap: 4px; }
+.cmSizes button, .cmAct { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: var(--ink); border-radius: 7px; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+.cmSizes button.on { background: var(--ink); color: var(--paper); }
+.cmNote, .pgNote { margin: 8px 0 6px; font-size: 12px; color: var(--dim); text-align: center; }
+.cmGuess { display: flex; gap: 6px; margin-top: 6px; }
+.cmGuess input { flex: 1; min-width: 0; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: var(--ink); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+.cmGuess button { border: 0; border-radius: 9px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
+.cmLog, .pgLog { list-style: none; margin: 8px 0 0; padding: 6px 8px; max-height: 92px; overflow-y: auto; border-radius: 8px; background: rgba(0,0,0,.22); font-size: 11.5px; display: flex; flex-direction: column; gap: 3px; }
+.cmLog b { color: #8fc0ff; }
+.cmBtns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.cmBtns button, .cmFoot button { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: var(--ink); border-radius: 9px; padding: 8px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.cmBtns button.main { background: var(--ink); color: var(--paper); border-color: transparent; }
+.cmFoot { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+/* ── 사옥 라이어 / 마피아 ── */
+.pgPane { width: min(460px, calc(100vw - 24px)) !important; }
+.pgLead { margin: 0 0 10px; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+.pgModeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pgModeGrid button { border: 0; border-radius: 12px; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer; }
+.pgModeGrid b { font-size: 13.5px; }
+.pgModeGrid small { font-size: 11px; opacity: .82; }
+.pgCfg { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.pgSeg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pgSeg button, .pgTopics button { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: var(--dim); border-radius: 8px; padding: 6px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.pgSeg button.on, .pgTopics button.on { background: var(--ink); color: var(--paper); border-color: transparent; }
+.pgTopics { display: flex; flex-wrap: wrap; gap: 5px; }
+.pgMembers { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 10px; background: rgba(255,255,255,.05); }
+.pgMembers span { font-size: 12px; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.08); }
+.pgMembers span.host { background: rgba(246,201,89,.2); color: #f6c959; font-weight: 700; }
+.pgSecret { border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: rgba(114, 168, 255, .14); border: 1px solid rgba(114, 168, 255, .36); }
+.pgSecret.liar, .pgSecret.mafia { background: rgba(225, 68, 68, .18); border-color: rgba(225, 68, 68, .48); }
+.pgSecret.blur { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); }
+.pgSecHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pgSecHead strong { font-size: 14px; }
+.pgSecHead button { border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.22); color: inherit; border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+.pgSecret p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; }
+.pgPolLog { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 6px; }
+.pgPolLog small { font-size: 11.5px; color: #9cd1ff; }
+.pgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 7px; }
+.pgPlayer { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: var(--ink); border-radius: 10px; padding: 9px 8px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.pgPlayer:disabled { cursor: default; opacity: .78; }
+.pgPlayer.dead { opacity: .4; text-decoration: line-through; background: rgba(0,0,0,.25); }
+.pgPlayer.picked { border-color: #f6c959; background: rgba(246,201,89,.18); }
+.pgPlayer em { font-style: normal; font-size: 10.5px; color: #ff8080; }
+.pgPlayer em.vt { color: #f6c959; font-weight: 700; }
+.pgPlayer small { font-size: 10.5px; color: var(--dim); }
+
+/* 마피아 밤 페이즈 3D 소등 연출 */
+body.pgNight::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(circle at 50% 45%, rgba(8,12,24,.36), rgba(3,5,12,.82)); transition: opacity .6s ease; }
+
+/* ── 사옥 도시전설 도감 ── */
+.lrPane { width: min(460px, calc(100vw - 24px)) !important; }
+.lrHead { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 11px; background: rgba(180, 32, 36, .16); border: 1px solid rgba(210, 52, 56, .34); margin-bottom: 8px; }
+.lrHead strong { font-size: 15px; color: #ff9c9c; }
+.lrHead small { font-size: 11.5px; color: var(--dim); }
+.lrTabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+.lrTabs button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--dim); border-radius: 99px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.lrTabs button.on { background: #c93838; color: #fff; border-color: transparent; }
+.lrList { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding-right: 2px; }
+.lrCard { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 5px; }
+.lrCard.on { background: rgba(160, 28, 34, .12); border-color: rgba(210, 60, 66, .32); }
+.lrCard.hi { box-shadow: 0 0 0 2px rgba(246, 201, 89, .55); }
+.lrCard header { display: flex; align-items: center; gap: 6px; }
+.lrFl { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.12); }
+.lrCard b { font-size: 13px; color: var(--ink); flex: 1; }
+.lrNight { font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 99px; background: rgba(114, 134, 255, .2); color: #b5c6ff; }
+.lrCard p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink); opacity: .9; }
+.lrCard small { font-size: 11px; color: var(--dim); }
