@@ -180,3 +180,33 @@ html.horror .tag.npc .nm small{color:#8d929e}
 html.horror .tag.npc .nm em{background:#2d313b;color:#cfd4df}
 html.horror .bub{color:#d5d8e0}
 html.horror .bub path{fill:rgba(14,16,22,.9);stroke:rgba(120,126,140,.45)}
+
+/* 상황판 핵심 암호 칩 */
+.hrCodeChip{padding:9px 12px;border-radius:8px;background:rgba(10,8,12,.85);border:1px solid rgba(235,96,96,.55);font:700 16px/1.2 var(--h-mono);letter-spacing:.12em;color:#ffb4a2;text-align:center}
+
+/* 풀스크린 공포 시네마틱 인트로 */
+#hrIntro{position:fixed;inset:0;z-index:9998;background:#040407;display:grid;place-items:center;padding:24px;transition:opacity .4s ease}
+#hrIntro.out{opacity:0;pointer-events:none}
+#hrIntro::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.14;background:repeating-linear-gradient(0deg,rgba(255,255,255,.16) 0 1px,transparent 1px 4px)}
+.hrIntroSkip{position:absolute;top:calc(16px + var(--st,0px));right:18px;border:1px solid rgba(255,255,255,.22);background:rgba(18,18,24,.72);color:#d8dbe4;border-radius:99px;padding:7px 14px;font:600 12.5px/1 var(--sans);cursor:pointer;z-index:2}
+.hrIntroSkip:hover{background:rgba(180,30,40,.65);border-color:#e04852;color:#fff}
+.hrIntroStage{max-width:560px;width:100%;display:grid;gap:14px;justify-items:center;text-align:center;opacity:0;transform:translateY(8px)}
+.hrIntroStage.in{animation:hrInFade .5s ease-out forwards}
+@keyframes hrInFade{to{opacity:1;transform:none}}
+.hrInClock{font:700 clamp(54px,11vw,88px)/1 var(--h-mono);letter-spacing:.14em;color:#e6e8f0;text-shadow:0 0 24px rgba(255,255,255,.22)}
+.hrInClock.red{color:#e82b38;text-shadow:0 0 32px rgba(225,28,40,.75)}
+.hrInSub{margin:0;font:400 16px/1.6 var(--h-story);color:#c8c2be}
+.hrInCard{width:min(360px,100%);padding:16px 18px;border-radius:10px;background:linear-gradient(155deg,rgba(32,12,16,.92),rgba(10,10,14,.96));border:1px solid rgba(220,56,64,.5);display:grid;gap:6px;text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.75)}
+.hrInCard em{font-style:normal;font:700 11px/1 var(--h-mono);letter-spacing:.16em;color:#e44c56}
+.hrInCard strong{font:700 21px/1.2 var(--h-story);color:#f7ece8}
+.hrInCard span{font-size:12.5px;color:#b8b2b0}
+.hrInQuote{margin:4px 0 0;font:400 clamp(22px,4.2vw,32px)/1.25 var(--h-scary);color:#f0d8d4;letter-spacing:.06em}
+.hrInEyebrow{font-style:normal;font:700 12px/1 var(--h-mono);letter-spacing:.28em;color:#d63c46}
+.hrInTitle{margin:0;font:400 clamp(36px,7vw,58px)/1.05 var(--h-scary);color:#f4ebe6;letter-spacing:.07em}
+.hrInFlow{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.hrInFlow span{padding:10px 13px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);display:grid;gap:3px;min-width:116px}
+.hrInFlow b{font-size:13.5px;color:#f5d08a}
+.hrInFlow small{font-size:11.5px;color:#c4c0be}
+.hrInFlow i{font-style:normal;color:#e04852;font-weight:700}
+.hrInTip{margin:0;font:600 clamp(15px,3vw,19px)/1.55 var(--h-story);color:#dfd9d4}
+.hrInTip.red{color:#ff7b82;text-shadow:0 0 18px rgba(220,36,48,.55)}
