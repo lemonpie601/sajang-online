@@ -42,12 +42,24 @@ void main() {
   gl_FragColor = vec4(acc / max(wSum, .001), 1.);
 }`;
 const UP = 'varying vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; void main() { vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(uT, clamp(vUv + uPx * vec2(float(x), float(y)), vec2(.001), vec2(.999))).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(uB, vUv).rgb + c / 16. * uK, 1.); }';
-const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl, uD, uGi; uniform vec2 uPx, uNF; uniform vec3 uK, uHor, uVol, uSunPos, uVolCol, uFogCol, uGrade; uniform float uAsp, uHbr;
+const LAST = `varying vec2 vUv; uniform sampler2D uT, uAo, uBl, uD, uGi; uniform vec2 uPx, uNF; uniform vec3 uK, uHor, uVol, uSunPos, uVolCol, uFogCol, uGrade; uniform float uAsp, uHbr, uSharp;
 void main() {
   vec2 dv = vUv - .5;
   float r2 = dot(dv, dv);
   vec4 t = texture2D(uT, vUv);
   vec3 c = t.rgb;
+  // 0) CAS 스타일 적응형 선명화: 글자·표지판·대리석 윤곽을 링잉 없이 또렷하게
+  if (uSharp > .01 && uHor.x < .5) {
+    vec3 n1 = texture2D(uT, vUv + vec2( uPx.x, 0.)).rgb;
+    vec3 n2 = texture2D(uT, vUv + vec2(-uPx.x, 0.)).rgb;
+    vec3 n3 = texture2D(uT, vUv + vec2(0.,  uPx.y)).rgb;
+    vec3 n4 = texture2D(uT, vUv + vec2(0., -uPx.y)).rgb;
+    vec3 mn = min(c, min(min(n1, n2), min(n3, n4)));
+    vec3 mx = max(c, max(max(n1, n2), max(n3, n4)));
+    vec3 avg = (n1 + n2 + n3 + n4) * .25;
+    float edge = clamp(1. - dot(mx - mn, vec3(.333)) * 1.4, .2, 1.);
+    c = clamp(c + (c - avg) * uSharp * edge, mn * .92, min(vec3(1.), mx * 1.08));
+  }
   if (uHor.x > .01) {
     float ca = (.0018 + uHor.y * .0065) * uHor.x * (0.35 + r2 * 2.4);
     vec2 dir = dv * ca;
@@ -93,10 +105,10 @@ void main() {
     if (uVol.y > .001 && uNF.y > 0.) {
       float zd = texture2D(uD, vUv).r;
       float zLin = (uNF.x * uNF.y) / max(.001, uNF.y - zd * (uNF.y - uNF.x));
-      float scat = (1. - exp(-max(0., zLin - 3.5) * .014)) * step(zd, .9995);
+      float scat = (1. - exp(-max(0., zLin - 12.) * .01)) * step(zd, .9995);
       float mie = pow(max(.0001, 1. - length((vUv - sunUv) * vec2(min(uAsp, 1.6) / 1.6, 1.)) * .85), 2.4) * uSunPos.z;
-      c = mix(c, uFogCol, clamp(scat * uVol.y * .48, 0., .34));
-      c += uVolCol * (scat * .48 + .07) * mie * uVol.y * .26;
+      c = mix(c, uFogCol, clamp(scat * uVol.y * .32, 0., .22));
+      c += uVolCol * (scat * .35 + .04) * mie * uVol.y * .22;
     }
   }
   // 5) Post-Processing: Filmic Tone Compression, Color Grading & Vignette
@@ -148,6 +160,7 @@ export class Fx {
         uAsp: 1,
         uHor: new THREE.Vector3(0, 0, 0),
         uHbr: 1,
+        uSharp: 0.36,
         uVol: new THREE.Vector3(0, 0, 0),
         uSunPos: new THREE.Vector3(0.5, 0.78, 0.5),
         uVolCol: new THREE.Vector3(1.0, 0.91, 0.76),
@@ -160,11 +173,12 @@ export class Fx {
   }
   setTaps(n) { if (this.m.ao.defines.TAPS === n) return; this.m.ao.defines.TAPS = n; this.m.ao.needsUpdate = true; }
   setVolTaps(n) { if (this.m.last.defines.VOLTAPS === n) return; this.m.last.defines.VOLTAPS = n; this.m.last.needsUpdate = true; }
-  setParams({ ao = 0, bloom = 0.68, vig = 0.85, rays = 0, scatter = 0, gi = 0, grade = [0.34, 0.08, 0.06] } = {}) {
+  setParams({ ao = 0, bloom = 0.28, vig = 0.72, rays = 0, scatter = 0, gi = 0, sharp = 0.36, grade = [0.34, 0.08, 0.06] } = {}) {
     const u = this.m.last.uniforms;
     u.uK.value.set(ao, bloom, vig);
     u.uVol.value.set(rays, scatter, gi);
     u.uGrade.value.set(grade[0], grade[1], grade[2]);
+    u.uSharp.value = sharp;
   }
   setLight(cam, sunDir, volCol, fogCol) {
     const u = this.m.last.uniforms;
@@ -206,6 +220,7 @@ export class Fx {
     ul.uGi.value = d[d.length - 1].texture;
     ul.uD.value = main.depthTexture || this.white;
     ul.uNF.value.set(cam.near || 0.1, main.depthTexture ? (cam.far || 200) : 0);
+    ul.uPx.value.set(1 / w, 1 / h);
     ul.uAsp.value = w / h;
     this.run(m.last, null);
     r.autoClear = t0; r.shadowMap.autoUpdate = ac;

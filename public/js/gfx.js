@@ -12,10 +12,10 @@ import { kst } from './time.js';
 const MIRROR = { lite: { max: 200, k: 0.32, gap: 180, ms: 0, far: 13 }, low: { max: 240, k: 0.42, gap: 140, ms: 0, far: 15 }, mid: { max: 384, k: 0.55, gap: 95, ms: 0, far: 19 }, high: { max: 640, k: 0.8, gap: 32, ms: 0, far: 28 } }, FALLS = { lite: 4, low: 8, mid: 12, high: 28 };
 const ORDER = ['off', 'low', 'mid', 'high'];
 const FILTERS = {
-  off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.92, fallsMul: 0.45, exposure: 0.97, fog: 0 },
-  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.10, giScreen: 0.04, giWorld: 0.34, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.12, fallsMul: 0.85, exposure: 0.98, fog: 0 },
-  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.20, giScreen: 0.08, giWorld: 0.46, reflect: true,  reflWide: 320, reflGap: 72, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.30 },
-  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.32, giScreen: 0.13, giWorld: 0.66, reflect: true,  reflWide: 600, reflGap: 26, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.50 },
+  off:  { fx: false, ao: false, aoTaps: 5, aoK: 0,    bloom: 0,    vig: 0,    vol: false, volTaps: 0,  rays: 0,    scatter: 0,    giScreen: 0,    giWorld: 0,    sharp: 0,    reflect: false, reflWide: 256, reflGap: 90, shade: false, shadowSize: 512,  pbrEnv: 0.92, fallsMul: 0.45, exposure: 0.97, fog: 0 },
+  low:  { fx: true,  ao: false, aoTaps: 5, aoK: 0,    bloom: 0.18, vig: 0.45, vol: false, volTaps: 0,  rays: 0,    scatter: 0.08, giScreen: 0.04, giWorld: 0.34, sharp: 0.30, reflect: false, reflWide: 256, reflGap: 90, shade: true,  shadowSize: 1024, pbrEnv: 1.12, fallsMul: 0.85, exposure: 0.98, fog: 0 },
+  mid:  { fx: true,  ao: true,  aoTaps: 5, aoK: 0.82, bloom: 0.28, vig: 0.72, vol: true,  volTaps: 8,  rays: 0.15, scatter: 0.14, giScreen: 0.08, giWorld: 0.46, sharp: 0.42, reflect: true,  reflWide: 320, reflGap: 72, shade: true,  shadowSize: 1024, pbrEnv: 1.22, fallsMul: 1.0,  exposure: 0.98, fog: 0.18 },
+  high: { fx: true,  ao: true,  aoTaps: 8, aoK: 1.05, bloom: 0.38, vig: 0.88, vol: true,  volTaps: 14, rays: 0.24, scatter: 0.24, giScreen: 0.13, giWorld: 0.66, sharp: 0.48, reflect: true,  reflWide: 600, reflGap: 26, shade: true,  shadowSize: 2048, pbrEnv: 1.36, fallsMul: 1.4,  exposure: 0.99, fog: 0.32 },
 };
 const GRADES = {
   off:  [0, 0, 0],
@@ -72,12 +72,12 @@ export function createGfx(host) {
         const on = sp.fx && (!touch || name !== 'low');
         const ao = on && sp.ao;
         const vol = on && sp.vol;
-        const ms = on && !touch && name === 'high' && q !== 'lite' && q !== 'low' ? 4 : 0;
+        const ms = on && !touch && q !== 'lite' && q !== 'low' ? (name === 'high' ? 4 : 2) : 0;
         const aoTaps = touch ? Math.min(name === 'high' ? 6 : 4, sp.aoTaps) : sp.aoTaps;
         const volTaps = vol ? (touch ? Math.min(name === 'high' ? 8 : 5, sp.volTaps) : sp.volTaps) : 0;
         fx.setTaps(aoTaps);
         fx.setVolTaps(volTaps);
-        fx.setParams({ ao: ao ? sp.aoK : 0, bloom: sp.bloom, vig: sp.vig, rays: vol ? sp.rays : 0, scatter: vol ? sp.scatter : 0, gi: sp.giScreen, grade: GRADES[name] });
+        fx.setParams({ ao: ao ? sp.aoK : 0, bloom: sp.bloom, vig: sp.vig, rays: vol ? sp.rays : 0, scatter: vol ? sp.scatter : 0, gi: sp.giScreen, sharp: sp.sharp, grade: GRADES[name] });
         if (!on || ao !== fx.ao || vol !== fx.vol || ms !== fx.ms) fx.dispose();
         fx.on = on; fx.ao = ao; fx.vol = vol; fx.ms = ms;
       }
@@ -94,8 +94,8 @@ export function createGfx(host) {
         if (sp.fog > 0) {
           const pal = VOL_PAL[curPh] || VOL_PAL.day;
           scene.fog.color.set(pal.sceneFog);
-          scene.fog.near = roof ? 22 : 16;
-          scene.fog.far = (roof ? 145 : 78) / (0.65 + sp.fog * 0.55);
+          scene.fog.near = roof ? 28 : 26;
+          scene.fog.far = (roof ? 175 : 135) / (0.75 + sp.fog * 0.45);
         } else {
           scene.fog.color.set('#ffffff');
           scene.fog.near = 400;

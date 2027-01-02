@@ -88,8 +88,8 @@ function lost(e) {
   const auto = hurt.n < 3, box = document.createElement('div'); box.id = 'lost'; box.setAttribute('role', 'alert'); const p = document.createElement('p'), b = document.createElement('button'); p.textContent = auto ? '그래픽 장치가 잠깐 멈췄어요. 가볍게 다시 열고 있어요.' : '그래픽 장치가 자꾸 멈춰요. 크롬을 껐다 켠 뒤 다시 들어와 주세요. 설정의 그래픽 품질을 낮추면 덜 멈춰요.'; b.type = 'button'; b.textContent = '다시 열기'; b.onclick = () => location.reload(); box.append(p, b); document.body.append(box); if (auto) setTimeout(() => location.reload(), 1600);
 }
 canvas.addEventListener('webglcontextlost', lost);
-const DOTS = coarse ? { lite: 0.72e6, low: 1.05e6, mid: 1.38e6, high: 1.95e6 } : { lite: 0.9e6, low: 1.35e6, mid: 2.15e6, high: 3.8e6 }; // 품질마다 그림판에 쓰는 점의 수
-function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; const dprCap = coarse ? { lite: 1, low: 1.35, mid: 1.6, high: 2 }[settings.quality] : { lite: 1, low: 1.35, mid: 1.75, high: 2 }[settings.quality]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(DOTS[settings.quality] / (w * h))) * fine); renderer.setSize(w, h, false); reflect.size(w, h); }
+const DOTS = coarse ? { lite: 0.9e6, low: 1.35e6, mid: 1.8e6, high: 2.5e6 } : { lite: 1.35e6, low: 2.15e6, mid: 3.4e6, high: 5.5e6 }; // 품질마다 그림판에 쓰는 점의 수
+function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = baseFov(); camera.updateProjectionMatrix(); if (!renderer) return; const dprCap = coarse ? { lite: 1.15, low: 1.5, mid: 1.85, high: 2.25 }[settings.quality] : { lite: 1.1, low: 1.5, mid: 2, high: 2 }[settings.quality]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(DOTS[settings.quality] / (w * h))) * fine); renderer.setSize(w, h, false); reflect.size(w, h); }
 const lensNow = () => lensOf(view, innerWidth, innerHeight, settings.span, coarse), baseFov = () => lensNow().fov;
 let view = [1, 3].includes(saved.view) ? saved.view : 3, yaw = 0, pitch = -0.12, dist = 3.6, shownDist = 3.6; addEventListener('resize', resize);
 
@@ -536,10 +536,12 @@ function grab(age = Infinity) { if (view === 1 && aim.able && !(age < 4000 && ai
 // 느리면 그림자를 끄고 해상도를 조금씩 낮춘다. 여유가 생기면 다시 올리되, 오르내리기를 되풀이하지 않게 횟수를 막는다
 // 보통 화질은 한 장에 24ms 를 넘으면 점의 수부터 0.78배까지 줄인다. 느려졌던 해상도(roof)까지는 다시 올리지 않는다
 let slowN = 0, slowT = 0, ups = 0, warm = 0, roof = 2; function adapt(dt, cap = 0.016, quiet = false) {
-  if (paused || quiet || !renderer || dt > 1.5 || jobs.size || (warm += dt) < 2.4) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 1.6) return; const avg = slowT / slowN; slowN = slowT = 0;
-  const okT = Math.max(0.020, cap * 1.15), easeT = Math.max(0.028, cap * 1.55), midT = Math.max(0.026, cap * 1.45), hardT = Math.max(0.042, cap * 2.0);
-  if (avg < okT && fine < 1 && ups < 4 && Math.min(1, fine * 1.15) < roof) { ups++; fine = Math.min(1, fine * 1.15); resize(); return; } if (avg > easeT && gfx.ease()) { store.set({ settings }); resize(); return; } if (avg > midT && settings.quality === 'mid' && fine > 0.76) { roof = fine; fine = Math.max(0.74, fine * 0.88); resize(); return; } if (avg < hardT) return;
-  if (!tired && settings.quality !== 'lite') { tired = true; applyQuality(); } else if (fine > 0.55) { fine = Math.max(0.55, fine * (avg > 0.09 ? 0.76 : 0.86)); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('화면이 느리면 설정에서 필터나 그래픽 품질을 낮춰 보세요.', 7000); }
+  if (paused || quiet || !renderer || dt > 1.5 || jobs.size || (warm += dt) < 3.0) { slowN = slowT = 0; return; } slowN++; slowT += dt; if (slowT < 1.8) return; const avg = slowT / slowN; slowN = slowT = 0;
+  const okT = Math.max(0.020, cap * 1.15), easeT = Math.max(0.036, cap * 1.8), hardT = Math.max(0.048, cap * 2.3);
+  if (avg < okT && fine < 1 && ups < 4 && Math.min(1, fine * 1.15) < roof) { ups++; fine = Math.min(1, fine * 1.15); resize(); return; }
+  if (avg > easeT && gfx.ease()) { store.set({ settings }); resize(); return; }
+  if (avg < hardT) return;
+  if (!tired && settings.quality !== 'lite') { tired = true; applyQuality(); } else if (fine > 0.82) { roof = fine; fine = Math.max(0.82, fine * 0.9); resize(); } else if (!G.toldSlow) { G.toldSlow = true; hud.toast('화면이 느리면 설정에서 필터나 그래픽 품질을 낮춰 보세요.', 7000); }
 }
 // 멈추기 전에 있던 층과 자리로 돌려보낸다
 function comeBack() { const { f, x, z } = hurt; hurt.on = false; try { sessionStorage.setItem(HURT, JSON.stringify(hurt)); } catch { /* 다음에도 여기로 올 뿐이다 */ } hud.toast('다시 열었어요. 가벼운 그림으로 보여 드릴게요.', 5000); if (f && f !== me.f && canEnter(me.prof.rank, f)) changeFloor(f); if (f === me.f && Number.isFinite(x) && Number.isFinite(z)) { const [a, b] = space.snap(x, z); me.pos.set(a, 0, b); snapCam(); } }
@@ -548,17 +550,18 @@ function frame(t) {
   requestAnimationFrame(frame);
   const dt = last ? (t - last) / 1000 : 0.016;
   if (document.hidden || lost.on) { last = t; return; }
-  // 움직임·시점 변화 감지: 모바일 발열 방지를 위해 조작 중엔 36~48fps, 가만히 있을 땐 24fps, 창이 덮고 있을 땐 15fps로 스마트 제한
-  const moved = me.move || me.air || Math.abs(me.pos.x - prevX) > 0.002 || Math.abs(me.pos.z - prevZ) > 0.002 || Math.abs(yaw - prevYaw) > 0.001 || Math.abs(pitch - prevPitch) > 0.001 || boards.on || !!G.lens || lifts?.riding;
+  // VSync 끊김(judder) 방지: 조작 중엔 PC 무제한(네이티브 VSync), 모바일은 60Hz 정박자(120Hz 폰만 60fps로 절반 제한)
+  // 완전 정지(2.5초 이상)일 때만 모바일 30fps, 설정/사내폰 창이 화면을 덮었을 때만 16~30fps로 발열 절감
+  const moved = me.move || me.air || Math.abs(me.pos.x - prevX) > 0.001 || Math.abs(me.pos.z - prevZ) > 0.001 || Math.abs(yaw - prevYaw) > 0.0005 || Math.abs(pitch - prevPitch) > 0.0005 || boards.on || !!G.lens || lifts?.riding;
   if (moved) { lastAct = t; prevX = me.pos.x; prevZ = me.pos.z; prevYaw = yaw; prevPitch = pitch; }
-  const idle = t - lastAct > 1400;
+  const idle = t - lastAct > 2500;
   const modal = ui.isOpen() || phone?.on || paused;
   const minDt = coarse
-    ? (modal ? 0.064 : idle ? 0.04 : settings.quality === 'high' ? 0.02 : 0.026)
-    : (modal ? 0.032 : plain() ? 0.021 : 0.0155);
-  if (last && dt < minDt) return;
+    ? (modal ? 0.058 : idle ? 0.031 : 0.014)
+    : (modal ? 0.030 : 0);
+  if (last && minDt > 0 && dt < minDt) return;
   last = t;
-  adapt(dt, minDt, idle || modal);
+  adapt(dt, Math.max(0.016, minDt), idle || modal);
   try { if (dt > 0.05 && dt < 1.5) { const n = Math.min(3, Math.ceil(dt / 0.05)), st = G.still; G.still = sub = true; for (let i = 1; i < n; i++) step(dt / n); G.still = st; sub = false; step(dt / n); } else step(dt); } catch (e) { if (!frame.err) { frame.err = 1; console.error(e); } }
 }
 setInterval(() => { announce(); const k = kst(), ny = newYear(); hud.setClock(ny?.left ? `${String(Math.floor(ny.left / 60)).padStart(2, '0')}:${String(ny.left % 60).padStart(2, '0')} 새해까지` : `${k.hm} ${mood.name}`); if (k.s === 0) theme(); if (me.prof && ny?.left && ny.left <= 600 && ny.left > 30 && !G.toldNY) { G.toldNY = true; hud.toast(`${Math.ceil(ny.left / 60)}분 뒤면 새해예요. 옥상에서 스파클러 들고 같이 봐요.`, 9000); } if (ny?.fire && ny.since > 6000 && !G.cheered && me.prof) { G.cheered = true; hud.toast(me.f === 'RF' ? '불꽃은 10분 동안 터져요. 다 같이 환호해 봐요.' : canEnter(me.prof.rank, 'RF') ? '옥상에서 10분 동안 불꽃놀이를 해요.' : `${ny.year}년입니다. 새해 복 많이 받으십시오.`, 9000); } }, 1000);
