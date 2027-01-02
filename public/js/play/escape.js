@@ -46,8 +46,8 @@ function makeStalkerFallback() {
 
 function buildWorld(full) {
   const keyFloor = full ? '2F' : '1F';
-  const k1 = full ? ['2F', 530, 315, '2F 전략기획실'] : ['1F', 495, 260, '1F 편의점'];
-  const k2 = full ? ['2F', 1120, 315, '2F 회의실'] : ['1F', 1395, 290, '1F 열람실'];
+  const k1 = full ? ['2F', 862, 445, '2F 전략기획실', -90] : ['1F', 342, 300, '1F 편의점', 90];
+  const k2 = full ? ['2F', 1205, 814, '2F 회의실 B', 0] : ['1F', 1320, 396, '1F 열람실', 180];
 
   const acts = {
     1: { tag: 'ACT 1', title: '04:04 정전', goal: '1F 차단기 3개 복구 (타이밍을 맞춰 올리세요)' },
@@ -57,29 +57,29 @@ function buildWorld(full) {
   };
 
   const nodes = [
-    // ACT 1 — 1F 차단기 3개 (타이밍 미니게임)
-    { id: 'b1', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 1315, 815, '1F 관리실 차단기'], label: '⚡ 관리실 차단기 복구' },
-    { id: 'b2', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 790, 295, '1F 카페 차단기'], label: '⚡ 카페 차단기 복구' },
-    { id: 'b3', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 600, 610, '1F 서쪽 로비 차단기'], label: '⚡ 서쪽 로비 차단기 복구' },
+    // ACT 1 — 1F 차단기 3개 (전부 실제 벽면·배전반 옆에 밀착 배치, 로비 한가운데 배치 제거)
+    { id: 'b1', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 1244, 795, '1F 관리실 차단기', 90], label: '⚡ 관리실 차단기 복구' },
+    { id: 'b2', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 647, 360, '1F 카페 벽면 차단기', 90], label: '⚡ 카페 차단기 복구' },
+    { id: 'b3', act: 1, type: 'breaker', kind: 'panel', pos: ['1F', 448, 790, '1F 서쪽 계단 옆 차단기', 90], label: '⚡ 서쪽 계단 옆 차단기 복구' },
 
-    // ACT 2 — 마스터키 2개
+    // ACT 2 — 마스터키 2개 (실제 방 벽면 배치)
     { id: 'k1', act: 2, type: 'key', kind: 'lock', pos: k1, label: '🔑 지하 봉쇄 마스터키 A 확보' },
     { id: 'k2', act: 2, type: 'key', kind: 'lock', pos: k2, label: '🔑 지하 봉쇄 마스터키 B 확보' },
 
-    // ACT 3 — B2 퓨즈 3개 + 비상 발전기
-    { id: 'f1', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 495, 315, 'B2 격리 서고 퓨즈'], label: '🔌 고압 퓨즈 #1 회수 (격리 서고)' },
-    { id: 'f2', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 935, 235, 'B2 침수 서버실 퓨즈'], label: '🔌 고압 퓨즈 #2 회수 (침수 서버실)' },
-    { id: 'f3', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 1125, 835, 'B2 숙직실 퓨즈'], label: '🔌 고압 퓨즈 #3 회수 (숙직실)' },
-    { id: 'gen', act: 3, type: 'generator', kind: 'panel', pos: ['B2', 562, 735, 'B2 비상 발전기'], label: '⚡ 비상 발전기 가동 (퓨즈 투입)' },
+    // ACT 3 — B2 퓨즈 3개 + 비상 발전기 (벽면/작업대 밀착)
+    { id: 'f1', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 415, 200, 'B2 격리 서고 퓨즈', 0], label: '🔌 고압 퓨즈 #1 회수 (격리 서고)' },
+    { id: 'f2', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 942, 192, 'B2 침수 서버실 퓨즈', 0], label: '🔌 고압 퓨즈 #2 회수 (침수 서버실)' },
+    { id: 'f3', act: 3, type: 'fuse', kind: 'fuse', pos: ['B2', 1210, 912, 'B2 숙직실 퓨즈', 180], label: '🔌 고압 퓨즈 #3 회수 (숙직실)' },
+    { id: 'gen', act: 3, type: 'generator', kind: 'panel', pos: ['B2', 502, 745, 'B2 비상 발전기', 90], label: '⚡ 비상 발전기 가동 (퓨즈 투입)' },
 
-    // ACT 4 — B2 최종 비상 탈출구
-    { id: 'exit', act: 4, type: 'exit', kind: 'gate', pos: ['B2', 1410, 790, 'B2 비상 탈출구'], label: '🚪 비상 탈출구 열기 (탈출!)' },
+    // ACT 4 — B2 최종 비상 탈출구 (동쪽 비상계단 출입문 바로 앞)
+    { id: 'exit', act: 4, type: 'exit', kind: 'gate', pos: ['B2', 1405, 646, 'B2 동쪽 비상 탈출구', 180], label: '🚪 비상 탈출구 열기 (탈출!)' },
 
-    // 전술 배터리 팩 (체력/섬광 자원)
-    { id: 'bat1', act: 0, type: 'battery', kind: 'battery', pos: ['1F', 862, 650, '1F 로비'], label: '🔋 비상 배터리 팩 (+45%)' },
-    { id: 'bat2', act: 0, type: 'battery', kind: 'battery', pos: full ? ['2F', 890, 730, '2F 복도'] : ['1F', 1135, 295, '1F 휴게실'], label: '🔋 비상 배터리 팩 (+45%)' },
-    { id: 'bat3', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 788, 600, 'B2 중앙 통로'], label: '🔋 비상 배터리 팩 (+45%)' },
-    { id: 'bat4', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 1270, 560, 'B2 동쪽 통로'], label: '🔋 비상 배터리 팩 (+45%)' },
+    // 전술 배터리 팩 (벽면·탁자 밀착)
+    { id: 'bat1', act: 0, type: 'battery', kind: 'battery', pos: ['1F', 1296, 628, '1F 자판기 옆', -90], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat2', act: 0, type: 'battery', kind: 'battery', pos: full ? ['2F', 1106, 642, '2F 동쪽 복도', 90] : ['1F', 1131, 280, '1F 휴게실 탁자', 0], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat3', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 788, 556, 'B2 중앙 통로', 0], label: '🔋 비상 배터리 팩 (+45%)' },
+    { id: 'bat4', act: 0, type: 'battery', kind: 'battery', pos: ['B2', 1265, 556, 'B2 동쪽 통로', 0], label: '🔋 비상 배터리 팩 (+45%)' },
   ];
 
   return { full, keyFloor, acts, nodes };
@@ -334,6 +334,7 @@ export function createEscape(c) {
       const py = !isStand && topY > base + 0.35 && topY < base + 1.15 ? topY : base;
       const mesh = buildHorrorProp(node.kind, i + 1);
       mesh.position.set(sx, py, sz);
+      if (node.pos[4]) mesh.rotation.y = (node.pos[4] * Math.PI) / 180;
       c.scene.add(mesh);
       props.set(node.id, { node, mesh, x: sx, y: py, z: sz });
     }
