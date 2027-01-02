@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  ALBUM, DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, STICKERS, MORPHS, MORPH_SLOTS, SPRITES, MOVES, POSES,
+  ALBUM, DEPTS, GENS, ITEM, USES, LEFTOVER, THINGS, THING_KINDS, DROPS, OFFER_MS, PAPERS, NO_RE, EMOTES, STICKERS, MORPHS, MORPH_SLOTS, MORPH_SCALE, SPRITES, MOVES, POSES,
   LIMITS, HANDLE_RE, RANGES, NEAR, ALL_GAP, canEnter, itemOf, packKey, passProblem, readBag,
 } from '../public/js/shared.js';
 import { pack, unpack } from '../public/js/pack.js';
@@ -98,7 +98,7 @@ const RATES = {
   ...READ_RATES,
   ...PHONE_RATES,
   fl: [16, 4000],
-  morph: [10, 4000],
+  morph: [24, 4000],
   ...SPEAKER_RATES,
 };
 const RATE_DEFAULT = [5, 1000];
@@ -2413,7 +2413,9 @@ const HANDLERS = {
       const fv = sp[`${msg.s}f`] || 0;
       const bv = sp[`${msg.s}b`] || 0;
       if (!fv && !bv) return;
-      next = `${msg.s}/${fv}/${bv}`;
+      const rawSc = Number(msg.sc);
+      const sc = Number.isFinite(rawSc) ? Math.max(MORPH_SCALE.min, Math.min(MORPH_SCALE.max, Math.round(rawSc))) : MORPH_SCALE.def;
+      next = sc === MORPH_SCALE.def ? `${msg.s}/${fv}/${bv}` : `${msg.s}/${fv}/${bv}/${sc}`;
     } else if (msg.s !== null) {
       return;
     }

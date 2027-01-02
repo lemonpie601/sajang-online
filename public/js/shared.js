@@ -55,6 +55,7 @@ export const EMOTES = { ok: '승인', no: '반려', hi: '안녕', off: '퇴근',
 export const STICKERS = ['emo1', 'emo2', 'emo3', 'emo4', 'emo5', 'emo6', 'emo7', 'emo8', 'emo9', 'emo10', 'emo11', 'emo12'];
 export const MORPHS = ['morph1', 'morph2', 'morph3', 'morph4'];
 export const MORPH_SLOTS = MORPHS.flatMap((k) => [`${k}f`, `${k}b`]);
+export const MORPH_SCALE = { min: 25, max: 180, def: 100 };
 export const STICKER_RE = /^\[emo:([a-z0-9]{10}|local)\/(emo(?:[1-9]|1[0-2]))\/(\d{1,6})\]$/;
 export function stickerUrl(tok, localSrc) {
   const m = typeof tok === 'string' && STICKER_RE.exec(tok.trim());

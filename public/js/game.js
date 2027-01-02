@@ -385,9 +385,12 @@ function lightAt(x, z) {
 }
 
 /* ---------- 카메라 ---------- */
-const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3, sway = 0; const snapCam = () => { camSnap = true; };
+const camTo = new V3(), pivot = new V3(); let camSnap = true, shoulder = 0.3, sway = 0, camScale = 1; const snapCam = () => { camSnap = true; };
 function updateCam(dt) {
-  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0, bob = settings.shake ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) * (sway = damp(sway, me.move && me.move < 3 ? 1 : 0, 9, dt)) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
+  const p = me.pos, cp = Math.cos(pitch), fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp, sitY = me.seat ? -0.12 : 0;
+  const wantScale = me.disguise ? 1 : (me.actor?.morphScale ?? 1);
+  camScale = camSnap ? wantScale : damp(camScale, wantScale, 10, dt);
+  const bob = settings.shake ? Math.sin(me.actor.ph0 * 2) * (view === 1 ? 0.018 : 0.006) * Math.min(1.2, camScale) * (sway = damp(sway, me.move && me.move < 3 ? 1 : 0, 9, dt)) : 0, shake = settings.shake && lifts.riding ? (Math.random() - 0.5) * 0.004 : 0;
   const car = view === 3 ? inCab() : null, fov = baseFov() + (car ? 11 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = camSnap ? fov : Math.abs(camera.fov - fov) < 0.4 ? fov : damp(camera.fov, fov, 7, dt); camera.updateProjectionMatrix(); }
   // 엘리베이터 안은 좁아서, 보는 쪽 반대편 천장 구석에서 다 같이 내려다본다
   if (car) {
@@ -395,19 +398,24 @@ function updateCam(dt) {
     if (me.actor) me.actor.u.uFade.value = damp(me.actor.u.uFade.value, Math.hypot(me.pos.x - camera.position.x, me.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt);
     for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = damp(e.actor.u.uFade.value, Math.hypot(e.pos.x - camera.position.x, e.pos.z - camera.position.z) < 0.55 ? 0.25 : 1, 9, dt); return;
   }
-  if (view === 1) { const y = p.y + 1.4 + sitY + bob; camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
-  pivot.set(p.x, p.y + 1.22 + sitY + bob, p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, D = view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 : 0), pivot.z + fz * s * D);
-  camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + 0.3); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게
-  LF.uNear.value.set(p.x, p.y + 1 + sitY, p.z, me.disguise ? 0 : 1);
+  const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room);
+  const ceilMe = inCab() ? CAB.h - 0.16 : room?.stair ? 5.2 : open ? 99 : fl.high(p.x, p.z) - 0.14;
+  if (view === 1) { const eyeH = Math.max(0.24, (1.4 + sitY) * camScale); const y = Math.min(ceilMe, p.y + eyeH + bob); camera.position.set(p.x, y + shake, p.z); camera.lookAt(p.x + fx, y + fy + shake, p.z + fz); me.actor.show(false); for (const n of npcs.list) n.b.u.uFade.value = 1; const cab = !!inCab(); for (const e of people.values()) if (e.actor) e.actor.u.uFade.value = cab && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.5 ? 0.3 : 1; /* 코앞에 붙은 얼굴이 화면을 다 가리지 않게 */ return; }
+  const pivH = Math.max(0.22, (1.22 + sitY) * camScale);
+  pivot.set(p.x, Math.min(ceilMe - 0.06, p.y + pivH + bob), p.z); shoulder = damp(shoulder, view === 3 ? (chat ? 0.85 : 0.3) * Math.max(0.5, Math.min(1.25, camScale)) : 0, 5, dt); pivot.x += Math.cos(yaw) * shoulder; pivot.z -= Math.sin(yaw) * shoulder; { const q = space.ray(p.x, pivot.y, p.z, pivot.x, pivot.y, pivot.z, 0.16); if (q < 1) { pivot.x = p.x + (pivot.x - p.x) * q; pivot.z = p.z + (pivot.z - p.z) * q; } } const s = view === 2 ? 1 : -1, distK = 0.52 + 0.48 * camScale, D = (view === 2 ? Math.min(dist, 2.7) : dist * lensNow().far) * distK, vy = view === 2 ? 0.1 - fy * 0.9 : -fy; camTo.set(pivot.x + fx * s * D, pivot.y + (view === 2 ? vy * D * 0.6 : vy * D) + (view === 3 ? 0.12 * Math.min(1.2, camScale) : 0), pivot.z + fz * s * D);
+  camTo.y = Math.max(camTo.y, space.base(camTo.x, camTo.z) + Math.min(0.3, 0.12 + 0.18 * camScale)); // 계단을 내려갈 때 뒤쪽 바닥에 묻히지 않게 (작은 변신 시 낮은 시야 허용)
+  LF.uNear.value.set(p.x, p.y + Math.max(0.22, (1 + sitY) * camScale), p.z, me.disguise ? 0 : 1);
   // 벽 뒤로 카메라가 나가지 않게 당긴다
-  let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const open = room?.open || (!room && me.f === '1F') || (fl.F.roof && !room), top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.high(camTo.x, camTo.z) - 0.14, bot = space.base(camTo.x, camTo.z) + 0.16; if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
+  let t = space.ray(pivot.x, pivot.y, pivot.z, camTo.x, camTo.y, camTo.z, 0.14); if (t * D < 1.2) for (const up of [0.45, 0.9]) { const q = space.ray(pivot.x, pivot.y + 0.25, pivot.z, camTo.x, camTo.y + up, camTo.z, 0.12); if (q > t + 0.2) { camTo.y += up; t = q; break; } } const top = inCab() ? CAB.h - 0.2 : room?.stair ? 5.2 : open ? 99 : fl.high(camTo.x, camTo.z) - 0.14, bot = space.base(camTo.x, camTo.z) + Math.min(0.16, 0.08 + 0.08 * camScale); if (camTo.y > top) t = Math.min(t, (top - pivot.y) / (camTo.y - pivot.y)); if (camTo.y < bot) t = Math.min(t, (bot - pivot.y) / (camTo.y - pivot.y)); t = Math.max(0.05, t); const want = D * t;
   // 계단이나 문틈처럼 뒤에 자리가 없으면 뒤통수로 화면을 채우지 않고 잠깐 눈높이로 본다. 자리가 나면 돌아온다
-  tight = view === 3 && want < (tight ? 1.25 : 0.9); if (tight) { shownDist = 0.3; camSnap = false; camera.position.set(p.x, p.y + 1.42 + sitY + bob + shake, p.z); camera.lookAt(p.x + fx, camera.position.y + fy, p.z + fz); } else {
-   shownDist = camSnap || want < shownDist ? want : damp(shownDist, want, 5, dt); camSnap = false; camera.position.lerpVectors(pivot, camTo, Math.min(1, shownDist / D)); camera.position.y += shake; camera.lookAt(pivot.x, pivot.y + (view === 3 ? 0.1 : 0.02), pivot.z); }
+  const tightLim = (tight ? 1.25 : 0.9) * Math.min(1, distK);
+  tight = view === 3 && want < tightLim; if (tight) { shownDist = 0.3; camSnap = false; camera.position.set(p.x, Math.min(ceilMe, p.y + Math.max(0.24, (1.42 + sitY) * camScale) + bob + shake), p.z); camera.lookAt(p.x + fx, camera.position.y + fy, p.z + fz); } else {
+   shownDist = camSnap || want < shownDist ? want : damp(shownDist, want, 5, dt); camSnap = false; camera.position.lerpVectors(pivot, camTo, Math.min(1, shownDist / D)); camera.position.y += shake; camera.lookAt(pivot.x, pivot.y + (view === 3 ? 0.1 * Math.min(1.2, camScale) : 0.02 * camScale), pivot.z); }
   const cut = Math.min(2.2, Math.hypot(camera.position.x - p.x, camera.position.z - p.z) - 0.3);
   const fadeBody = (b) => { if (!b?.root.visible) return; const q = b.root.position; b.u.uFade.value = damp(b.u.uFade.value, Math.hypot(q.x - camera.position.x, q.z - camera.position.z) < cut ? 0 : 1, 9, dt); };
   for (const n of npcs.list) fadeBody(n.b); for (const e of people.values()) fadeBody(e.actor);
-  me.actor.show(!me.disguise && !tight && shownDist > 0.75); me.actor.u.uFade.value = Math.min(1, Math.max(0, (shownDist - 0.75) / 0.2));
+  const minShow = 0.75 * Math.min(1, 0.5 + 0.5 * camScale);
+  me.actor.show(!me.disguise && !tight && shownDist > minShow); me.actor.u.uFade.value = Math.min(1, Math.max(0, (shownDist - minShow) / 0.2));
 }
 
 /* ---------- 다른 사원 ---------- */
@@ -426,7 +434,7 @@ function updatePeople(dt, cam) {
     const e = near[i], age = (now - e.at) / 1000, moving = (e.move === 1 || e.move === 2) && age < 2.4; if (moving && age < 1.3) { const v = SPEED[e.move] * dt, x = e.to.x + Math.sin(e.hTo) * v, z = e.to.z + Math.cos(e.hTo) * v; if ((e.go += v) < 6 && space.ray(e.to.x, 0.9, e.to.z, x + Math.sin(e.hTo) * 0.2, 0.9, z + Math.cos(e.hTo) * 0.2, 0, 0.5) >= 1) { e.to.x = x; e.to.z = z; const b = space.base(x, z); if (b) e.to.y = b; } }
     if (e.s != null && fl.seats[e.s]) { const s = fl.seats[e.s]; seatAt(e.to, s); e.hTo = s.h; }
     if (e.snap || e.pos.distanceTo(e.to) > 4) { e.pos.copy(e.to); e.snap = false; } const k = 1 - Math.exp(-(e.move === 2 ? 10 : 8) * dt); e.pos.x += (e.to.x - e.pos.x) * k; e.pos.z += (e.to.z - e.pos.z) * k; e.pos.y += (e.to.y - e.pos.y) * (1 - Math.exp(-14 * dt)); e.heading = wrap(e.heading + wrap(e.hTo - e.heading) * (1 - Math.exp(-10 * dt)));
-    if (i >= max + (e.actor?.root.visible ? 3 : 0)) { e.actor?.show(false); continue; } if (!e.actor) { if (made >= 3) continue; made++; e.actor = new Actor(scene, e.prof, { k: near.length > 30 ? 0.34 : 0.5, lazy: true }); e.avatar = e.actor.avatar; e.actor.setPose(e.pose); IA.setHand(e, e.i, e.u); }
+    if (i >= max + (e.actor?.root.visible ? 3 : 0)) { e.actor?.show(false); continue; } if (!e.actor) { if (made >= 3) continue; made++; e.actor = new Actor(scene, e.prof, { k: near.length > 30 ? 0.34 : 0.5, lazy: true }); e.avatar = e.actor.avatar; e.actor.setPose(e.pose); IA.setHand(e, e.i, e.u); if (e.mf) G.custom?.syncRemote?.(e); }
     const a = e.actor; a.show(!e.disguise); a.pos.copy(e.pos); a.heading = e.heading; a.move = e.move && age > 2.4 ? 0 : e.move; a.setPose(e.gest?.k || e.pose); const lodN = coarse ? 10 : 24; if (i > lodN && (tick + i) % 2) { a.pos.copy(e.pos); a.place(e.pos.x, e.pos.y, e.pos.z, cam.x, cam.z, e.pos.y); continue; } a.update(i > lodN ? dt * 2 : dt, cam, e.s != null ? e.pos.y + SEAT_DROP - 0.43 : Math.min(e.pos.y, space.ground(e.pos.x, e.pos.z, e.pos.y + 0.1)), lightAt(e.pos.x, e.pos.z)); if (moving && i < 6) { e.st = (e.st || 0) + dt * (a.move === 2 ? 4.2 : 3); if (e.st > 1) { e.st = 0; audio.play('step_carpet', { x: e.pos.x, z: e.pos.z, gain: 0.5 }); } }
   }
 }
@@ -437,7 +445,7 @@ function refreshPeople() { const n = people.size + (me.prof ? 1 : 0); hud.setPeo
 const pt = new V3(), tags = makeTags($('#tags'), { camera, space: () => space, view: () => view, blocks: () => hud.blocks(), dim: (x, z) => (horror?.active ? horror.lightLevel(x, z) : 1), sticker: (tok) => G.custom?.urlOf(tok) }), tag = tags.tag; G.tags = tags;
 function updateTags(dt) {
   camera.updateMatrixWorld(); // 그리기 전이라 앞 화면의 카메라가 남아 있다. 돌아볼 때 이름표가 한 박자 늦게 따라오지 않게
-  const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72); for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.disguise) continue; if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if ((m || s) && !me.disguise) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
+  const live = (e) => { if (e.sayT > 0) e.sayT -= dt; if (e.stT > 0) e.stT -= dt; return [e.sayT > 0 ? e.say : '', e.stT > 0 ? e.stamp : '']; }, top = (a) => { const sc = a.disguise ? 1 : (a.actor?.morphScale ?? 1); return a.pos.y + (a.seat || a.s != null ? 1.5 : 1.72) * sc + (sc < 0.7 ? 0.12 : 0); }; for (const e of people.values()) if (e.actor) { const [m, s] = live(e); if (e.disguise) continue; if (e.d2 < 130 || m) tag(e.id, e.pos.x, top(e), e.pos.z, e.prof.name, ui.badge(e.prof), m, s); } if (view !== 1) { const [m, s] = live(me); if ((m || s) && !me.disguise) tag('me', me.pos.x, top(me) + 0.04, me.pos.z, '', '', m, s); } else live(me);
   const now = Date.now(); if (!horror?.active) for (const n of npcs.list) { if (!n.ok) continue; if (n.say && (n.say.t -= dt) <= 0) n.say = null; const m = chat?.n === n ? '' : n.say?.m || (Math.hypot(n.x - me.pos.x, n.z - me.pos.z) < 6 && !n.moving && chat?.n !== n ? npcMutter(n.npc, n.i, now) : '') || ''; tag('n:' + n.npc.id, n.x, (n.b.ph || 1.7) + 0.1, n.z, n.npc.name, n.npc.dept, m, '', true); }
   for (const t of [IA, G.read, G.music, G.play]) t.tags((k, x, y, z, n, q) => tag(k, x, y, z, n, q, '', ''));
   tags.finish(dt);

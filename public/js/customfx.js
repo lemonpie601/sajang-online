@@ -1,11 +1,15 @@
 // 커스텀 이모티콘(도장·채팅·문자 공용 12칸) + 커스텀 변신(앞/뒤 이미지 4칸, 멀티플레이 동기화)
-import { LIMITS, MORPHS, STICKERS, stickerUrl } from './shared.js';
+import { LIMITS, MORPHS, MORPH_SCALE, STICKERS, stickerUrl } from './shared.js';
 import { h, open, toast } from './ui.js';
 import { icon } from './icons.js';
 import { store } from './net.js';
 
 const MAX_BYTES = LIMITS.spriteBytes || 300 * 1024;
-const MF_RE = /^(morph[1-4])\/(\d{1,6})\/(\d{1,6})$/;
+const MF_RE = /^(morph[1-4])\/(\d{1,6})\/(\d{1,6})(?:\/(\d{2,3}))?$/;
+const clampScale = (v) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(MORPH_SCALE.min, Math.min(MORPH_SCALE.max, n)) : MORPH_SCALE.def;
+};
 
 async function decodeImg(file) {
   try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {}
@@ -70,7 +74,7 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
   const listeners = new Set();
   const emit = () => { for (const fn of listeners) try { fn(); } catch {} };
   let activeSlot = null; // 현재 내가 변신 중인 슬롯 ('morph1'..'morph4' | null)
-  let morphSeq = 0;
+  let morphSeq = 0, scaleSendT = 0;
 
   const localData = () => store.get().customFx || {};
   const saveLocal = (patch) => {
@@ -124,6 +128,30 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     emit();
   }
 
+  function morphScaleOf(slot) {
+    return clampScale(localMap('scales')[slot]);
+  }
+
+  function setMorphScale(slot, val, { live = false } = {}) {
+    if (!MORPHS.includes(slot)) return MORPH_SCALE.def;
+    const sc = clampScale(val);
+    const scales = { ...localMap('scales') };
+    if (sc === MORPH_SCALE.def) delete scales[slot]; else scales[slot] = sc;
+    saveLocal({ scales });
+    if (activeSlot === slot && me.actor?.morph) {
+      const fv = me.prof?.sp?.[`${slot}f`] || 0, bv = me.prof?.sp?.[`${slot}b`] || 0;
+      me.mf = sc === MORPH_SCALE.def ? `${slot}/${fv}/${bv}` : `${slot}/${fv}/${bv}/${sc}`;
+      me.actor.setMorph({ ...me.actor.morph, key: `me:${me.mf}`, scale: sc / 100 });
+      if (!net.solo) {
+        clearTimeout(scaleSendT);
+        if (live) scaleSendT = setTimeout(() => { scaleSendT = 0; if (activeSlot === slot) net.send({ t: 'morph', s: slot, sc: morphScaleOf(slot) }); }, 140);
+        else net.send({ t: 'morph', s: slot, sc });
+      }
+    }
+    if (!live) emit();
+    return sc;
+  }
+
   function listMorphs() {
     return MORPHS.map((slot, i) => {
       const frontUrl = slotUrl(`${slot}f`);
@@ -131,6 +159,7 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
       return {
         slot,
         name: morphName(slot, i),
+        scale: morphScaleOf(slot),
         frontUrl,
         backUrl,
         ready: Boolean(frontUrl || backUrl),
@@ -184,17 +213,18 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     emit();
   }
 
-  async function applyActorMorph(actor, key, frontUrl, backUrl) {
+  async function applyActorMorph(actor, key, frontUrl, backUrl, scale = 1) {
     if (!actor) return;
     if (!frontUrl && !backUrl) { actor.setMorph(null); return; }
     const [front, back] = await Promise.all([loadImage(frontUrl), loadImage(backUrl)]);
     if (!front && !back) { actor.setMorph(null); return; }
-    actor.setMorph({ key, front, back });
+    actor.setMorph({ key, front, back, scale });
   }
 
   async function morphTo(slot, { silent = false } = {}) {
     if (!me.actor) return;
     const seq = ++morphSeq;
+    clearTimeout(scaleSendT); scaleSendT = 0;
     if (!slot || slot === activeSlot && !silent) {
       activeSlot = null;
       me.mf = null;
@@ -218,15 +248,16 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     if (seq !== morphSeq || !me.actor) return;
     if (!front && !back) { toast('변신 이미지를 불러오지 못했어요.', 2400); return; }
     activeSlot = slot;
+    const sc = morphScaleOf(slot);
     const fv = me.prof?.sp?.[`${slot}f`] || 0, bv = me.prof?.sp?.[`${slot}b`] || 0;
-    me.mf = `${slot}/${fv}/${bv}`;
-    me.actor.setMorph({ key: `me:${me.mf}`, front, back });
-    if (!net.solo) net.send({ t: 'morph', s: slot });
+    me.mf = sc === MORPH_SCALE.def ? `${slot}/${fv}/${bv}` : `${slot}/${fv}/${bv}/${sc}`;
+    me.actor.setMorph({ key: `me:${me.mf}`, front, back, scale: sc / 100 });
+    if (!net.solo) net.send({ t: 'morph', s: slot, sc });
     if (!silent) {
       audio?.play('success', { gain: 0.55 });
-      marks?.burst(me.pos.x, me.pos.y + 1.05, me.pos.z, '✦', 10);
+      marks?.burst(me.pos.x, me.pos.y + Math.max(0.35, 1.05 * sc / 100), me.pos.z, '✦', 10);
       const item = listMorphs().find((x) => x.slot === slot);
-      toast(`${item?.name || '커스텀 모습'}으로 변신했어요!`, 2000);
+      toast(`${item?.name || '커스텀 모습'}으로 변신했어요! (${sc}%)`, 2000);
     }
     emit();
   }
@@ -238,11 +269,12 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     if (!mf || typeof mf !== 'string') { e.actor.setMorph(null); return; }
     const m = MF_RE.exec(mf);
     if (!m) { e.actor.setMorph(null); return; }
-    const [, slot, fv, bv] = m;
+    const [, slot, fv, bv, rawSc] = m;
+    const sc = rawSc ? clampScale(rawSc) : MORPH_SCALE.def;
     const fUrl = +fv > 0 ? `/api/sprite/${e.id}/${slot}f?v=${fv}` : null;
     const bUrl = +bv > 0 ? `/api/sprite/${e.id}/${slot}b?v=${bv}` : null;
     const key = `${e.id}:${mf}`;
-    applyActorMorph(e.actor, key, fUrl, bUrl).then(() => {
+    applyActorMorph(e.actor, key, fUrl, bUrl, sc / 100).then(() => {
       // 비동기 로드 중 다른 상태로 바뀌었으면 덮어쓰지 않음
       if (e.mf !== mf && e.actor) applyRemoteMorph(e, e.mf);
     });
@@ -254,8 +286,13 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
     net.on('morph', (m) => {
       const e = people?.get(m.id);
       if (!e || hidden?.has(m.id)) return;
+      const prevSlot = typeof e.mf === 'string' ? e.mf.split('/')[0] : null;
+      const nextSlot = typeof m.mf === 'string' ? m.mf.split('/')[0] : null;
       applyRemoteMorph(e, m.mf);
-      if (e.f === me.f) marks?.burst(e.pos.x, e.pos.y + 1.0, e.pos.z, '✦', 7);
+      if (e.f === me.f && prevSlot !== nextSlot) {
+        const sc = e.actor?.morphScale || 1;
+        marks?.burst(e.pos.x, e.pos.y + Math.max(0.35, 1.0 * sc), e.pos.z, '✦', 7);
+      }
     });
     net.on('join', later((m) => { const e = people?.get(m.p?.id); if (e && m.p?.mf) applyRemoteMorph(e, m.p.mf); }));
     net.on('floor', later((m) => { const e = people?.get(m.id); if (e) applyRemoteMorph(e, m.mf); }));
@@ -264,7 +301,7 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
         const e = people?.get(p.id);
         if (e && p.mf) applyRemoteMorph(e, p.mf);
       }
-      if (activeSlot && !net.solo) net.send({ t: 'morph', s: activeSlot });
+      if (activeSlot && !net.solo) net.send({ t: 'morph', s: activeSlot, sc: morphScaleOf(activeSlot) });
     }));
   }
 
@@ -339,7 +376,7 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
   function openMorphManager() {
     let busy = false;
     const listEl = h('div', { className: 'cfMorphList' });
-    const note = h('p', { className: 'cfNote', textContent: '앞모습과 뒷모습 이미지를 넣으면 그 모습으로 변신해 걸어 다니고 점프할 수 있어요! 뒷모습을 비워 두면 앞모습으로 자연스럽게 움직여요.' });
+    const note = h('p', { className: 'cfNote', textContent: '앞모습과 뒷모습 이미지를 넣고 크기를 조절하면 그 모습과 눈높이로 사옥을 돌아다닐 수 있어요! 작게 줄이면 시야도 낮아지고, 크게 키우면 시야도 높아져요.' });
 
     function draw() {
       const items = listMorphs();
@@ -347,6 +384,17 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
         const nameIn = h('input', {
           type: 'text', maxLength: 12, value: it.name, placeholder: `변신 ${idx + 1}`,
           onchange: () => setMorphName(it.slot, nameIn.value),
+        });
+        const scVal = h('b', { className: 'cfScaleVal', textContent: `${it.scale}%` });
+        const scIn = h('input', {
+          type: 'range', min: MORPH_SCALE.min, max: MORPH_SCALE.max, step: 5, value: it.scale,
+          className: 'cfScaleRange', 'aria-label': `${it.name} 크기`,
+          oninput: () => { const v = setMorphScale(it.slot, scIn.value, { live: true }); scVal.textContent = `${v}%`; },
+          onchange: () => { const v = setMorphScale(it.slot, scIn.value); scVal.textContent = `${v}%`; },
+        });
+        const mkPreset = (label, v) => h('button', {
+          type: 'button', className: 'cfScaleChip', textContent: label,
+          onclick: () => { scIn.value = String(v); const nv = setMorphScale(it.slot, v); scVal.textContent = `${nv}%`; audio?.play('ui_click'); },
         });
         const mkSide = (side, label, url) => {
           const slotKey = `${it.slot}${side}`;
@@ -404,6 +452,18 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
             mkSide('f', '앞모습', it.frontUrl),
             mkSide('b', '뒷모습 (선택)', it.backUrl),
           ),
+          h('div', { className: 'cfScaleRow' },
+            h('span', { className: 'cfScaleLbl', textContent: '크기 · 시야' }),
+            scIn,
+            scVal,
+          ),
+          h('div', { className: 'cfScaleChips' },
+            mkPreset('미니 40%', 40),
+            mkPreset('작게 70%', 70),
+            mkPreset('보통 100%', 100),
+            mkPreset('크게 145%', 145),
+            mkPreset('거대 180%', 180),
+          ),
         );
       }));
     }
@@ -413,15 +473,20 @@ export function createCustomFx({ G, net, me, people, hidden, audio, marks }) {
 
   return {
     get activeMorph() { return activeSlot; },
+    get activeScale() { return activeSlot ? morphScaleOf(activeSlot) : MORPH_SCALE.def; },
     urlOf,
     stickerToken,
     listStickers,
     listMorphs,
     morphTo,
+    morphScaleOf,
+    setMorphScale,
+    syncRemote(e) { if (e?.mf) applyRemoteMorph(e, e.mf); },
     openStickerManager,
     openMorphManager,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     reset() {
+      clearTimeout(scaleSendT); scaleSendT = 0;
       activeSlot = null;
       me.mf = null;
       me.actor?.setMorph(null);

@@ -1,5 +1,5 @@
 // 게임 화면 위에 떠 있는 표시와 버튼. 3D는 모른다. 누른 것은 handlers로 넘긴다.
-import { ALL_FLOORS, BAG, DEPTS, EMOTES, ITEMS, LIMITS, OFFER_MS, POSES, USES, itemOf, placeOf } from './shared.js';
+import { ALL_FLOORS, BAG, DEPTS, EMOTES, ITEMS, LIMITS, MORPH_SCALE, OFFER_MS, POSES, USES, itemOf, placeOf } from './shared.js';
 import { h, toast, personCard, figure, itemIcon, isOpen, useWord, badge } from './ui.js';
 import { icon } from './icons.js';
 import { setItemSource } from './itemart.js';
@@ -262,20 +262,36 @@ export function createHud(G, handlers = {}) {
         onclick: () => { tray.set(false); on('onEmote', s.slot); },
       }, h('img', { src: s.url, alt: '커스텀 도장' }))),
     );
-    // 변신 목록
+    // 변신 목록 + 변신 중 실시간 크기/시야 조절 슬라이더
     if (morphBox) {
       const activeM = G.custom?.activeMorph;
       const readyM = morphs.filter((m) => m.ready);
+      const scaleBar = activeM ? (() => {
+        const cur = G.custom.morphScaleOf(activeM);
+        const val = h('b', { textContent: `${cur}%` });
+        const rng = h('input', {
+          type: 'range', min: MORPH_SCALE.min, max: MORPH_SCALE.max, step: 5, value: cur,
+          'aria-label': '변신 크기 조절',
+          oninput: () => { const v = G.custom.setMorphScale(activeM, rng.value, { live: true }); val.textContent = `${v}%`; },
+          onchange: () => { const v = G.custom.setMorphScale(activeM, rng.value); val.textContent = `${v}%`; },
+        });
+        return h('div', { className: 'morphScaleHud' },
+          h('span', { textContent: '크기·시야' }),
+          rng,
+          val,
+        );
+      })() : null;
       morphBox.replaceChildren(
         ...(activeM ? [h('button', { type: 'button', className: 'reset', onclick: () => { tray.set(false); G.custom.morphTo(null); } }, icon('undo'), h('span', { textContent: '원래 모습' }))] : []),
         ...readyM.map((m) => h('button', {
           type: 'button', className: m.active ? 'on' : '',
           onclick: () => { tray.set(false); G.custom.morphTo(m.active ? null : m.slot); },
-        }, h('img', { src: m.frontUrl || m.backUrl, alt: m.name }), h('span', { textContent: m.name }))),
+        }, h('img', { src: m.frontUrl || m.backUrl, alt: m.name }), h('span', { textContent: m.scale !== 100 ? `${m.name} ${m.scale}%` : m.name }))),
         h('button', {
           type: 'button',
           onclick: () => { tray.set(false); G.release?.(); G.custom?.openMorphManager(); },
         }, icon('edit'), h('span', { textContent: readyM.length ? '변신 편집' : '변신 추가' })),
+        ...(scaleBar ? [scaleBar] : []),
       );
     }
     // 채팅창 빠른 이모티콘 팝업

@@ -72,6 +72,7 @@ export const MOOD_MARK = { joy: '♪', sad: 'tear', angry: 'vein', surprise: '!'
 export class Actor extends Billboard {
   constructor(scene, prof, opt) { super(scene); this.avatar = new Avatar(prof, opt); this.morph = null; this.morphKey = ''; this.pos = new THREE.Vector3(); this.heading = 0; this.move = 0; this.pose = null; this.poseT = 0; this.vy = 0; this.ph0 = 0; this.blinkAt = 2 + Math.random() * 3; this.w = 0; this.run = 0; this.lag = 0; this.lastH = 0; }
   setMorph(m) { this.morph = m && (m.front || m.back) ? m : null; this.morphKey = this.morph ? (this.morph.key || 'm') : ''; this.av = -1; }
+  get morphScale() { return this.morph ? Math.max(0.25, Math.min(1.8, this.morph.scale || 1)) : 1; }
   setPose(p) { if (this.pose === p) return; this.pose = p; this.poseT = 0; }
   update(dt, cam, ground, light) {
     this.t += dt; this.poseT += dt; const u = this.u, moving = this.move === 1 || this.move === 2, air = this.move === 3; this.w = damp(this.w, moving ? 1 : 0, 12, dt); this.run = damp(this.run, this.move === 2 ? 1 : 0, 8, dt); const rate = 8.2 + this.run * 5.2; if (moving) this.ph0 += dt * rate; const step = Math.sin(this.ph0);
@@ -91,13 +92,14 @@ export class Actor extends Billboard {
       this.flip = damp(this.flip, to, 16, dt); if (Math.abs(this.flip) < 0.08) this.flip = 0.08 * to;
       still = true;
       if (this.img) texOf(this.img);
-      const mk = `${this.morphKey}|${wantBack ? 'b' : 'f'}`;
+      const msc = Math.max(0.25, Math.min(1.8, mf.scale || 1));
+      const mk = `${this.morphKey}|${wantBack ? 'b' : 'f'}|${Math.round(msc * 100)}`;
       if (mImg !== this.img || this.adjKey !== mk) {
         this.adjKey = mk;
         const refImg = mf.front || mf.back;
         const b = bodyBox(refImg);
         const hPx = Math.max(1, (b.bot - b.top) * b.h);
-        this.image(mImg, hPx / BODY);
+        this.image(mImg, hPx / (BODY * msc));
         this.offX = this.offY = 0;
       }
     } else {
