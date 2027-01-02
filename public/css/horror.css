@@ -229,16 +229,9 @@ html.horror .bub path{fill:rgba(14,16,22,.9);stroke:rgba(120,126,140,.45)}
 #hrCompass.siren .hcDial{border-color:#4ef29c;background:rgba(52,226,138,.18)}
 @keyframes hrSirenPulse{0%,100%{box-shadow:0 8px 26px rgba(190,16,28,.45)}50%{box-shadow:0 8px 36px rgba(255,44,56,.85)}}
 
-/* 붉은 시선(Red Gaze) 생존 경고 배너 */
-#hrGazeBanner{position:fixed;top:calc(96px + var(--st,0px));left:50%;transform:translateX(-50%);z-index:19;pointer-events:none;width:min(420px,calc(100vw - 28px));padding:10px 14px 12px;border-radius:10px;background:rgba(24,6,10,.94);border:1.5px solid rgba(242,92,72,.78);box-shadow:0 12px 34px rgba(0,0,0,.8),0 0 24px rgba(220,34,44,.42);display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center}
-#hrGazeBanner[hidden]{display:none}
-#hrGazeBanner.sweep{border-color:#ff2e3a;background:rgba(48,4,8,.96);animation:hTremor .2s infinite}
-#hrGazeBanner .hgIcon{font-size:24px;line-height:1}
-#hrGazeBanner .hgCopy{display:grid;gap:2px}
-#hrGazeBanner .hgCopy b{font:800 14px/1.2 var(--sans);color:#ffdad8}
-#hrGazeBanner .hgCopy small{font-size:12px;color:#e4b4b0}
-#hrGazeBanner .hgBar{grid-column:1 / -1;height:5px;margin-top:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-#hrGazeBanner .hgBar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff3a44,#ffae52);transition:width .08s linear}
+/* 붉은 기척(Red Gaze) 감각 연출: 텍스트·게이지 없이 화면 가장자리의 서늘한 붉은 기운으로만 전조 전달 */
+html.hrGazeWarn #horrorFx .hVig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 34%,rgba(84,8,14,.54) 74%,rgba(36,2,6,.94) 100%)}
+html.hrGazeSweep #horrorFx .hVig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 24%,rgba(132,10,18,.68) 70%,rgba(48,2,6,.96) 100%)}
 
 /* 하단 생존 액션 바 (⚡ 섬광 [X] · 🫁 숨참기 [Z] · 🚪 B2 진입) */
 #hrActionBar{position:fixed;left:50%;bottom:calc(68px + var(--sb,0px));transform:translateX(-50%);z-index:18;display:flex;align-items:center;gap:8px;pointer-events:none}
@@ -275,7 +268,6 @@ html.hrBreath #horrorFx .hVig{background:radial-gradient(ellipse at center,rgba(
 @media (max-width:720px){
   #hrCompass{top:calc(96px + var(--st,0px));padding:5px 11px;gap:7px}
   #hrCompass .hcTxt{font-size:12.5px;max-width:155px}
-  #hrGazeBanner{top:calc(142px + var(--st,0px))}
   #hrActionBar{bottom:calc(112px + var(--sb,0px))}
   #hrActionBar .hrActBtn{height:44px;padding:0 13px;font-size:12.5px}
 }

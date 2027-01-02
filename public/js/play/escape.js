@@ -144,7 +144,7 @@ export function createEscape(c) {
   let introEl = null;
   let timingCleanup = null;
 
-  /* ── 상단 공포 나침반 + 붉은 시선 배너 + 하단 생존 액션 바 (HUD 내장) ── */
+  /* ── 상단 공포 나침반 + 하단 생존 액션 바 (붉은 기척은 배너·게이지 없이 감각 연출로만 전달) ── */
   const compArrow = h('span', { className: 'hcArr', textContent: '▲' });
   const compAct = h('em', { className: 'hcAct', textContent: 'ACT 1' });
   const compTxt = h('b', { className: 'hcTxt', textContent: '목표 탐색 중' });
@@ -158,15 +158,12 @@ export function createEscape(c) {
     compTimer,
   );
 
-  const gazeIcon = h('span', { className: 'hgIcon', textContent: '👁️' });
-  const gazeMsg = h('b', { textContent: '붉은 시선이 다가온다!' });
-  const gazeSub = h('small', { textContent: '멈추고 숨 참기(Z) 또는 손전등 끄기(F)' });
-  const gazeBarFill = h('i');
-  const gazeEl = h('div', { id: 'hrGazeBanner', hidden: true },
-    gazeIcon,
-    h('div', { className: 'hgCopy' }, gazeMsg, gazeSub),
-    h('div', { className: 'hgBar' }, gazeBarFill),
-  );
+  const clearGazeFx = () => {
+    document.documentElement.classList.remove('hrGazeWarn', 'hrGazeSweep');
+    c.audio.setMusicDip?.(1, 1.8);
+    if (!stalker) horror()?.setTension(0);
+    if (active) horror()?.setAlert(act === 4 ? 1 : act === 3 ? 0.35 : act === 2 ? 0.12 : 0);
+  };
 
   const stunLbl = h('span', { textContent: '⚡ 섬광' });
   const stunBtn = h('button', {
@@ -205,7 +202,7 @@ export function createEscape(c) {
 
   function ensureHudMounted() {
     const hud = document.getElementById('hud') || document.body;
-    if (!compEl.parentElement) hud.append(compEl, gazeEl, actionBar);
+    if (!compEl.parentElement) hud.append(compEl, actionBar);
   }
 
   function showHud(on) {
@@ -213,11 +210,10 @@ export function createEscape(c) {
     compEl.hidden = !on;
     actionBar.hidden = !on;
     if (!on) {
-      gazeEl.hidden = true;
       b2Btn.hidden = true;
       compTimer.hidden = true;
       compEl.classList.remove('siren', 'stairs');
-      document.documentElement.classList.remove('hrSiren', 'hrBreath');
+      document.documentElement.classList.remove('hrSiren', 'hrBreath', 'hrGazeWarn', 'hrGazeSweep');
     }
   }
 
@@ -570,12 +566,12 @@ export function createEscape(c) {
         return;
       }
     }
-    // 붉은 시선 경고 중 섬광을 쏘면 시선을 잠깐 흩트림
+    // 붉은 기척이 다가올 때 섬광을 쏘면 시선을 잠깐 흩트림
     if (gaze && gaze.phase === 'warn') {
       gaze = null;
-      gazeEl.hidden = true;
-      nextGazeT = 20;
-      H?.subtitle('⚡ 섬광 발사', '강렬한 빛에 붉은 시선이 잠시 흩어졌다!', 2600);
+      clearGazeFx();
+      nextGazeT = 20 + Math.random() * 8;
+      c.audio.play('horror_stinger', { gain: 0.55 });
       return;
     }
     c.toast('⚡ 섬광 발사! (가까이 온 귀신에게 맞추면 8초간 퇴치할 수 있어요)', 2200);
@@ -604,7 +600,7 @@ export function createEscape(c) {
     stalker = { b, x: best[0], z: best[1], hideT: 0, floor: me.f, hitCd: 0, stepT: 0.35 };
     horror()?.flicker(0.95);
     c.audio.play('horror_bell', { gain: 0.6 });
-    horror()?.subtitle('⚠️ 추격 시작!', '발소리가 쫓아온다! [X] 섬광으로 기절시키거나 불 끄고(F) 숨참기(Z)!', 4200);
+    horror()?.subtitle('', '…등 뒤에서 발소리가 빨라진다…', 2600);
   }
 
   function updateStalker(dt) {
@@ -675,63 +671,91 @@ export function createEscape(c) {
     }
   }
 
-  /* ── 「붉은 시선 (Red Gaze)」 숨참기 생존 이벤트 (ACT 2 & ACT 3) ── */
+  /* ── 「붉은 기척 (Red Gaze)」 무자막·무게이지 감각 생존 이벤트 (ACT 2 & ACT 3) ──
+     배너·카운트다운 바 없이 정적·이명·전등 깜빡임·붉은 안개·발소리/숨소리만으로 긴장감을 전달한다. */
   function updateGaze(dt) {
     if (!active || (act !== 2 && act !== 3)) {
-      if (gaze) { gaze = null; gazeEl.hidden = true; }
+      if (gaze) { gaze = null; clearGazeFx(); }
       return;
     }
     if (pane || trappedUntil > 0) return;
 
+    const H = horror();
     if (!gaze) {
       if ((nextGazeT -= dt) <= 0) {
-        gaze = { phase: 'warn', t: 0, dur: hard ? 2.6 : 3.2, caught: false };
-        gazeEl.hidden = false;
-        gazeEl.className = 'warn';
-        c.audio.play('horror_bell', { gain: 0.78 });
-        horror()?.flicker(0.8);
+        gaze = {
+          phase: 'warn',
+          t: 0,
+          dur: (hard ? 2.4 : 3.0) + Math.random() * 1.1,
+          caught: false,
+          step2: false,
+          whispered: false,
+          lastAlert: -1,
+        };
+        document.documentElement.classList.add('hrGazeWarn');
+        c.audio.setMusicDip?.(0.1, 1.3);
+        c.audio.play('horror_tinnitus', { gain: 0.45 });
+        c.audio.play('horror_bell', { gain: 0.48 });
+        H?.flicker(1.15);
       }
       return;
     }
 
     gaze.t += dt;
-    const pct = Math.max(0, Math.min(1, 1 - gaze.t / gaze.dur));
-    gazeBarFill.style.width = `${(pct * 100).toFixed(1)}%`;
+    const u = Math.min(1, gaze.t / gaze.dur);
 
     if (gaze.phase === 'warn') {
-      const left = Math.max(0, gaze.dur - gaze.t).toFixed(1);
-      gazeMsg.textContent = `👁️ 붉은 시선 접근! (${left}초)`;
-      gazeSub.textContent = '제자리에 멈추고 [Z 숨참기] 또는 [F 손전등 끄기]!';
+      // 다가오는 전조: 붉은 안개와 심박이 서서히 조여들고, 중간에 속삭임/깜빡임이 한 번 더 스침
+      if (!stalker) H?.setTension(0.22 + u * 0.45);
+      const wantA = Math.round((0.18 + u * 0.44) * 10) / 10;
+      if (wantA !== gaze.lastAlert) { gaze.lastAlert = wantA; H?.setAlert(wantA); }
+      if (!gaze.whispered && u > 0.48) {
+        gaze.whispered = true;
+        c.audio.play('horror_whisper', { gain: 0.52 });
+        H?.flicker(0.6);
+      }
       if (gaze.t >= gaze.dur) {
-        gaze = { phase: 'sweep', t: 0, dur: 3.1, caught: false };
-        gazeEl.className = 'sweep';
-        c.audio.play('horror_stomp', { gain: 0.9 });
-        horror()?.setAlert(Math.max(0.55, act * 0.22));
+        gaze = {
+          phase: 'sweep',
+          t: 0,
+          dur: (hard ? 3.2 : 2.9) + Math.random() * 1.3,
+          caught: false,
+          step2: false,
+          lastAlert: 0.85,
+        };
+        document.documentElement.classList.remove('hrGazeWarn');
+        document.documentElement.classList.add('hrGazeSweep');
+        c.audio.play('horror_stomp', { gain: 0.88 });
+        c.audio.play('horror_breath', { gain: 0.72 });
+        H?.setAlert(0.85);
+        if (!stalker) H?.setTension(0.86);
       }
     } else {
-      const H = horror();
+      // 훑고 지나가는 순간: 바로 옆을 지나는 발소리와 숨소리만 들린다
+      if (!gaze.step2 && gaze.t >= gaze.dur * 0.48) {
+        gaze.step2 = true;
+        c.audio.play('horror_stomp', { gain: 0.7 });
+        c.audio.play('horror_static', { gain: 0.35 });
+      }
       const safe = !me.move && (holdingBreath || !H?.torch);
-      gazeMsg.textContent = safe ? '🫁 숨 죽이는 중… 움직이지 마세요!' : '⚠️ 들켰다!!';
-      gazeSub.textContent = safe ? '기척이 바로 눈앞을 지나가고 있다…' : '움직이거나 불빛이 노출됐습니다!';
-
-      if (!safe && !gaze.caught && gaze.t > 0.22) {
+      if (!safe && !gaze.caught && gaze.t > 0.35) {
         gaze.caught = true;
         gaze = null;
-        gazeEl.hidden = true;
-        nextGazeT = hard ? 18 : 24;
+        clearGazeFx();
+        nextGazeT = (hard ? 18 : 24) + Math.random() * 8;
         encounters++;
         if (coop && !net.solo) net.send({ t: 'esc', k: 'enc', floor: me.f });
-        H?.scare('붉은 시선에 들켰다! 발소리가 이쪽으로 달려온다!!', { speaker: '발각!', blackout: 0.6, red: true, ms: 3400, jump: 'face' });
+        H?.scare('', { blackout: 0.65, red: true, jump: 'face' });
         spawnStalker(true, true);
         return;
       }
 
       if (gaze.t >= gaze.dur) {
         gaze = null;
-        gazeEl.hidden = true;
-        nextGazeT = hard ? 19 + Math.random() * 6 : 24 + Math.random() * 7;
-        horror()?.calm(15);
-        horror()?.subtitle('생존 성공', '…붉은 시선이 코앞을 스쳐 지나갔다…', 2600);
+        clearGazeFx();
+        nextGazeT = (hard ? 19 : 25) + Math.random() * 10;
+        c.audio.play('horror_breath', { gain: 0.25 });
+        H?.calm(15);
       }
     }
   }
