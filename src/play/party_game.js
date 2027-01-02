@@ -489,7 +489,7 @@ export class PartyGame {
       if (!g || g.mode !== 'mafia' || g.ph !== 'night' || !g.players.includes(a.id) || g.dead.has(a.id)) return;
       const role = g.roles.get(a.id);
       if (!['mafia', 'police', 'doctor'].includes(role)) return;
-      const target = typeof msg.to === 'string' && g.players.includes(msg.to) && !g.dead.has(msg.to) ? msg.to : null;
+      const target = typeof msg.to === 'string' && g.players.includes(msg.to) && !g.dead.has(msg.to) && (role !== 'mafia' || msg.to !== a.id) ? msg.to : null;
       if (!target) return;
       g.nightAct.set(a.id, target);
       // 능력자 모두가 선택했으면 즉시 새벽으로

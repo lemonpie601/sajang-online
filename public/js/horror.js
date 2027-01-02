@@ -366,21 +366,18 @@ function renderJumpscare(cv, type, u, now) {
 }
 
 export function createHorror({ scene, camera, light, audio, me, fl, space, fx, net, people, hidden, view, onChange, onExit, onBright }) {
-  // 실사 광학 렌즈 쿠키 손전등(중심 코어) + 부드러운 외곽 확산 + 근거리 바운스 + 비상 적색등
-  const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.44, 0.62, 1.25);
+  // 단일 광학 렌즈 쿠키 손전등 + 근거리 바운스 (이중 SpotLight·적색 PointLight 제거로 공포 모드 GPU 셰이더 부하 대폭 절감)
+  const spot = new THREE.SpotLight('#fff4e2', 0, 26, 0.54, 0.72, 1.25);
   if (!MODE.lite) spot.map = getTorchCookie();
-  const spill = new THREE.SpotLight('#ffe2bd', 0, 17, 0.84, 0.94, 1.55);
   const target = new THREE.Object3D();
   spot.target = target;
-  spill.target = target;
-  const glow = new THREE.PointLight('#ffe4c2', 0, 4.8, 1.7);
-  const alertLight = new THREE.PointLight('#b8181c', 0, 16, 1.5);
-  spot.visible = spill.visible = glow.visible = alertLight.visible = false;
-  scene.add(spot, spill, target, glow, alertLight);
+  const glow = new THREE.PointLight('#ffe4c2', 0, 5.2, 1.65);
+  spot.visible = glow.visible = false;
+  scene.add(spot, target, glow);
 
   // 멀티플레이 공포 손전등: 다른 사원들의 3D 손전등 + 볼류메트릭 빛 원뿔 + 근거리 실시간 조명 풀
   const isMobile = matchMedia('(pointer: coarse)').matches;
-  const PEER_SPOT_N = MODE.lite || isMobile ? 1 : 2;
+  const PEER_SPOT_N = MODE.lite || isMobile ? 0 : 1;
   const peerSpots = Array.from({ length: PEER_SPOT_N }, () => {
     const sp = new THREE.SpotLight('#fff0d6', 0, 18, 0.5, 0.72, 1.4);
     const tg = new THREE.Object3D();
@@ -488,8 +485,9 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     }));
   }
 
-  // 어둠 속 부유 먼지 입자 (90개, 단일 draw call)
-  const MOTE_N = MODE.lite || matchMedia('(pointer: coarse)').matches ? 42 : 90;
+  // 어둠 속 부유 먼지 입자 (단일 draw call, 모바일 32 / PC 56)
+  const MOTE_N = MODE.lite || isMobile ? 32 : 56;
+  let moteTick = 0;
   const motePos = new Float32Array(MOTE_N * 3);
   const moteSeed = new Float32Array(MOTE_N);
   for (let i = 0; i < MOTE_N; i++) {
@@ -634,6 +632,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
   let fovShift = 0;
   let beatT = 0;
   let camTick = 0;
+  let ecgTick = 0;
   let ecgPhase = 0;
   let subTimer = 0;
   let seqTimers = [];
@@ -708,10 +707,10 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     const pGeo = new THREE.PlaneGeometry(0.42, 0.64);
     pGeo.rotateX(-Math.PI / 2);
     const pOpt = { map: getPrintTex(), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.84, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
-    const pMat = MODE.lite ? new THREE.MeshLambertMaterial(pOpt) : new THREE.MeshStandardMaterial({ ...pOpt, roughness: 0.44, metalness: 0.05 });
+    const pMat = new THREE.MeshLambertMaterial(pOpt);
     const hGeo = new THREE.PlaneGeometry(0.24, 0.32);
     const hOpt = { map: getHandTex(), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.86, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
-    const hMat = MODE.lite ? new THREE.MeshLambertMaterial(hOpt) : new THREE.MeshStandardMaterial({ ...hOpt, roughness: 0.48, metalness: 0.04 });
+    const hMat = new THREE.MeshLambertMaterial(hOpt);
     let usedPrint = false, usedHand = false;
     for (const [px, py, kind, extra] of list) {
       const rawX = curFl.X(px), rawZ = curFl.Z(py);
@@ -740,7 +739,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
         const w = snapToWall(curFl, rawX, rawZ, 0.48);
         if (!w) continue;
         const gOpt = { map: getGraffitiTex(extra), transparent: true, alphaTest: 0.02, depthWrite: false, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 };
-        const gMat = MODE.lite ? new THREE.MeshLambertMaterial(gOpt) : new THREE.MeshStandardMaterial({ ...gOpt, roughness: 0.72, metalness: 0.02 });
+        const gMat = new THREE.MeshLambertMaterial(gOpt);
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.31), gMat);
         m.position.set(w.x, 1.54 + (hash2(px, py) - 0.5) * 0.2, w.z);
         m.rotation.y = w.ry;
@@ -827,7 +826,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     active = next;
     document.documentElement.classList.toggle('horror', active);
     fxEl.hidden = !active;
-    spot.visible = spill.visible = glow.visible = alertLight.visible = motes.visible = active;
+    spot.visible = glow.visible = motes.visible = active;
     if (active) {
       torch = true; battery = 100; sanity = 100; trauma = 0;
       camera.getWorldDirection(AIM_DIR);
@@ -1218,16 +1217,11 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     camera.getWorldDirection(CAM_DIR);
     AIM_DIR.lerp(CAM_DIR, 1 - Math.exp(-15 * dt)).normalize();
     spot.position.copy(camera.position);
-    spill.position.copy(camera.position);
     target.position.copy(camera.position).addScaledVector(AIM_DIR, 10);
     target.updateMatrixWorld();
-    spot.intensity = beamK * (MODE.lite ? 3.2 : 24.0) * (0.72 + 0.28 * br + brExtra * 0.35);
-    spill.intensity = beamK * (MODE.lite ? 1.0 : 5.2) * (0.68 + 0.32 * br + brExtra * 0.65);
+    spot.intensity = beamK * (MODE.lite ? 3.8 : 27.5) * (0.72 + 0.28 * br + brExtra * 0.4);
     glow.position.set(me.pos.x, me.pos.y + 1.38, me.pos.z);
-    glow.intensity = (torch ? 1.35 : 0.24) * (0.6 + 0.4 * br + brExtra * 0.95) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.42 : 1);
-
-    alertLight.position.set(me.pos.x, me.pos.y + 2.4, me.pos.z);
-    alertLight.intensity = redPulse * (MODE.lite ? 1.2 : 6.0);
+    glow.intensity = (torch ? 1.55 : 0.26) * (0.6 + 0.4 * br + brExtra * 0.95) * (blackoutT > 0 ? 0.2 : 1) * (MODE.lite ? 0.45 : 1);
 
     // 다른 사원들(및 3인칭 본인)의 3D 손전등 + 볼류메트릭 빛줄기 + 근거리 실시간 스포트라이트
     {
@@ -1301,17 +1295,20 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
       }
     }
 
-    const pa = moteGeo.attributes.position.array;
-    for (let i = 0; i < MOTE_N; i++) {
-      const ix = i * 3;
-      pa[ix] += Math.sin(phaseT * 0.5 + moteSeed[i]) * 0.08 * dt;
-      pa[ix + 1] += 0.045 * dt;
-      pa[ix + 2] += Math.cos(phaseT * 0.45 + moteSeed[i]) * 0.08 * dt;
-      if (pa[ix] - me.pos.x > 5) pa[ix] -= 10; else if (pa[ix] - me.pos.x < -5) pa[ix] += 10;
-      if (pa[ix + 2] - me.pos.z > 5) pa[ix + 2] -= 10; else if (pa[ix + 2] - me.pos.z < -5) pa[ix + 2] += 10;
-      if (pa[ix + 1] > me.pos.y + 2.8) pa[ix + 1] = me.pos.y + 0.15;
+    if ((++moteTick & 1) === 0) {
+      const mdt = dt * 2;
+      const pa = moteGeo.attributes.position.array;
+      for (let i = 0; i < MOTE_N; i++) {
+        const ix = i * 3;
+        pa[ix] += Math.sin(phaseT * 0.5 + moteSeed[i]) * 0.08 * mdt;
+        pa[ix + 1] += 0.045 * mdt;
+        pa[ix + 2] += Math.cos(phaseT * 0.45 + moteSeed[i]) * 0.08 * mdt;
+        if (pa[ix] - me.pos.x > 5) pa[ix] -= 10; else if (pa[ix] - me.pos.x < -5) pa[ix] += 10;
+        if (pa[ix + 2] - me.pos.z > 5) pa[ix + 2] -= 10; else if (pa[ix + 2] - me.pos.z < -5) pa[ix + 2] += 10;
+        if (pa[ix + 1] > me.pos.y + 2.8) pa[ix + 1] = me.pos.y + 0.15;
+      }
+      moteGeo.attributes.position.needsUpdate = true;
     }
-    moteGeo.attributes.position.needsUpdate = true;
     moteMat.opacity = torch ? 0.25 : 0.08;
 
     if (scene.fog) {
@@ -1383,7 +1380,10 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     const sanStress = storyOn ? Math.max(0, (50 - sanity) / 50) * 0.45 : 0;
     const pulseLv = Math.max(tension, redPulse * 0.45, sanStress);
     const bpm = Math.round(68 + tension * 102 + alertLv * 18 + sanStress * 24 + trauma * 30 + Math.sin(phaseT * 2.1) * 3);
-    drawEcg(dt, bpm);
+    if ((ecgTick += dt) >= 0.05) {
+      const edt = ecgTick; ecgTick = 0;
+      if (ecgCv.offsetParent !== null) drawEcg(edt, bpm);
+    }
     syncShader(Math.min(1, Math.max(tension, sanStress, trauma * 0.85)));
 
     if (pulseLv > 0.08) {
@@ -1493,13 +1493,35 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
     return true;
   }
 
-  const _lv = [0, 0, 0];
   function lightLevel(x, z) {
     if (!active) return 1;
-    tintActor(_lv, x, z);
-    // 선형 밝기를 이름표 가시성(0~1)으로 변환: 어둠 속에선 숨기고 손전등/근접 시 선명하게 드러남
-    const lin = Math.max(_lv[0], _lv[1], _lv[2]);
-    return Math.max(0, Math.min(1, (lin - 0.022) * 3.2));
+    // 이름표 가시성용 고속 계산 (tags.js 자체 가림 레이캐스트와 중복되는 S.ray 호출 제거)
+    const brExtra = Math.max(0, brightness - 1);
+    const base = blackoutT > 0 ? 0.003 : 0.016 * (0.55 + 0.45 * brightness + brExtra * 2.6);
+    let boost = 0;
+    const dx = x - camera.position.x, dz = z - camera.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2.5) boost += (1 - dist / 2.5) * (torch ? 0.068 : 0.012);
+    if (torch && blackoutT <= 0 && dist < 17) {
+      const len = Math.max(0.01, dist);
+      const dot = (dx / len) * AIM_DIR.x + (dz / len) * AIM_DIR.z;
+      if (dot > 0.72) {
+        const cone = Math.pow(Math.min(1, (dot - 0.72) / 0.22), 1.65);
+        const fall = Math.pow(Math.max(0, 1 - dist / 17), 1.5);
+        boost += cone * fall * 1.12;
+      }
+    }
+    for (let i = 0; i < peerBeams.length && i < 6; i++) {
+      const p = peerBeams[i];
+      const pdx = x - p.x, pdz = z - p.z, pdist = Math.hypot(pdx, pdz);
+      if (pdist > 14) continue;
+      if (pdist < 1.8) boost += (1 - pdist / 1.8) * 0.18;
+      else {
+        const pdot = (pdx / pdist) * p.dx + (pdz / pdist) * p.dz;
+        if (pdot > 0.74) boost += Math.pow(Math.min(1, (pdot - 0.74) / 0.22), 1.6) * Math.pow(Math.max(0, 1 - pdist / 14), 1.5) * 0.88;
+      }
+    }
+    return Math.max(0, Math.min(1, (base + boost - 0.022) * 3.2));
   }
 
   return {
@@ -1524,7 +1546,7 @@ export function createHorror({ scene, camera, light, audio, me, fl, space, fx, n
       if (storyOn) { battery = 100; sanity = 100; }
       applyActive();
     },
-    charge(amount = 35) { battery = Math.min(100, battery + amount); syncTorchUi(); },
+    charge(amount = 35) { battery = Math.max(0, Math.min(100, battery + amount)); syncTorchUi(); },
     calm(amount = 22) { sanity = Math.min(100, sanity + amount); },
     setAlert(v) { alertLv = Math.max(0, Math.min(1, v || 0)); if (active) dress(); },
     setTension(v) { tension = Math.max(0, Math.min(1, v || 0)); },

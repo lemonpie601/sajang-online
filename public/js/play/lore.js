@@ -71,14 +71,18 @@ export function createLore(c) {
   let pane = null;
   let curFl = null;
   let filterFl = 'ALL';
-  let auraLight = null, cueT = 3.5;
+  let cueT = 3.5;
+  let cachedLoreLen = -1, cachedFound = new Set();
   const markers = new Map(); // id -> { mesh, x, z, y, def }
 
-  const foundSet = () => new Set(G.quests?.lore || []);
+  const foundSet = () => {
+    const arr = G.quests?.lore || [];
+    if (arr.length !== cachedLoreLen) { cachedLoreLen = arr.length; cachedFound = new Set(arr); }
+    return cachedFound;
+  };
   const isEerie = () => !!(G.night || G.horror?.active);
 
   function clearMarkers() {
-    if (auraLight) { auraLight.parent?.remove(auraLight); auraLight = null; }
     for (const m of markers.values()) {
       m.mesh.parent?.remove(m.mesh);
       m.mesh.geometry?.dispose();
@@ -230,28 +234,15 @@ export function createLore(c) {
         if (d < bestD) { bestD = d; nearest = m; }
       }
 
-      // 가장 가까운 미발견 괴담에 은은한 붉은 공포 불빛 + 방향성 공간 음향 유도
-      if (nearest && bestD < 18) {
-        if (!auraLight) {
-          auraLight = new THREE.PointLight('#d91c2a', 1.4, 7.2, 1.8);
-          c.scene?.add(auraLight);
+      // 가장 가까운 미발견 괴담에 방향성 공간 음향 유도 (동적 PointLight 제거로 셰이더 재컴파일 렉 방지)
+      if (nearest && bestD < 15 && (cueT -= dt) <= 0) {
+        cueT = 5.5 + Math.random() * 3;
+        if (bestD > 2.4) {
+          c.audio?.play?.(eerie ? 'horror_static' : 'horror_bell', {
+            x: nearest.x, z: nearest.z,
+            gain: Math.min(0.38, 0.1 + (1 - bestD / 15) * 0.28),
+          });
         }
-        auraLight.visible = true;
-        auraLight.position.set(nearest.x, nearest.y + 0.85, nearest.z);
-        const flk = Math.sin(t * 8.1) * Math.sin(t * 17.3) > 0.72 ? 0.25 : 0.9 + 0.35 * Math.sin(t * 3.1);
-        auraLight.intensity = (eerie ? 1.8 : 0.9) * flk;
-
-        if ((cueT -= dt) <= 0) {
-          cueT = 5.5 + Math.random() * 3;
-          if (bestD > 2.4 && bestD < 15) {
-            c.audio?.play?.(eerie ? 'horror_static' : 'horror_bell', {
-              x: nearest.x, z: nearest.z,
-              gain: Math.min(0.38, 0.1 + (1 - bestD / 15) * 0.28),
-            });
-          }
-        }
-      } else if (auraLight) {
-        auraLight.visible = false;
       }
     },
     reset() {

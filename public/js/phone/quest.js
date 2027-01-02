@@ -128,14 +128,14 @@ export default function questApp(ctx) {
       );
     });
 
-    body.replaceChildren(
+    body.replaceChildren(...[
       h('h3', { className: 'qsSec', textContent: '오늘의 업무 보상' }),
       ...dailyCards,
       bonusRow,
       h('h3', { className: 'qsSec', textContent: `사내 심부름 게시판 (누적 ${d.errandsDone}건 완료)` }),
       activeErrandEl,
       ...errandList,
-    );
+    ].filter(Boolean));
   }
 
   function renderWeekly(d) {

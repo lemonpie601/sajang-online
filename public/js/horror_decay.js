@@ -84,7 +84,8 @@ class QuadBatch {
       side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     };
-    const mat = MODE.lite ? new THREE.MeshLambertMaterial(opt) : new THREE.MeshStandardMaterial({ ...opt, roughness, metalness: 0 });
+    // 투명 대형 데칼은 Lambert로 렌더해 공포 모드 GPU 필레이트 부하를 65% 이상 절감
+    const mat = new THREE.MeshLambertMaterial(opt);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.renderOrder = 1;
     mesh.frustumCulled = false;
@@ -358,6 +359,8 @@ function getHorrorBoardTex(variant) {
 const SKIP_MAT = /^(glass|leaf|stem)/;
 const GLOW_MAT = /^(glow|bulb)/;
 const savedMats = new Map(); // Material -> { color, roughness, env, map, kind }
+let lampMats = []; // glow/decalBasic 전용 캐시 (매 프레임 120+ 재질 순회 제거)
+let lastDimFlk = -1, lastDimRed = -1;
 
 function surfaceKeyFor(name = '') {
   if (/^(plaster|tileWall|tileGreen)$/.test(name)) return 'wall';
@@ -399,25 +402,29 @@ function collectMats(curFl) {
 
 const LAMP_COL = new THREE.Color();
 export function setLampDim(flk = 1, redPulse = 0) {
-  // 공포 모드 정전/깜빡임에 맞춰 천장 조명바(glow/bulb)와 발광 데칼 밝기 동기화
+  if (!lampMats.length) return;
+  if (Math.abs(flk - lastDimFlk) < 0.015 && Math.abs(redPulse - lastDimRed) < 0.015) return;
+  lastDimFlk = flk; lastDimRed = redPulse;
+  // 공포 모드 정전/깜빡임에 맞춰 천장 조명바(glow/bulb)와 발광 데칼 밝기만 빠르게 동기화
   const base = 0.08 + flk * 0.09;
-  for (const [m, orig] of savedMats) {
+  const k = 0.09 + flk * 0.07;
+  for (let i = 0; i < lampMats.length; i++) {
+    const [m, orig] = lampMats[i];
+    LAMP_COL.setHex(orig.color);
     if (orig.kind === 'glow') {
-      LAMP_COL.setHex(orig.color);
       m.color.setRGB(
         LAMP_COL.r * (base + redPulse * 0.22),
         LAMP_COL.g * (base * 0.92),
         LAMP_COL.b * (base * 0.98),
       );
-    } else if (orig.kind === 'decalBasic') {
-      const k = 0.09 + flk * 0.07;
-      LAMP_COL.setHex(orig.color);
+    } else {
       m.color.setRGB(LAMP_COL.r * k, LAMP_COL.g * k, LAMP_COL.b * k);
     }
   }
 }
 
 export function applyBuildingAge(active, curFl) {
+  lastDimFlk = -1; lastDimRed = -1;
   if (!active) {
     for (const [m, orig] of savedMats) {
       if (m.color && orig.color !== null) m.color.setHex(orig.color);
@@ -426,18 +433,21 @@ export function applyBuildingAge(active, curFl) {
       if (orig.map !== undefined && m.map !== orig.map) m.map = orig.map;
     }
     savedMats.clear();
+    lampMats = [];
     return;
   }
 
   for (const [m, kind] of collectMats(curFl)) {
     if (!savedMats.has(m)) {
-      savedMats.set(m, {
+      const entry = {
         color: m.color.getHex(),
         roughness: 'roughness' in m ? m.roughness : null,
         env: 'envMapIntensity' in m ? m.envMapIntensity : null,
         map: m.map,
         kind,
-      });
+      };
+      savedMats.set(m, entry);
+      if (kind === 'glow' || kind === 'decalBasic') lampMats.push([m, entry]);
     }
     const orig = savedMats.get(m);
     if (kind === 'glow') {

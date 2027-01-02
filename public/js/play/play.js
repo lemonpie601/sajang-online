@@ -40,7 +40,7 @@ export function createPlay(x) {
   const panes = new Map();
   function pane({ key, title, cls = '', body = [], onClose, free = true }) {
     panes.get(key)?.close(true); const t = h('b', { textContent: title }), box = h('div', { className: 'plBody' }, ...body), el = h('section', { className: `plPane ${cls}`, 'aria-label': title }, h('header', {}, t, h('button', { type: 'button', 'aria-label': '닫기', onclick: () => { click(); p.close(); } }, icon('close'))), box);
-    const p = { key, el, body: box, free, title(s) { t.textContent = s; }, set(...kids) { box.replaceChildren(...kids); }, close(quiet) { if (panes.get(key) !== p) return; panes.delete(key); el.remove(); root.classList.toggle('playing', panes.size > 0); if (!quiet) onClose?.(); } };
+    const p = { key, el, body: box, free, title(s) { t.textContent = s; }, set(...kids) { box.replaceChildren(...kids.filter((k) => k != null && k !== false && k !== '')); }, close(quiet) { if (panes.get(key) !== p) return; panes.delete(key); el.remove(); root.classList.toggle('playing', panes.size > 0); if (!quiet) onClose?.(); } };
     panes.set(key, p); menu(false); root.append(el); root.classList.add('playing'); return p;
   }
 

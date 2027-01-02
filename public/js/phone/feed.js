@@ -202,6 +202,7 @@ export default function feedApp(ctx, arg) {
   let tab = arg?.tab || 'all'; // 'all' | 'photo' | 'mine'
   let activeTag = arg?.tag || '';
   const openCmts = new Set();
+  const cmtDrafts = new Map();
   const listEl = h('div', { className: 'fdList' });
   const moreBtn = h('button', { type: 'button', className: 'fdMore', textContent: '더 보기', onclick: () => F.older() });
   const tagBanner = h('div', { className: 'fdFilterBar', hidden: true });
@@ -293,7 +294,10 @@ export default function feedApp(ctx, arg) {
     let cmtSec = null;
     if (isOpen) {
       const box = F.commentsOf(p.id);
-      const inp = h('input', { type: 'text', maxLength: 200, placeholder: '댓글 남기기...', autocomplete: 'off' });
+      const inp = h('input', {
+        type: 'text', maxLength: 200, value: cmtDrafts.get(p.id) || '', placeholder: '댓글 남기기...', autocomplete: 'off',
+        oninput: () => cmtDrafts.set(p.id, inp.value),
+      });
       const form = h('form', {
         className: 'fdCmtForm',
         onsubmit: async (e) => {
@@ -305,6 +309,7 @@ export default function feedApp(ctx, arg) {
           inp.disabled = false;
           if (res.error) return toast(res.error);
           sfx('chat_pop');
+          cmtDrafts.delete(p.id);
           inp.value = '';
         },
       }, inp, h('button', { type: 'submit', 'aria-label': '등록' }, icon('send')));

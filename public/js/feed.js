@@ -450,6 +450,8 @@ export function createFeed(G) {
     reset() {
       clearTimeout(stateT);
       clearTimeout(tailT);
+      for (const e of picCache.values()) if (e?.url) URL.revokeObjectURL(e.url);
+      picCache.clear();
       all = [];
       cmts.clear();
       more = synced = false;

@@ -42,7 +42,7 @@ export function createGfx(host) {
   // 사람 그림자. 1인칭에서도 내 발밑의 그림자는 보인다
   const who = []; function cast(dt) {
     who.length = 0; if (!fl) return; const sp = spec();
-    if (real() && !fl.F.roof && sp.fallsMul > 0) {
+    if (real() && !fl.F.roof && !isHorror?.() && sp.fallsMul > 0) {
       const maxD2 = touch ? 169 : 225;
       const add = (b, y) => { if (y < 1e6) { const d = b.root.position.distanceToSquared(camera.position); if (d < maxD2) who.push({ b, y, d }); } }; if (me.actor?.img && !me.disguise) add(me.actor, me.air ? Math.min(me.gy ?? 0, me.pos.y) : me.seat ? Infinity : me.pos.y);
       for (const e of people.values()) if (e.actor?.root.visible && e.f === me.f && e.s == null) add(e.actor, e.actor.shadow.position.y - 0.012); for (const n of npcs.list) if (n.ok && n.b.img) add(n.b, n.b.shadow.position.y - 0.012); who.sort((a, b) => a.d - b.d); const cap = Math.round(FALLS[settings.quality] * sp.fallsMul * (touch ? 0.65 : 1)); who.length = Math.min(who.length, Math.max(2, cap));
@@ -60,9 +60,9 @@ export function createGfx(host) {
       if (renderer) renderer.toneMappingExposure = sp.exposure;
       const horrorOn = !!isHorror?.();
       LF.uGi.value = horrorOn ? sp.giWorld * 0.14 : sp.giWorld;
-      if (shade) shade.on = real() && sp.shade;
+      if (shade) shade.on = real() && sp.shade && !horrorOn;
       if (reflect) {
-        const allowRefl = !MODE.lite && sp.reflect && settings.real !== false;
+        const allowRefl = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn;
         reflect.wide = touch ? Math.min(sp.reflWide, name === 'high' ? 320 : 224) : sp.reflWide;
         reflect.gap = touch ? Math.max(sp.reflGap, name === 'high' ? 85 : 130) : sp.reflGap;
         reflect.idleGap = touch ? 460 : 320;
@@ -108,7 +108,9 @@ export function createGfx(host) {
         scene.environmentIntensity *= sp.pbrEnv;
       }
       if (!shade || !fl) return;
-      shade.on = real() && sp.shade;
+      shade.on = real() && sp.shade && !horrorOn;
+      if (reflect) reflect.on = !MODE.lite && sp.reflect && settings.real !== false && !horrorOn;
+      if (horrorOn) return;
       const k = kst();
       shade.floor(fl, ph, k.h + k.m / 60);
       if (shade.on && !fl.F.roof && !horrorOn) {
@@ -118,10 +120,10 @@ export function createGfx(host) {
         scene.environmentIntensity *= day ? 0.86 : 0.92;
       }
     },
-    tick(dt) { const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (shade?.job && !ranMirror) { const mod = touch ? 3 : !MODE.fine ? 2 : 1; if (mod === 1 || (++shadeSkip % mod) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
+    tick(dt) { const hor = !!isHorror?.(); const ranMirror = !!mirrors.tick(dt); let ranShade = false; if (!hor && shade?.job && !ranMirror) { const mod = touch ? 3 : !MODE.fine ? 2 : 1; if (mod === 1 || (++shadeSkip % mod) === 0) ranShade = !!shade.tick(1); } busyFrame = ranMirror || ranShade; if (!hor && reflect && --look < 0) { look = 8; reflect.look(camera, space()); } },
     before(dt) { if (light) cast(dt); }, // 3D를 못 켜는 브라우저에는 빛이 없다
     draw() {
-      reflect.render(camera, busyFrame);
+      if (!isHorror?.()) reflect.render(camera, busyFrame);
       if (fx?.on) {
         const pal = VOL_PAL[curPh] || VOL_PAL.day;
         sunDir.copy(shade?.sun?.dir || light.sun.position).normalize();

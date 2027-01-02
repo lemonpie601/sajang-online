@@ -326,7 +326,7 @@ export function createCatchmind(c) {
       key: 'catchmind',
       title: '릴레이 캐치마인드',
       cls: 'cmPane',
-      onClose() { pane = null; cv = null; ctx2d = null; },
+      onClose() { if (drawing) { drawing = false; flushBatch(); } pane = null; cv = null; ctx2d = null; },
     });
     renderPane();
   }

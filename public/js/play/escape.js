@@ -111,7 +111,7 @@ export function createEscape(c) {
   let sirenTick = 0;
   let cleared = null;
 
-  let beaconLight = null;
+  let beaconShaft = null;
   let beaconPool = null;
   let beaconNodeId = null;
   let cueT = 2.0;
@@ -217,7 +217,12 @@ export function createEscape(c) {
 
   /* ── 3D 비콘 & 소품 관리 ── */
   function clearBeacon() {
-    if (beaconLight) { beaconLight.parent?.remove(beaconLight); beaconLight = null; }
+    if (beaconShaft) {
+      beaconShaft.parent?.remove(beaconShaft);
+      beaconShaft.geometry?.dispose();
+      beaconShaft.material?.dispose();
+      beaconShaft = null;
+    }
     if (beaconPool) {
       beaconPool.parent?.remove(beaconPool);
       beaconPool.geometry?.dispose();
@@ -263,16 +268,27 @@ export function createEscape(c) {
     if (!best) return;
     beaconNodeId = best.node.id;
     const isExit = best.node.type === 'exit';
-    beaconLight = new THREE.PointLight(isExit ? '#34e88a' : '#e61c2a', isExit ? 4.2 : 2.8, isExit ? 16 : 12, 1.55);
-    beaconLight.position.set(best.x, best.y + 1.25, best.z);
-    c.scene.add(beaconLight);
+    // 동적 PointLight 대신 가벼운 Additive 빛기둥 + 바닥 링 사용 (셰이더 재컴파일 렉 0ms + 원거리 가시성 극대화)
+    const shaftGeo = new THREE.CylinderGeometry(isExit ? 0.14 : 0.09, isExit ? 0.48 : 0.34, 2.6, 14, 1, true);
+    const shaftMat = new THREE.MeshBasicMaterial({
+      color: isExit ? 0x34e88a : 0xe61c2a,
+      transparent: true,
+      opacity: isExit ? 0.28 : 0.22,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    beaconShaft = new THREE.Mesh(shaftGeo, shaftMat);
+    beaconShaft.position.set(best.x, best.y + 1.32, best.z);
+    c.scene.add(beaconShaft);
 
     const geo = new THREE.RingGeometry(0.22, 0.56, 24);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       color: isExit ? 0x2de084 : 0xd01824,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -1326,12 +1342,12 @@ export function createEscape(c) {
         }
       }
 
-      if (beaconLight && beaconNodeId) {
+      if (beaconShaft && beaconNodeId) {
         const tgt = props.get(beaconNodeId);
-        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.4 : 0.9 + 0.35 * Math.sin(t * 3.6);
-        beaconLight.intensity = (tgt?.node.type === 'exit' ? 4.4 : 2.9) * flicker;
+        const flicker = Math.sin(t * 7.3) * Math.sin(t * 19.1) > 0.68 ? 0.35 : 0.85 + 0.3 * Math.sin(t * 3.6);
+        beaconShaft.material.opacity = (tgt?.node.type === 'exit' ? 0.28 : 0.2) * flicker;
         if (beaconPool) {
-          beaconPool.material.opacity = 0.18 + 0.28 * flicker;
+          beaconPool.material.opacity = 0.22 + 0.3 * flicker;
           const sc = 0.9 + 0.18 * Math.sin(t * 3.0);
           beaconPool.scale.set(sc, sc, 1);
         }

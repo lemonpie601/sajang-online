@@ -8,6 +8,8 @@ export function createPartyGame(c) {
   let pane = null;
   let timerEl = null;
   let revealSecret = true;
+  let lastSec = -1;
+  let guessDraft = '';
 
   function applyNightAtmosphere() {
     const on = st.mine && st.mode === 'mafia' && st.ph === 'night';
@@ -149,13 +151,17 @@ export function createPartyGame(c) {
         h('button', { type: 'button', className: 'main', textContent: '토론 마치고 바로 투표', onclick: () => { click(); send({ t: 'pg', k: 'skipDiscuss' }); } }),
       );
     } else if (st.ph === 'guess' && st.myRole === 'liar') {
-      const inp = h('input', { type: 'text', maxLength: 30, placeholder: '제시어를 정확히 입력하세요!', autocomplete: 'off' });
+      const inp = h('input', {
+        type: 'text', maxLength: 30, value: guessDraft, placeholder: '제시어를 정확히 입력하세요!', autocomplete: 'off',
+        oninput: () => { guessDraft = inp.value; },
+      });
       extra = h('form', {
         className: 'cmGuess',
         onsubmit: (e) => {
           e.preventDefault();
           const v = inp.value.trim();
           if (!v) return;
+          guessDraft = '';
           send({ t: 'pg', k: 'guess', m: v });
         },
       }, inp, h('button', { type: 'submit', className: 'main', textContent: '정답 외치기' }));
@@ -234,11 +240,15 @@ export function createPartyGame(c) {
     update() {
       if (!st || st.ph === 'idle') return;
       const left = Math.max(0, Math.ceil(((st.endsAt || 0) - Date.now()) / 1000));
+      if (left === lastSec) return;
+      lastSec = left;
       if (timerEl) timerEl.textContent = `${left}초`;
       updateStatusBar();
     },
     reset() {
       st = { ph: 'idle' };
+      lastSec = -1;
+      guessDraft = '';
       document.body.classList.remove('pgNight');
       c.status('pg', null);
       pane?.close(true);
